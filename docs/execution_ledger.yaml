@@ -290,7 +290,7 @@ entries:
       - tests/test_scene4d.py
       - tests/test_serve_scene.py
       - tools/acceptance/u3_screen.py
-      note: 실제 Chrome 재생·클릭·한 화면 흐름. U3 화면(Studio 카드→확대 3D 회전·확대·부품 선택·단계 재생→Physics 같은 결과)은 클라우드 Chromium(가짜 공급자·소프트웨어 렌더링)에서 확인, 개발 PC 실제 모델 인수는 PR 본문 참조
+      note: 실제 Chrome 재생·클릭·한 화면 흐름. U3 화면(Studio 카드→확대 3D 회전·확대·부품 선택·단계 재생→Physics 같은 결과)은 클라우드 Chromium(가짜 공급자·소프트웨어 렌더링)과 개발 PC 실제 gpt-oss·SDXL·Chrome(26개 항목 통과, 커밋 4943358)에서 확인. 대표 직접 인수 전
     external_deploy:
       state: none
       evidence: []
