@@ -17,6 +17,7 @@ from urllib.parse import urlsplit
 
 from cont.dialogue.studio_chat import MAX_TEXT, StudioSession
 from cont.view.switcher import with_switcher
+from cont.view.workspaces import fab_page, physics_page
 
 MAX_BODY = 4000
 
@@ -29,8 +30,13 @@ class StudioApp:
         return {**self.session.state_json(), "build": self.build}
 
 
+NAV = {"studio": "/", "physics": "/physics", "fab": "/fab"}     # 세 작업 공간은 한 서버 안의 주소로 오간다
+
+
 def make_handler(app: StudioApp, port: int):
-    page = with_switcher(PAGE, "studio", {"studio": f"http://127.0.0.1:{port}"}).encode("utf-8")
+    pages = {"/": with_switcher(PAGE, "studio", NAV).encode("utf-8"),
+             "/physics": with_switcher(physics_page(), "physics", NAV).encode("utf-8"),
+             "/fab": with_switcher(fab_page(), "fab", NAV).encode("utf-8")}
 
     class Handler(BaseHTTPRequestHandler):
         def _send(self, code: int, body: bytes, ctype: str) -> None:
@@ -46,8 +52,9 @@ def make_handler(app: StudioApp, port: int):
 
         def do_GET(self) -> None:  # noqa: N802
             path = urlsplit(self.path).path
-            if path in ("/", "/index.html"):
-                return self._send(200, page, "text/html; charset=utf-8")
+            path = "/" if path == "/index.html" else path
+            if path in pages:
+                return self._send(200, pages[path], "text/html; charset=utf-8")
             if path == "/api/state":
                 with app.lock:
                     return self._json(200, app.snapshot())
@@ -135,12 +142,12 @@ button{font:inherit;border:0;border-radius:8px;padding:0 18px;background:var(--s
 :focus-visible{outline:2px solid var(--sig);outline-offset:2px}
 aside{padding:14px;overflow:auto}h2{font-size:14px;margin:0 0 8px}.cap{padding:8px 0;border-top:1px solid var(--line);font-size:13.5px}.cap:first-of-type{border-top:0}
 .st{display:inline-block;font-size:12px;padding:0 8px;border-radius:9px;border:1px solid var(--line);margin-left:6px;color:var(--sub)}.st.on{border-color:var(--sig);color:var(--sig)}
-.cap small{display:block;color:var(--sub)}#env{margin-top:12px;padding-top:10px;border-top:1px solid var(--line);font-size:12.5px;color:var(--sub)}
+.res{border:1px dashed var(--line);border-radius:8px;padding:12px;margin-bottom:14px;color:var(--sub);font-size:13.5px}.cap small{display:block;color:var(--sub)}#env{margin-top:12px;padding-top:10px;border-top:1px solid var(--line);font-size:12.5px;color:var(--sub)}
 </style></head><body>
 <main>
 <section class="card"><div id="log" role="log" aria-live="polite"></div>
 <form id="f"><textarea id="t" rows="1" maxlength="600" placeholder="무엇이든 말씀해 보세요" aria-label="말 입력"></textarea><button id="b">보내기</button></form></section>
-<aside class="card" aria-label="지금 할 수 있는 일"><h2>지금 할 수 있는 일</h2><div id="caps"></div><div id="env"></div></aside>
+<aside class="card" aria-label="지금 할 수 있는 일"><h2>결과 영역</h2><div class="res" id="res">이미지나 장면이 만들어지면 여기에 열립니다. 아직 연결되지 않았습니다.</div><h2>지금 할 수 있는 일</h2><div id="caps"></div><div id="env"></div></aside>
 </main>
 <script>
 const $=id=>document.getElementById(id),log=$("log");let busy=false;
