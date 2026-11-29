@@ -15,7 +15,7 @@ import tempfile
 import time
 from typing import Any, Mapping
 
-from cont.view.phys3d import cad, data
+from cont.view.phys3d import cad, cadjob, data
 from cont.view.phys3d.data import ViewerDataError
 
 # 파라미터: (표시 이름, 표준 단위, {입력 단위: 표준 단위 환산})
@@ -477,7 +477,7 @@ def evidence_card(kind: str, params: Mapping[str, Any], p: dict[str, Any], sourc
     card = _evidence_core(kind, params, p, sources)
     hole = [dict(h) for h in (holes or [])]
     try:
-        cadd = cad.describe("plate" if kind == "heat" else kind, dict(params), hole or None, [dict(f) for f in (features or [])] or None)
+        cadd = cadjob.describe("plate" if kind == "heat" else kind, dict(params), hole or None, [dict(f) for f in (features or [])] or None)
     except Exception as e:                       # CAD 실패가 계산 근거 표시를 막지 않는다
         cadd = {"valid_solid": False, "error": str(e)}
     card["status"] = status_of(kind, hole, cadd, features)
@@ -582,44 +582,44 @@ def handle(text: str, state: Mapping[str, Any], provider: Any = None) -> dict[st
                 reply.append(f"{'보' if out_kind == 'beam' else '판 열전달'} 화면으로 전환했습니다(기본 조건).")
             elif op in ("hole", "edit_hole"):
                 dims = {"lx": float(params["lx"]), "ly": float(params["ly"]), "thickness": float(params["thickness"])}
-                m0 = cad.build("plate", dims, holes, feats)
                 if op == "hole":
                     x = float(a["x"]) if a.get("x") is not None else dims["lx"] / 2
                     y = float(a["y"]) if a.get("y") is not None else dims["ly"] / 2
-                    m = cad.add_hole(m0, float(a["d"]), x, y)
-                    what = f"구멍 {len(m.holes)}: 지름 {_fmt(a['d'])} mm, 중심 ({_fmt(x)}, {_fmt(y)}) mm"
+                    r = cadjob.run({"kind": "plate", "dims": dims, "holes": holes, "features": feats, "edit": {"op": "add_hole", "d": float(a["d"]), "x": x, "y": y}})
+                    what = f"구멍 {len(r['holes'])}: 지름 {_fmt(a['d'])} mm, 중심 ({_fmt(x)}, {_fmt(y)}) mm"
                 else:
                     kw = {k: a[k] for k in ("d", "x", "y") if a.get(k) is not None}
-                    m = cad.edit_hole(m0, int(a["index"]), **kw)
+                    r = cadjob.run({"kind": "plate", "dims": dims, "holes": holes, "features": feats, "edit": {"op": "edit_hole", "index": int(a["index"]), **kw}})
                     what = f"구멍 {a['index']}을 " + ", ".join(f"{ {'d': '지름', 'x': 'x', 'y': 'y'}[k]} {_fmt(float(v))}" for k, v in kw.items()) + "로 수정"
-                holes = [dict(h) for h in m.holes]
-                feats = [dict(f) for f in m.features]
-                v = cad.validate(m)
-                reply.append(f"{what} — CAD 솔리드를 이력 재생으로 다시 만들었습니다(유효·부피 {_fmt(v['volume_mm3'])} mm³, 형상 {m.version}). 화면의 3D 메시는 이 솔리드에서 만들어집니다. "
+                holes = [dict(h) for h in r["holes"]]
+                feats = [dict(f) for f in r["features"]]
+                v = r["validate"]
+                reply.append(f"{what} — CAD 솔리드를 이력 재생으로 다시 만들었습니다(유효·부피 {_fmt(v['volume_mm3'])} mm³, 형상 {r['version']}, 계산 위치 {_where(r)}). 화면의 3D 메시는 이 솔리드에서 만들어집니다. "
                              + "; ".join(support_check(out_kind if out_kind != "heat" else "heat", holes)["reasons"]) + ". 기존 계산 결과는 이전 형상의 결과로 남겨 두었습니다.")
                 ui["geometry_changed"] = True
             elif op in ("fillet", "chamfer", "pocket", "step", "edit_feature"):
                 dims = {"lx": float(params["lx"]), "ly": float(params["ly"]), "thickness": float(params["thickness"])}
-                m0 = cad.build("plate", dims, holes, feats)
                 if op == "edit_feature":
                     kw = {k: a[k] for k in ("r", "d", "depth", "width", "height", "x", "y") if a.get(k) is not None}
-                    m = cad.edit_feature(m0, int(a["index"]), **kw)
-                    what = f"{m0.features[int(a['index']) - 1]['op']} {a['index']}의 " + ", ".join(f"{k}={_fmt(float(v))} mm" for k, v in kw.items()) + " 수정"
+                    idx = int(a["index"])
+                    old_op = feats[idx - 1]["op"] if 1 <= idx <= len(feats) else None
+                    r = cadjob.run({"kind": "plate", "dims": dims, "holes": holes, "features": feats, "edit": {"op": "edit_feature", "index": idx, **kw}})
+                    what = f"{old_op} {idx}의 " + ", ".join(f"{k}={_fmt(float(v))} mm" for k, v in kw.items()) + " 수정"
                 else:
                     feat = {k: v for k, v in a.items() if k != "op" and v is not None}
                     if op == "pocket":
                         for ax, key in (("x", "lx"), ("y", "ly")):
                             if feat.get(ax) == "center":
                                 feat[ax] = dims[key] / 2
-                    m = cad.add_feature(m0, {"op": op, **feat})
+                    r = cadjob.run({"kind": "plate", "dims": dims, "holes": holes, "features": feats, "edit": {"op": "add_feature", "feature": {"op": op, **feat}}})
                     what = {"fillet": f"필렛 R{_fmt(feat.get('r', 0))} mm", "chamfer": f"모따기 {_fmt(feat.get('d', 0))} mm", "pocket": f"막힌 포켓 지름 {_fmt(feat.get('d', 0))} mm·깊이 {_fmt(feat.get('depth', 0))} mm",
                             "step": f"단차(윗면 {feat.get('side')} 끝, 폭 {_fmt(feat.get('width', 0))}·높이 {_fmt(feat.get('height', 0))} mm)"}[op]
                     if op in ("fillet", "chamfer"):
                         what += " (" + ", ".join(feat["edges"]) + ")"
-                holes = [dict(h) for h in m.holes]
-                feats = [dict(f) for f in m.features]
-                v = cad.validate(m)
-                reply.append(f"{what}을(를) 실제 CAD 연산으로 적용했습니다(유효·부피 {_fmt(v['volume_mm3'])} mm³, 형상 {m.version}). 화면의 3D 메시는 이 솔리드에서 만들어지며 계산 격자와는 별개입니다. "
+                holes = [dict(h) for h in r["holes"]]
+                feats = [dict(f) for f in r["features"]]
+                v = r["validate"]
+                reply.append(f"{what}을(를) 실제 CAD 연산으로 적용했습니다(유효·부피 {_fmt(v['volume_mm3'])} mm³, 형상 {r['version']}, 계산 위치 {_where(r)}). 화면의 3D 메시는 이 솔리드에서 만들어지며 계산 격자와는 별개입니다. "
                              + "; ".join(support_check("heat", holes, features=feats)["reasons"]) + ". 기존 계산 결과는 이전 형상의 결과로 남겨 두었습니다.")
                 ui["geometry_changed"] = True
             elif op == "compare_geometry":
@@ -726,18 +726,21 @@ def handle(text: str, state: Mapping[str, Any], provider: Any = None) -> dict[st
             "holes": holes if out_kind == "heat" else [], "features": feats if out_kind == "heat" else [], "prev_features": prev_feats, "prev_holes": prev_holes if holes != prev_holes else state.get("prev_holes"), "step": step, "previous_max_mm": (before["results"]["deflection"]["max_mm"] if before and before["kind"] == "beam" else None)}
 
 
+def _where(r: Mapping[str, Any]) -> str:
+    c = r.get("computed_on") or {}
+    return "이 PC" if c.get("where") == "local" else f"원격 CAD 계산 환경({c.get('host', '?')})"
+
+
 def _step_check(kind: str, params: Mapping[str, Any], holes: list[dict[str, float]], feats: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     """현재 CAD를 STEP으로 쓰고 다시 열어 외곽·구멍까지 대조한다. 파일 해시를 함께 돌려 같은 파일임을 추적한다."""
     k = "plate" if kind == "heat" else kind
     dims = ({"lx": params["lx"], "ly": params["ly"], "thickness": params["thickness"]} if k == "plate" else {"length": params["length"], "width": params["width"], "depth": params["depth"]})
-    m = cad.build(k, dims, holes if k == "plate" else None, feats if k == "plate" else None)
-    path = os.path.join(tempfile.gettempdir(), f"cont_phys3d_{m.version}.step")
-    cad.export_step(m, path)
-    r = cad.reopen_check(m, path)
-    sha = hashlib.sha256(open(path, "rb").read()).hexdigest()
+    res = cadjob.run({"kind": k, "dims": dims, "holes": holes if k == "plate" else [], "features": (feats or []) if k == "plate" else [], "step": True})
+    st = res["step"]
+    r, sha = st["reopen"], st["sha256"]
     ok = r["matches_model"]
-    return {"ok": ok, "version": m.version, "sha256": sha, "reopen": r, "url": f"/api/cad/step?v={m.version}",
-            "summary": ("STEP 대조 통과: " if ok else "⚠ STEP 대조 불일치: ") + f"솔리드 {r['solids']}개, 부피 {_fmt(r['volume_mm3'])} mm³, 외곽 {' × '.join(_fmt(c) for c in r['extent_mm'])} mm, 구멍 {len(r['holes_found'])}개 위치·지름 {'일치' if r['holes_ok'] else '불일치'} (sha256 {sha[:12]})."}
+    return {"ok": ok, "version": res["version"], "sha256": sha, "reopen": r, "url": f"/api/cad/step?v={res['version']}", "computed_on": res["computed_on"],
+            "summary": ("STEP 대조 통과: " if ok else "⚠ STEP 대조 불일치: ") + f"솔리드 {r['solids']}개, 부피 {_fmt(r['volume_mm3'])} mm³, 외곽 {' × '.join(_fmt(c) for c in r['extent_mm'])} mm, 구멍 {len(r['holes_found'])}개 위치·지름 {'일치' if r['holes_ok'] else '불일치'} (sha256 {sha[:12]}, 계산 위치 {_where(res)})."}
 
 
 def _answer(topic: str, kind: str, params: Mapping[str, Any], p: dict[str, Any], sel: Mapping[str, Any]) -> str:

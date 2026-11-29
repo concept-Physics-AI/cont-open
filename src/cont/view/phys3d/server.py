@@ -6,12 +6,14 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import threading
 from typing import Any
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
-from cont.view.phys3d import chat, data
+from cont.view.phys3d import cadjob, chat, data
+from cont.view.phys3d.jobs import JobStore
 from cont.view.phys3d.page import page
 
 
@@ -47,10 +49,19 @@ def _holes(qs: dict[str, list[str]]) -> list[dict[str, float]]:
     return out
 
 
+def _spec(qs: dict[str, list[str]], mesh: str | None = None, step: bool = False) -> dict[str, Any]:
+    q = _params(qs)
+    kind = "beam" if q.get("kind") == "beam" else "plate"
+    dims = ({k: q.get(k, d) for k, d in (("length", 400.0), ("width", 20.0), ("depth", 30.0))} if kind == "beam"
+            else {k: q.get(k, d) for k, d in (("lx", 100.0), ("ly", 60.0), ("thickness", 10.0))})
+    return {"kind": kind, "dims": dims, "holes": _holes(qs) if kind == "plate" else [], "features": _features(qs) if kind == "plate" else [], "mesh": mesh, "step": step}
+
+
 def make_server(port: int = 8801, build: str = "", provider=None) -> ThreadingHTTPServer:
     from cont.runtime_identity import capture, public_view
     ident = capture({"port": port, "build": build or "물리 검토 화면(독립 실행)", "scope": "phys3d-review"})
     html = page().encode("utf-8")
+    jobs = JobStore(cadjob.run)
     lock = threading.Semaphore(2)                                     # 동시 계산을 제한해 서버가 계산 폭주로 멈추지 않게 한다(화면은 서버 계산과 별개로 계속 그려진다)
 
     class H(BaseHTTPRequestHandler):
@@ -95,31 +106,22 @@ def make_server(port: int = 8801, build: str = "", provider=None) -> ThreadingHT
                     return self._json(404, {"error": str(e)})
             if u.path == "/api/cad/mesh":
                 try:
-                    from cont.view.phys3d import cad
-                    q = _params(parse_qs(u.query))
-                    kind = "beam" if q.get("kind") == "beam" else "plate"
-                    dims = ({k: q.get(k, d) for k, d in (("length", 400.0), ("width", 20.0), ("depth", 30.0))} if kind == "beam"
-                            else {k: q.get(k, d) for k, d in (("lx", 100.0), ("ly", 60.0), ("thickness", 10.0))})
-                    m = cad.build(kind, dims, _holes(parse_qs(u.query)) if kind == "plate" else None, _features(parse_qs(u.query)) if kind == "plate" else None)
-                    return self._json(200, cad.tessellate_cached(m, (parse_qs(u.query).get('quality') or ['standard'])[0]))
-                except (cad.CadError, ValueError, KeyError) as e:
+                    r = cadjob.run(_spec(parse_qs(u.query), mesh=(parse_qs(u.query).get("quality") or ["standard"])[0]))
+                    return self._json(200, {**r["mesh"], "computed_on": r["computed_on"]})
+                except (ValueError, KeyError) as e:                   # CadError는 ValueError 하위
                     return self._json(400, {"error": str(e)})
             if u.path == "/api/cad/step":
                 try:
-                    import tempfile
-                    from cont.view.phys3d import cad
-                    q = _params(parse_qs(u.query))
-                    kind = "beam" if q.get("kind") == "beam" else "plate"
-                    dims = ({k: q.get(k, d) for k, d in (("length", 400.0), ("width", 20.0), ("depth", 30.0))} if kind == "beam"
-                            else {k: q.get(k, d) for k, d in (("lx", 100.0), ("ly", 60.0), ("thickness", 10.0))})
-                    holes = _holes(parse_qs(u.query))
-                    m = cad.build(kind, dims, holes if kind == "plate" else None, _features(parse_qs(u.query)) if kind == "plate" else None)
-                    with tempfile.TemporaryDirectory() as td:
-                        pth = cad.export_step(m, td + "/part.step")
-                        body = pth.read_bytes()
-                    return self._send(200, body, "application/step")
-                except (cad.CadError, ValueError, KeyError) as e:
+                    r = cadjob.run(_spec(parse_qs(u.query), step=True))
+                    import base64
+                    return self._send(200, base64.b64decode(r["step"]["b64"]), "application/step")
+                except (ValueError, KeyError) as e:
                     return self._json(400, {"error": str(e)})
+            if u.path == "/api/cad/health":
+                return self._json(200, cadjob.worker_health())
+            if u.path.startswith("/api/cadjob/"):
+                j = jobs.get(u.path.split("/")[3])
+                return self._json(200, j.view()) if j else self._json(404, {"error": "작업을 찾을 수 없습니다"})
             if u.path == "/api/heat/verify":
                 try:
                     with lock:
@@ -130,6 +132,16 @@ def make_server(port: int = 8801, build: str = "", provider=None) -> ThreadingHT
 
         def do_POST(self) -> None:  # noqa: N802
             u = urlsplit(self.path)
+            if u.path == "/api/cadjob":
+                try:
+                    n = int(self.headers.get("Content-Length") or 0)
+                    body = json.loads(self.rfile.read(n) or b"{}")
+                    return self._json(200, jobs.submit(body["spec"], body.get("seq")).view(False))
+                except (ValueError, KeyError) as e:
+                    return self._json(400, {"error": f"작업 요청을 읽지 못했습니다: {e}"})
+            if u.path.startswith("/api/cadjob/") and u.path.endswith("/cancel"):
+                j = jobs.cancel(u.path.split("/")[3])
+                return self._json(200, j.view(False)) if j else self._json(404, {"error": "작업을 찾을 수 없습니다"})
             if u.path == "/api/session":
                 try:
                     from cont.view.phys3d import session
@@ -166,7 +178,9 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--port", type=int, default=8801)
     ap.add_argument("--build", default="")
     ap.add_argument("--llm", default="", help="cont.llm 공급자 이름(비우면 규칙 해석 · 테스트 모드)")
+    ap.add_argument("--cad-url", default="", help="승인된 CAD 계산 환경(cadworker) 주소. 비우면 이 PC의 OCP를 쓴다")
     a = ap.parse_args(argv)
+    cadjob.configure(a.cad_url or cadjob.remote_url(), os.environ.get("CONT_CAD_TOKEN", ""))
     prov = None
     if a.llm:
         from cont.llm import get_provider

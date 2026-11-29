@@ -188,13 +188,26 @@ async function restoreSession(id){try{const r=await fetch('/api/session?id='+enc
  const ref=st.view&&st.view.sel_ref;if(ref&&rc.selection==='유효'&&S.partRef){const nid=Object.keys(S.partRef).find(k=>S.partRef[k]===ref);if(nid){S.sel=+nid;V1.selPart=+nid;V1.dirty=true;paintSel()}}}catch(e){addMsg('e','세션을 복원하지 못했습니다: '+e.message)}}
 function holesQ(h){return h.map(x=>x.d+':'+x.x+':'+x.y).join(',')}
 function geomQS(h,f){const q=P.heat;return new URLSearchParams({kind:'plate',lx:q.lx,ly:q.ly,thickness:q.thickness,holes:holesQ(h),features:JSON.stringify(f||[])})}
+const JOB={seq:0,cur:null,where:null};
+function whereTxt(w){return !w?'알 수 없음':w.where==='local'?'이 PC':'원격 CAD 계산 환경('+(w.host||'?')+')'}
+function jobBar(st,txt,retry){const b=$('jobbar');if(!b)return;b.hidden=false;b.dataset.state=st;b.innerHTML='';const t=document.createElement('span');t.textContent=txt;b.appendChild(t);
+ if(st==='running'){const c=document.createElement('button');c.textContent='취소';c.onclick=()=>cancelJob();b.appendChild(c)}
+ if(retry){const c=document.createElement('button');c.textContent='다시 시도';c.onclick=()=>loadCad();b.appendChild(c)}}
+async function cancelJob(){JOB.seq++;const id=JOB.cur;if(id)try{await fetch('/api/cadjob/'+id+'/cancel',{method:'POST'})}catch(e){}jobBar('canceled','CAD 계산을 취소했습니다. 화면은 마지막 유효 형상 그대로입니다.',true)}
+function cadSpec(h,f){const q=P.heat;return{kind:'plate',dims:{lx:q.lx,ly:q.ly,thickness:q.thickness},holes:h,features:f||[],mesh:'standard',step:false}}
+async function cadJob(spec,seq){const r=await fetch('/api/cadjob',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({spec,seq})});const j0=await r.json();if(!r.ok)throw new Error(j0.error||r.status);JOB.cur=j0.id;
+ for(;;){if(seq!==JOB.seq){fetch('/api/cadjob/'+j0.id+'/cancel',{method:'POST'}).catch(()=>{});return null}
+  await new Promise(z=>setTimeout(z,120));const rr=await fetch('/api/cadjob/'+j0.id);const s=await rr.json();if(!rr.ok)throw new Error(s.error||rr.status);
+  if(seq!==JOB.seq)return null;
+  if(s.status==='done')return s.result;if(s.status==='failed')throw new Error(s.error||'CAD 계산 실패');if(s.status==='canceled')return null;
+  jobBar('running','CAD 계산 중: '+s.stage+' ('+Math.round(100*s.progress)+'%) · 작업 '+s.id)}}
 async function loadCad(){const q=P.heat,qs=geomQS(CH.holes,CH.features);
- try{const r=await fetch('/api/cad/mesh?'+qs);const j=await r.json();if(!r.ok)throw new Error(j.error||r.status);const oldRef=S.sel>=100&&S.partRef?S.partRef[S.sel]:null;S.cadMesh=(CH.holes.length||CH.features.length)?j:null;S.cadPrev=null;
+ try{const seq=++JOB.seq,rj=await cadJob(cadSpec(CH.holes,CH.features),seq);if(!rj)return;const j=rj.mesh;JOB.where=rj.computed_on;const oldRef=S.sel>=100&&S.partRef?S.partRef[S.sel]:null;S.cadMesh=(CH.holes.length||CH.features.length)?j:null;S.cadPrev=null;
   if(S.sel>=20&&S.sel<100&&S.sel-20>CH.holes.length){S.sel=-1;V1.selPart=-1;paintSel();addMsg('a','편집으로 이전에 선택한 구멍 면이 사라졌습니다. 장면에서 구멍 벽을 다시 선택해 주세요.')}
-  if((CH.holes.length||CH.features.length)&&(JSON.stringify(CH.prev)!==JSON.stringify(CH.holes)||JSON.stringify(CH.prevF)!==JSON.stringify(CH.features))){const r2=await fetch('/api/cad/mesh?'+geomQS(CH.prev,CH.prevF));S.cadPrev=r2.ok?await r2.json():null}
+  if((CH.holes.length||CH.features.length)&&(JSON.stringify(CH.prev)!==JSON.stringify(CH.holes)||JSON.stringify(CH.prevF)!==JSON.stringify(CH.features))){const r2=await cadJob(cadSpec(CH.prev,CH.prevF),seq);if(!r2)return;S.cadPrev=r2.mesh}
   rebuild(true);
   if(oldRef){const nid=Object.keys(S.partRef||{}).find(k=>S.partRef[k]===oldRef);if(nid){S.sel=+nid;V1.selPart=+nid;V1.dirty=true}else{S.sel=-1;V1.selPart=-1;addMsg('a','편집 뒤 선택했던 면('+oldRef+')이 사라졌거나 대응을 확신할 수 없습니다. 대상을 다시 선택해 주세요.')}paintSel()}
-  paintLegend()}catch(e){addMsg('e','CAD 메시를 불러오지 못했습니다: '+e.message)}}
+  paintLegend();jobBar('done','CAD 형상 반영 완료 · 형상 '+j.version+' · 계산 위치 '+whereTxt(JOB.where))}catch(e){jobBar('failed','CAD 계산 실패: '+e.message+' (마지막 유효 형상을 유지합니다)',true);addMsg('e','CAD 메시를 불러오지 못했습니다: '+e.message)}}
 function showPrev(){if(!S.cadPrev&&!S.cadMesh){return}const m=new window.PhysMesh();if(S.cadPrev)cadParts(S.cadPrev,m);else{const g=S.data.geometry.size_mm;m.box(0,g.lx,0,g.thickness,0,g.ly,0,0)}V1.setGhost(m.finish(),[0.85,0.45,0.2],0.35)}
 function showStep(st){const a=document.createElement('a');a.href=st.url+'&'+geomQS(CH.holes,CH.features);a.textContent='STEP 파일 받기 (sha256 '+st.sha256.slice(0,12)+')';a.download='part.step';const d=addMsg('a','');d.appendChild(a)}
 async function applyChat(j){addMsg(j.ok?'a':'e',j.reply,(j.engine.label||'')+(j.engine.fallback?' · '+j.engine.fallback:''));$('engine').textContent=j.engine.mode==='llm'?'실제 AI 해석':'테스트 모드 · AI 모델 미호출';CH.pending=j.pending||null;if(!j.ok)return;CH.holes=j.holes||[];CH.prev=j.prev_holes||[];CH.features=j.features||[];CH.prevF=j.prev_features||[];
@@ -207,7 +220,7 @@ async function applyChat(j){addMsg(j.ok?'a':'e',j.reply,(j.engine.label||'')+(j.
  if(u.view){if(S.kind==='heat'&&u.view==='compare'&&!S.dataB){setTab('compare');await loadB()}else setTab(u.view)}
  if((u.asks||[]).length){S.marker=true;rebuild(true);if(S.kind==='beam'&&S.data.results.deflection)S.probe=S.data.results.deflection.max_at_x_mm;paintGraphs()}
  $('msgs').scrollTop=1e9;saveSession()}
-function boot(){window.MATS=JSON.parse($('mats').textContent);V1=new window.PhysViewer($('cv'),{onPick,onHover,measure:true});window.__phys={S,get V1(){return V1},get V2(){return V2},solveMs:()=>lastSolveMs};
+function boot(){window.MATS=JSON.parse($('mats').textContent);V1=new window.PhysViewer($('cv'),{onPick,onHover,measure:true});window.__phys={S,get V1(){return V1},get V2(){return V2},solveMs:()=>lastSolveMs,CH,JOB,loadCad,setKind,cancelJob};
  if(!V1.ok){$('nogl').hidden=false;return}$('glinfo').textContent=V1.glInfo();
  for(const b of document.querySelectorAll('#cases button'))b.onclick=()=>setKind(b.dataset.kind);
  for(const b of document.querySelectorAll('[data-cam]'))b.onclick=()=>{V1.preset(b.dataset.cam)};

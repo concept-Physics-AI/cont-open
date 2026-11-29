@@ -19,6 +19,8 @@
 """
 from __future__ import annotations
 
+import os
+
 import hashlib
 import json
 import math
@@ -38,6 +40,9 @@ class CadError(ValueError):
 
 
 def available() -> bool:
+    """이 프로세스에서 OCP를 쓸 수 있는가. CONT_PHYS3D_NO_OCP=1이면 OCP가 막힌 PC를 흉내 낸다(시험·재현용)."""
+    if os.environ.get("CONT_PHYS3D_NO_OCP") == "1":
+        return False
     return cad_ocp.available()
 
 

@@ -18,6 +18,7 @@ button:hover{border-color:var(--teal)}button[aria-pressed=true]{background:var(-
 .col{min-width:0;display:flex;flex-direction:column;gap:10px}.bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.bar .sp{flex:1}
 #vp{position:relative;display:grid;grid-template-columns:1fr;gap:8px;height:clamp(460px,66vh,820px)}#vp.two{grid-template-columns:1fr 1fr}
 .cvw{position:relative;min-width:0;border-radius:12px;overflow:hidden;border:1px solid var(--line);background:#edf1f5}canvas{width:100%;height:100%;display:block;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}
+.jobbar{display:flex;gap:8px;align-items:center;font-size:12px;padding:4px 8px;margin:4px 0;border:1px solid var(--line);border-radius:8px;background:#f6f8fb}.jobbar[data-state=failed]{border-color:#c0392b;color:#8e2418}.jobbar[data-state=canceled]{border-color:#c98a00}.jobbar button{font-size:12px;padding:1px 8px}
 .chip{position:absolute;left:12px;top:10px;background:rgba(255,255,255,.88);border:1px solid var(--line);border-radius:8px;padding:3px 10px;font-size:12px;color:var(--sub);pointer-events:none}
 #legend{position:absolute;right:10px;top:10px;bottom:10px;width:104px;z-index:4;display:flex;flex-direction:row;gap:8px;background:rgba(255,255,255,.9);border:1px solid var(--line);border-radius:10px;padding:8px;pointer-events:none}
 #legend[hidden]{display:none}#lgbar{width:16px;border-radius:4px;border:1px solid var(--line)}.lgl{display:flex;flex-direction:column;justify-content:space-between;font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -65,7 +66,7 @@ HTML = """<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name=
  <details id="graphsBox" class="fold"><summary>그래프·수치 <span class="note">(요청하거나 근거를 확인할 때 펼칩니다)</span></summary><div class="graphs"><div class="card"><div id="g1"></div><div class="cap" id="g1t"></div></div><div class="card"><div id="g2"></div><div class="cap" id="g2t"></div></div></div></details>
 </div>
 <aside class="col side">
- <section class="card chat" aria-label="ConT와 탐구하기"><h2>ConT와 탐구하기 <span id="sessid" class="chip" title="이 대화·형상·보기 상태는 자동 저장되며 주소의 ?session= 으로 복원됩니다"></span><span id="engine" class="pill"></span></h2>
+ <section class="card chat" aria-label="ConT와 탐구하기"><h2>ConT와 탐구하기 <span id="sessid" class="chip" title="이 대화·형상·보기 상태는 자동 저장되며 주소의 ?session= 으로 복원됩니다"></span><span id="engine" class="pill"></span></h2><div id="jobbar" class="jobbar" role="status" aria-live="polite" hidden></div>
   <div id="selbar" class="selbar" aria-live="polite"></div>
   <div id="msgs" class="msgs" role="log" aria-live="polite"></div>
   <div id="sugg" class="sugg"></div>
