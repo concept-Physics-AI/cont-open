@@ -682,22 +682,38 @@ parallel_tracks:
   - id: A
     name: UI·저장
     job_ids: [GF02, GF06, GF08, GF11, CT01, CT06, QA04]
-    edit_paths: [src/cont/assets/, src/cont/fab/, src/cont/dialogue/serve_studio.py(통합 담당만), src/cont/runtime_identity.py]
-    depends_on: [공통 변경 API(조건 패널이 자연어와 같은 검증을 쓰는 것), PR #133 병합]
+    edit_paths:
+    - 'src/cont/assets/'
+    - 'src/cont/fab/'
+    - 'src/cont/dialogue/serve_studio.py(통합 담당만)'
+    - 'src/cont/runtime_identity.py'
+    depends_on:
+    - '공통 변경 API(조건 패널이 자연어와 같은 검증을 쓰는 것)'
+    - 'PR #133 병합'
     first_output: FAB 내 작업(추가·삭제·정렬·저장·복원·고정 revision), 조건 패널, 실행본 확인
     status: 실행본 식별 PR #135(구현·자동시험, 노트북 확인 전). 자산 PR #133(병합 차단). FAB 내 작업·조건 패널 미구현
   - id: B
     name: AI 도구·공통 3D·시간
     job_ids: [GF03, GF04, GF07, GF14, GF01, GF05, GF12, PF05]
-    edit_paths: [src/cont/structure/scene3d.py, src/cont/structure/view3d.py, src/cont/view/(새 어댑터), src/cont/llm/(이미지 입력 설계)]
-    depends_on: [구조·계산 계약(구현됨), 시간 종류 규칙]
+    edit_paths:
+    - 'src/cont/structure/scene3d.py'
+    - 'src/cont/structure/view3d.py'
+    - 'src/cont/view/(새 어댑터)'
+    - 'src/cont/llm/(이미지 입력 설계)'
+    depends_on:
+    - '구조·계산 계약(구현됨)'
+    - '시간 종류 규칙'
     first_output: 보 3D(회전·선택·변형 전후·그래프·이전 버전 겹침)
     status: 보 3D 장면·뷰어 구현, 자동시험, 샌드박스 Chrome 확인(가짜 LLM). 노트북 실제 LLM·모바일 실기기 전. 단면·설명용 재생·영상·VLM 이미지 입력 미구현. 기존 본딩 3D·4D 증거는 보 3D의 완료 증거로 옮기지 않는다
   - id: C
     name: 잔차·FLUX
     job_ids: [GF10, GF11, PF02, PF03, PF04, PF08]
-    edit_paths: [src/cont/dialogue/studio_flux.py(확장), 새 잔차 모듈·fixture]
-    depends_on: [같은 결과·조건·단위 식별(보 흐름), 변경 의존 그래프]
+    edit_paths:
+    - 'src/cont/dialogue/studio_flux.py(확장)'
+    - '새 잔차 모듈·fixture'
+    depends_on:
+    - '같은 결과·조건·단위 식별(보 흐름)'
+    - '변경 의존 그래프'
     first_output: 변경 의존 관계(카메라·하중·두께·계산기별 재검토 범위), 잔차 종류·빈 상태
     status: 미착수. 관측 자료가 필요한 검증(PF03 실제 관측)만 대기로 남기고 나머지는 합성 fixture(자동시험 전용, 관측 실적 아님)로 진행
   corrections_recorded:
