@@ -125,7 +125,7 @@ entries:
   - 110
   - 111
   branches:
-  - fix/scene-chat-camera-groups@215ba58 (측정 중, PR 없음)
+  - fix/scene-chat-camera-groups (카메라·묶음 이름 지시, 이 브랜치의 PR로 병합)
   changed_paths: []
   levels:
     code:
@@ -142,7 +142,8 @@ entries:
       state: partial
       evidence:
       - docs/objspec.md
-      note: 로컬 두 모델로 직접 쓴 사례 66개×3회. 사례는 자체 작성이고 일반화 근거가 아니다. 이 점수는 계획기 평가이며 제품 대화 성공률이 아니다
+      note: 로컬 두 모델로 직접 쓴 사례 91개×3회(2026-11-29 카메라·묶음 지시 추가 후 새 25개 75/75, 앞 세 모음 후퇴 없음, 남은 실패 v_seek_four는 수정 전에도 0/10). 사례는 자체 작성이고 겨냥한 유형이라
+        일반화 근거가 아니다. 이 점수는 계획기 평가이며 제품 대화 성공률이 아니다
     browser:
       state: none
       evidence: []
@@ -153,7 +154,7 @@ entries:
       state: none
       evidence: []
   blocker: '설명 질문 미지원: 평가 사례 w_question_stage_count가 거절을 통과로 센다(fix 브랜치 사례 파일)'
-  next_action: (1) fix/scene-chat-camera-groups 측정 결과로 PR 여부 결정 (2) 설명·확인 질문을 지원하는 대화 설계. 지금은 '부품이 몇 개야?' 같은 질문을 빈 계획으로 거절한다
+  next_action: (1) v_seek_four("보여줘"를 이미지 요청으로 읽어 make_image를 덧붙임) 원인 확인 (2) 설명·확인 질문을 지원하는 대화 설계. 지금은 '부품이 몇 개야?' 같은 질문을 빈 계획으로 거절한다
 - job_id: GF04
   owner: Claude(채팅 개발 창)
   prs: []
