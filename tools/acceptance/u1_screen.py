@@ -89,6 +89,7 @@ with sync_playwright() as p:
         check("B_focus_restored", focus_is(pg, "#log .rc", 1))
         # A 다시 열어 다음/확대/맞춤/실행 정보
         cards.nth(0).click()
+        check("viewer_nav_visible_for_two", pg.locator("#vwn").is_visible() and pg.locator("#vwp").is_visible())
         pg.click("#vwn")
         check("next_goes_to_B", viewer_state(pg)["title"] == "이미지 2")
         pg.click("#vwa")
@@ -111,6 +112,7 @@ with sync_playwright() as p:
         pg.click("#gb")
         pg.wait_for_selector("#galg button")
         check("gallery_lists_two", pg.locator("#galg button").count() == 2 and "2" in pg.inner_text("#galn"), pg.inner_text("#galn"))
+        check("gallery_more_button_hidden_when_all_loaded", not pg.locator("#galm").is_visible())
         shot(pg, "9_gallery")
         pg.locator("#galg button").nth(1).click()
         check("gallery_open_oldest", viewer_state(pg)["title"] == "이미지 1")

@@ -417,6 +417,7 @@ def test_studio_page_has_cards_viewer_gallery_and_no_floating_side_panel_or_dark
         assert need in PAGE, need
     assert "prefers-color-scheme" not in PAGE and "<aside" not in PAGE
     assert "볼트" not in PAGE and "본딩" not in PAGE                                          # 빈 화면에서는 산업 결과 문구가 없다
+    assert "[hidden]{display:none!important}" in PAGE                                        # 단추의 display 규칙이 hidden 속성을 덮어 '더 보기' 등이 남아 보이지 않게
 
 
 def _lum(h):

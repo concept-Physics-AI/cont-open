@@ -11,6 +11,7 @@ TOKENS = {"bg": "#FAFAF7", "panel": "#FFFFFF", "ink": "#182C40", "sub": "#596674
 CSS = """
 :root{--bg:#FAFAF7;--panel:#FFFFFF;--ink:#182C40;--sub:#596674;--line:#E2E7E7;--sig:#397F83;--hyp:#A96F4F;--bad:#B3261E;--me:#E6F1F1;color-scheme:light}
 *{box-sizing:border-box}
+[hidden]{display:none!important}
 button,.btn{font:inherit;min-height:40px;border:1px solid var(--line);border-radius:8px;padding:0 14px;background:var(--panel);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;text-decoration:none}
 button.pri{background:var(--sig);border-color:var(--sig);color:#fff}button:disabled{opacity:.5;cursor:default}
 button:hover:not(:disabled),.btn:hover{border-color:var(--sig)}
