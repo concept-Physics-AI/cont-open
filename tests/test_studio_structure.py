@@ -378,3 +378,41 @@ def test_recency_word_or_name_or_ordinal_resolves_the_target(tmp_path):
     assert s.turn("방금 만든 관 가운데 반지름을 5mm로").data["structure"]["target_id"] == "target.pipe.002"
     assert s.turn("관 1 가운데 반지름을 6mm로").data["structure"]["target_id"] == "target.pipe.001"
     assert s.turn("첫 번째 관 가운데 반지름을 7mm로").data["structure"]["target_id"] == "target.pipe.001"
+
+
+class ByText:
+    """마지막 사용자 말의 숫자로 수정 요청을 만든다(동시에 들어온 두 요청의 호출 순서와 무관하게 맞게 답한다)."""
+    name = model = "bytext"
+
+    def complete(self, messages, **opts):
+        last = [m for m in messages if m.role == "user"][-1].content
+        if "단면" in last:
+            return LLMResponse(J(op="create", kind="pipe", params={}), "bytext", "bytext")
+        n = int(next(w for w in last.replace("mm", " ").split() if w.isdigit()))
+        return LLMResponse(J(op="modify", kind="pipe", target="latest", changes={"throat_radius": n}), "bytext", "bytext")
+
+
+def test_two_windows_editing_the_same_pipe_at_once_never_lose_or_duplicate_a_version(tmp_path):
+    srv = make_server(sc.StudioSession(ByText(), root=tmp_path, generator=NoGen()), 0)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    port = srv.server_address[1]
+    try:
+        def post(text, out):
+            c = http.client.HTTPConnection("127.0.0.1", port, timeout=60)
+            c.request("POST", "/api/turn", json.dumps({"text": text, "wait": True}), {"Content-Type": "application/json"})
+            out.append(json.loads(c.getresponse().read()))
+        first = []
+        post("관 단면", first)
+        outs: list = [[], []]
+        ts = [threading.Thread(target=post, args=(t, o)) for t, o in (("가운데 8mm", outs[0]), ("가운데 6mm", outs[1]))]
+        [t.start() for t in ts]
+        [t.join() for t in ts]
+        st, _, body = get(port, "/api/results?limit=50")
+        res = json.loads(body)["results"]
+        assert sorted(r["version"] for r in res) == [1, 2, 3]                       # 둘 다 저장됐고 version이 겹치지 않는다
+        assert sum(1 for r in res if r["latest"]) == 1 and next(r for r in res if r["latest"])["version"] == 3
+        by_v = {r["version"]: r for r in res}
+        assert by_v[2]["parent"] == by_v[1]["id"] and by_v[3]["parent"] == by_v[2]["id"]
+        assert {by_v[2]["params"]["throat_radius"], by_v[3]["params"]["throat_radius"]} == {8.0, 6.0}
+    finally:
+        srv.shutdown()

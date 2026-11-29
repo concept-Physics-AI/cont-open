@@ -278,7 +278,7 @@ entries:
       state: partial
       evidence:
       - tools/acceptance/structure_flow.py
-      note: '실제 Chrome(playwright)에서 관 만들기→확대→수정→이전 버전 비교→검토 지점 저장→서버 재시작→복원→Physics 같은 결과 열기, 보 계산 띠, 컵 만들기·수정 확인. 두 개 대상 되묻기와 모바일 대화 상태는 미확인'
+      note: '실제 Chrome(playwright)에서 관 만들기→확대→수정→이전 버전 비교→검토 지점 저장→서버 재시작→복원→Physics 같은 결과 열기, 보 계산 띠, 컵 만들기·수정 확인. 관 둘+컵에서 대상 미지정 수정은 되묻고 "관 1이야"로 이어 수정되는 것을 1회 확인(표본 1). 모바일 대화 상태는 미확인'
     external_deploy:
       state: none
       evidence: []
@@ -286,7 +286,7 @@ entries:
       state: none
       evidence: []
   blocker: 'PR 130 미병합(병합은 자동 분류기가 막아 대표 허가 대기, 거부 원문 미확보·해제 조건 미확인)'
-  next_action: 두 개 대상 되묻기 실제 LLM 확인, 관 압력·컵 냉각 계산기 없음 유지, cont-clean@2 SDXL 전후 비교와 인페인팅 준비, 3D 장면은 같은 명세에서 후속
+  next_action: 낡은 화면에서 수정할 때의 안내(expect_latest 같은 보호는 없음), 관 압력·컵 냉각 계산기 없음 유지, cont-clean@2 SDXL 전후 비교와 인페인팅 준비, 3D 장면은 같은 명세에서 후속
 - job_id: GF07
   owner: Claude(채팅 개발 창)
   prs:
