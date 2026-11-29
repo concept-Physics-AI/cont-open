@@ -545,3 +545,19 @@ def test_negative_value_from_llm_is_refused_not_saved(tmp_path):
     s = sess(tmp_path, J(op="create", kind="pipe", params={"length": -5}))
     t = s.turn("길이 -5mm 관을 만들어줘")
     assert t.kind == "refused" and s.results()["total"] == 0
+
+
+def test_unit_kind_grounds_force_without_item_word_but_never_other_quantities():
+    from cont.dialogue import studio_structure as sst
+    kept, dropped, ev = sst.ground_items({"load_n": 1000}, "중앙에 1000N을 걸어줘")
+    assert kept == {"load_n": 1000} and ev[0]["link"] == "unit_kind" and ev[0]["unit"] == "N"
+    assert sst.ground_items({"load_n": 1000}, "중앙에 5kN을 걸어줘")[0] == {}                  # 값이 다르면 쓰지 않는다
+    assert sst.ground_items({"wall": 5}, "5N")[0] == {}                                        # 힘 단위는 벽 두께가 될 수 없다
+    assert sst.ground_items({"load_n": 1000, "youngs_modulus_mpa": 1000}, "1000N")[0] == {"load_n": 1000}   # 같은 숫자라도 단위 종류가 맞는 항목에만
+
+
+def test_modify_from_unset_value_does_not_crash_and_says_unset(tmp_path):
+    s = sess(tmp_path, J(op="create", kind="beam", params={}), J(op="modify", kind="beam", target="latest", changes={"load_n": 500}))
+    s.turn("보 만들어줘")
+    t = s.turn("하중을 500N으로 바꿔줘")
+    assert t.kind == "structure" and "하중(N) 없음→500" in t.reply or "하중(N) 200→500" in t.reply
