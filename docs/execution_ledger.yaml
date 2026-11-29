@@ -1,7 +1,15 @@
 # 실행 원장 — 상태: 정본(실행 상태). 정의는 docs/integration_jobs.yaml. 설명은 docs/development_system.md
 schema_version: 1
 kind: execution_ledger
-as_of_sha: aebeab2
+as_of_sha: ea1c3e8
+integration_owner:
+  name: Claude(채팅 개발 창)
+  role: 통합 책임자(제품 반영 담당)
+  since: 2026-11-30
+  merge_authority: 대표가 이 대화에서 병합을 승인했고 별도로 '대표만 병합'이라고 바꾼 지시는 없다. 통합 책임자는 병합 직전 head·기반·CI·충돌을 확인한 뒤 병합 커밋 방식(계보 유지)으로 병합한다
+  merge_log: 2026-11-30 #132·#139·#134·#135·#133·#136·#138·#141·#137·#121 병합 완료. 한 번에 한 PR씩 병합 직전 head·충돌·CI를 확인하고 병합 커밋 방식으로 진행. #133·#136·#137·#121은 충돌이 있어 그 PR 브랜치에 main을 병합해 풀고 CI 재통과 뒤 병합
+  system_blocks: []
+  scope: 정본 반영 순서 작성·병합 직전 확인·노트북 실행 SHA 고정·인수 흐름 확인·보존(Z:·Y:)과 독립 복원·인수를 막는 결함 수정. 새 기능 개발(화면 성능·구멍 판 FEM·AI 기능)은 별도 담당이 독립 브랜치에서 진행하고 공통 파일 변경은 이 담당을 거쳐 조정한다
 purpose: 작업별 실제 실행·증거 상태의 단일 기록. 작업의 정의·선행·인수 항목은 docs/integration_jobs.yaml이 정본이며 여기서 바꾸지 않는다. planned/owner=null은 정의 파일의 값이고 이 원장의 단계와 별개다.
 levels_meaning:
   code: 구현이 저장소에 병합됨
@@ -586,6 +594,123 @@ entries:
 # ---- 준비 묶음 대조 (ConT_Core_Preparation_v1, 기준 63ef66d, 2026-11-29) ----
 # 준비 묶음은 구현 입력 자료다. 묶음의 검사(verify_pack)·50개 인수 항목은 제품 시험 통과가 아니다(06 전부 not_run).
 # 이 목록은 기존 원장의 부록이며 별도 원장을 만들지 않는다. 상태: 구현 / 부분 구현 / 미구현 / 적용 불필요.
+- job_id: PC01
+  owner: Claude(채팅 개발 창) — 통합 책임자
+  prs:
+  - 142
+  branches:
+  - feat/physics-viewer-review
+  - feat/physics-cad-gmsh
+  changed_paths:
+  - src/cont/view/phys3d/cad.py
+  - src/cont/view/phys3d/cadgmsh.py
+  - src/cont/view/phys3d/chat.py
+  - src/cont/view/phys3d/session.py
+  - src/cont/view/phys3d/accept_cad.py
+  levels:
+    code:
+      state: partial
+      evidence:
+      - src/cont/view/phys3d/cadgmsh.py
+      - src/cont/view/phys3d/chat.py
+      - src/cont/view/phys3d/session.py
+      note: 검토 브랜치와 Draft PR #142에만 있다. 정본(main aa97683)에 병합되지 않았다
+    unit_test:
+      state: partial
+      evidence:
+      - tests/test_phys3d_gmsh.py
+      - tests/test_phys3d_chat.py
+      - tests/test_phys3d_session.py
+      note: Gmsh 경로 통과(노트북 ea1c3e8 91건). OCP 경로 22건은 보안 정책으로 건너뜀이며 통과로 세지 않는다
+    real_model:
+      state: partial
+      evidence:
+      - '보존 폴더 ConT_Physics_CAD_98e5239_20261130/ai_flow (gpt-oss:20b, 실행 SHA 98e5239dc8cc29055735aa585a0e1bf2be693fdf, 경로 비공개)'
+      - 'Z:·Y: 보존 폴더 ConT_Physics_CAD_98e5239_20261130 (38개 파일 목록·해시, 경로 비공개)'
+      note: 10단계 모두 통과는 98e5239 기준이다. 이후 SHA에서 다시 실행하지 않았고 취소·시간 초과는 실제 모델 흐름이 아니라 시험 훅으로만 확인했다
+    browser:
+      state: partial
+      evidence:
+      - '보존 폴더 ConT_Physics_CAD_98e5239_20261130/ai_flow (영상 2개, Chromium ANGLE RTX 5080, 경로 비공개)'
+      note: 98e5239 기준. Chrome이 아니라 Playwright Chromium이다
+    external_deploy:
+      state: none
+      evidence: []
+    user_acceptance:
+      state: none
+      evidence: []
+  blocker: ''
+  next_action: 정본 반영 순서(docs/physics_roadmap.md 3절)대로 선행 PR이 병합되면 #142의 base를 main으로 바꾸고 최종 diff 재확인. 이후 수정 SHA에서 실제 AI 흐름을 다시 실행해 새 증거로 기록
+- job_id: PC02
+  owner: Claude(채팅 개발 창) — 통합 책임자
+  prs:
+  - 142
+  branches:
+  - feat/physics-viewer-review
+  - feat/physics-cad-gmsh
+  changed_paths:
+  - src/cont/view/phys3d/cadgmsh.py
+  - src/cont/view/phys3d/accept_cad.py
+  levels:
+    code:
+      state: partial
+      evidence:
+      - src/cont/view/phys3d/cadgmsh.py
+      note: 면별 감김을 닫힌 표면 하나로 맞춰 포켓 바닥을 pocket.N.floor로 분류. 검토 브랜치(ea1c3e8)와 #142에만 있고 main 미반영. 필렛·모따기는 판의 직선 모서리만
+    unit_test:
+      state: partial
+      evidence:
+      - tests/test_phys3d_gmsh.py
+      note: 포켓 면 참조·수정 뒤 위치·STEP·세션 왕복 시험 추가. 노트북 ea1c3e8 회귀 91건 통과, 12단계 인수 통과
+    real_model:
+      state: none
+      evidence: []
+    browser:
+      state: none
+      evidence: []
+    external_deploy:
+      state: none
+      evidence: []
+    user_acceptance:
+      state: none
+      evidence: []
+  blocker: ''
+  next_action: 실제 AI 대화로 포켓 생성→화면 선택→치수 수정→복원 흐름을 새 SHA에서 실행(현재는 CAD·세션 수준 검사만 있음)
+- job_id: PC03
+  owner: Claude(채팅 개발 창) — 통합 책임자
+  prs:
+  - 142
+  branches:
+  - feat/physics-viewer-review
+  - feat/physics-cad-gmsh
+  changed_paths:
+  - tools/acceptance/verify_bundle.py
+  - tests/test_verify_bundle.py
+  levels:
+    code:
+      state: partial
+      evidence:
+      - tools/acceptance/verify_bundle.py
+      note: 검토 브랜치와 #142에만 있음
+    unit_test:
+      state: partial
+      evidence:
+      - tests/test_verify_bundle.py
+      note: 목록 파일 자기 제외·누락/변조/예상 밖 구분·덮어쓰기 거부 시험 5건
+    real_model:
+      state: none
+      evidence: []
+    browser:
+      state: none
+      evidence: []
+    external_deploy:
+      state: none
+      evidence: []
+    user_acceptance:
+      state: none
+      evidence: []
+  blocker: ''
+  next_action: 다음 묶음 종료부터 이 검증기로 보존 직후 Z:·Y:·복원 경로를 검사하고 결과를 새 파일로 남긴다(98e5239·ea1c3e8 보존본은 재검증 통과 기록 있음)
 prep_reconciliation:
   prep_package:
     name: ConT_Core_Preparation_v1
@@ -678,6 +803,10 @@ merge_block_record:
     known_cause: 모름. 안내문의 사유 분류만으로 저장소 권한 부족이나 브랜치 보호가 원인이라고 단정하지 않는다
     release_path: 확인된 해제 방법 없음. 대표가 직접 병합하거나, 실행 도구의 권한 설정이 바뀐 뒤 같은 명령을 한 번 시도
     note: 같은 세션에서 #120·#122~#130(10건)·#131 병합은 같은 방식으로 성공했다. 차단은 한 명령에 두 병합을 묶은 것과 관련이 있는지도 알 수 없다
+  - recorded_on: 2026-11-30
+    tool: Bash로 gh api PUT repos/concept-Physics-AI/cont-open/pulls/{n}/merge (merge_method=merge, sha=head). 한 번에 한 PR씩, 병합 직전 head·기반·mergeable_state·CI 확인
+    outcome: 거절 없음. #132·#139·#134·#135·#133·#136·#138·#141·#137·#121 병합 성공(대표 승인 범위, 별도의 '대표만 병합' 지시 없음)
+    note: 위 2026-11-29 차단은 사용자 승인 부족이 아니라 도구 권한 분류기의 거절이었고 오늘은 재현되지 않았다. 원인은 여전히 모른다. 이 기록은 지우지 않는다
 
 # ---- 병행 트랙 A·B·C (대표 2026-11-29 21:05 지시, 병행 개발 상세 명세 적용) ----
 # 기존 작업 ID에 붙이는 하위 범위다. 새 과제 목록이 아니다. 실제 작업자는 Claude 채팅 개발 창 하나라 "병행"은 수정 경로를 나눈 번갈아 진행이며 물리적 동시 실행이 아니다.
@@ -749,7 +878,7 @@ resume_checkpoint:
   last_results: '실제 gpt-oss 13단계(노트북 격리 포트, 22d83da): 1000N→0.148148mm, 500N→0.074074mm가 독립 해석 기준과 일치, 재시작 뒤 고정 버전 복원·과거 지점에서 이어 수정 분기·원본 보존 확인. 전체 시험은 최종 합성 SHA에서 다시 돌린 결과만 쓴다. 이전 수치 재사용 금지. 3.13 전체 916 통과 1 skip(#137 6131dad), 920 통과 1 skip(#138 593afb8). 샌드박스 Chrome에서 추가 프로젝트 FAB 담기·두 창 충돌 안내 유지·열기 확인(가짜 LLM). 모두 해당 SHA의 결과다.'
   next_ready_task: '조건 패널 + 자연어가 공유하는 변경 서비스(prepare_change/apply_change) 설계·구현. 소유 파일 studio_chat·studio_structure(통합 책임자)'
   blocked:
-  - {item: main 병합, reason: 실행 도구의 권한 분류기가 거절(원문은 merge_block_record), unblock: 대표가 직접 병합 또는 도구 권한 변경, meanwhile: 격리 검토 통합본 구성}
+  - {item: main 병합, reason: '2026-11-29 도구 권한 분류기 거절(원문은 merge_block_record). 2026-11-30 같은 경로로 #132~#141과 #121 병합에 성공했고 남은 병합은 #142와 원장 PR이다', unblock: 해제됨(원인 미확인), meanwhile: 해당 없음}
   - {item: Windows 파일 잠금 실행, reason: 샌드박스는 Linux, unblock: 노트북에서 pytest tests/test_fab_board.py 실행, meanwhile: 단일 writer 전제 유지}
   - {item: 실제 LLM·Chrome 13단계, reason: 실제 LLM은 노트북에서만 실행, unblock: 노트북 검토 포트 격리 실행}
   - {item: 자동 점검 예약 작업 복구, reason: Windows 권한 0x80070005, unblock: 관리자 권한으로 기존 작업 action만 수정}
