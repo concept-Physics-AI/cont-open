@@ -95,6 +95,11 @@ def test_llm_garbage_falls_back_to_rules():
     assert r["ok"] is False and r["engine"]["failed"] and "대체하지 않았" in r["reply"]
 
 
+def _need_cad():
+    if not chat.cad.available():
+        __import__("pytest").skip("CAD 엔진(OCP) 없음 — CAD 인수로 인정하지 않음")
+
+
 def test_hole_is_cad_and_not_marked_analyzable():
     pytest = __import__("pytest")
     if not chat.cad.available():
@@ -107,6 +112,7 @@ def test_hole_is_cad_and_not_marked_analyzable():
 
 
 def test_hole_needs_diameter_and_bad_position_rejected():
+    _need_cad()
     r = chat.handle("판에 구멍을 뚫어줘", HEAT)
     assert r["pending"]["op"] == "hole" and r["changes"] == []
     r2 = chat.handle("12", {**HEAT, "pending": r["pending"]})
@@ -156,11 +162,6 @@ def test_status_separates_shape_support_calc_accuracy_reality():
     st = r["evidence"]["status"]
     assert set(st) == {"형상 생성", "해석 지원", "계산 성공", "정확도 검증", "현실 검증"}
     assert st["현실 검증"].startswith("미수행")
-
-
-def _need_cad():
-    if not chat.cad.available():
-        __import__("pytest").skip("CAD 엔진(OCP) 없음")
 
 
 def test_fillet_chamfer_pocket_step_by_conversation_are_real_cad_ops():
