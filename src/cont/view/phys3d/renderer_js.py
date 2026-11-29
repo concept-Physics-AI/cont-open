@@ -22,6 +22,7 @@ void main(){vec3 p=a_pos;if(u_pass>1.5&&u_pass<2.5)p+=normalize(a_snrm)*u_outlin
  gl_Position=u_vp*vec4(p,1.0);}`;
 const FS=`precision highp float;varying vec3 v_wp;varying vec3 v_n;varying vec4 v_misc;
 uniform sampler2D u_cmap;uniform sampler2D u_fld;uniform float u_fmode;uniform vec4 u_fdom;uniform vec3 u_cam;uniform vec3 u_light;
+uniform vec3 u_lbase;uniform vec4 u_look;uniform float u_dmode;uniform float u_exp;uniform vec3 u_ltint;
 uniform vec4 u_clip;uniform float u_clipon;uniform float u_pass;uniform float u_selpart;uniform vec3 u_selcol;uniform float u_alpha;uniform vec3 u_ghost;uniform float u_floorPass;uniform vec3 u_target;
 vec3 fieldColor(vec3 p){vec2 uv=p.xz*u_fdom.zw+u_fdom.xy;float v=texture2D(u_fld,clamp(uv,0.0,1.0)).r;return texture2D(u_cmap,vec2(clamp(v,0.0,1.0),0.5)).rgb;}
 vec3 base(float m){if(m<0.5)return vec3(0.16,0.27,0.43);if(m<1.5)return vec3(0.36,0.40,0.46);if(m<2.5)return vec3(0.10,0.62,0.62);return vec3(0.6,0.6,0.62);}
@@ -43,12 +44,16 @@ void main(){
  vec3 V=normalize(u_cam-v_wp);vec3 N=normalize(v_n);float m=v_misc.y;vec3 col;
  if(!gl_FrontFacing){
   vec3 d=normalize(v_wp-u_cam);float den=dot(u_clip.xyz,d);float t=(u_clip.w-dot(u_clip.xyz,u_cam))/(abs(den)<1e-6?1e-6:den);vec3 q=u_cam+d*t;
-  vec3 c;if(u_fmode>0.5&&m<0.5)c=fieldColor(q);else c=vec3(0.80,0.87,0.93);
+  vec3 c;if(u_fmode>0.5&&u_dmode>0.5&&m<0.5)c=fieldColor(q);else c=vec3(0.80,0.87,0.93);
   float h=step(0.5,fract((q.x+q.y+q.z)/6.0));c*=0.94+0.06*h;
   vec3 Nc=normalize(u_clip.xyz);float nl=max(dot(Nc,normalize(u_light)),0.0)*0.12+0.9;gl_FragColor=vec4(c*nl,1.0);return;}
  vec3 b=base(m);float metal=m<0.5?0.85:(m<1.5?0.6:0.15);float rough=m<0.5?0.32:0.45;
- if(u_fmode>0.5&&m<0.5){b=fieldColor(v_wp);metal=0.12;rough=0.6;}
- col=shade(b,N,V,metal,rough);
+ if(m<0.5){b=u_lbase;metal=u_look.x;rough=u_look.y;float pt=u_look.z;
+  if(pt>0.5&&pt<1.5){float s=fract(sin(floor(v_wp.z*6.0)*12.9898)*43758.5453);b*=0.93+0.14*s;rough=clamp(rough+0.12*s,0.0,1.0);}
+  else if(pt>1.5&&pt<2.5){b*=0.96+0.04*sin(length(v_wp.xz)*9.0);}
+  else if(pt>2.5){float n=fract(sin(dot(floor(v_wp.xz*3.0),vec2(12.9898,78.233)))*43758.5453);b*=0.985+0.03*n;}}
+ if(u_fmode>0.5&&u_dmode>0.5&&m<0.5){vec3 f=fieldColor(v_wp);if(u_dmode>1.5){b=mix(b,f,0.62);}else{b=f;metal=0.12;rough=0.6;}}
+ col=shade(b,N,V,metal,rough)*u_ltint*u_exp;
  if(abs(v_misc.x-u_selpart)<0.5){float fr=pow(1.0-max(dot(N,V),0.0),2.0);col=mix(col,u_selcol,0.06+0.22*fr);}
  gl_FragColor=vec4(col,1.0);}`;
 
@@ -84,10 +89,10 @@ class Viewer{
   if(!gl){this.ok=false;return}this.ok=true;this.gl=gl;gl.getExtension('OES_standard_derivatives');
   this.prog=this.link(VS,FS);this.loc={};
   for(const n of['a_pos','a_nrm','a_snrm','a_misc'])this.loc[n]=gl.getAttribLocation(this.prog,n);
-  this.U={};for(const n of['u_vp','u_pass','u_outline','u_light','u_floor','u_jit','u_cmap','u_fld','u_fmode','u_fdom','u_cam','u_clip','u_clipon','u_selpart','u_selcol','u_alpha','u_ghost','u_target'])this.U[n]=gl.getUniformLocation(this.prog,n);
+  this.U={};for(const n of['u_vp','u_pass','u_outline','u_light','u_floor','u_jit','u_cmap','u_fld','u_fmode','u_fdom','u_cam','u_clip','u_clipon','u_selpart','u_selcol','u_alpha','u_ghost','u_target','u_lbase','u_look','u_dmode','u_exp','u_ltint'])this.U[n]=gl.getUniformLocation(this.prog,n);
   this.cmapTex=gl.createTexture();this.fldTex=gl.createTexture();this.setRamp('viridis');this.setField(new Uint8Array([0]),1,1,false);
   this.meshes=[];this.ghost=null;this.cam={az:-0.62,el:0.42,dist:900,t:[200,0,0],fov:0.62};this.light=norm([-0.5,0.85,0.55]);
-  this.floorY=0;this.fmode=0;this.fdom=[0,0,1,1];this.clip={on:false,axis:0,pos:0,flip:false};this.selPart=-1;this.shadow=true;this.edges=true;this.hov=null;
+  this.look={base:[0.16,0.27,0.43],metal:0.85,rough:0.32,pattern:0};this.dmode=1;this.exposure=1;this.tint=[1,1,1];this.floorY=0;this.fmode=0;this.fdom=[0,0,1,1];this.clip={on:false,axis:0,pos:0,flip:false};this.selPart=-1;this.shadow=true;this.edges=true;this.hov=null;
   this.frames=0;this.dirty=true;this.ft=[];this.bind();this.loop()}
  link(vs,fs){const gl=this.gl,mk=(t,s)=>{const sh=gl.createShader(t);gl.shaderSource(sh,s);gl.compileShader(sh);if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(sh));return sh};
   const p=gl.createProgram();gl.attachShader(p,mk(gl.VERTEX_SHADER,vs));gl.attachShader(p,mk(gl.FRAGMENT_SHADER,fs));gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(p));return p}
@@ -100,6 +105,9 @@ class Viewer{
    edge:m.edges.length?{n:m.edges.length/4,pos:mk(this.edgeArr(m.edges,0)),misc:mk(this.edgeArr(m.edges,1))}:null}}
  edgeArr(e,which){const n=e.length/8,o=[];for(let i=0;i<n;i++){const p=e.subarray(8*i,8*i+8);if(which===0)o.push(p[0],p[1],p[2],p[4],p[5],p[6]);else o.push(p[3],0,0,0,p[7],0,0,0)}return new Float32Array(o)}
  setMeshes(list){this.meshes=list.map(m=>this.upload(m));this.pickList=list;this.dirty=true}
+ setLook(l){this.look={base:l.base,metal:l.metal,rough:l.rough,pattern:l.pattern};this.dirty=true}
+ setLight(l){this.light=norm(l.dir);this.tint=l.tint;this.exposure=l.exposure;this.dirty=true}
+ setDisplay(d){this.dmode=d==='real'?0:(d==='overlay'?2:1);this.dirty=true}
  setGhost(m,color,alpha){this.ghost=m?{g:this.upload(m),color,alpha}:null;this.dirty=true}
  resize(){const d=Math.min(devicePixelRatio||1,2),w=Math.max(2,Math.round(this.cv.clientWidth*d)),h=Math.max(2,Math.round(this.cv.clientHeight*d));if(this.cv.width!==w||this.cv.height!==h){this.cv.width=w;this.cv.height=h;this.dirty=true}}
  eye(){const c=this.cam;return[c.t[0]+c.dist*Math.cos(c.el)*Math.sin(c.az),c.t[1]+c.dist*Math.sin(c.el),c.t[2]+c.dist*Math.cos(c.el)*Math.cos(c.az)]}
@@ -111,7 +119,7 @@ class Viewer{
   gl.useProgram(this.prog);const VP=this.vp(),e=this.eye(),U=this.U;gl.uniformMatrix4fv(U.u_vp,false,VP);gl.uniform3fv(U.u_cam,e);gl.uniform3fv(U.u_light,this.light);gl.uniform1f(U.u_floor,this.floorY);
   const cp=this.clipPlane();gl.uniform4fv(U.u_clip,cp);gl.uniform1f(U.u_clipon,this.clip.on?1:0);gl.uniform1f(U.u_fmode,this.fmode);gl.uniform4fv(U.u_fdom,this.fdom);
   gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,this.cmapTex);gl.uniform1i(U.u_cmap,0);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,this.fldTex);gl.uniform1i(U.u_fld,1);
-  gl.uniform1f(U.u_selpart,this.selPart);gl.uniform3fv(U.u_selcol,[1.0,0.55,0.1]);gl.uniform1f(U.u_alpha,1);
+  gl.uniform3fv(U.u_lbase,this.look.base);gl.uniform4fv(U.u_look,[this.look.metal,this.look.rough,this.look.pattern,0]);gl.uniform1f(U.u_dmode,this.dmode);gl.uniform1f(U.u_exp,this.exposure);gl.uniform3fv(U.u_ltint,this.tint);gl.uniform1f(U.u_selpart,this.selPart);gl.uniform3fv(U.u_selcol,[1.0,0.55,0.1]);gl.uniform1f(U.u_alpha,1);
   gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.disable(gl.CULL_FACE);gl.disable(gl.BLEND);
   const bb=this.bb||[0,0,0,1,1,1],span=Math.max(bb[3]-bb[0],bb[5]-bb[2],bb[4]-bb[1]);
   // 바닥(옅은 원형 페이드)

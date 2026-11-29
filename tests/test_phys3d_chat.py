@@ -215,3 +215,26 @@ def test_change_explanation_uses_recorded_numbers():
 
 def test_prompt_lists_standard_units_and_examples():
     assert "load_n=하중(N)" in chat.SYSTEM_PROMPT and "ask change" in chat.SYSTEM_PROMPT and "scale" in chat.SYSTEM_PROMPT.split("예시:")[1]
+
+
+def test_look_commands_are_display_only_and_ordered():
+    r = chat.handle("도장 금속으로 보여줘", {"kind": "beam"}, None)
+    assert r["ok"] and r["ui"]["look"] == {"look": "painted_metal"} and r["payload"] is None and not r["changes"]
+    i = [r["reply"].index(k) for k in ("바뀐 것", "화면 반영", "다시 계산", "근거")]
+    assert i == sorted(i) and "필요 없습니다" in r["reply"]
+    r2 = chat.handle("실물 보기로 바꿔줘", {"kind": "beam"}, None)
+    assert r2["ui"]["look"] == {"dmode": "real"}
+    r3 = chat.handle("작업장 조명으로", {"kind": "beam"}, None)
+    assert r3["ui"]["look"] == {"light": "workshop"}
+    assert chat.handle("고무로 보여줘", {"kind": "beam"}, None)["ui"]["look"] == {"look": "rubber"}
+    assert chat.handle("하중 500N", {"kind": "beam"}, None).get("ui", {}).get("look") is None
+
+
+def test_look_rejects_unknown_value_from_model():
+    class P:
+        name, model = "x", "m"
+        def complete(self, msgs):
+            from types import SimpleNamespace
+            return SimpleNamespace(text='{"physics":{"actions":[{"op":"look","appearance":"gold_plated"}]}}')
+    r = chat.handle("금도금으로", {"kind": "beam"}, P())
+    assert r["ok"] is False and "고를 수 있습니다" in r["reply"]

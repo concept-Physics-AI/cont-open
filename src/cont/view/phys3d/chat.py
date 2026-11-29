@@ -15,7 +15,7 @@ import tempfile
 import time
 from typing import Any, Mapping
 
-from cont.view.phys3d import cad, cadjob, data
+from cont.view.phys3d import cad, cadjob, data, look
 from cont.view.phys3d.data import ViewerDataError
 
 # 파라미터: (표시 이름, 표준 단위, {입력 단위: 표준 단위 환산})
@@ -68,6 +68,7 @@ SYSTEM_PROMPT = (
     '{"op":"hole","d":지름mm,"x":mm,"y":mm} (x,y 생략하면 판 가운데) · {"op":"edit_hole","index":구멍번호,"d":mm,"x":mm,"y":mm} · '
     '{"op":"ask","topic":"max_location|why_slow|evidence|result|change"} (result=계산 결과·최대 처짐, change=직전 조건 변경의 이유와 결과 변화) · {"op":"show","view":"section|compare|graph|struct|field"} · '
     '{"op":"fillet","edges":[모서리참조],"r":mm} · {"op":"chamfer","edges":[모서리참조],"d":mm} · {"op":"pocket","d":mm,"x":mm,"y":mm,"depth":mm} (막힌 원형 포켓) · {"op":"step","side":"x0|x1","width":mm,"height":mm} (윗면 한쪽 끝 단차) · {"op":"edit_feature","index":연산번호,"r|d|depth|width|height":mm} · '
+    '{"op":"look","appearance":외형,"display":"real|analysis|overlay","lighting":조명} (화면 표현만 바꾸며 다시 계산하지 않는다; 외형=' + "|".join(look.LOOKS) + ', 조명=' + "|".join(look.LIGHTS) + ') · '
     '{"op":"compare_geometry"} (이전 형상과 비교) · {"op":"export_step"} · {"op":"compare_material","material":M} · {"op":"switch","kind":"beam|heat"} · '
     '{"op":"need","text":"되물을 한국어 한 문장"} · {"op":"unsupported","reason":"한국어 한 문장"}. '
     "허용 P(표준 단위): " + _unit_table() + "; heat의 material=steel|aluminum|copper|glass. "
@@ -77,6 +78,7 @@ SYSTEM_PROMPT = (
     "사용자가 말한 숫자·단위만 쓰고, 말하지 않은 값은 만들거나 추측하지 말고 need로 한 번만 묻는다. 이미 state에 확정된 값은 다시 묻지 않는다. "
     "'이 하중/이 구멍' 같은 지시어는 selection을 보고 대상을 정한다(구멍이 여러 개인데 selection이 없으면 need). "
     "숫자 계산 결과나 물리 설명은 쓰지 않는다. 응력·안전율·수명·진동·대류(공기 냉각)는 op=unsupported로 둔다. "
+    "양 끝 단순 지지는 기본 조건이라 별도 action이 필요 없으니 나머지 값(하중·위치)만 set으로 만든다. actions를 빈 목록으로 두지 않는다. "
     "예시: " + " ".join(f"[{t} → {json.dumps({'physics': {'actions': a}}, ensure_ascii=False)}]" for t, a in _EXAMPLES)
 )
 _NUM = r"(-?\d+(?:\.\d+)?)"
@@ -110,6 +112,9 @@ def rules_parse(text: str, state: Mapping[str, Any]) -> list[dict[str, Any]]:
     for kws, why in UNSUPPORTED:
         if any(k in t for k in kws):
             return [{"op": "unsupported", "reason": why}]
+    lk, dm, lt = look.find(look.LOOKS, t), look.find(look.DISPLAYS, t), look.find(look.LIGHTS, t)
+    if (lk or dm or lt) and re.search(r"보여|보이|바꿔|해줘|보기|로 |으로 |조명|외형|질감", t) and not re.search(r"\d\s*(mm|cm|N|kN|MPa|GPa|°C|도)\b", t):
+        return [{"op": "look", **({"appearance": lk} if lk else {}), **({"display": dm} if dm else {}), **({"lighting": lt} if lt else {})}]
     if re.search(r"(바뀐|변경|달라진|줄인|늘린).{0,8}(이유|원인|결과)|결과.{0,3}변화|변화.{0,6}설명", t):
         return [{"op": "ask", "topic": "change"}]
     if re.search(r"STEP|스텝|step", t) and re.search(r"저장|내보|만들|파일|뽑", t):
@@ -383,7 +388,7 @@ def _hole_clause(c: str, kind: str, sel: Mapping[str, Any], state: Mapping[str, 
 
 
 # ---------------------------------------------------------------- LLM 경로(cont.llm 어댑터만 사용)
-ALLOWED_OPS = {"set", "scale", "ask", "show", "compare_material", "switch", "unsupported", "hole", "edit_hole", "compare_geometry", "export_step", "need", "fillet", "chamfer", "pocket", "step", "edit_feature"}
+ALLOWED_OPS = {"look", "set", "scale", "ask", "show", "compare_material", "switch", "unsupported", "hole", "edit_hole", "compare_geometry", "export_step", "need", "fillet", "chamfer", "pocket", "step", "edit_feature"}
 CALL_LOG: list[dict[str, Any]] = []
 
 
@@ -639,6 +644,18 @@ def handle(text: str, state: Mapping[str, Any], provider: Any = None) -> dict[st
                 reply.append(f"{what}을(를) 실제 CAD 연산으로 적용했습니다(유효·부피 {_fmt(v['volume_mm3'])} mm³, 형상 {r['version']}, 계산 위치 {_where(r)}). 화면의 3D 메시는 이 솔리드에서 만들어지며 계산 격자와는 별개입니다. "
                              + "; ".join(support_check("heat", holes, features=feats)["reasons"]) + ". 기존 계산 결과는 이전 형상의 결과로 남겨 두었습니다.")
                 ui["geometry_changed"] = True
+            elif op == "look":
+                new = {k: a[k] for k, tbl in (("appearance", look.LOOKS), ("display", look.DISPLAYS), ("lighting", look.LIGHTS)) if a.get(k) in tbl}
+                bad = [k for k in ("appearance", "display", "lighting") if a.get(k) and k not in new]
+                if bad or not new:
+                    raise ViewerDataError("화면 표현은 외형(" + ", ".join(look.LOOKS) + "), 표시(" + ", ".join(look.DISPLAYS) + "), 조명(" + ", ".join(look.LIGHTS) + ") 중에서 고를 수 있습니다.")
+                names = [f"외형 '{look.LOOKS[new['appearance']]['label']}'" if "appearance" in new else None, f"표시 '{look.DISPLAYS[new['display']]['label']}'" if "display" in new else None,
+                         f"조명 '{look.LIGHTS[new['lighting']]['label']}'" if "lighting" in new else None]
+                reply.append("바뀐 것: " + ", ".join(n for n in names if n) + ".\n화면 반영: 같은 형상·같은 카메라에서 " + ("색과 광택·질감만" if "appearance" in new or "lighting" in new else "표시 방식만") + " 달라집니다. 선택·단면·시점은 그대로입니다.\n"
+                             "다시 계산: 필요 없습니다(치수·물리 재질·조건이 그대로라 계산 값은 이전과 같습니다).\n근거: 외형은 화면 표현 값이며 계산에 쓰는 물리 재질(탄성계수·열확산계수)과 별개입니다."
+                             + ("\n※ 유리는 반투명 합성이 아니라 반사 중심 표현입니다." if new.get("appearance") == "glass" else "")
+                             + ("\n※ 해석 보기·겹쳐 보기의 색은 계산 결과가 있을 때만 나타납니다." if new.get("display") in ("analysis", "overlay") else ""))
+                ui["look"] = {{"appearance": "look", "display": "dmode", "lighting": "light"}[k]: v for k, v in new.items()}
             elif op == "compare_geometry":
                 if holes == prev_holes and not state.get("prev_holes") and not state.get("holes"):
                     reply.append("비교할 이전 형상이 아직 없습니다. 형상을 한 번 바꾼 뒤 말씀해 주세요.")

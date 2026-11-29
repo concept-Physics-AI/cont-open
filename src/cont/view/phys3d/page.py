@@ -80,15 +80,18 @@ HTML = """<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name=
   <h2>표시 설정 (계산값은 바뀌지 않음)</h2>
   <div id="scalerow"><label>변형 표시 확대 배율 <span class="row"><input id="scale" type="range" min="0" max="6" step="0.05" value="4.5"><b id="scaleval"></b></span></label><div class="row"><button id="scaleauto">자동</button><button id="scale1">×1 (실제)</button></div><div class="note" id="scaleinfo"></div></div>
   <div id="exprow"><label>부품 분해(표시용) <input id="explode" type="range" min="0" max="1.5" step="0.05" value="0"></label></div>
+  <label class="i">외형 <select id="lookSel" aria-label="화면 외형(계산 재질과 별개)"></select></label><label class="i">표시 <select id="dmodeSel" aria-label="표시 방식"></select></label><label class="i">조명 <select id="lightSel" aria-label="조명"></select></label>
   <label class="i"><input type="checkbox" id="clipon"> 단면 사용</label><label>단면 축 <select id="axis"></select></label><label>단면 위치 <input id="cpos" type="range" min="0" max="1" step="0.005" value="0.5"></label><label class="i"><input type="checkbox" id="cflip"> 반대쪽 제거</label><div class="note" id="clipinfo"></div>
   <label class="i"><input type="checkbox" id="shadow" checked> 그림자</label><label class="i"><input type="checkbox" id="edges" checked> 모서리선</label><div class="note">GL: <span id="glinfo"></span></div></details>
 </aside></div>
 <div id="nogl" hidden>이 브라우저에서는 WebGL을 쓸 수 없어 3D를 그리지 못합니다.</div>
 <script type="application/json" id="mats">__MATS__</script>
+<script type="application/json" id="looks">__LOOKS__</script>
 <script>""" + RENDERER_JS + APP_JS + """
 document.addEventListener('DOMContentLoaded',()=>{document.getElementById('fitbtn').onclick=()=>window.__phys.V1.fit(window.__phys.V1.bb);});
 </script></body></html>"""
 
 
 def page() -> str:
-    return HTML.replace("__MATS__", json.dumps(MATERIALS, ensure_ascii=False))
+    from cont.view.phys3d import look
+    return HTML.replace("__MATS__", json.dumps(MATERIALS, ensure_ascii=False)).replace("__LOOKS__", json.dumps(look.public(), ensure_ascii=False))

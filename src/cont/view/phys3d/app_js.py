@@ -112,7 +112,7 @@ function setTab(t){S.tab=t;for(const b of document.querySelectorAll('#tabs butto
  if(t==='section'){S.clip.on=true}else if(S.tab!=='section'){S.clip.on=$('clipon').checked&&t!=='struct'?S.clip.on:(t==='section')}
  if(t!=='section'&&!$('clipon').checked)S.clip.on=false;if(t==='section'){$('clipon').checked=true}
  layout();if(S.kind==='heat'&&t==='compare'&&!S.dataB)loadB();rebuild(true);requestAnimationFrame(()=>{V1.fit(V1.bb);if(V2){V2.cam=Object.assign({},V1.cam);V2.dirty=true}})}
-function layout(){const two=S.kind==='heat'&&S.tab==='compare';$('vp').classList.toggle('two',two);$('cv2wrap').hidden=!two;if(two&&!V2){V2=new window.PhysViewer($('cv2'),{onCamera:()=>{}})}
+function layout(){const two=S.kind==='heat'&&S.tab==='compare';$('vp').classList.toggle('two',two);$('cv2wrap').hidden=!two;if(two&&!V2){V2=new window.PhysViewer($('cv2'),{onCamera:()=>{}});applyLookSet()}
  if(V1)V1.o.onCamera=()=>{if(V2&&two){V2.cam=Object.assign({},V1.cam);V2.dirty=true}};requestAnimationFrame(()=>{V1&&(V1.dirty=true);V2&&(V2.dirty=true)})}
 async function loadB(){try{const p=Object.assign({},P.heat,{material:S.B.material});const d=await solve('heat',p,'B');S.dataB=d;rebuild(true)}catch(e){if(!e.stale)setStatus(e.message,'err')}}
 function setFrame(f,fromPlay){const n=S.data.time.times.length-1;S.frame=Math.max(0,Math.min(n,f));$('seek').value=S.frame;$('tread').textContent='t = '+fmt(S.data.time.times[S.frame],5)+' s · 프레임 '+S.frame+' / '+n;
@@ -176,18 +176,22 @@ async function send(text){text=(text||'').trim();if(!text)return;addMsg('u',text
   if(!r.ok){addMsg('e',j.error||'요청을 처리하지 못했습니다');return}await applyChat(j)}
  catch(e){addMsg('e','대화 서버에 연결하지 못했습니다: '+e.message)}finally{if(my===CH.seq)$('chatsend').disabled=false}}
 async function saveSession(){try{const st={kind:S.kind,params:P,sources:CH.src,holes:CH.holes,features:CH.features,prev_holes:CH.prev,prev_features:CH.prevF,pending:CH.pending,messages:CH.log,
- view:{tab:S.tab,sel_ref:(S.partRef&&S.partRef[S.sel])||null,cam:V1&&V1.cam,frame:S.frame}};
+ view:{look:Object.assign({},VIEWSET),tab:S.tab,sel_ref:(S.partRef&&S.partRef[S.sel])||null,cam:V1&&V1.cam,frame:S.frame}};
  const r=await fetch('/api/session',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:CH.sid,state:st})});const j=await r.json();if(r.ok){CH.sid=j.id;history.replaceState(null,'','?session='+j.id);$('sessid').textContent='세션 '+j.id.slice(0,8)}}catch(e){}}
 async function restoreSession(id){try{const r=await fetch('/api/session?id='+encodeURIComponent(id));const j=await r.json();if(!r.ok)throw new Error(j.error);const st=j.state;
  CH.sid=id;CH.log=[];$('msgs').innerHTML='';for(const m of st.messages||[])addMsg(m.cls,m.text,m.small,false);
  for(const k of ['beam','heat'])if(st.params&&st.params[k])P[k]=Object.assign(P[k]||{},st.params[k]);
  await setKind(st.kind);CH.src=st.sources||CH.src;CH.holes=st.holes||[];CH.features=st.features||[];CH.prev=st.prev_holes||[];CH.prevF=st.prev_features||[];CH.pending=st.pending||null;if(st.kind==='heat'&&(CH.holes.length||CH.features.length))await loadCad();
- if(st.view&&st.view.tab)setTab(st.view.tab);if(st.view&&st.view.cam&&V1){Object.assign(V1.cam,st.view.cam);V1.dirty=true}
+ if(st.view&&st.view.look)applyLookSet(st.view.look);if(st.view&&st.view.tab)setTab(st.view.tab);if(st.view&&st.view.cam&&V1){Object.assign(V1.cam,st.view.cam);V1.dirty=true}
  const rc=st.restore_check||{};for(const m of rc.messages||[])addMsg('a',m);
  addMsg('a','저장된 세션('+id.slice(0,8)+')을 복원했습니다. 형상 '+(rc.shape||'해당 없음')+' · 선택 '+(rc.selection||'없음')+'. 계산 결과 수치는 저장하지 않고 입력 조건으로 다시 계산했습니다.');
  const ref=st.view&&st.view.sel_ref;if(ref&&rc.selection==='유효'&&S.partRef){const nid=Object.keys(S.partRef).find(k=>S.partRef[k]===ref);if(nid){S.sel=+nid;V1.selPart=+nid;V1.dirty=true;paintSel()}}}catch(e){addMsg('e','세션을 복원하지 못했습니다: '+e.message)}}
 function holesQ(h){return h.map(x=>x.d+':'+x.x+':'+x.y).join(',')}
 function geomQS(h,f){const q=P.heat;return new URLSearchParams({kind:'plate',lx:q.lx,ly:q.ly,thickness:q.thickness,holes:holesQ(h),features:JSON.stringify(f||[])})}
+const VIEWSET={look:'default',dmode:'analysis',light:'studio'};
+function applyLookSet(v){Object.assign(VIEWSET,v||{});const L=window.LOOKS;if(!L||!V1)return;V1.setLook(L.looks[VIEWSET.look]||L.looks.default);V1.setLight(L.lights[VIEWSET.light]||L.lights.studio);V1.setDisplay(VIEWSET.dmode);
+ for(const[id,k]of[['lookSel','look'],['dmodeSel','dmode'],['lightSel','light']]){const e=$(id);if(e)e.value=VIEWSET[k]}if(V2){V2.setLook(L.looks[VIEWSET.look]||L.looks.default);V2.setLight(L.lights[VIEWSET.light]||L.lights.studio);V2.setDisplay(VIEWSET.dmode)}}
+function initLookUi(){window.LOOKS=JSON.parse($('looks').textContent);const L=window.LOOKS;for(const[id,t,k]of[['lookSel','looks','look'],['dmodeSel','displays','dmode'],['lightSel','lights','light']]){const e=$(id);e.innerHTML=Object.entries(L[t]).map(([n,v])=>'<option value="'+n+'">'+v.label+'</option>').join('');e.onchange=()=>{applyLookSet({[k]:e.value});saveSession()}}applyLookSet()}
 const JOB={seq:0,cur:null,where:null};
 function whereTxt(w){return !w?'알 수 없음':w.where==='local'?'이 PC':'원격 CAD 계산 환경('+(w.host||'?')+')'}
 function jobBar(st,txt,retry){const b=$('jobbar');if(!b)return;b.hidden=false;b.dataset.state=st;b.innerHTML='';const t=document.createElement('span');t.textContent=txt;b.appendChild(t);
@@ -215,12 +219,12 @@ async function applyChat(j){addMsg(j.ok?'a':'e',j.reply,(j.engine.label||'')+(j.
  if(j.kind!==S.kind){P[j.kind]=Object.assign({},P[j.kind],j.params);CH.src[j.kind]=j.sources;await setKind(j.kind)}
  else if(j.payload){P[S.kind]=Object.assign(P[S.kind],j.params);CH.src[S.kind]=j.sources;fillConditions();applyData(j.payload)}
  else{CH.src[S.kind]=j.sources||CH.src[S.kind];if(j.evidence){S.data.evidence=j.evidence;paintEvidence()}}
- const u=j.ui||{};if(S.kind==='heat'&&(u.geometry_changed||((CH.holes.length||CH.features.length)&&!S.cadMesh)))await loadCad();if(u.compare_geometry)showPrev();if(u.graphs)$('graphsBox').open=true;
+ const u=j.ui||{};if(u.look)applyLookSet(u.look);if(S.kind==='heat'&&(u.geometry_changed||((CH.holes.length||CH.features.length)&&!S.cadMesh)))await loadCad();if(u.compare_geometry)showPrev();if(u.graphs)$('graphsBox').open=true;
  if(u.b_material){S.B.material=u.b_material;$('bmat').value=u.b_material}
  if(u.view){if(S.kind==='heat'&&u.view==='compare'&&!S.dataB){setTab('compare');await loadB()}else setTab(u.view)}
  if((u.asks||[]).length){S.marker=true;rebuild(true);if(S.kind==='beam'&&S.data.results.deflection)S.probe=S.data.results.deflection.max_at_x_mm;paintGraphs()}
  $('msgs').scrollTop=1e9;saveSession()}
-function boot(){window.MATS=JSON.parse($('mats').textContent);V1=new window.PhysViewer($('cv'),{onPick,onHover,measure:true});window.__phys={S,get V1(){return V1},get V2(){return V2},solveMs:()=>lastSolveMs,CH,JOB,loadCad,setKind,cancelJob};
+function boot(){window.MATS=JSON.parse($('mats').textContent);V1=new window.PhysViewer($('cv'),{onPick,onHover,measure:true});initLookUi();window.__phys={S,get V1(){return V1},get V2(){return V2},solveMs:()=>lastSolveMs,VIEWSET,applyLookSet,CH,JOB,loadCad,setKind,cancelJob};
  if(!V1.ok){$('nogl').hidden=false;return}$('glinfo').textContent=V1.glInfo();
  for(const b of document.querySelectorAll('#cases button'))b.onclick=()=>setKind(b.dataset.kind);
  for(const b of document.querySelectorAll('[data-cam]'))b.onclick=()=>{V1.preset(b.dataset.cam)};
