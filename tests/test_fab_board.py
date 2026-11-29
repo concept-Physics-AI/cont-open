@@ -139,3 +139,20 @@ def test_http_pin_survives_restart_shows_newer_version_and_repin_is_explicit(tmp
         assert st == 500 and "손상" in err["error"] and (tmp_path / "fab_board.json").read_text() == "{broken"
     finally:
         srv2.shutdown()
+
+
+def test_flux_point_restores_beam_branch_after_restart(tmp_path):
+    """기존 FLUX 저장 지점: 하중 1000N 계산 지점에서 저장 → 500N으로 수정 → 서버 재시작 → 지점 복원 → 다음 수정은 저장한 version에서 이어지고 500N 결과는 보존된다."""
+    R = [J(op="create", kind="beam", params={"length": 400, "width": 20, "depth": 30, "load_n": 1000}),
+         J(op="calculate", kind="beam", target="latest", conditions={"load_n": 1000, "youngs_modulus_mpa": 200000}),
+         J(op="modify", kind="beam", target="latest", changes={"load_n": 500}), J(op="modify", kind="beam", target="latest", changes={"load_n": 800})]
+    s = sc.StudioSession(Canned(*R), root=tmp_path, generator=NoGen())
+    s.turn("길이 400mm 폭 20mm 깊이 30mm 보, 중앙에 1000N")
+    v2 = s.turn("하중 1000N, 탄성계수 200000MPa로 계산해줘").data["structure"]
+    pt = s.save_point("하중 1000N 계산 지점", None, None, 0.0)
+    v3 = s.turn("하중을 500N으로 바꿔줘").data["structure"]
+    s2 = sc.StudioSession(Canned(*R[3:]), root=tmp_path, generator=NoGen())           # 서버 재시작
+    s2.resume(pt["id"])
+    v4 = s2.turn("하중을 800N으로 바꿔줘").data["structure"]
+    assert v4["parent"] == v2["id"] and v4["params"]["load_n"] == 800.0
+    assert s2.result(v3["id"])["params"]["load_n"] == 500.0                            # 이전 결과 보존
