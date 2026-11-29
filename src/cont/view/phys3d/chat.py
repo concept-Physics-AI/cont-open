@@ -59,6 +59,8 @@ _EXAMPLES = (
     ("이 하중을 반으로 줄여줘", [{"op": "scale", "param": "load_n", "factor": 0.5}]),
     ("계산해줘 / 최대 처짐은?", [{"op": "ask", "topic": "result"}]),
     ("하중이 바뀐 이유와 결과 변화를 설명해줘", [{"op": "ask", "topic": "change"}]),
+    ("가로 100mm 세로 60mm 두께 10mm 판을 만들어줘", [{"op": "switch", "kind": "heat"}, {"op": "set", "param": "lx", "value": 100, "unit": "mm"}, {"op": "set", "param": "ly", "value": 60, "unit": "mm"}, {"op": "set", "param": "thickness", "value": 10, "unit": "mm"}]),
+    ("판 길이를 120mm로 늘려줘", [{"op": "set", "param": "lx", "value": 120, "unit": "mm"}]),
     ("판 가운데에 지름 10mm 구멍을 뚫어줘", [{"op": "switch", "kind": "heat"}, {"op": "hole", "d": 10}]),
 )
 SYSTEM_PROMPT = (
@@ -74,7 +76,7 @@ SYSTEM_PROMPT = (
     "허용 P(표준 단위): " + _unit_table() + "; heat의 material=steel|aluminum|copper|glass. "
     "단위를 말하지 않은 값은 표준 단위로 읽고 단위를 되묻지 않는다(unit은 생략 가능). '가운데'는 현재 params.length의 절반(mm)이다. '반으로 줄여줘'는 scale factor 0.5, '두 배'는 2다. "
     "need는 위 목록으로 표현할 수 없고 값을 추측할 수도 없을 때만 쓰며, need 문장에 파라미터 영문 이름을 나열하지 않는다. 계산 결과·최대 처짐·'계산해줘'는 ask result, 변화의 이유·설명 요청은 ask change다(unsupported로 두지 않는다). "
-    "구멍 좌표 x,y는 판 모서리에서 잰 mm, 판은 x=길이 방향 y=폭 방향이다. 모서리참조: vert.x0y0|vert.x1y0|vert.x0y1|vert.x1y1(세로 모서리), top.x0|x1|y0|y1, bottom.x0|x1|y0|y1. 모서리를 확정할 수 없으면 need. "
+    "판(plate)은 switch heat 뒤 lx(길이)·ly(폭)·thickness(두께)로만 만든다(length·width·depth는 보 전용이다). 구멍 좌표 x,y는 판 모서리에서 잰 mm, 판은 x=길이 방향 y=폭 방향이다. 모서리참조: vert.x0y0|vert.x1y0|vert.x0y1|vert.x1y1(세로 모서리), top.x0|x1|y0|y1, bottom.x0|x1|y0|y1. 모서리를 확정할 수 없으면 need. "
     "사용자가 말한 숫자·단위만 쓰고, 말하지 않은 값은 만들거나 추측하지 말고 need로 한 번만 묻는다. 이미 state에 확정된 값은 다시 묻지 않는다. "
     "'이 하중/이 구멍' 같은 지시어는 selection을 보고 대상을 정한다(구멍이 여러 개인데 selection이 없으면 need). "
     "숫자 계산 결과나 물리 설명은 쓰지 않는다. 응력·안전율·수명·진동·대류(공기 냉각)는 op=unsupported로 둔다. "
@@ -388,6 +390,7 @@ def _hole_clause(c: str, kind: str, sel: Mapping[str, Any], state: Mapping[str, 
 
 
 # ---------------------------------------------------------------- LLM 경로(cont.llm 어댑터만 사용)
+_PLATE_ALIAS = {"length": "lx", "width": "ly", "depth": "thickness", "height": "thickness"}
 ALLOWED_OPS = {"look", "set", "scale", "ask", "show", "compare_material", "switch", "unsupported", "hole", "edit_hole", "compare_geometry", "export_step", "need", "fillet", "chamfer", "pocket", "step", "edit_feature"}
 CALL_LOG: list[dict[str, Any]] = []
 
@@ -595,6 +598,8 @@ def handle(text: str, state: Mapping[str, Any], provider: Any = None) -> dict[st
         pass
     for a in acts:
         op = a.get("op")
+        if op in ("set", "scale") and out_kind == "heat" and a.get("param") in _PLATE_ALIAS:       # 판 화면에서 보 이름으로 온 치수는 판 이름으로 읽는다(응답에 표시)
+            a = {**a, "param": _PLATE_ALIAS[a["param"]]}
         try:
             if op == "switch":
                 out_kind = a["kind"]

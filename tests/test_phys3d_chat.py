@@ -238,3 +238,15 @@ def test_look_rejects_unknown_value_from_model():
             return SimpleNamespace(text='{"physics":{"actions":[{"op":"look","appearance":"gold_plated"}]}}')
     r = chat.handle("금도금으로", {"kind": "beam"}, P())
     assert r["ok"] is False and "고를 수 있습니다" in r["reply"]
+
+
+def test_plate_creation_with_beam_names_is_read_as_plate_dimensions():
+    """실제 모델이 판을 만들면서 보 이름(length·width·depth)을 쓴 경우를 판 치수로 읽고, 그 사실을 숨기지 않는다(테스트용 응답)."""
+    class P:
+        name, model = "stub", "stub-1"
+
+        def complete(self, messages, **o):
+            return SimpleNamespace(text='{"physics":{"actions":[{"op":"switch","kind":"heat"},{"op":"set","param":"length","value":100,"unit":"mm"},{"op":"set","param":"width","value":60,"unit":"mm"},{"op":"set","param":"depth","value":10,"unit":"mm"}]}}')
+    r = chat.handle("가로 100mm 세로 60mm 두께 10mm 판을 만들어줘", BEAM, P())
+    assert r["ok"] and r["kind"] == "heat" and (r["params"]["lx"], r["params"]["ly"], r["params"]["thickness"]) == (100, 60, 10)
+    assert "lx" in chat.SYSTEM_PROMPT and "switch heat 뒤" in chat.SYSTEM_PROMPT
