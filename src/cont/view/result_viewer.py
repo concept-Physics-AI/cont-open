@@ -25,7 +25,7 @@ button:hover:not(:disabled),.btn:hover{border-color:var(--sig)}
 .box>header h2{font-size:16px;margin:0;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .vstage{flex:1;min-height:240px;overflow:auto;background:#EFF1EE;display:flex;padding:12px}
 .vstage img{margin:auto;display:block;max-width:none;background:#fff}
-.vstage.fit img{max-width:100%;max-height:calc(100dvh - 260px);object-fit:contain}
+.vstage.fit img{max-width:100%;max-height:calc(100dvh - 340px);object-fit:contain}
 .vtools{display:flex;flex-wrap:wrap;gap:8px;padding:10px 14px;border-top:1px solid var(--line);align-items:center}
 .vtools .sp{flex:1}
 .vcalc{margin:0 14px 8px;padding:8px 12px;border:1px solid var(--line,#d5dbd7);border-radius:8px;background:#f3f8f6;font-size:14px;line-height:1.5}.vcalc b{font-weight:600}
