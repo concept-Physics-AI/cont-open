@@ -127,6 +127,7 @@ def test_http_beam_3d_before_after_and_non_beam_not_supported(tmp_path):
         st, body = get(f"/api/structure/{v2['id']}/view3d")
         assert st == 200 and b"<canvas" in body
         pipe = post("가운데가 좁은 관 단면")
-        assert get(f"/api/structure/{pipe["data"]['structure']['id']}/view3d")[0] == 404
+        pipe_id = pipe["data"]["structure"]["id"]
+        assert get(f"/api/structure/{pipe_id}/view3d")[0] == 404
     finally:
         srv.shutdown()
