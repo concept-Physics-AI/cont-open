@@ -1,0 +1,88 @@
+"""FAB 내 작업 화면과 항목 상태 확인. 보드 파일(board.py)은 참조만 저장하므로, 화면에서는 현재 프로젝트의 결과를 조회해 상태를 붙인다."""
+from __future__ import annotations
+
+import json
+from typing import Any
+from urllib.parse import quote
+
+from .board import Board
+
+CSS = """*{box-sizing:border-box}body{margin:0;font:14px/1.55 system-ui,'Noto Sans KR',sans-serif;color:#1f2933}header{padding:12px 18px;border-bottom:1px solid #dde2e7}
+h1{font-size:17px;margin:0}header p{margin:2px 0 0;color:#5b6773;font-size:13px}main{max-width:760px;margin:0 auto;padding:16px 18px}
+.it{display:grid;grid-template-columns:1fr auto;gap:8px;border:1px solid #dde2e7;border-radius:12px;padding:10px 12px;margin-bottom:10px}
+.it h2{font-size:14px;margin:0}.meta{color:#5b6773;font-size:12.5px}.tag{display:inline-block;border:1px solid #c5ccd3;border-radius:999px;padding:0 8px;font-size:12px;margin-right:4px}
+.tag.new{border-color:#b45309;color:#b45309}.tag.bad{border-color:#b91c1c;color:#b91c1c}
+button,a.b{font:inherit;border:1px solid #c5ccd3;background:#fff;border-radius:8px;padding:5px 10px;min-height:34px;cursor:pointer;text-decoration:none;color:inherit;display:inline-block}
+button:focus-visible,a.b:focus-visible{outline:3px solid #2a6df4}.acts{display:flex;flex-wrap:wrap;gap:6px;align-items:flex-start;justify-content:flex-end}
+#msg{min-height:22px;color:#b91c1c;margin:8px 0}.empty{color:#5b6773;border:1px dashed #c5ccd3;border-radius:12px;padding:22px;text-align:center}
+@media(max-width:560px){.it{grid-template-columns:1fr}.acts{justify-content:flex-start}}"""
+
+JS = r"""
+const PJ=new URLSearchParams(location.search).get('project')||'';const $=id=>document.getElementById(id);let REV=0;
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const U=p=>p+(p.includes('?')?'&':'?')+'project='+encodeURIComponent(PJ);
+async function load(){const r=await fetch(U('/api/fab/board'));const j=await r.json();if(!r.ok){$('list').innerHTML='';$('msg').textContent=j.error||'보드를 불러오지 못했습니다';return}
+ REV=j.revision;$('msg').textContent='';const L=j.items;
+ if(!L.length){$('list').innerHTML='<div class="empty">담긴 항목이 없습니다. 결과 화면의 “FAB 내 작업에 추가”로 담을 수 있습니다.</div>';return}
+ $('list').innerHTML=L.map((it,i)=>{const tags=[];
+  tags.push(`<span class="tag">${it.kind==='asset'?'자산':'결과'}</span>`);if(it.pinned_version)tags.push(`<span class="tag">version ${it.pinned_version} 고정</span>`);
+  if(it.state==='missing')tags.push('<span class="tag bad">원본을 찾을 수 없음</span>');else if(it.state&&it.state!=='ok'&&it.state!=='unchecked')tags.push(`<span class="tag bad">파일 상태: ${esc(it.state)}</span>`);
+  if(it.newer)tags.push(`<span class="tag new">새 version ${it.newer.version} 있음</span>`);
+  return `<div class="it" data-id="${esc(it.item_id)}"><div><h2>${esc(it.title)}</h2><div class="meta">${tags.join('')}</div></div><div class="acts">
+  ${it.open_url?`<a class="b" href="${esc(it.open_url)}">열기</a>`:''}
+  ${it.newer?`<button data-a="repin" data-i="${i}">새 version으로 바꾸기</button>`:''}
+  <button data-a="up" data-i="${i}" ${i===0?'disabled':''} aria-label="위로">↑</button><button data-a="down" data-i="${i}" ${i===L.length-1?'disabled':''} aria-label="아래로">↓</button>
+  <button data-a="rm" data-i="${i}">보드에서 빼기</button></div></div>`}).join('');window.ITEMS=L}
+async function op(body){const r=await fetch('/api/fab/board',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.assign({project:PJ,expected_revision:REV},body))});
+ const j=await r.json();if(r.status===409){$('msg').textContent=j.error;await load();return}if(!r.ok){$('msg').textContent=j.error||'실패했습니다';return}await load()}
+$('list').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const i=+b.dataset.i,it=window.ITEMS[i];
+ if(b.dataset.a==='rm')op({op:'remove',item_id:it.item_id});else if(b.dataset.a==='up')op({op:'move',item_id:it.item_id,to_index:i-1});
+ else if(b.dataset.a==='down')op({op:'move',item_id:it.item_id,to_index:i+1});else if(b.dataset.a==='repin')op({op:'repin',item_id:it.item_id,ref_id:it.newer.id,version:it.newer.version})});
+load();
+"""
+
+
+def open_url(ref_id: str, rec: dict[str, Any] | None) -> str:
+    if rec is None:
+        return ""
+    if ref_id.startswith("str-"):
+        return f"/api/structure/{quote(ref_id)}/view3d" if rec.get("structure_kind") == "beam" else f"/api/structure/{quote(ref_id)}/view.svg"
+    if ref_id.startswith("scn-"):
+        return f"/api/scene/{quote(ref_id)}/view"
+    if ref_id.startswith("img-"):
+        return f"/api/image/{quote(ref_id)}"
+    return ""
+
+
+def view(board: Board, sess: Any) -> dict[str, Any]:
+    """보드 내용에 현재 상태를 붙인다: 원본 유무·파일 상태·새 version 여부·열 주소. 보드 파일 자체는 바꾸지 않는다."""
+    snap = board.snapshot()
+    items = []
+    for it in snap["items"]:
+        out = dict(it)
+        if it["kind"] == "result":
+            rec = sess.result(it["ref_id"])
+            vs = sess.versions(it["ref_id"]) if rec else None
+            newest = vs[-1] if vs else None
+            out["state"] = "missing" if rec is None else str(rec.get("status", "ok"))
+            out["newer"] = {"id": newest["id"], "version": newest.get("version")} if newest and newest["id"] != it["ref_id"] else None
+            out["open_url"] = open_url(it["ref_id"], rec)
+        else:
+            out["state"], out["newer"], out["open_url"] = "unchecked", None, ""        # 자산 등록부는 이 경로에 아직 연결되지 않았다
+        items.append(out)
+    return {"revision": snap["revision"], "project": snap["project"], "items": items}
+
+
+def page() -> str:
+    return (f'<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FAB 내 작업</title><style>{CSS}</style></head><body>'
+            '<header><h1>FAB 내 작업</h1><p>담은 결과는 고정한 version으로 열립니다. 새 version이 생겨도 자동으로 바뀌지 않고, 바꾸기를 누를 때만 바뀝니다. 빼도 원본 결과는 지워지지 않습니다.</p></header>'
+            f'<main><div id="msg" role="alert"></div><div id="list"></div></main><script>{JS}</script></body></html>')
+
+
+def add_script(fab: dict[str, Any]) -> str:
+    """결과 보기 화면에 붙이는 'FAB 내 작업에 추가' 버튼의 동작(현재 보는 결과·version을 고정해 담는다)."""
+    blob = json.dumps(fab, ensure_ascii=False).replace("</", "<\\/")
+    return ("const FAB=" + blob + ";document.getElementById('fabadd').onclick=async()=>{const m=document.getElementById('fabmsg');"
+            "const g=await (await fetch('/api/fab/board?project='+encodeURIComponent(FAB.project))).json();"
+            "const r=await fetch('/api/fab/board',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({project:FAB.project,op:'add',kind:'result',ref_id:FAB.ref_id,version:FAB.version,title:FAB.title,expected_revision:g.revision})});"
+            "const j=await r.json();m.innerHTML=r.ok?'담았습니다. <a href=\"/fab/board?project='+encodeURIComponent(FAB.project)+'\">FAB 내 작업 보기</a>':(j.error||'담지 못했습니다')};")

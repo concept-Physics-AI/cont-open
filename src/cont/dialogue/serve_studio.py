@@ -117,6 +117,9 @@ def make_handler(app: StudioApp, port: int):
                 return self.end_headers()
             if path in pages:
                 return self._send(200, pages[path], "text/html; charset=utf-8")
+            if path == "/fab/board":
+                from cont.fab import board_view as fv
+                return self._send(200, fv.page().encode("utf-8"), "text/html; charset=utf-8")
             q = parse_qs(urlsplit(self.path).query)
             pid = q.get("project", [None])[0]
             if path.startswith("/api/") and not app.ws.has(pid):
@@ -124,6 +127,14 @@ def make_handler(app: StudioApp, port: int):
             sess = app.ws.get(pid) if path.startswith("/api/") else app.session
             if path == "/api/projects":
                 return self._json(200, {"projects": app.ws.listing(), "default": app.ws.default_id})
+            if path == "/api/fab/board":
+                from cont.fab import board as fb, board_view as fv
+                if sess.root is None:
+                    return self._json(400, {"error": "저장 폴더가 없는 임시 세션에서는 FAB 내 작업을 쓸 수 없습니다"})
+                try:
+                    return self._json(200, fv.view(fb.Board(sess.root, sess.project_id), sess))
+                except fb.BoardError as e:
+                    return self._json(500, {"error": str(e)})
             if path == "/api/state":
                 return self._json(200, app.snapshot(sess))
             if path in ("/api/turns", "/api/points"):
@@ -181,7 +192,9 @@ def make_handler(app: StudioApp, port: int):
                         return self._json(200, sc3)
                     from cont.structure.view3d import page as _v3
                     bf = sc3["before"]["scene"] if sc3["before"] else None
-                    return self._send(200, _v3(sc3["scene"], bf, sc3["changes"], title="보 3D 보기").encode("utf-8"), "text/html; charset=utf-8")
+                    rr = sess.result(m.group(1)) or {}
+                    fabinfo = {"project": sess.project_id, "ref_id": m.group(1), "version": rr.get("version", 1), "title": f"{rr.get('name', '보')} (version {rr.get('version', 1)})"}
+                    return self._send(200, _v3(sc3["scene"], bf, sc3["changes"], title="보 3D 보기", fab=fabinfo).encode("utf-8"), "text/html; charset=utf-8")
                 if m.group(2) == "/compare":
                     cmp = sess.structure_compare(m.group(1))
                     return self._json(200, cmp) if cmp else self._json(404, {"error": "비교할 이전 version이 없습니다"})
@@ -222,6 +235,44 @@ def make_handler(app: StudioApp, port: int):
                     return self._json(400, {"error": "요청 형식이 맞지 않습니다"})
                 j = app.jobs.cancel(mc.group(1))
                 return self._json(200, {"job": j, **app.snapshot(app.ws.get(j.get("project")))}) if j else self._json(404, {"error": "그 작업이 없습니다"})
+            if path == "/api/fab/board":
+                from cont.fab import board as fb, board_view as fv
+                d = self._body()
+                if d is None or not isinstance(d.get("op"), str):
+                    return self._json(400, {"error": "요청 형식이 맞지 않습니다"})
+                pid = d.get("project")
+                if pid is not None and not isinstance(pid, str) or not app.ws.has(pid):
+                    return self._json(404, {"error": "그 프로젝트가 없습니다"})
+                sess = app.ws.get(pid)
+                if sess.root is None:
+                    return self._json(400, {"error": "저장 폴더가 없는 임시 세션에서는 FAB 내 작업을 쓸 수 없습니다"})
+                bd, exp = fb.Board(sess.root, sess.project_id), d.get("expected_revision")
+                try:
+                    if d["op"] == "add":
+                        if d.get("kind") == "result":                            # 없는 결과를 담지 않는다. 담는 순간의 version을 고정한다
+                            rec = sess.result(str(d.get("ref_id", "")))
+                            if rec is None:
+                                return self._json(404, {"error": "그 결과가 이 프로젝트에 없습니다"})
+                            ver = rec.get("version", 1)
+                        else:
+                            ver = d.get("version")
+                        bd.add(str(d.get("kind")), str(d.get("ref_id", "")), ver, str(d.get("title") or ""), exp)
+                    elif d["op"] == "remove":
+                        bd.remove(str(d.get("item_id", "")), exp)
+                    elif d["op"] == "move":
+                        bd.move(str(d.get("item_id", "")), d.get("to_index"), exp)
+                    elif d["op"] == "repin":
+                        rec = sess.result(str(d.get("ref_id", "")))
+                        if rec is None:
+                            return self._json(404, {"error": "그 결과가 이 프로젝트에 없습니다"})
+                        bd.repin(str(d.get("item_id", "")), str(d.get("ref_id")), rec.get("version", 1), exp)
+                    else:
+                        return self._json(400, {"error": "op는 add·remove·move·repin 중 하나여야 합니다"})
+                    return self._json(200, fv.view(bd, sess))
+                except fb.Conflict as e:
+                    return self._json(409, {"error": str(e), "current_revision": e.current})
+                except fb.BoardError as e:
+                    return self._json(400, {"error": str(e)})
             if path == "/api/project":
                 d = self._body()
                 if d is None or not isinstance(d.get("name"), str):
