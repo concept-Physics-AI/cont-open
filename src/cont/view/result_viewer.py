@@ -28,6 +28,7 @@ button:hover:not(:disabled),.btn:hover{border-color:var(--sig)}
 .vstage.fit img{max-width:100%;max-height:calc(100dvh - 260px);object-fit:contain}
 .vtools{display:flex;flex-wrap:wrap;gap:8px;padding:10px 14px;border-top:1px solid var(--line);align-items:center}
 .vtools .sp{flex:1}
+.vcalc{margin:0 14px 8px;padding:8px 12px;border:1px solid var(--line,#d5dbd7);border-radius:8px;background:#f3f8f6;font-size:14px;line-height:1.5}.vcalc b{font-weight:600}
 .vinfo{padding:0 14px 12px;font-size:13.5px;color:var(--sub);overflow:auto;max-height:30dvh}
 .vinfo summary{cursor:pointer;min-height:32px;line-height:32px;color:var(--ink)}.vinfo dl{margin:4px 0;display:grid;grid-template-columns:max-content 1fr;gap:2px 12px}.vinfo dd{margin:0;overflow-wrap:anywhere}
 .vframe{width:100%;height:min(70dvh,640px);border:0;background:#fff;border-radius:8px}
@@ -39,6 +40,7 @@ HTML = """
 <div class="ov" id="vw" role="dialog" aria-modal="true" aria-labelledby="vwt" hidden>
  <div class="box"><header><h2 id="vwt">결과 보기</h2><span id="vwb"></span><button id="vwx" type="button" aria-label="닫기">닫기</button></header>
   <div class="vstage fit" id="vws" tabindex="0" aria-label="결과 확대 영역"></div>
+  <div class="vcalc" id="vwcalc" role="status" hidden></div>
   <div class="vtools" id="vwtl">
    <button type="button" id="vwp" aria-label="이전 결과">이전</button><button type="button" id="vwn" aria-label="다음 결과">다음</button>
    <button type="button" id="vwf">맞춤</button><button type="button" id="vwm" aria-label="축소">−</button><button type="button" id="vwa" aria-label="확대">+</button>
@@ -69,7 +71,7 @@ window.ConT=window.ConT||{};
   for(const [k,v] of Object.entries(r.params||{}))if(v!==null)rows.push(["매개변수 "+k,pnum(v)]);
   if(r.calc)rows.push(["계산 결과","최대 처짐 "+pnum(r.calc.max_deflection_mm)+" mm (위치 "+pnum(r.calc.max_at_x_mm)+" mm) · 출처 "+r.calc.source],["계산 조건","하중(N) "+pnum(r.calc.inputs.P)+" · 탄성계수(MPa) "+pnum(r.calc.inputs.E)+((r.calc.assumptions||[]).length?" · 기본 가정 있음":"")]);
   rows.push(["파일 해시(sha256)",r.sha256]);return rows}
- function item(r){if(r.kind==="structure")return{kind:"structure",latest:r.latest,rid:r.id,parent:r.parent,project:r.project,src:"/api/structure/"+r.id+"/view.svg"+pj(r,"?"),title:r.name+" · 구조 단면"+(r.version>1?" v"+r.version:""),badge:stbadge(r),alt:r.name+" 구조 단면",filename:r.id+".svg",info:structInfo(r)};
+ function item(r){if(r.kind==="structure")return{kind:"structure",latest:r.latest,rid:r.id,parent:r.parent,project:r.project,src:"/api/structure/"+r.id+"/view.svg"+pj(r,"?"),title:r.name+" · 구조 단면"+(r.version>1?" v"+r.version:""),badge:stbadge(r),alt:r.name+" 구조 단면",filename:r.id+".svg",calc:r.calc||null,info:structInfo(r)};
   if(r.kind==="scene")return{kind:"scene",latest:r.latest,rid:r.id,project:r.project,src:"/api/scene/"+r.id+"/view?embed=1"+pj(r,"&"),title:"장면 "+num(r.id),badge:sbadge(r),alt:r.name+" 3D·4D 장면",
   info:[["결과 ID",r.id],["프로젝트",r.project||""],["version",ver(r)],["파일 상태",r.status||"확인 전"],["구분","설명용 3D·4D 장면 (CAD 편집 아님)"],["이름",r.name],["명세 version",r.spec_version],["치수",r.dimension_status==="illustrative"?"설명용 값":r.dimension_status],["할 수 있는 조작",(r.capabilities||[]).join(", ")],["파일 해시(sha256)",r.sha256]]};
   return{kind:"image",rid:r.id,project:r.project,src:"/api/image/"+r.id+pj(r,"?"),title:"이미지 "+num(r.id),badge:badge(r),alt:r.prompt,filename:r.id+".png",
@@ -94,7 +96,8 @@ window.ConT=window.ConT||{};
  function zoom(k){const st=stage(),im=st.querySelector("img");if(!im)return;
   if(st.classList.contains("fit")){const w=im.clientWidth||im.naturalWidth;st.classList.remove("fit");base=w;sc=1}
   sc=Math.max(.25,Math.min(8,sc*k));im.style.width=(base*sc)+"px"}
- function show(){const it=items[idx];const st=stage();st.style.flexDirection="";st.classList.add("fit");sc=1;st.textContent="";
+ function calcStrip(it){const el=$("vwcalc");const c=it.calc;if(!c){el.hidden=true;el.textContent="";return}el.textContent="";const a=(t,b)=>{const e=document.createElement(b?"b":"span");e.textContent=t;el.appendChild(e)};a("계산 결과(해석해) ");a("최대 처짐 "+pnum(c.max_deflection_mm)+" mm",1);a(" · 위치 "+pnum(c.max_at_x_mm)+" mm · 하중(N) "+pnum(c.inputs.P)+" · 탄성계수(MPa) "+pnum(c.inputs.E)+". ");if((c.assumptions||[]).length)a("탄성계수는 재질 기본 가정값이며 시험값이 아닙니다. ");a("그림의 변형은 보기 좋게 확대한 것입니다.");el.hidden=false}
+ function show(){const it=items[idx];calcStrip(it);const st=stage();st.style.flexDirection="";st.classList.add("fit");sc=1;st.textContent="";
   $("vwt").textContent=it.title||"결과";$("vwb").innerHTML=it.badge||"";
   const supported=it.kind==="image"||it.kind==="structure",isScene=it.kind==="scene",isStruct=it.kind==="structure";
   for(const id of ["vwf","vwm","vwa","vwd"])$(id).hidden=!supported;

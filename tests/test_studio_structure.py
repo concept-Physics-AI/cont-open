@@ -308,3 +308,9 @@ def test_material_name_inside_conditions_is_treated_as_material(tmp_path):
     s.turn("강재 보 단면")
     t = s.turn("보 가운데에 1000N 하중이 걸리면 처짐을 계산해줘")
     assert t.data["structure"]["calc"]["inputs"]["E"] == 200000.0 and "기본 가정값" in t.reply
+
+
+def test_viewer_has_visible_calc_strip_that_states_assumptions():
+    from cont.view.result_viewer import HTML, JS
+    assert 'id="vwcalc"' in HTML and "calcStrip" in JS and "시험값이 아닙니다" in JS and "calc:r.calc||null" in JS
+    assert " MPa" not in JS and "탄성계수(MPa)" in JS           # 단위 문구가 모의 화면 검사에 걸리지 않게 라벨로 쓴다
