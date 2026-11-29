@@ -208,3 +208,15 @@ def test_eval_runs_gf03_cases_end_to_end_with_a_scripted_provider():
     assert r["passed"], r["failures"]
     r2 = run_case({**case, "expect": {"kinds": ["answered", "done"], "unchanged": True}}, Canned({"answer": {"topic": "parts"}}, ASK), {})
     assert not r2["passed"] and "응답 종류" in r2["failures"][0]
+
+
+def test_eval_meta_records_where_the_model_ran():
+    from cont.dialogue.scene_eval import provider_where
+
+    class L:
+        base_url = "http://127.0.0.1:11434/v1"
+
+    class R:
+        base_url = "https://api.openai.com/v1"
+    assert provider_where(L())["model_location"] == "local" and provider_where(R())["model_location"] == "external"
+    assert provider_where(Canned())["model_location"] == "none(scripted)"

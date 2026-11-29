@@ -106,6 +106,16 @@ def run_case(case: dict[str, Any], provider: Any, opts: dict[str, Any]) -> dict[
     return {"id": case["id"], "passed": not fails, "failures": fails, "turns": turns}
 
 
+def provider_where(provider: Any) -> dict[str, str]:
+    """모델 실행 위치: 주소가 이 컴퓨터(loopback)면 local, 다른 주소면 external, 주소가 없는 공급자(SDK형)는 external(공급자 서버)로 적는다."""
+    import urllib.parse
+    url = getattr(provider, "base_url", "")
+    if not url:
+        return {"model_location": "external(provider api)" if type(provider).__name__ not in ("Canned", "Echo") else "none(scripted)", "model_endpoint": ""}
+    host = urllib.parse.urlparse(url).hostname or ""
+    return {"model_location": "local" if host in ("127.0.0.1", "localhost", "::1") else "external", "model_endpoint": f"{host}:{urllib.parse.urlparse(url).port or ''}"}
+
+
 def run_meta(cfg: dict[str, Any]) -> dict[str, Any]:
     """보고서를 다시 만들 수 있게 코드 SHA·실행 환경·사례 파일 해시·공급자 설정을 남긴다(GF01). 알 수 없는 값은 "unknown"."""
     import hashlib, platform, subprocess, sys, datetime
@@ -143,7 +153,7 @@ def run(provider: Any, cfg: dict[str, Any], only: list[str] | None = None, repea
         p = per.setdefault(r["id"], {"trials": 0, "passed": 0})
         p["trials"] += 1
         p["passed"] += r["passed"]
-    return {"meta": run_meta(cfg), "provider": getattr(provider, "name", "?"), "model": getattr(provider, "model", "?"), "repeat": n,
+    return {"meta": {**run_meta(cfg), **provider_where(provider)}, "provider": getattr(provider, "name", "?"), "model": getattr(provider, "model", "?"), "repeat": n,
             "trials": len(rows), "passed": sum(r["passed"] for r in rows),
             "turn_kinds": {k: kinds.count(k) for k in sorted(set(kinds))},
             "seconds": {"median": round(statistics.median(secs), 2), "max": max(secs)} if secs else {},
