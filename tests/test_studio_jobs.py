@@ -299,13 +299,12 @@ def test_phases_are_only_the_observable_ones(tmp_path, stop):
     assert all(k not in r["job"] for k in ("progress", "percent"))                           # 임의의 진행률은 없다
 
 
-def test_job_records_survive_turn_truncation_so_request_ids_still_dedupe(tmp_path, stop, monkeypatch):
-    monkeypatch.setattr(sc, "MAX_TURNS_KEPT", 2)
+def test_request_ids_still_dedupe_and_conversation_is_no_longer_truncated(tmp_path, stop):
     p = Gated("1", "2", "3", "4")
     s, srv = serve(tmp_path, p, stop)
     for n in range(4):
         call(srv, "POST", "/api/turn", {"text": f"말{n}", "request_id": f"req-trunc{n:04d}", "wait": True})
-    assert len(json.loads((tmp_path / "studio_chat.json").read_text(encoding="utf-8"))["turns"]) == 2          # 대화는 잘린다
+    assert len(json.loads((tmp_path / "studio_chat.json").read_text(encoding="utf-8"))["turns"]) == 4          # 대화는 400턴 한도 없이 모두 남는다(U4)
     st, again = call(srv, "POST", "/api/turn", {"text": "말0", "request_id": "req-trunc0000"})
     assert st == 200 and again["duplicate"] and p.calls == 4                                              # 작업 기록은 남아 중복 생성하지 않는다
     assert len(json.loads((tmp_path / "studio_jobs.json").read_text(encoding="utf-8"))["jobs"]) == 4

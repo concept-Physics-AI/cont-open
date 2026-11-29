@@ -88,6 +88,10 @@ if(id===null){if(!multi)sel=[];}else if(multi){var i=sel.indexOf(id);if(i>=0)sel
 draw();if(sel.join(',')!==before)emit(src);}
 keys.forEach(function(b){b.addEventListener('click',function(e){choose(b.dataset.partId,e.shiftKey||e.ctrlKey||e.metaKey,'legend');});});
 box.s4dSelect=function(ids){sel=(ids||[]).filter(function(id){return names[id]!==undefined;});draw();return sel.slice();};
+box.s4dState=function(){var az=-yaw*180/Math.PI;az=((az+180)%360+360)%360-180;return{azimuth:az,elevation:pitch*180/Math.PI,distance:1/zoom,playback_t:now,parts:sel.slice()};};
+box.s4dRestore=function(s){if(!s)return;if(typeof s.azimuth==='number')yaw=-s.azimuth*Math.PI/180;if(typeof s.elevation==='number')pitch=s.elevation*Math.PI/180;
+if(typeof s.distance==='number'&&s.distance>0)zoom=1/s.distance;clamp();if(typeof s.playback_t==='number'){stop();now=Math.min(Math.max(s.playback_t,0),T.duration);}
+if(s.parts)sel=s.parts.filter(function(id){return names[id]!==undefined;});draw();};
 box.s4dProject=function(id){var p=parts.filter(function(q){return q.id===id;})[0];if(!p)return null;var ps=poseAt(T,now,id),r=cv.getBoundingClientRect();
 var cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch),s=zoom/data.radius,
 v=[(p.mid[0]+ps[1]-data.center[0])*s,(p.mid[1]-data.center[1])*s,(p.mid[2]+ps[0]-data.center[2])*s],
@@ -179,7 +183,12 @@ EMBED_CSS = ("body{padding:8px;max-width:none;height:100vh;box-sizing:border-box
 
 
 # 확대 보기 틀(iframe) 안에서 누른 Esc를 부모(같은 출처)에 알린다. 틀 안에 포커스가 있으면 부모의 키 처리기가 받지 못하기 때문이다.
-EMBED_JS = "document.addEventListener('keydown',function(e){if(e.key==='Escape'&&window.parent!==window){e.preventDefault();window.parent.postMessage({cont:'close-viewer'},location.origin);}});"
+EMBED_JS = (
+    "document.addEventListener('keydown',function(e){if(e.key==='Escape'&&window.parent!==window){e.preventDefault();window.parent.postMessage({cont:'close-viewer'},location.origin);}});"
+    "window.addEventListener('message',function(e){if(e.origin!==location.origin||!e.data)return;var b=document.querySelector('.s4d');if(!b)return;"
+    "if(e.data.cont==='get-view'&&b.s4dState)window.parent.postMessage({cont:'view-state',id:e.data.id,state:b.s4dState()},location.origin);"
+    "else if(e.data.cont==='set-view'&&b.s4dRestore)b.s4dRestore(e.data.state);});"
+)
 
 
 def scene4d_page(spec: ObjectSpec, view: ViewState | None = None, title: str = "", start_t: float = 0.0,
