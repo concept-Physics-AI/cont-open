@@ -299,3 +299,21 @@ def test_board_page_keeps_conflict_notice_after_reload():
     """409 뒤 목록을 다시 불러와도 안내가 지워지지 않는다(load가 keep 인자로 메시지를 보존)."""
     assert "async function load(keep)" in bv.JS and "if(!keep)" in bv.JS and "await load(true)" in bv.JS
     assert bv.JS.index("await load(true)") < bv.JS.index("바뀐 내용을 확인한 뒤 다시 시도하세요")
+
+
+def test_view3d_fab_add_button_keeps_extra_project_and_adds_to_that_board(tmp_path):
+    """결과 화면 안의 'FAB 내 작업에 추가'가 보고 있는 프로젝트·결과·version을 그대로 담는다(HTTP, 가짜 LLM). 브라우저 클릭 시험은 아님."""
+    srv, port = _srv(tmp_path, J(op="create", kind="beam", params={"load_n": 1000}))
+    try:
+        pid = _extra_project(port)
+        beam = _call(port, "POST", "/api/turn", {"text": "길이 400mm 보 하중 1000N", "wait": True, "project": pid})[1]["turn"]["data"]["structure"]
+        st, page = _call(port, "GET", f"/api/structure/{beam['id']}/view3d?project={pid}")
+        assert st == 200
+        html = page.decode("utf-8")
+        assert 'id="fabadd"' in html and f'"project": "{pid}"' in html and f'"ref_id": "{beam["id"]}"' in html     # 화면에 박힌 담기 정보
+        assert "FAB.project" in html and "project:FAB.project" in html                                              # 읽기·쓰기 요청 모두 그 프로젝트로 보낸다
+        # 화면 스크립트가 보내는 것과 같은 요청: 프로젝트를 명시해 담으면 추가 프로젝트의 보드에만 들어간다
+        st, b = _call(port, "POST", "/api/fab/board", {"project": pid, "op": "add", "kind": "result", "ref_id": beam["id"], "version": 1, "title": "t", "expected_revision": 0})
+        assert st == 200 and _call(port, "GET", "/api/fab/board")[1]["items"] == [] and len(_call(port, "GET", f"/api/fab/board?project={pid}")[1]["items"]) == 1
+    finally:
+        srv.shutdown()
