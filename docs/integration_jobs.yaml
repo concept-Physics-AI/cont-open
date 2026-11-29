@@ -2029,6 +2029,251 @@ jobs:
   - 현재 커밋·PR·변경 파일·실행 환경
   - 실제 실행한 명령·시험 결과·미실행 인수·증거 위치
   - 다음 작업에 넘길 계약 개정·입출력 샘플·재현 명령·차단 해소 조건
+- id: PC01
+  title: "Physics CAD 1차: 실제 AI 생성·선택 수정·STEP·세션 복원(Windows Gmsh)"
+  track: physics
+  owner_role: 통합 책임
+  owner: Claude(채팅 개발 창) — 통합 책임자
+  planning_state: in_progress
+  depends_on: [GF08, GF11]
+  reuse_paths:
+  - src/cont/view/phys3d/cad.py
+  - src/cont/view/phys3d/cadgmsh.py
+  - src/cont/view/phys3d/chat.py
+  - src/cont/view/phys3d/session.py
+  - src/cont/view/phys3d/accept_cad.py
+  - docs/physics_roadmap.md
+  deliverables:
+  - 실제 AI 대화로 판 생성·구멍 선택 수정·판 치수·필렛·거절·비교·STEP·세션 복원이 한 흐름으로 통과
+  - 코드 SHA별로 분리된 인수 증거와 보존 기록
+  acceptance:
+  - 실제 모델(gpt-oss:20b)·브라우저에서 10단계 모두 통과, 화면·STEP이 같은 형상 버전
+  - 서버 재시작 뒤 같은 프로젝트·형상 버전·선택 복원
+  - 잘못된 요청은 이유를 보이고 마지막 유효 형상을 유지
+  negative_tests:
+  - 모호한 이 구멍을 조용히 다른 구멍으로 옮기지 않음
+  - 취소·시간 초과가 마지막 유효 형상을 바꾸지 않음
+  - OCP로 조용히 전환하지 않음
+  rollback: 설정으로 엔진 선택을 되돌리고 CAD 화면 연결을 끄면 기존 열전달 판 화면만 남는다
+  evidence_required:
+  - 검사한 코드 SHA(인수 SHA 98e5239는 이후 수정 SHA와 분리 기록)
+  - 실제 모델 식별·호출 기록·영상·STEP·세션 파일과 해시
+  - 정본 반영 상태는 별도 칸
+  core_objectives:
+  - C1
+  - C2
+  - C4
+  - C6
+  model_refs: []
+  new_training_required: false
+  entry_requirements:
+  - Windows Gmsh 경로는 2026-11-30 대표가 확정(환경 선택 대기로 되돌리지 않음)
+  - 화면 구멍 선택·세션 저장 계약(GF08·GF11)이 PR로 병합되었거나 검토 통합 기반에 포함
+  implementation_steps:
+  - id: PC01.01
+    action: 실제 AI CAD 10단계 흐름을 고정 SHA에서 실행
+    output: ai_cad_flow_result.json·영상·STEP·세션
+    check: 모델 호출 성공만으로 통과 처리하지 않고 화면·STEP 형상 버전 대조
+  - id: PC01.02
+    action: 서버 재시작 복원과 선택 복원 확인
+    output: restore_check version_match
+    check: 같은 형상 버전·구멍 2 선택
+  - id: PC01.03
+    action: 인수 SHA와 이후 수정 SHA의 증거를 분리해 원장에 기록
+    output: 원장 항목·보존 폴더 목록
+    check: 증거를 새 SHA로 옮기지 않음
+  handoff_required:
+  - 현재 커밋·PR·변경 파일·실행 환경
+  - 실제 실행한 명령·시험 결과·미실행 인수·증거 위치
+  - 다음 작업에 넘길 계약 개정·입출력 샘플·재현 명령·차단 해소 조건
+- id: PC02
+  title: Physics CAD 공통 면 참조 계약(구멍·포켓·단차·필렛·모따기)
+  track: physics
+  owner_role: 통합 책임
+  owner: Claude(채팅 개발 창) — 통합 책임자
+  planning_state: in_progress
+  depends_on: [PC01]
+  reuse_paths:
+  - src/cont/view/phys3d/cad.py
+  - src/cont/view/phys3d/cadgmsh.py
+  - tests/test_phys3d_gmsh.py
+  - tests/test_phys3d_cad.py
+  deliverables:
+  - 엔진과 무관하게 hole.N.wall·pocket.N.wall·pocket.N.floor·step.floor/wall·fillet.N.모서리 참조가 같은 의미를 가짐
+  - 메시 위상 닫힘·방향 일관성 검사
+  acceptance:
+  - Gmsh에서 포켓 생성→참조→치수 수정→STEP 재열기→세션 복원 통과
+  - 불리언 연산 뒤에도 메시가 닫힌 단일 표면이며 면 방향이 바깥쪽
+  negative_tests:
+  - 포켓 바닥이 bottom으로 분류되지 않음
+  - 수정 뒤 참조가 사라지면 조용히 다른 면을 가리키지 않고 거절
+  rollback: 면 방향 전파를 끄면 이전 분류로 돌아가며 포켓만 영향받는다
+  evidence_required:
+  - 코드 SHA별 시험 결과
+  - 노트북 Gmsh 4.15.2에서 12단계 인수 결과
+  core_objectives:
+  - C4
+  - C5
+  model_refs: []
+  new_training_required: false
+  entry_requirements:
+  - PC01의 Gmsh 경로 동작
+  implementation_steps:
+  - id: PC02.01
+    action: 포켓 면 참조·방향 결함 재현과 수정
+    output: tests/test_phys3d_gmsh.py 회귀 시험
+    check: 수정 전 방향 충돌 63건이 0건
+  - id: PC02.02
+    action: 인수 검사에 포켓 단계 추가
+    output: accept_cad 12단계
+    check: 참조·닫힘·수정 후 위치·STEP·세션 모두 검사
+  - id: PC02.03
+    action: 노트북에서 새 SHA 회귀 실행
+    output: 회귀 결과 폴더·보존 기록
+    check: 이전 인수 증거를 옮기지 않음
+  handoff_required:
+  - 현재 커밋·PR·변경 파일·실행 환경
+  - 실제 실행한 명령·시험 결과·미실행 인수·증거 위치
+  - 다음 작업에 넘길 계약 개정·입출력 샘플·재현 명령·차단 해소 조건
+- id: PC03
+  title: "묶음 종료 절차: 보존(Z:·Y:)·독립 복원·검증기"
+  track: physics
+  owner_role: 통합 책임
+  owner: Claude(채팅 개발 창) — 통합 책임자
+  planning_state: in_progress
+  depends_on: [PC01]
+  reuse_paths:
+  - tools/acceptance/verify_bundle.py
+  - tests/test_verify_bundle.py
+  - docs/physics_roadmap.md
+  deliverables:
+  - 묶음마다 파일 목록·SHA-256·시험 결과·환경 정보·복원 방법을 한 기록으로 보존
+  - 별도 경로 복원 뒤 재검증 결과
+  acceptance:
+  - 목록 파일은 자기 자신을 제외하고 누락·변조·예상 밖 파일을 구분해 검사
+  - Z:·Y:·복원 경로의 재검증 결과가 새 파일로 남음
+  negative_tests:
+  - 기존 실패 기록을 지우거나 고치지 않음
+  - 예상 밖 파일이 있으면 통과하지 않음
+  rollback: 새 폴더만 쓰고 기존 보존본은 덮어쓰지 않으므로 새 폴더를 지우면 된다
+  evidence_required:
+  - 검증기 해시와 실행 시각
+  - 보존 폴더 위치·해시 목록
+  core_objectives:
+  - C6
+  model_refs: []
+  new_training_required: false
+  entry_requirements:
+  - PC01 인수 결과 또는 회귀 결과
+  implementation_steps:
+  - id: PC03.01
+    action: 검증기 규칙 확정과 시험
+    output: tools/acceptance/verify_bundle.py·시험
+    check: 누락/변조/예상 밖 구분
+  - id: PC03.02
+    action: Z:·Y:에 새 폴더로 보존
+    output: 보존 폴더·SHA256SUMS.txt
+    check: 복사본 해시 비교
+  - id: PC03.03
+    action: Y 드라이브 복사본을 별도 경로로 내려받아 재검증·재열기
+    output: 재검증 JSON
+    check: STEP 재열기·세션 복원까지 확인
+  handoff_required:
+  - 현재 커밋·PR·변경 파일·실행 환경
+  - 실제 실행한 명령·시험 결과·미실행 인수·증거 위치
+  - 다음 작업에 넘길 계약 개정·입출력 샘플·재현 명령·차단 해소 조건
+- id: PC04
+  title: "Physics 화면: GPU 성능·재질·조명(독립 후속)"
+  track: physics
+  owner_role: 화면 담당
+  owner: None
+  planning_state: planned
+  depends_on: [PC01]
+  reuse_paths:
+  - src/cont/view/phys3d/renderer_js.py
+  - src/cont/view/phys3d/look.py
+  deliverables:
+  - 확대·회전·선택·단면 프레임 시간(중앙값·p95)과 선택 지연 측정
+  - 반복 편집 자원 누적 확인
+  - 외형 변경이 계산을 다시 하지 않음
+  acceptance:
+  - RTX 5080 노트북에서 측정값과 기준을 함께 기록
+  - 물리 재질과 외형 재질이 분리됨
+  negative_tests:
+  - 외형 변경으로 해석 결과가 바뀌지 않음
+  - 반복 편집 뒤 자원이 계속 늘지 않음
+  rollback: 외형 설정 기본값으로 되돌린다
+  evidence_required:
+  - 측정 환경·조건·원자료
+  core_objectives:
+  - C3
+  - C5
+  model_refs: []
+  new_training_required: false
+  entry_requirements:
+  - PC01 인수 종료와 별개로 시작 가능(CAD 1차 종료 조건에 포함하지 않음)
+  implementation_steps:
+  - id: PC04.01
+    action: 측정 시나리오와 지표 확정
+    output: 측정 스크립트
+    check: 지표 정의에 중앙값·p95 포함
+  - id: PC04.02
+    action: RTX 5080에서 측정 실행
+    output: 원자료·요약
+    check: 측정 불가 항목은 미측정으로 표시
+  - id: PC04.03
+    action: 재질·조명 개선과 계산 불변 확인
+    output: 화면·시험
+    check: 외형 변경 전후 계산 결과 동일
+  handoff_required:
+  - 현재 커밋·PR·변경 파일·실행 환경
+  - 실제 실행한 명령·시험 결과·미실행 인수·증거 위치
+  - 다음 작업에 넘길 계약 개정·입출력 샘플·재현 명령·차단 해소 조건
+- id: PC05
+  title: "Physics 해석: 구멍 있는 판 FEM(독립 후속)"
+  track: physics
+  owner_role: 해석 담당
+  owner: None
+  planning_state: planned
+  depends_on: [PC01, PC02]
+  reuse_paths:
+  - src/cont/view/phys3d/fem.py
+  - tests/test_phys3d_fem.py
+  deliverables:
+  - 같은 CAD 형상 버전으로 구멍 판의 평형·기준 비교·격자 수렴 확인
+  - 구멍 없는 직사각형 판 결과를 구멍 판에 쓰지 않음
+  acceptance:
+  - 평형 잔차와 기준 해(해석해 또는 독립 계산)와의 비교를 근거와 함께 기록
+  - 격자 세분화에 따른 수렴 확인 전에는 지오메트리 전용으로 표시
+  negative_tests:
+  - 형상 버전이 다른 결과를 현재 형상의 결과로 보이지 않음
+  - 검증 전 수치를 확정 값으로 표시하지 않음
+  rollback: 구멍 판 해석을 끄면 기존 구멍 없는 판 계산기만 남는다
+  evidence_required:
+  - 형상 버전·격자·기준 해·수렴 표
+  core_objectives:
+  - C5
+  model_refs: []
+  new_training_required: false
+  entry_requirements:
+  - PC02의 공통 면 참조 계약(경계 조건 지정에 사용)
+  implementation_steps:
+  - id: PC05.01
+    action: 구멍 판 격자와 경계 조건 연결
+    output: fem 모듈·시험
+    check: 형상 버전 일치 확인
+  - id: PC05.02
+    action: 평형·기준 비교
+    output: 비교표
+    check: 허용 오차는 미정이므로 편차만 보고
+  - id: PC05.03
+    action: 격자 수렴 확인
+    output: 수렴 표
+    check: 검증 전 표시는 지오메트리 전용
+  handoff_required:
+  - 현재 커밋·PR·변경 파일·실행 환경
+  - 실제 실행한 명령·시험 결과·미실행 인수·증거 위치
+  - 다음 작업에 넘길 계약 개정·입출력 샘플·재현 명령·차단 해소 조건
 model_contracts: docs/model_readiness.yaml
 core_objectives:
   C1: 대화·문맥
