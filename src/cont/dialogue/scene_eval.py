@@ -22,7 +22,7 @@ from cont.generation import get_generator
 from cont.objspec import ViewState, hybrid_bonding_stack
 from cont.tolerance import CONFIG_DIR
 
-_VOCAB = {"unchanged", "speed", "camera", "parts", "selection", "playback_t", "images", "reopen_speed"}
+_VOCAB = {"unchanged", "speed", "camera", "parts", "selection", "playback_t", "images", "reopen_speed", "kinds", "reply_has"}
 
 
 def load_cases(path: Path | None = None) -> dict[str, Any]:
@@ -77,6 +77,20 @@ def check(s: SceneSession, init: tuple[Any, ...], expect: dict[str, Any], root: 
     return out
 
 
+def check_turns(expect: dict[str, Any], turns: list[dict[str, Any]]) -> list[str]:
+    """말하기 쪽 기대: kinds(턴마다 응답 종류), reply_has{턴 번호(1부터): [답에 있어야 할 글]}. 상태 기대(unchanged 등)는 check가 본다."""
+    out: list[str] = []
+    if "kinds" in expect:
+        got = [t["kind"] for t in turns]
+        if got != list(expect["kinds"]):
+            out.append(f"응답 종류 {got} (기대 {list(expect['kinds'])})")
+    for n, words in (expect.get("reply_has") or {}).items():
+        i = int(n) - 1
+        reply = turns[i]["reply"] if 0 <= i < len(turns) else ""
+        out += [f"{n}번째 답에 '{w}'가 없습니다" for w in words if w not in reply]
+    return out
+
+
 def run_case(case: dict[str, Any], provider: Any, opts: dict[str, Any]) -> dict[str, Any]:
     spec = hybrid_bonding_stack()
     with tempfile.TemporaryDirectory() as d:
@@ -86,10 +100,28 @@ def run_case(case: dict[str, Any], provider: Any, opts: dict[str, Any]) -> dict[
         for text in case["turns"]:
             t0 = time.monotonic()
             t = s.turn(text)
-            turns.append({"text": text, "kind": t.kind, "seconds": round(time.monotonic() - t0, 2), "reply": t.reply[:300],
+            turns.append({"text": text, "kind": t.kind, "seconds": round(time.monotonic() - t0, 2), "reply": t.reply[:1200],
                           "steps": [(x["tool"], x["state"]) for x in t.steps]})
-        fails = check(s, (spec, ViewState()), case["expect"], root)
+        fails = check(s, (spec, ViewState()), case["expect"], root) + check_turns(case["expect"], turns)
     return {"id": case["id"], "passed": not fails, "failures": fails, "turns": turns}
+
+
+def run_meta(cfg: dict[str, Any]) -> dict[str, Any]:
+    """보고서를 다시 만들 수 있게 코드 SHA·실행 환경·사례 파일 해시·공급자 설정을 남긴다(GF01). 알 수 없는 값은 "unknown"."""
+    import hashlib, platform, subprocess, sys, datetime
+    root = Path(__file__).resolve().parents[3]
+
+    def git(*a: str) -> str:
+        try:
+            return subprocess.run(["git", "-C", str(root), *a], capture_output=True, text=True, timeout=10, check=True).stdout.strip() or "unknown"
+        except Exception:
+            return "unknown"
+    dirty = git("status", "--porcelain")
+    return {"code_sha": git("rev-parse", "HEAD"), "code_branch": git("branch", "--show-current"),
+            "worktree_dirty": ("unknown" if dirty == "unknown" else bool(dirty and dirty != "unknown")),
+            "cases_sha256": hashlib.sha256(json.dumps(cfg, sort_keys=True, ensure_ascii=False, default=str).encode("utf-8")).hexdigest()[:16],
+            "python": sys.version.split()[0], "platform": platform.platform(), "machine": platform.node(),
+            "started_utc": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
 
 
 def run(provider: Any, cfg: dict[str, Any], only: list[str] | None = None, repeat: int | None = None) -> dict[str, Any]:
@@ -111,7 +143,7 @@ def run(provider: Any, cfg: dict[str, Any], only: list[str] | None = None, repea
         p = per.setdefault(r["id"], {"trials": 0, "passed": 0})
         p["trials"] += 1
         p["passed"] += r["passed"]
-    return {"provider": getattr(provider, "name", "?"), "model": getattr(provider, "model", "?"), "repeat": n,
+    return {"meta": run_meta(cfg), "provider": getattr(provider, "name", "?"), "model": getattr(provider, "model", "?"), "repeat": n,
             "trials": len(rows), "passed": sum(r["passed"] for r in rows),
             "turn_kinds": {k: kinds.count(k) for k in sorted(set(kinds))},
             "seconds": {"median": round(statistics.median(secs), 2), "max": max(secs)} if secs else {},

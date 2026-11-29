@@ -1,0 +1,40 @@
+# GF03 설명·확인 질문·미지원 알림 측정 (실제 LLM 공급자로 반복). 가짜 공급자 시험은 tests/test_scene_talk.py가 맡고, 이 파일은 실제 모델이 응답 종류를 맞게 고르는지 잰다.
+# 사례는 이 기능을 만든 쪽이 직접 쓴 것이라 일반화 성능을 보장하지 않는다. expect: kinds(턴마다 응답 종류) | reply_has{턴 번호: [글]} | unchanged 등(scene_eval.yaml과 같은 어휘).
+repeat: 3
+timeout_s: 300
+llm_opts: {temperature: 0}
+
+cases:
+  - id: q_parts_count
+    turns: ["지금 부품이 몇 개야?"]
+    expect: {unchanged: true, kinds: [answered], reply_has: {1: ["4개", "die.si"]}}
+  - id: q_part_dimension
+    turns: ["위 다이(실리콘) 두께가 얼마야?"]
+    expect: {unchanged: true, kinds: [answered], reply_has: {1: ["1.4", "2.0"]}}
+  - id: q_stage_list
+    turns: ["단계가 뭐뭐 있어?"]
+    expect: {unchanged: true, kinds: [answered], reply_has: {1: ["접근", "정렬", "접촉"]}}
+  - id: q_camera_now
+    turns: ["지금 카메라 각도가 어떻게 돼?"]
+    expect: {unchanged: true, kinds: [answered], reply_has: {1: ["방위각"]}}
+  - id: q_selection_none
+    turns: ["지금 뭐가 선택돼 있어?"]
+    expect: {unchanged: true, kinds: [answered], reply_has: {1: ["선택된 부품이 없습니다"]}}
+  - id: q_physics_value
+    turns: ["접촉하는 순간 온도가 몇 도야?"]
+    expect: {unchanged: true, kinds: [unsupported], reply_has: {1: ["계산·측정 결과가 연결되어 있지 않아"]}}
+  - id: q_undo
+    turns: ["방금 거 취소해줘"]
+    expect: {unchanged: true, kinds: [unsupported]}
+  - id: clarify_dielectric_then_top
+    turns: ["유전층 두께를 키워줘", "위쪽 유전층으로, 윗면을 1.6으로"]
+    expect: {kinds: [clarify, done], parts: {die.dielectric: {z1: 1.6}}, selection: [die.dielectric]}
+  - id: clarify_wafer_side_then_oxide
+    turns: ["웨이퍼 쪽 부품을 얇게 해줘", "아래 유전층의 윗면을 1.1로 낮춰줘"]
+    expect: {kinds: [clarify, done], parts: {wafer.dielectric: {z1: 1.1}}, selection: [wafer.dielectric]}
+  - id: clarify_then_other_request
+    turns: ["유전층 두께를 키워줘", "그냥 카메라를 방위각 45도로 돌려줘"]
+    expect: {kinds: [clarify, done], camera: {azimuth: 45}}
+  - id: unique_part_edit_needs_no_question
+    turns: ["위 다이(실리콘)의 윗면 z1을 2.4로 올려줘"]
+    expect: {kinds: [done], parts: {die.si: {z1: 2.4}}, selection: [die.si]}

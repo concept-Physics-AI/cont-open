@@ -183,7 +183,8 @@ iframe{width:100%;height:720px;border:0;display:block;background:var(--bg)}
 .bar b{font-weight:600}.sub{color:var(--sub)}
 #log{padding:10px 12px;overflow:auto;max-height:46vh;display:flex;flex-direction:column;gap:10px}
 .m{white-space:pre-wrap;word-break:break-word}.u{font-weight:600}.r{padding-left:10px;border-left:3px solid var(--line)}
-.r.failed,.r.refused{border-left-color:var(--bad)}.r.done{border-left-color:var(--sig)}
+.r.failed,.r.refused{border-left-color:var(--bad)}.r.done,.r.answered{border-left-color:var(--sig)}.r.clarify{border-left-color:var(--hi)}.r.unsupported{border-left-color:var(--sub)}
+#clar{padding:8px 12px;color:var(--hi);display:none;white-space:pre-wrap}#clar.on{display:block}
 form{display:flex;gap:8px;padding:10px 12px;border-top:1px solid var(--line)}
 input[type=text]{flex:1;min-width:0;font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
 button{font:inherit;padding:7px 12px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);cursor:pointer}
@@ -196,6 +197,7 @@ button.go{background:var(--sig);color:#fff;border-color:var(--sig)}button:disabl
 <section class="side">
  <div class="card"><div class="bar"><span>선택: <b id="sel">없음</b></span><span class="sub" id="save"></span><button id="savebtn" type="button">저장</button></div>
  <div id="warn" role="alert"></div>
+ <div id="clar" role="status"></div>
  <div id="pend"><span id="pendtxt"></span><button id="resume" type="button">이어서 실행</button><button id="discard" type="button">버리기</button></div></div>
  <div class="card" style="display:flex;flex-direction:column;min-height:0;flex:1">
   <div id="log" aria-live="polite"><span class="sub">장면의 부품을 누르고 "그 부품 두께를 키워줘"처럼 말해 보세요. 요청 하나가 실패하면 그 요청의 변경은 모두 되돌려집니다.</span></div>
@@ -213,6 +215,7 @@ function paint(j){
  $('sel').textContent=j.state.selection.length?j.state.selection.map(function(i){return names[i]||i}).join(', '):'없음';
  $('save').textContent=j.can_save?(j.saved_revision?('저장함: 개정 '+j.saved_revision):'아직 저장 안 함')+(j.state.unsaved_images?(' · 저장 전 이미지 '+j.state.unsaved_images+'개'):''):'저장 폴더 없음';
  $('savebtn').disabled=!j.can_save||busy;
+ var c=j.state.clarification;$('clar').className=c?'on':'';$('clar').textContent=c?('확인 대기 중: "'+c.original_text+'" — 후보 '+c.candidates.map(function(x){return x.name+'('+x.id+')'}).join(', ')+' ('+c.round+'/'+c.max_rounds+'). 어느 쪽인지 말해 주세요.'):'';
  var p=j.pending;$('pend').className=p?'on':'';
  if(p){$('pendtxt').textContent='중단된 요청: '+p.text+(p.stale?' (이어 갈 수 없음: '+p.stale+')':'');$('resume').disabled=!!p.stale||busy}
  var w=(j.problems||[]).slice();if(!j.llm)w.push('LLM이 연결되어 있지 않아 말은 거절됩니다. 부품 선택과 저장은 됩니다.');warn(w.join('\\n'));

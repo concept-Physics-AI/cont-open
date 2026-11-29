@@ -209,3 +209,23 @@ def test_real_browser_click_in_the_scene_selects_then_speech_edits_that_part_the
         _wait(lambda: ss.selection == (), "선택 해제가 세션에 들어오지 않았다")
         b.close()
     assert errors == []
+
+
+def test_question_answer_clarify_and_unsupported_are_served_and_clarification_is_in_state(tmp_path, stop):
+    ask = {"clarify": {"candidates": ["wafer.dielectric", "die.dielectric"]}}
+    pick = {"steps": [{"id": "a", "tool": "select_part", "args": {"ref": "die.dielectric"}},
+                      {"id": "b", "tool": "edit_part", "args": {"changes": {"z1": 1.5}}, "depends_on": ["a"]}]}
+    ss, srv = serve(tmp_path, Canned({"answer": {"topic": "parts"}}, {"unsupported": {"reason": "no_physics_value"}}, ask, pick))
+    stop(srv)
+    v0 = ss.spec.version
+    st, j = call(srv, "POST", "/api/turn", {"text": "부품이 몇 개야?"})
+    assert st == 200 and j["turn"]["kind"] == "answered" and "4개" in j["turn"]["reply"] and ss.spec.version == v0
+    st, j = call(srv, "POST", "/api/turn", {"text": "온도가 몇 도야?"})
+    assert j["turn"]["kind"] == "unsupported" and ss.spec.version == v0
+    st, j = call(srv, "POST", "/api/turn", {"text": "유전층 두께를 키워줘"})
+    assert j["turn"]["kind"] == "clarify" and ss.spec.version == v0
+    assert j["state"]["clarification"]["original_text"] == "유전층 두께를 키워줘" and len(j["state"]["clarification"]["candidates"]) == 2
+    assert call(srv, "GET", "/api/state")[1]["state"]["clarification"] is not None
+    st, j = call(srv, "POST", "/api/turn", {"text": "위쪽"})
+    assert j["turn"]["kind"] == "done" and j["state"]["clarification"] is None and ss.spec.part("die.dielectric").part.z1 == 1.5
+    assert [t["kind"] for t in call(srv, "GET", "/api/state")[1]["turns"]] == ["answered", "unsupported", "clarify", "done"]

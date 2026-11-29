@@ -83,7 +83,7 @@ entries:
     user_acceptance:
       state: none
       evidence: []
-  blocker: 로컬 모델 실행은 대표 PC가 켜져 있고 Desktop Commander가 실행 중이어야 한다. 클라우드 공급자는 키·승인 필요
+  blocker: 로컬 모델 실행은 검증 환경(대표 노트북)이 켜져 있고 Desktop Commander가 실행 중이어야 한다. 클라우드 공급자는 키·승인 필요
   next_action: 설정의 비전 모델 이름(qwen3-vl:8b)과 설치된 이름(qwen3-vl:8b-instruct)을 맞추고 실제 응답으로 확인. 측정 결과에 코드 SHA·환경을 남기도록 측정기 보강
 - job_id: GF02
   owner: Claude(채팅 개발 창)

@@ -20,6 +20,7 @@ from typing import Any, Mapping
 
 from cont.dialogue.context import ContextLimits, build_messages, configured_limits
 from cont.dialogue.plan import Executor, Plan, PlanError, Step, Tool, parse, validate
+from cont.dialogue import scene_talk
 from cont.dialogue.plan_store import StaleCheckpoint, clear_request, has_request, load_request, save_request
 from cont.generation import Generator
 from cont.objspec import (ObjectSpec, ObjectSpecError, Selection, SelectionError, SpecImage, ViewState, edit_selection, generate_image, select,
@@ -31,11 +32,13 @@ SYSTEM_PROMPT = (
     "너는 장면 편집 계획기다. 사용자 요청을 등록된 도구 호출 계획으로만 답한다. 출력은 JSON 한 개 {\"steps\":[{\"id\":\"s1\",\"tool\":..,\"args\":{..},\"depends_on\":[..]}]}이고 다른 글은 쓰지 않는다. "
     "도구와 인자는 아래 목록에 있는 것만 쓴다. 단계는 '2'처럼 순번 문자열이나 단계 ID로 적는다. '방금 것'·'그 부품'은 현재 상태의 선택·이미지로 해석한다. "
     "부품을 고치려면 먼저 select_part나 select_region으로 선택하고 edit_part를 depends_on으로 잇는다. 요청에 없는 변경은 넣지 않는다. "
-    "요청이 가리키는 부품이 상태로 하나로 정해지지 않으면(예: '유전층'은 아래·위 둘이다) 어느 쪽인지 추측하지 말고 {\"steps\":[]}를 답한다. "
-    "'웨이퍼 쪽 부품'·'다이 쪽'·'실리콘 부분'처럼 여러 부품을 묶어 부르는 말도 같다. 상태의 parts에서 그 말에 맞는 부품이 둘 이상이면(layer가 같은 부품들 포함) 하나를 골라 고치지 말고 {\"steps\":[]}를 답한다. "
+    "출력 모양은 셋 중 하나다. (1) 실행 계획 {\"steps\":[...]}. (2) 현재 상태에 대한 질문이면 도구를 쓰지 말고 {\"answer\":{\"topic\":..,\"ref\":..}}. topic은 parts(부품 목록·개수), part_info(특정 부품의 치수, ref에 부품 ID·이름·층), selection(현재 선택), stages(단계 목록·속도), camera, duration, units, last_image 중 하나이고 답문은 쓰지 않는다. "
+    "(3) 요청이 가리키는 부품이 상태로 하나로 정해지지 않으면(예: '유전층'은 아래·위 둘이다. '웨이퍼 쪽 부품'·'다이 쪽'·'실리콘 부분'처럼 여러 부품을 묶어 부르는 말도 같다. 상태의 parts에서 맞는 부품이 둘 이상이면 layer가 같은 부품들도 포함) 추측해 하나를 고치지 말고 {\"clarify\":{\"candidates\":[부품ID,...]}}를 답한다. 후보는 상태의 parts에 있는 ID 둘 이상이다. "
+    "지원하지 않는 요청이면 {\"unsupported\":{\"reason\":\"undo|no_physics_value|other\"}}를 답한다(undo: 되돌리기·취소, no_physics_value: 온도·응력 같은 물리 수치를 묻거나 요구). "
+    "상태에 clarification이 있으면 사용자의 지금 말은 그 확인 질문의 답이다: 후보 중 하나(또는 후보 전체)로 정해지면 clarification.original_text의 요청을 후보 안의 부품만 골라 실행 계획으로 답하고, 정해지지 않으면 다시 clarify를 답하며, 전혀 다른 요청이면 새 요청으로 처리한다. "
     "set_camera 항목은 azimuth(방위각, 좌우 회전), elevation(고도, 위아래 각도), distance(거리 배율, 기본 1.0)이며 말한 항목만 넣는다. "
     "edit_part의 changes 항목 이름은 name(이름), z0(아래면 높이), z1(윗면 높이), outer(바깥 반지름), inner(안쪽 반지름)만 쓴다. 다른 이름을 만들지 않는다. "
-    "되돌리기·취소는 지원하지 않는다. 이전 값을 짐작해 되돌리는 계획을 만들지 말고 {\"steps\":[]}를 답한다(사용자가 새 값을 말하면 그 값으로 고친다). "
+    "되돌리기·취소는 지원하지 않는다. 이전 값을 짐작해 되돌리는 계획을 만들지 말고 unsupported(undo)를 답한다(사용자가 새 값을 말하면 그 값으로 고친다). "
     "치수·물리 값을 지어내지 않는다. 요청에 값이 없으면 계획에 넣지 말고 {\"steps\":[]}를 답한다."
 )
 
@@ -54,19 +57,24 @@ def _first_json(raw: str) -> Any:
 @dataclass
 class Turn:
     text: str
-    kind: str                     # done | failed | refused
+    kind: str                     # done | failed | refused | answered | clarify | unsupported
     reply: str
     steps: list[dict[str, Any]] = field(default_factory=list)
     changes: list[str] = field(default_factory=list)
     request_id: str = ""
+    data: dict[str, Any] = field(default_factory=dict)   # answered: topic / clarify: original·candidates·spec_version·round / unsupported: reason
 
     def to_dict(self) -> dict[str, Any]:
-        return {"text": self.text, "kind": self.kind, "reply": self.reply, "steps": [dict(s) for s in self.steps],
-                "changes": list(self.changes), "request_id": self.request_id}
+        d = {"text": self.text, "kind": self.kind, "reply": self.reply, "steps": [dict(s) for s in self.steps],
+             "changes": list(self.changes), "request_id": self.request_id}
+        if self.data:
+            d["data"] = dict(self.data)
+        return d
 
     @classmethod
     def from_dict(cls, d: Mapping[str, Any]) -> "Turn":
-        return cls(d["text"], d["kind"], d["reply"], [dict(s) for s in d.get("steps", [])], list(d.get("changes", [])), d.get("request_id", ""))
+        return cls(d["text"], d["kind"], d["reply"], [dict(s) for s in d.get("steps", [])], list(d.get("changes", [])), d.get("request_id", ""),
+                   dict(d.get("data") or {}))
 
 
 class SceneSession:
@@ -121,7 +129,26 @@ class SceneSession:
                 "stages": [{"n": i + 1, "id": s.id, "name": s.name, "speed": self.view.speed_of(s.id)} for i, s in enumerate(self.spec.stages)],
                 "camera": {"azimuth": self.view.azimuth, "elevation": self.view.elevation, "distance": self.view.distance},
                 "selection": list(self.selection), "playback_t": self.playback_t, "duration": self.duration(), "last_image": lo,
-                "unsaved_images": len(self.new_images), "units": {"length": "mm", "angle": "deg", "time": "s(설명용)"}}
+                "unsaved_images": len(self.new_images), "units": {"length": "mm", "angle": "deg", "time": "s(설명용)"},
+                "clarification": self._clarification_json()}
+
+    def _open_clarification(self) -> dict[str, Any] | None:
+        """열려 있는 확인 질문. 마지막 턴이 clarify이고 그때의 명세가 지금과 같으며 후보가 모두 있을 때만 유효하다(저장·재열기 뒤에도 같은 규칙)."""
+        last = next((t for t in reversed(self.turns) if not (t.kind == "done" and t.steps and all(s["tool"] == "save_project" for s in t.steps))), None)
+        if last is None or last.kind != "clarify":                       # 저장 단추만 누른 턴은 확인 질문을 닫지 않는다
+            return None
+        d = last.data
+        cands = d.get("candidates") or []
+        if d.get("spec_version") != self.spec.version or len(cands) < 2 or any(c not in self.spec.part_ids for c in cands):
+            return None
+        return d
+
+    def _clarification_json(self) -> dict[str, Any] | None:
+        d = self._open_clarification()
+        if d is None:
+            return None
+        return {"original_text": d.get("original", ""), "round": d.get("round", 1), "max_rounds": scene_talk.MAX_ROUNDS,
+                "candidates": [{"id": c, "name": self.spec.part(c).part.name, "layer": self.spec.part(c).layer} for c in d["candidates"]]}
 
     # ---- 도구 -------------------------------------------------------------------------------------------------
     def tools(self) -> dict[str, Tool]:
@@ -239,15 +266,49 @@ class SceneSession:
             raw = self.provider.complete(self._messages(text), **self.llm_opts).text
         except Exception as e:                                           # 공급자 오류는 요청 실패로 남기고 상태를 건드리지 않는다
             return self._end(Turn(text, "refused", f"공급자 호출에 실패했습니다({type(e).__name__}). 아무것도 실행하지 않았습니다."))
+        clar = self._open_clarification()
         try:
-            plan = parse(_first_json(raw))
+            obj = _first_json(raw)
+            if isinstance(obj, Mapping) and "steps" not in obj and any(k in obj for k in ("answer", "clarify", "unsupported")):
+                return self._talk(text, obj, clar)
+            plan = parse(obj)
             if not plan.steps:
                 return self._end(Turn(text, "refused", "요청을 실행 가능한 단계로 풀지 못했습니다(값이 빠졌거나 지원하지 않는 요청). 아무것도 실행하지 않았습니다."))
             tools = self.tools()
             validate(plan, tools)
         except (ValueError, PlanError) as e:
             return self._end(Turn(text, "refused", f"계획이 맞지 않아 실행하지 않았습니다: {str(e)[:150]}"))
-        return self._run_plan(text, plan, tools)
+        if clar is not None:                                             # 확인 질문 뒤의 계획은 후보 안의 부품만 고를 수 있다
+            why = scene_talk.candidates_cover(self.spec, [(s.tool, s.args) for s in plan.steps], tuple(clar["candidates"]), self.selection, select_region)
+            if why:
+                return self._end(Turn(text, "refused", f"확인한 후보 밖을 건드릴 수 있어 실행하지 않았습니다: {why}. 아무것도 실행하지 않았습니다."))
+        t = self._run_plan(text, plan, tools)
+        if clar is not None and t.kind == "done":
+            t.data = {"resolved": clar.get("original", "")}                # 어떤 확인 질문을 이어 실행했는지 기록
+        return t
+
+    def _talk(self, text: str, obj: Mapping[str, Any], clar: dict[str, Any] | None) -> Turn:
+        """답변·확인 질문·미지원 알림. 문장은 코드가 만들고 상태는 바꾸지 않는다."""
+        try:
+            if "answer" in obj:
+                a = obj["answer"]
+                topic, ref = str(a.get("topic", "")), str(a.get("ref", "") or "")
+                last = self.state_json()["last_image"]
+                reply = scene_talk.answer(topic, ref, self.spec, self.view, self.selection, self.duration(), last)
+                return self._end(Turn(text, "answered", reply, data={"topic": topic}))
+            if "unsupported" in obj:
+                reason = str((obj["unsupported"] or {}).get("reason", "other"))
+                reason = reason if reason in scene_talk.REASONS else "other"
+                return self._end(Turn(text, "unsupported", scene_talk.unsupported_reply(reason), data={"reason": reason}))
+            cands = scene_talk.check_candidates(self.spec, (obj["clarify"] or {}).get("candidates"))
+        except (ValueError, ObjectSpecError, AttributeError, TypeError) as e:
+            return self._end(Turn(text, "refused", f"응답 형식이 맞지 않아 아무것도 실행하지 않았습니다: {str(e)[:120]}"))
+        rnd = (clar.get("round", 1) + 1) if clar else 1
+        original = clar.get("original", text) if clar else text
+        if rnd > scene_talk.MAX_ROUNDS:
+            return self._end(Turn(text, "refused", f"확인이 {scene_talk.MAX_ROUNDS}번 이어졌지만 대상이 정해지지 않아 요청을 취소했습니다. 부품을 화면에서 누르거나 이름·ID로 다시 말씀해 주세요. 아무것도 바꾸지 않았습니다."))
+        return self._end(Turn(text, "clarify", scene_talk.clarify_reply(original, self.spec, cands, rnd),
+                              data={"original": original, "candidates": list(cands), "spec_version": self.spec.version, "round": rnd}))
 
     def select_from_screen(self, ids: list[str] | tuple[str, ...], spec_version: str) -> tuple[str, ...]:
         """3D 장면에서 사용자가 고른 부품(`s4d:select` 이벤트의 ids·spec_version)을 선택 상태로 받는다. 다음 대화의 "그 부품"이 이것을 가리킨다.
