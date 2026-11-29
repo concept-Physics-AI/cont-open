@@ -323,9 +323,9 @@ def test_prompt_states_term_mapping_that_real_llm_got_wrong():
 
 def test_default_studio_screen_offers_example_chips_that_only_fill_the_input():
     from cont.dialogue.serve_studio import PAGE
-    assert "function emptyState" in PAGE and "무엇을 만들어 볼까요?" in PAGE and "보내기를 눌러야 실행" in PAGE
+    assert "function emptyState" in PAGE and "무엇을 함께 살펴볼까요?" in PAGE and "컵·관·보의 2D 단면과 보 처짐 계산만" not in PAGE and "보내기를 눌러야 실행" in PAGE
     assert "i.value=t;i.focus()" in PAGE and ".click()" not in PAGE[PAGE.index("function emptyState"):PAGE.index("function card(")]   # 예시를 눌러도 자동 전송하지 않는다
-    assert "3D 회전·재생은 이 결과에 연결되어 있지 않습니다" in PAGE
+    assert "3D 회전·재생은 이 결과에 연결되어 있지 않습니다" not in PAGE[PAGE.index("function emptyState"):PAGE.index("function card(")]     # 첫 화면에는 기능 제한 문구를 두지 않는다
 
 
 def test_followup_after_a_question_keeps_the_value_the_user_said_before(tmp_path):
@@ -546,3 +546,18 @@ def test_modify_from_unset_value_does_not_crash_and_says_unset(tmp_path):
     s.turn("보 만들어줘")
     t = s.turn("하중을 500N으로 바꿔줘")
     assert t.kind == "structure" and "하중(N) 없음→500" in t.reply or "하중(N) 200→500" in t.reply
+
+
+def test_reviewer_counterexamples_are_rejected_and_units_convert_by_physical_quantity():
+    from cont.dialogue import studio_structure as sst
+    assert sst.ground_items({"radius": 5, "load_n": 1000}, "관 1의 반지름을 5mm로 바꿔줘.")[:2] == ({"radius": 5}, {"load_n": 1000})     # 대상 번호·다른 항목의 숫자가 새지 않는다
+    assert sst.ground_items({"load_n": 5000, "length": 5}, "하중을 5kN으로 바꿔줘.")[:2] == ({"load_n": 5000}, {"length": 5})
+    assert sst.ground_items({"length": 5}, "길이를 -5mm로 바꿔줘.")[0] == {}                                                          # 음수 부호를 양수로 읽지 않는다
+    assert sst.ground_items({"length": 2000, "width": 15}, "길이 2m, 폭 1.5cm")[0] == {"length": 2000, "width": 15}
+    assert "안쪽 반지름" in sst.STRUCT_RULE and "바깥쪽 몸체" not in sst.STRUCT_RULE and sst.LABELS["radius"] == "안쪽 반지름"
+
+
+def test_negative_value_from_llm_is_refused_not_saved(tmp_path):
+    s = sess(tmp_path, J(op="create", kind="pipe", params={"length": -5}))
+    t = s.turn("길이 -5mm 관을 만들어줘")
+    assert t.kind == "refused" and s.results()["total"] == 0

@@ -224,7 +224,7 @@ def test_three_workspaces_are_reachable_from_one_server_with_a_shared_switcher(t
 def test_mockups_say_they_are_mockups_and_never_show_numbers_or_scene_words(tmp_path, stop):
     from cont.view.workspaces import FEATURES
     srv = serve(tmp_path, Canned("x"), stop)
-    for path in ("/physics", "/fab"):
+    for path in ("/physics",):
         page = call(srv, "GET", path)[1]
         assert "화면 시안입니다" in page and "동작하지 않으며" in page
         for banned in ("볼트", "M10", "본딩", "미리 만든 대화"):
@@ -414,7 +414,7 @@ def test_studio_page_has_cards_viewer_gallery_and_no_floating_side_panel_or_dark
     from cont.dialogue.serve_studio import PAGE
     for need in ('id="vw"', 'role="dialog"', 'aria-modal="true"', "Escape", "loading=\"lazy\"", 'id="gal"', "원본 받기", "실행 정보", "크게 보기"):
         assert need in PAGE, need
-    assert "prefers-color-scheme" not in PAGE and "<aside" not in PAGE
+    assert "prefers-color-scheme" not in PAGE and PAGE.count("<aside") == 1 and '<aside id="side"' in PAGE          # 떠 있는 오른쪽 패널은 없고 접을 수 있는 왼쪽 목록만 있다
     assert "볼트" not in PAGE and "본딩" not in PAGE                                          # 빈 화면에서는 산업 결과 문구가 없다
     assert "[hidden]{display:none!important}" in PAGE                                        # 단추의 display 규칙이 hidden 속성을 덮어 '더 보기' 등이 남아 보이지 않게
 

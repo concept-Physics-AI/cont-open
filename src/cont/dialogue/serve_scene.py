@@ -96,6 +96,9 @@ def make_handler(app: SceneApp, title: str = "장면 대화"):
                 return self._json(400, {"error": "요청 형식이 맞지 않습니다"})
             if not app.lock.acquire(blocking=False):
                 return self._json(409, {"error": "이전 요청을 처리하는 중입니다. 끝난 뒤 다시 하세요"})
+            sent: list[tuple[int, Any]] = []
+            send_now = self._json
+            self._json = lambda code, payload: sent.append((code, payload))   # 응답은 잠금을 풀고 난 뒤에 보낸다(응답을 받은 클라이언트의 다음 요청이 아직 잠겨 있다고 거절되지 않도록)
             try:
                 s = app.session
                 if path == "/api/select":
@@ -123,7 +126,10 @@ def make_handler(app: SceneApp, title: str = "장면 대화"):
                 app.version += 1
                 return self._json(200, {"turn": t.to_dict() if t else None, **app.snapshot()})
             finally:
+                self._json = send_now
                 app.lock.release()
+                for code, payload in sent:
+                    send_now(code, payload)
 
         def log_message(self, *_: Any) -> None:
             pass
