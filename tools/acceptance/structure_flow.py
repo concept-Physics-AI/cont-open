@@ -117,9 +117,41 @@ def phase2(out: Path) -> dict:
     return res
 
 
+BEAM_SAY = ["양 끝이 받쳐진 강재 보를 단면으로 보여줘.", "보 가운데에 1000N 하중이 걸리면 처짐을 계산해줘.", "관 안 압력은 몇 MPa야?"]
+
+
+def beam(out: Path) -> dict:
+    """같은 서버·같은 프로젝트에서 보를 만들고 계산한 뒤, 지원하지 않는 계산(관 압력)을 물어 설명하는지 본다. 관찰한 값만 적는다."""
+    res: dict = {"phase": "beam", "url": URL, "steps": []}
+    with sync_playwright() as p:
+        br = p.chromium.launch()
+        ctx = br.new_context(viewport={"width": 1280, "height": 800}, record_video_dir=str(out / "video3"), record_video_size={"width": 1280, "height": 800})
+        pg = ctx.new_page()
+        pg.goto(URL)
+        pg.wait_for_selector("#t")
+        n = pg.locator("#log .m.a:not(.st)").count()
+        for i, text in enumerate(BEAM_SAY):
+            n += 1
+            res["steps"].append({"say": text, "seconds": send(pg, text, n, out / f"b{i + 1}_{'beam' if i == 0 else 'calc' if i == 1 else 'unsupported'}.png")})
+        pg.locator(".rc").last.click()
+        pg.wait_for_selector("#vw:not([hidden]) img")
+        pg.wait_for_timeout(600)
+        pg.screenshot(path=str(out / "b4_beam_viewer.png"))
+        res["viewer_title"] = pg.inner_text("#vwt")
+        pg.click("#vwx")
+        ctx.close()
+        br.close()
+    st = api("/api/state")
+    res["turn_kinds"] = [t["kind"] for t in st["turns"]]
+    res["replies"] = [t["reply"] for t in st["turns"]][-3:]
+    res["results"] = [{k: r.get(k) for k in ("id", "kind", "target_id", "version", "stale", "latest", "status", "params", "generator", "structure_version", "world_version", "calc")} for r in api("/api/results?limit=50")["results"]]
+    (out / "beam.json").write_text(json.dumps(res, ensure_ascii=False, indent=1), encoding="utf-8")
+    return res
+
+
 if __name__ == "__main__":
     ph, out = sys.argv[1], Path(sys.argv[2])
     if len(sys.argv) > 3:
         URL = sys.argv[3]
     out.mkdir(parents=True, exist_ok=True)
-    print(json.dumps((phase1 if ph == "phase1" else phase2)(out), ensure_ascii=False, indent=1))
+    print(json.dumps({"phase1": phase1, "phase2": phase2, "beam": beam}[ph](out), ensure_ascii=False, indent=1))
