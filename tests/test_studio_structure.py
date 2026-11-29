@@ -314,3 +314,8 @@ def test_viewer_has_visible_calc_strip_that_states_assumptions():
     from cont.view.result_viewer import HTML, JS
     assert 'id="vwcalc"' in HTML and "calcStrip" in JS and "시험값이 아닙니다" in JS and "calc:r.calc||null" in JS
     assert " MPa" not in JS and "탄성계수(MPa)" in JS           # 단위 문구가 모의 화면 검사에 걸리지 않게 라벨로 쓴다
+
+
+def test_prompt_states_term_mapping_that_real_llm_got_wrong():
+    from cont.dialogue.studio_structure import STRUCT_RULE
+    assert "throat_radius" in STRUCT_RULE and "가운데·좁은 곳·수축부 반지름" in STRUCT_RULE and "하나 더" in STRUCT_RULE
