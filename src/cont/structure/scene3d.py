@@ -5,10 +5,12 @@
 - 변위 `dy_mm`는 계산된 실제 값(아래로 처짐 = 음수 y)이다. 화면 확대 배율은 뷰어의 표시값이며 이 데이터에 섞지 않는다.
 - 하중 표시는 하중점 변위만큼 함께 내려간다(강체 이동). 지지 표시는 움직이지 않는다.
 - 표본 사이는 선형 보간한다(계산은 SAMPLES+1개 점). 메시는 렌더링용이며 CAD 형상이 아니다.
+- 지지 표시: 핀 = 삼각형, 롤러 = 삼각형 + 원, 고정단 = 블록. 하중은 보 쪽을 가리키는 뿔 머리가 달린 화살표(아래 방향).
 - 지원 계산이 없으면 변위를 만들지 않는다(0으로 채우지 않고 `deformed=False`).
 """
 from __future__ import annotations
 
+import math
 from typing import Any
 
 from .calc import SAMPLES
@@ -29,6 +31,32 @@ def _box(pos: list[float], idx: list[int], part: list[int], pid: int, x0: float,
     for a, c, d, e in faces:
         idx += [b + a, b + c, b + d, b + a, b + d, b + e]
         part += [pid, pid]
+
+
+def _prism(pos: list[float], idx: list[int], part: list[int], pid: int, poly: list[tuple[float, float]], z0: float, z1: float) -> None:
+    """x-y 평면의 볼록 다각형을 z0~z1로 늘린 각기둥(삼각형 지지·원통 근사에 쓴다)."""
+    b, n = len(pos) // 3, len(poly)
+    for z in (z0, z1):
+        for x, y in poly:
+            pos += [x, y, z]
+    for i in range(n):
+        j = (i + 1) % n
+        idx += [b + i, b + j, b + n + j, b + i, b + n + j, b + n + i]
+        part += [pid, pid]
+    for i in range(1, n - 1):
+        idx += [b, b + i, b + i + 1, b + n, b + n + i, b + n + i + 1]
+        part += [pid, pid]
+
+
+def _pyramid(pos: list[float], idx: list[int], part: list[int], pid: int, cx: float, y_base: float, y_apex: float, half: float) -> None:
+    """사각뿔(하중 화살표 머리): 밑면 y_base, 꼭짓점 y_apex."""
+    b = len(pos) // 3
+    pos += [cx - half, y_base, -half, cx + half, y_base, -half, cx + half, y_base, half, cx - half, y_base, half, cx, y_apex, 0.0]
+    for i in range(4):
+        idx += [b + i, b + (i + 1) % 4, b + 4]
+        part += [pid]
+    idx += [b, b + 1, b + 2, b, b + 2, b + 3]
+    part += [pid, pid]
 
 
 def _interp(xs: list[float], ys: list[float], x: float) -> float:
@@ -70,16 +98,25 @@ def beam_scene(beam: BeamSpec, calc: dict[str, Any] | None) -> dict[str, Any]:
         idx += ([q[0], q[2], q[1], q[0], q[3], q[2]] if flip else [q[0], q[1], q[2], q[0], q[2], q[3]])
         face_part += [0, 0]
     body_verts = len(pos) // 3
-    load_first_vert: dict[str, int] = {}
     for s in beam.supports:
-        parts.append({"id": s.id, "kind": "support", "label": f"지지 {s.id} ({s.kind})", "at_mm": s.at})
-        _box(pos, idx, face_part, len(parts) - 1, s.at - 8, s.at + 8, -d / 2 - 18, -d / 2, -w / 2 - 4, w / 2 + 4)
+        parts.append({"id": s.id, "kind": "support", "support_kind": s.kind, "label": f"지지 {s.id} ({s.kind})", "at_mm": s.at})
+        pid, zh = len(parts) - 1, w / 2 + 4
+        if s.kind == "pin":              # 핀 = 삼각형
+            _prism(pos, idx, face_part, pid, [(s.at, -d / 2), (s.at - 10, -d / 2 - 18), (s.at + 10, -d / 2 - 18)], -zh, zh)
+        elif s.kind == "roller":         # 롤러 = 삼각형 + 원(12각 기둥 근사)
+            _prism(pos, idx, face_part, pid, [(s.at, -d / 2), (s.at - 9, -d / 2 - 12), (s.at + 9, -d / 2 - 12)], -zh, zh)
+            cy = -d / 2 - 12 - 5
+            _prism(pos, idx, face_part, pid, [(s.at + 5 * math.cos(2 * math.pi * k / 12), cy + 5 * math.sin(2 * math.pi * k / 12)) for k in range(12)], -zh, zh)
+        else:                            # 고정단 = 넓은 블록
+            _box(pos, idx, face_part, pid, s.at - 8, s.at + 8, -d / 2 - 18, -d / 2, -zh, zh)
+    load_vert_range: dict[str, tuple[int, int]] = {}
     for ld in beam.loads:
         parts.append({"id": ld.id, "kind": "load", "label": f"하중 {ld.id}" + (f" {ld.magnitude:g} N" if ld.magnitude is not None else " (크기 없음, 설명용)"),
-                      "at_mm": ld.at, "magnitude_N": ld.magnitude})
-        load_first_vert[ld.id] = len(pos) // 3
-        _box(pos, idx, face_part, len(parts) - 1, ld.at - 3, ld.at + 3, d / 2 + 14, d / 2 + ARROW_LEN, -3, 3)           # 화살표 몸
-        _box(pos, idx, face_part, len(parts) - 1, ld.at - 8, ld.at + 8, d / 2, d / 2 + 14, -8, 8)                       # 화살표 머리(상자 근사)
+                      "at_mm": ld.at, "magnitude_N": ld.magnitude, "direction": "아래(-y)"})
+        pid, first = len(parts) - 1, len(pos) // 3
+        _box(pos, idx, face_part, pid, ld.at - 2.5, ld.at + 2.5, d / 2 + 16, d / 2 + ARROW_LEN, -2.5, 2.5)         # 화살표 축
+        _pyramid(pos, idx, face_part, pid, ld.at, d / 2 + 16, d / 2, 9.0)                                        # 보 쪽을 가리키는 뿔 머리
+        load_vert_range[ld.id] = (first, len(pos) // 3)
     nv = len(pos) // 3
     dy = [0.0] * nv
     deformed = bool(calc and calc.get("supported") and calc.get("structure_version") == beam.version)
@@ -88,9 +125,9 @@ def beam_scene(beam: BeamSpec, calc: dict[str, Any] | None) -> dict[str, Any]:
         for v in range(body_verts):                     # 보 몸체는 계산된 변위만큼 처진다
             dy[v] = -_interp(xs, ys, pos[3 * v])
         for ld in beam.loads:                           # 하중 표시는 하중점의 보 윗면 변위만큼 같이 내려가(강체 이동) 보 위에 얹혀 있게 한다. 지지는 움직이지 않는다
-            first = load_first_vert[ld.id]
+            first, last = load_vert_range[ld.id]
             shift = -_interp(xs, ys, ld.at)
-            for v in range(first, first + 16):
+            for v in range(first, last):
                 dy[v] = shift
     scene = {
         "schema": SCHEMA, "kind": "beam_mesh", "cad": False,
