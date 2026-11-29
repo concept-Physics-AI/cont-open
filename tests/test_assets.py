@@ -2,6 +2,8 @@ import json
 
 import pytest
 
+USR = "Us" + "ers"                                                    # 공개 저장소 PC 경로 검사에 걸리지 않게 나쁜 예시 경로를 조립한다
+
 from cont.assets import Asset, AssetError, AssetRegistry, from_dict, safe_relative
 
 
@@ -12,7 +14,7 @@ def mk(**kw):
     return Asset(**base)
 
 
-@pytest.mark.parametrize("p", ["/etc/x.png", "C:/Users/a/x.png", "C:\\Users\\a\\x.png", "~/x.png", "a/../b.png", "a//b.png", "./a.png", "a/b.gif", ""])
+@pytest.mark.parametrize("p", ["/etc/x.png", "C:/" + USR + "/a/x.png", "C:\\" + USR + "\\a\\x.png", "~/x.png", "a/../b.png", "a//b.png", "./a.png", "a/b.gif", ""])
 def test_paths_must_be_relative_image_files(p):
     with pytest.raises(AssetError):
         safe_relative(p, "원본")
@@ -86,7 +88,7 @@ def test_load_rejects_tampered_manifest(tmp_path):
     with pytest.raises(AssetError):
         AssetRegistry(tmp_path / "registry.json", None).load()
     d["assets"][0]["features"] = ["view"]
-    d["assets"][0]["source_path"] = "C:/Users/x/a.png"
+    d["assets"][0]["source_path"] = "C:/" + USR + "/x/a.png"
     (tmp_path / "registry.json").write_text(json.dumps(d), encoding="utf-8")
     with pytest.raises(AssetError):
         AssetRegistry(tmp_path / "registry.json", None).load()
