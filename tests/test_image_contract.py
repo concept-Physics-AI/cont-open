@@ -6,7 +6,16 @@ import pytest
 from cont.generation import (GenerationError, ImageMask, ImageRef, ImageRequest, UnsupportedRequest, get_generator)
 from cont.generation.base import request_record
 
-PNG = b"\x89PNG-original"
+import struct, zlib
+
+
+def make_png(w, h):
+    def chunk(t, d):
+        return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xFFFFFFFF)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 0, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(b"\x00" * (h * (w + 1)))) + chunk(b"IEND", b"")
+
+
+PNG = make_png(64, 32)
 H = hashlib.sha256(PNG).hexdigest()
 
 
@@ -72,3 +81,25 @@ def test_request_record_names_references_by_hash_without_bytes():
     rec = request_record(ImageRequest(prompt="x", mode="edit", references=(ref(),), mask=ImageMask(rect=(0, 0, .5, .5)), style="s@1"))
     assert rec["references"] == [{"sha256": H, "role": "subject", "result_id": ""}] and rec["mask"]["rect"] == (0, 0, .5, .5)
     assert PNG.decode("latin1") not in repr(rec)
+
+
+def test_mask_image_hash_and_bytes_are_checked():
+    mpng = make_png(64, 32)
+    mh = hashlib.sha256(mpng).hexdigest()
+    assert ImageMask(sha256=mh, png=mpng).sha256 == mh
+    with pytest.raises(GenerationError, match="do not match"):
+        ImageMask(sha256="0" * 64, png=mpng)
+    with pytest.raises(GenerationError, match="64 lowercase"):
+        ImageMask(sha256="ABC")
+    notpng = b"hello" * 8
+    with pytest.raises(GenerationError, match="PNG"):
+        ImageMask(sha256=hashlib.sha256(notpng).hexdigest(), png=notpng)
+
+
+def test_mask_must_have_the_originals_size_no_resize():
+    ok = make_png(64, 32)
+    ImageRequest(prompt="x", mode="edit", references=(ref(),), mask=ImageMask(sha256=hashlib.sha256(ok).hexdigest(), png=ok))
+    for w, h in ((32, 64), (128, 64), (64, 33)):                 # 회전·확대·1픽셀 차이 모두 거절
+        bad = make_png(w, h)
+        with pytest.raises(GenerationError, match="differs"):
+            ImageRequest(prompt="x", mode="edit", references=(ref(),), mask=ImageMask(sha256=hashlib.sha256(bad).hexdigest(), png=bad))

@@ -15,6 +15,7 @@ Nothing heavy is imported until generate() is called, so a PC without diffusers 
 from __future__ import annotations
 
 import io
+import time
 from typing import Any, Callable
 
 from .base import GenerationCancelled, GenerationError, ImageRequest, ImageResult, ensure_supported, request_record
@@ -79,7 +80,11 @@ class Diffusers:
 
     def generate(self, request: ImageRequest, should_cancel: Callable[[], bool] | None = None) -> ImageResult:
         ensure_supported(self, request)
+        cold = self._pipe is None
+        t0 = time.perf_counter()
         pipe = self._get()
+        load_s = time.perf_counter() - t0
+        t1 = time.perf_counter()
         steps = request.steps or self.steps
         gen = self._gen(request.seed)
         kw: dict[str, Any] = dict(prompt=request.prompt, width=request.width, height=request.height,
@@ -96,11 +101,15 @@ class Diffusers:
         images = getattr(out, "images", None)
         if not images:
             raise GenerationError(f"{self.name}: the model returned no image")
+        infer_s = time.perf_counter() - t1
+        t2 = time.perf_counter()
         img = images[0]
         buf = io.BytesIO()
         img.save(buf, format="PNG")
+        encode_s = time.perf_counter() - t2
         return ImageResult(png=buf.getvalue(), width=img.width, height=img.height, model=self.name,
                            weights=self.model, seed=request.seed, real=True,
                            params={"steps": steps, "guidance": self.guidance, "dtype": self.dtype,
                                    "offload": self.offload,
+                                   "timing": {"cold": cold, "load_s": round(load_s, 3), "infer_s": round(infer_s, 3), "encode_s": round(encode_s, 3)},
                                    **({"request": request_record(request)} if request.target or request.style else {})})

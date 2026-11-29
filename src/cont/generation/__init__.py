@@ -7,8 +7,9 @@ A result with real=False is a stand-in and never counts as a real generation.
 """
 from .base import (GenerationCancelled, GenerationError, Generator, ImageMask, ImageRef, ImageRequest, ImageResult, UnsupportedRequest,
                    ensure_supported, request_record)
+from .style import StyleError, StyledPrompt, apply_style, compose_style
 from .registry import get_generator, list_models, list_purposes, register_type
 
 __all__ = ["GenerationCancelled", "GenerationError", "Generator", "ImageMask", "ImageRef", "ImageRequest", "ImageResult", "UnsupportedRequest",
-           "ensure_supported", "request_record",
+           "ensure_supported", "request_record", "StyleError", "StyledPrompt", "apply_style", "compose_style",
            "get_generator", "list_models", "list_purposes", "register_type"]
