@@ -1,7 +1,12 @@
 # 실행 원장 — 상태: 정본(실행 상태). 정의는 docs/integration_jobs.yaml. 설명은 docs/development_system.md
 schema_version: 1
 kind: execution_ledger
-as_of_sha: aebeab2
+as_of_sha: ea1c3e8
+integration_owner:
+  name: Claude(채팅 개발 창)
+  role: 통합 책임자(제품 반영 담당)
+  since: 2026-11-30
+  scope: 정본 반영 순서 작성·병합 직전 확인·노트북 실행 SHA 고정·인수 흐름 확인·보존(Z:·Y:)과 독립 복원·인수를 막는 결함 수정. 새 기능 개발(화면 성능·구멍 판 FEM·AI 기능)은 별도 담당이 독립 브랜치에서 진행하고 공통 파일 변경은 이 담당을 거쳐 조정한다
 purpose: 작업별 실제 실행·증거 상태의 단일 기록. 작업의 정의·선행·인수 항목은 docs/integration_jobs.yaml이 정본이며 여기서 바꾸지 않는다. planned/owner=null은 정의 파일의 값이고 이 원장의 단계와 별개다.
 levels_meaning:
   code: 구현이 저장소에 병합됨
@@ -582,3 +587,120 @@ entries:
       evidence: []
   blocker: ''
   next_action: 가중치 없음·가중치 있으나 미검증·평가된 추론 가능 상태를 구분하는 기록과 저장·복원(학습 실행 없이)
+- job_id: PC01
+  owner: Claude(채팅 개발 창) — 통합 책임자
+  prs:
+  - 142
+  branches:
+  - feat/physics-viewer-review
+  - feat/physics-cad-gmsh
+  changed_paths:
+  - src/cont/view/phys3d/cad.py
+  - src/cont/view/phys3d/cadgmsh.py
+  - src/cont/view/phys3d/chat.py
+  - src/cont/view/phys3d/session.py
+  - src/cont/view/phys3d/accept_cad.py
+  levels:
+    code:
+      state: partial
+      evidence:
+      - src/cont/view/phys3d/cadgmsh.py
+      - src/cont/view/phys3d/chat.py
+      - src/cont/view/phys3d/session.py
+      note: 검토 브랜치와 Draft PR #142에만 있다. 정본(main aa97683)에 병합되지 않았다
+    unit_test:
+      state: partial
+      evidence:
+      - tests/test_phys3d_gmsh.py
+      - tests/test_phys3d_chat.py
+      - tests/test_phys3d_session.py
+      note: Gmsh 경로 통과(노트북 ea1c3e8 91건). OCP 경로 22건은 보안 정책으로 건너뜀이며 통과로 세지 않는다
+    real_model:
+      state: partial
+      evidence:
+      - 'C:\AI_Lab\phys3d_accept\aiflow_20261130_031258 (gpt-oss:20b, 실행 SHA 98e5239dc8cc29055735aa585a0e1bf2be693fdf)'
+      - 'Z:\40_RESULTS\ConT_Physics_CAD_98e5239_20261130\ai_flow'
+      note: 10단계 모두 통과는 98e5239 기준이다. 이후 SHA에서 다시 실행하지 않았고 취소·시간 초과는 실제 모델 흐름이 아니라 시험 훅으로만 확인했다
+    browser:
+      state: partial
+      evidence:
+      - 'Z:\40_RESULTS\ConT_Physics_CAD_98e5239_20261130\ai_flow (영상 2개, Chromium ANGLE RTX 5080)'
+      note: 98e5239 기준. Chrome이 아니라 Playwright Chromium이다
+    external_deploy:
+      state: none
+      evidence: []
+    user_acceptance:
+      state: none
+      evidence: []
+  blocker: ''
+  next_action: 정본 반영 순서(docs/physics_roadmap.md 3절)대로 선행 PR이 병합되면 #142의 base를 main으로 바꾸고 최종 diff 재확인. 이후 수정 SHA에서 실제 AI 흐름을 다시 실행해 새 증거로 기록
+- job_id: PC02
+  owner: Claude(채팅 개발 창) — 통합 책임자
+  prs:
+  - 142
+  branches:
+  - feat/physics-viewer-review
+  - feat/physics-cad-gmsh
+  changed_paths:
+  - src/cont/view/phys3d/cadgmsh.py
+  - src/cont/view/phys3d/accept_cad.py
+  levels:
+    code:
+      state: partial
+      evidence:
+      - src/cont/view/phys3d/cadgmsh.py
+      note: 면별 감김을 닫힌 표면 하나로 맞춰 포켓 바닥을 pocket.N.floor로 분류. 검토 브랜치(ea1c3e8)와 #142에만 있고 main 미반영. 필렛·모따기는 판의 직선 모서리만
+    unit_test:
+      state: partial
+      evidence:
+      - tests/test_phys3d_gmsh.py
+      note: 포켓 면 참조·수정 뒤 위치·STEP·세션 왕복 시험 추가. 노트북 ea1c3e8 회귀 91건 통과, 12단계 인수 통과
+    real_model:
+      state: none
+      evidence: []
+    browser:
+      state: none
+      evidence: []
+    external_deploy:
+      state: none
+      evidence: []
+    user_acceptance:
+      state: none
+      evidence: []
+  blocker: ''
+  next_action: 실제 AI 대화로 포켓 생성→화면 선택→치수 수정→복원 흐름을 새 SHA에서 실행(현재는 CAD·세션 수준 검사만 있음)
+- job_id: PC03
+  owner: Claude(채팅 개발 창) — 통합 책임자
+  prs:
+  - 142
+  branches:
+  - feat/physics-viewer-review
+  - feat/physics-cad-gmsh
+  changed_paths:
+  - tools/acceptance/verify_bundle.py
+  - tests/test_verify_bundle.py
+  levels:
+    code:
+      state: partial
+      evidence:
+      - tools/acceptance/verify_bundle.py
+      note: 검토 브랜치와 #142에만 있음
+    unit_test:
+      state: partial
+      evidence:
+      - tests/test_verify_bundle.py
+      note: 목록 파일 자기 제외·누락/변조/예상 밖 구분·덮어쓰기 거부 시험 5건
+    real_model:
+      state: none
+      evidence: []
+    browser:
+      state: none
+      evidence: []
+    external_deploy:
+      state: none
+      evidence: []
+    user_acceptance:
+      state: none
+      evidence: []
+  blocker: ''
+  next_action: 다음 묶음 종료부터 이 검증기로 보존 직후 Z:·Y:·복원 경로를 검사하고 결과를 새 파일로 남긴다(98e5239·ea1c3e8 보존본은 재검증 통과 기록 있음)
