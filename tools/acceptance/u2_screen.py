@@ -100,8 +100,10 @@ with sync_playwright() as p:
         pg.screenshot(path=os.path.join(OUT, "u2_04_after_cancel.png"))
         # 8) 취소 뒤 다음 요청
         pg.fill("#t", "안녕하세요"); pg.click("#b")
-        pg.wait_for_function("() => !document.querySelector('#log .st') && document.querySelectorAll('#log .m.a:not(.st)').length>0", timeout=600000)
-        check("next_request_works_after_cancel", json.loads(get("/api/state")[1])["turns"][-1]["kind"] == "chat")
+        pg.wait_for_selector("#log .st", timeout=60000)                      # 먼저 작업이 등록돼 상태 줄이 보인 뒤
+        pg.wait_for_function("() => !document.querySelector('#log .st')", timeout=900000)   # 끝날 때까지(LLM을 다시 올리는 시간 포함)
+        last_turn = json.loads(get("/api/state")[1])["turns"][-1]
+        check("next_request_works_after_cancel", last_turn["kind"] == "chat" and last_turn["text"] == "안녕하세요", last_turn["kind"])
         # 9) U1 회귀
         pg.locator("#log .rc").first.click(); pg.wait_for_selector("#vw:not([hidden])")
         check("u1_enlarge_works", pg.evaluate("document.querySelector('#vws img').naturalWidth") > 0)

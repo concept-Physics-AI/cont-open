@@ -37,6 +37,7 @@
 | [docs/roadmap.md](roadmap.md) | 정본 |
 | [docs/product_switcher.md](product_switcher.md) | 보조 |
 | [docs/ui_handoff_u1_u7.md](ui_handoff_u1_u7.md) | 보조 |
+| [docs/ui_feature_spec.md](ui_feature_spec.md) | 보조 |
 | [docs/shape.md](shape.md) | 보조 |
 | [docs/validation_intake.md](validation_intake.md) | 보조 |
 | [docs/signal_analysis.md](signal_analysis.md) | 보조 |
