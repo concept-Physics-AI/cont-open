@@ -173,7 +173,12 @@ def _chrome():
 def _wait(fn, what, sec=8.0):
     end = time.time() + sec
     while time.time() < end:
-        v = fn()
+        try:
+            v = fn()
+        except Exception as e:                      # 장면 틀이 다시 불러와지는 순간의 일시 오류만 다시 시도한다(그 밖의 오류는 그대로 낸다)
+            if "Execution context was destroyed" not in str(e) and "navigation" not in str(e):
+                raise
+            v = None
         if v:
             return v
         time.sleep(0.05)

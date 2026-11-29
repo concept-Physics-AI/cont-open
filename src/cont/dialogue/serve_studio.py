@@ -20,6 +20,9 @@ from cont.dialogue.studio_chat import MAX_TEXT, StudioSession
 from cont.dialogue.studio_jobs import JobError, QueueFull, RequestConflict, StudioJobs
 from cont.view.result_viewer import CSS as VIEWER_CSS, HTML as VIEWER_HTML, JS as VIEWER_JS
 from cont.view.switcher import with_switcher
+from cont.view.iso_svg import iso_svg
+from cont.view.scene4d import scene4d_page
+from cont.view.viewer3d import viewer_data
 from cont.view.workspaces import fab_page, physics_page
 
 MAX_BODY = 4000
@@ -38,6 +41,8 @@ class StudioApp:
         res: dict[str, Any] = {"kind": t.kind}
         if t.kind == "image":
             res["image_id"] = t.data["image"]["id"]
+        elif t.kind == "scene":
+            res["scene_id"] = t.data["scene"]["id"]
         return res, d
 
     def snapshot(self) -> dict[str, Any]:
@@ -47,9 +52,37 @@ class StudioApp:
 NAV = {"studio": "/", "physics": "/physics", "fab": "/fab"}     # 세 작업 공간은 한 서버 안의 주소로 오간다
 
 
+PHYSICS_CSS = ".sr{max-width:1100px;margin:16px auto;padding:0 16px}.sr .card{padding:16px}.srl{display:flex;flex-wrap:wrap;gap:12px;margin-top:10px}.srl button{width:200px;text-align:left;border:1px solid var(--line,#E2E7E7);border-radius:10px;background:#fff;padding:8px;cursor:pointer;font:inherit;color:inherit}.srl img{width:100%;display:block;border-radius:6px}.srl span{display:block;font-size:13px;margin-top:6px}"
+PHYSICS_PANEL = """<div class="sr"><section class="card" aria-label="Studio에서 만든 결과 열기"><h2>Studio에서 만든 결과</h2>
+<p class="sub">Studio와 같은 결과 ID·version을 같은 확대 보기로 엽니다. 설명용 장면은 계산·측정 결과가 아니며, 이 화면의 계산·조건 입력은 아직 연결되지 않았습니다.</p>
+<div class="srl" id="srl"><span id="srn">불러오는 중…</span></div></section></div>"""
+PHYSICS_JS = r"""
+(function(){const R=ConT.result,esc=ConT.esc;let list=[];
+ const it=r=>R.item(r);
+ async function load(){let j;try{j=await (await fetch("/api/results?limit=100")).json()}catch(e){$("srn").textContent="결과 목록을 불러오지 못했습니다.";return}
+  list=j.results;const box=document.getElementById("srl");box.textContent="";
+  if(!list.length){box.innerHTML='<span>아직 Studio에서 만든 결과가 없습니다.</span>';return}
+  list.forEach((r,i)=>{const b=document.createElement("button");b.type="button";const sc=r.kind==="scene";
+   b.setAttribute("aria-label",(sc?"장면 ":"이미지 ")+R.num(r.id)+" 크게 보기");
+   b.innerHTML='<img alt="" loading="lazy" src="'+esc(R.thumb(r))+'"><span>'+(sc?"장면 "+esc(R.num(r.id))+" · "+esc(r.name):"이미지 "+esc(R.num(r.id)))+'</span><span>'+esc(r.id)+'</span>';
+   b.onclick=()=>ConT.viewer.open(list.map(it),i,b);box.appendChild(b)});
+  const want=new URLSearchParams(location.search).get("result");
+  if(want){const i=list.findIndex(r=>r.id===want);if(i>=0)ConT.viewer.open(list.map(it),i,document.activeElement)}}
+ function $(id){return document.getElementById(id)}
+ document.addEventListener("DOMContentLoaded",load);
+})();
+"""
+
+
+def _with_results(page: str) -> str:
+    """Physics 화면에 Studio 결과 열기 패널과 같은 확대 보기를 단다(같은 결과 ID·version)."""
+    page = page.replace("</style>", VIEWER_CSS + PHYSICS_CSS + "</style>", 1)
+    return page.replace("</body>", PHYSICS_PANEL + VIEWER_HTML + "<script>" + VIEWER_JS + PHYSICS_JS + "</script></body>", 1)
+
+
 def make_handler(app: StudioApp, port: int):
     pages = {"/": with_switcher(PAGE, "studio", NAV).encode("utf-8"),
-             "/physics": with_switcher(physics_page(), "physics", NAV).encode("utf-8"),
+             "/physics": _with_results(with_switcher(physics_page(), "physics", NAV)).encode("utf-8"),
              "/fab": with_switcher(fab_page(), "fab", NAV).encode("utf-8")}
 
     class Handler(BaseHTTPRequestHandler):
@@ -86,6 +119,26 @@ def make_handler(app: StudioApp, port: int):
                 except ValueError:
                     return self._json(400, {"error": "offset·limit은 정수여야 합니다"})
                 return self._json(200, app.session.images(off, lim))
+            if path == "/api/results":                      # 이미지·장면을 함께 최신 순으로(공통 결과 목록)
+                q = parse_qs(urlsplit(self.path).query)
+                try:
+                    off, lim = int(q.get("offset", ["0"])[0]), int(q.get("limit", ["24"])[0])
+                except ValueError:
+                    return self._json(400, {"error": "offset·limit은 정수여야 합니다"})
+                return self._json(200, app.session.results(off, lim))
+            m = re.fullmatch(r"/api/scene/(scn-\d{3,}-[0-9a-f]{12})(/view|/thumb\.svg)?", path)
+            if m:
+                rec = app.session.scene_record(m.group(1))
+                if rec is None:
+                    return self._send(404, b"not found", "text/plain")
+                if not m.group(2):
+                    return self._json(200, rec)
+                sv = app.session.scene_spec(m.group(1))
+                if sv is None:
+                    return self._send(404, b"not found", "text/plain")
+                if m.group(2) == "/view":
+                    return self._send(200, scene4d_page(sv[0], sv[1], title=rec["name"], embed=parse_qs(urlsplit(self.path).query).get("embed") == ["1"]).encode("utf-8"), "text/html; charset=utf-8")
+                return self._send(200, iso_svg(viewer_data(sv[0].to_assembly()), 240, 180, label=rec["name"], background="#EEF2F5").encode("utf-8"), "image/svg+xml")
             m = re.fullmatch(r"/api/image/([A-Za-z0-9-]+)", path)
             if m:
                 png = app.session.image_bytes(m.group(1))
@@ -224,14 +277,13 @@ PAGE = """<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name=
 """ + VIEWER_HTML + """
 <script>""" + VIEWER_JS + r"""
 const $=id=>document.getElementById(id),log=$("log"),esc=ConT.esc;let busy=false,total=0,galItems=[],galOff=0;
-const num=id=>String(parseInt((id.match(/^img-(\d+)-/)||[0,0])[1],10));
-const badge=r=>r.real?'<span class="badge real">실제 생성</span>':'<span class="badge fake">가짜 자리표시 그림(실제 이미지 아님)</span>';
-function item(r){return{kind:"image",src:"/api/image/"+r.id,title:"이미지 "+num(r.id),badge:badge(r),alt:r.prompt,filename:r.id+".png",
- info:[["결과 ID",r.id],["구분",r.real?"실제 생성":"가짜 자리표시 그림(실제 이미지 아님)"],["모델",r.model],["seed",r.seed],["크기",r.width+"×"+r.height],["해시(sha256)",r.sha256],["요청 묘사",r.prompt]]}}
+const R=ConT.result,num=R.num,badge=R.badge,sbadge=R.sbadge;
+const item=r=>Object.assign(R.item(r),{open:r.kind==="scene"?"/physics?result="+encodeURIComponent(r.id):null});     // 같은 결과 ID를 Physics에서 연다
 function near(){return log.scrollHeight-log.scrollTop-log.clientHeight<80}
 function add(cls,txt){const d=document.createElement("div");d.className="m "+cls;d.textContent=txt;log.appendChild(d);return d}
-function card(r,list){const b=document.createElement("button");b.type="button";b.className="rc";b.setAttribute("aria-label","이미지 "+num(r.id)+" 크게 보기");
- b.innerHTML='<img loading="lazy" decoding="async" alt="" src="/api/image/'+esc(r.id)+'"><span class="cap">'+badge(r)+'<span>이미지 '+esc(num(r.id))+' · '+esc(r.model)+'</span><span class="go">크게 보기</span></span>';
+function card(r,list){const sc=r.kind==="scene",b=document.createElement("button");b.type="button";b.className="rc";b.setAttribute("aria-label",(sc?"장면 ":"이미지 ")+num(r.id)+" 크게 보기");
+ const src=sc?"/api/scene/"+esc(r.id)+"/thumb.svg":"/api/image/"+esc(r.id);
+ b.innerHTML='<img loading="lazy" decoding="async" alt="" src="'+src+'"><span class="cap">'+(sc?sbadge(r):badge(r))+'<span>'+(sc?"장면 "+esc(num(r.id))+" · "+esc(r.name):"이미지 "+esc(num(r.id))+" · "+esc(r.model))+'</span><span class="go">'+(sc?"크게 보기 · 돌려보기·4D 재생":"크게 보기")+'</span></span>';
  b.onclick=()=>ConT.viewer.open(list.map(item),list.indexOf(r),b);return b}
 const PH={llm:"답하는 중",model_prep:"모델 준비 중",generating:"이미지 생성 중",saving:"결과 저장 중"};
 let poll=null,lastJobs=[],pending=null;
@@ -241,11 +293,11 @@ function statusText(j){if(j.status==="queued")return"순서를 기다리는 중"
 function jobLine(j){const d=document.createElement("div");d.className="m a st";d.dataset.job=j.job_id;d.setAttribute("role","status");
  d.appendChild(document.createTextNode(statusText(j)+"　"));
  if(j.status!=="cancel_requested"){const c=document.createElement("button");c.type="button";c.textContent="취소";c.onclick=()=>cancel(j.job_id);d.appendChild(c)}return d}
-function paint(s){const keep=near(),top=log.scrollTop;log.textContent="";total=s.images_total||0;$("gn").textContent=total?"("+total+")":"";
+function paint(s){const keep=near(),top=log.scrollTop;log.textContent="";total=s.results_total||s.images_total||0;$("gn").textContent=total?"("+total+")":"";
  const act=(s.jobs&&s.jobs.active)||[];lastJobs=act;
  if(!s.turns.length&&!act.length){log.innerHTML='<div class="empty"><b>안녕하세요.</b>무엇을 함께 살펴볼까요?</div>'}
- const imgs=s.turns.filter(t=>t.kind==="image").map(t=>t.data.image);
- for(const t of s.turns){if(t.text)add("u",t.text);const d=add("a"+(t.kind==="refused"?" refused":""),t.reply);if(t.kind==="image")d.appendChild(card(t.data.image,imgs))}
+ const imgs=s.turns.filter(t=>t.kind==="image"||t.kind==="scene").map(t=>t.kind==="scene"?t.data.scene:Object.assign({kind:"image"},t.data.image));
+ for(const t of s.turns){if(t.text)add("u",t.text);const d=add("a"+(t.kind==="refused"?" refused":""),t.reply);if(t.kind==="image")d.appendChild(card(imgs.find(x=>x.id===t.data.image.id),imgs));else if(t.kind==="scene")d.appendChild(card(t.data.scene,imgs))}
  for(const j of act){add("u",j.text);log.appendChild(jobLine(j))}
  if(keep||pending){log.scrollTop=log.scrollHeight;pending=null}else log.scrollTop=top;
  $("caps").innerHTML=s.capabilities.map(c=>'<div class="cap1"><b>'+esc(c.name)+'</b><span class="st '+(c.state==="연결됨"?"on":"")+'">'+esc(c.state)+'</span><small>'+esc(c.note)+'</small></div>').join("");
@@ -266,11 +318,11 @@ async function send(){if(busy)return;const v=$("t").value.trim();if(!v)return;bu
  catch(e){add("a refused","요청을 처리하지 못했습니다")}
  busy=false;$("t").focus()}
 async function galMore(reset){if(reset){galItems=[];galOff=0;$("galg").textContent=""}
- const j=await (await fetch("/api/images?offset="+galOff+"&limit=24")).json();galOff+=j.images.length;
- for(const r of j.images){galItems.push(r);const b=document.createElement("button");b.type="button";b.setAttribute("aria-label","이미지 "+num(r.id)+" 크게 보기");
-  b.innerHTML='<img loading="lazy" decoding="async" alt="" src="/api/image/'+esc(r.id)+'"><span>이미지 '+esc(num(r.id))+' '+badge(r)+'</span>';
+ const j=await (await fetch("/api/results?offset="+galOff+"&limit=24")).json();galOff+=j.results.length;
+ for(const r of j.results){galItems.push(r);const sc=r.kind==="scene",b=document.createElement("button");b.type="button";b.setAttribute("aria-label",(sc?"장면 ":"이미지 ")+num(r.id)+" 크게 보기");
+  b.innerHTML='<img loading="lazy" decoding="async" alt="" src="'+(sc?"/api/scene/"+esc(r.id)+"/thumb.svg":"/api/image/"+esc(r.id))+'"><span>'+(sc?"장면 ":"이미지 ")+esc(num(r.id))+' '+(sc?sbadge(r):badge(r))+'</span>';
   b.onclick=()=>ConT.viewer.open(galItems.map(item),galItems.indexOf(r),b);$("galg").appendChild(b)}
- $("galn").textContent=j.total?(galOff+" / "+j.total+"장"):"아직 만든 이미지가 없습니다";$("galm").hidden=galOff>=j.total}
+ $("galn").textContent=j.total?(galOff+" / "+j.total+"건"):"아직 만든 결과가 없습니다";$("galm").hidden=galOff>=j.total}
 $("f").addEventListener("submit",e=>{e.preventDefault();send()});
 $("t").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){e.preventDefault();send()}});
 $("gb").onclick=async e=>{await galMore(true);ConT.modal.open($("gal"),e.currentTarget)};$("galm").onclick=()=>galMore(false);$("galx").onclick=()=>ConT.modal.close($("gal"));

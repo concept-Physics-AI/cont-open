@@ -262,6 +262,7 @@ entries:
   - 100
   - 115
   - 116
+  - 127
   branches: []
   changed_paths: []
   levels:
@@ -270,12 +271,14 @@ entries:
       evidence:
       - src/cont/view/scene4d.py
       - src/cont/objspec/scene.py
-      note: 'PR #100(재생·카메라·속도), #115(클릭 선택)'
+      - src/cont/dialogue/studio_chat.py
+      note: 'PR #100(재생·카메라·속도), #115(클릭 선택), U3(Studio 대화의 장면 결과·공통 확대 보기·Physics 같은 결과 열기, PR 본문 참조)'
     unit_test:
       state: partial
       evidence:
       - tests/test_scene4d.py
       - tests/test_objspec.py
+      - tests/test_studio_scenes.py
     real_model:
       state: partial
       evidence:
@@ -286,7 +289,8 @@ entries:
       evidence:
       - tests/test_scene4d.py
       - tests/test_serve_scene.py
-      note: 실제 Chrome 재생·클릭·한 화면 흐름. 말 처리는 가짜 공급자
+      - tools/acceptance/u3_screen.py
+      note: 실제 Chrome 재생·클릭·한 화면 흐름. U3 화면(Studio 카드→확대 3D 회전·확대·부품 선택·단계 재생→Physics 같은 결과)은 클라우드 Chromium(가짜 공급자·소프트웨어 렌더링)에서 확인, 개발 PC 실제 모델 인수는 PR 본문 참조
     external_deploy:
       state: none
       evidence: []
@@ -294,7 +298,7 @@ entries:
       state: none
       evidence: []
   blocker: ''
-  next_action: 실제 LLM + 실제 이미지 + Chrome으로 한 화면 흐름을 끝까지 돌려 증거를 남긴다(G1~G3) — U3 공통 뷰어에 3D·4D 연결(Studio 확대 보기→Physics 같은 결과 열기)
+  next_action: 실제 LLM + 실제 이미지 + Chrome으로 한 화면 흐름을 끝까지 돌려 증거를 남긴다(G1~G3). U3 공통 뷰어 연결은 구현됨(대표 인수 대기); 남은 일은 장면 수정 대화·치수 편집(CAD)·Physics 중앙 장면 자리·영상 출력
 - job_id: GF08
   owner: Claude(채팅 개발 창)
   prs:
