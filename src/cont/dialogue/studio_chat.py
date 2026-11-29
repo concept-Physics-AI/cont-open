@@ -37,7 +37,7 @@ CAPABILITIES: tuple[tuple[str, str, str], ...] = (
     ("장면(3D·4D) 만들기·수정", "연결 전", "장면 편집 대화는 별도 화면(장면 대화)에서만 되고, 이 화면에는 아직 연결되지 않았다"),
     ("이미지 만들기", "연결 전", "이 화면에는 연결되지 않았다"),                        # 생성기가 있으면 _capabilities()가 바꾼다
     ("물리 계산·그래프", "연결 전", "계산 도구가 연결되지 않아 온도·응력·변형 같은 수치를 계산해 줄 수 없다"),
-    ("프로젝트 저장", "일부", "대화 기록만 저장하고 다시 열면 복원한다. 결과물 저장은 아직 없다"),
+    ("프로젝트 저장", "일부", "대화 기록과 만든 이미지 파일을 저장하고 다시 열면 복원한다(남기는 대화는 최근 400턴). 프로젝트 전체 저장·결과 버전 관리는 아직 없다"),
 )
 
 SYSTEM_PROMPT = (
@@ -87,7 +87,7 @@ def _capabilities(generator: Any | None = None) -> tuple[tuple[str, str, str], .
         return CAPABILITIES
     real = bool(getattr(generator, "real", False))
     row = ("이미지 만들기", "연결됨" if real else "가짜",
-           f"{getattr(generator, 'name', '생성기')}로 요청하면 만들어 결과 영역에 보여 준다. 설명용 표현이며 물리 계산·측정 결과가 아니다" if real
+           f"{getattr(generator, 'name', '생성기')}로 요청하면 만들어 대화 속 결과 카드로 보여 주고 크게 열어 볼 수 있다. 설명용 표현이며 물리 계산·측정 결과가 아니다" if real
            else "가짜 생성기가 자리표시 그림을 만든다. 실제 이미지 생성이 아니다")
     return tuple(row if n == "이미지 만들기" else (n, st, d) for n, st, d in CAPABILITIES)
 
@@ -210,7 +210,16 @@ class StudioSession:
 
     # --- 이미지 ---
     def _next_image_no(self) -> int:
-        return 1 + sum(1 for t in self.turns if t.kind == "image")
+        """다음 이미지 번호. 남은 기록의 가장 큰 번호 다음 값(지워진 번호를 다시 쓰지 않는다)."""
+        nums = [int(m.group(1)) for t in self.turns if t.kind == "image" and (m := re.match(r"img-(\d+)-", str(t.data.get("image", {}).get("id", ""))))]
+        return 1 + max(nums, default=0)
+
+    def images(self, offset: int = 0, limit: int = 24) -> dict[str, Any]:
+        """저장된 이미지 기록을 최신 순으로 쪽 단위로 돌려준다. 화면의 최근 60턴 조회와 무관하게 남은 기록 전부를 찾을 수 있다."""
+        recs = [{**t.data["image"], "turn": i} for i, t in enumerate(self.turns) if t.kind == "image" and isinstance(t.data.get("image"), Mapping)]
+        recs.reverse()
+        offset, limit = max(0, int(offset)), min(max(1, int(limit)), 100)
+        return {"total": len(recs), "offset": offset, "images": recs[offset:offset + limit]}
 
     def _make_image(self, text: str, prompt: str) -> StudioTurn:
         g = self.generator
@@ -259,5 +268,5 @@ class StudioSession:
         return b if hashlib.sha256(b).hexdigest() == rec.get("sha256") else None
 
     def state_json(self) -> dict[str, Any]:
-        return {"turns": [t.to_dict() for t in self.turns[-60:]], "capabilities": capability_table(self.generator),
+        return {"turns": [t.to_dict() for t in self.turns[-60:]], "images_total": sum(1 for t in self.turns if t.kind == "image"), "capabilities": capability_table(self.generator),
                 "llm": getattr(self.provider, "name", None), "saved": self.root is not None}

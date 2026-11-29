@@ -233,7 +233,7 @@ def test_mockups_say_they_are_mockups_and_never_show_numbers_or_scene_words(tmp_
         assert " MPa" not in page and "°C" not in page                                                              # 계산 전에는 수치를 보여 주지 않는다
         assert page.count("disabled") >= 4                                                                         # 입력·버튼이 실제로 비활성
     assert all(state == "연결 전" for feats in FEATURES.values() for _, state, _ in feats)                          # 아직 연결된 시안 기능은 없다
-    assert "결과 영역" in call(srv, "GET", "/")[1]
+    assert "결과 모음" in call(srv, "GET", "/")[1]                                                               # 오른쪽에 떠 있던 결과 영역은 없어지고 결과 모음·확대 보기로 대체
 
 
 # ---- 이미지 (가짜 생성기 시험이며 실제 이미지 생성 시험이 아니다) ----
@@ -382,3 +382,70 @@ def test_ollama_unloader_posts_keep_alive_zero_to_the_server_root():
         srv.server_close()
     assert seen == {"path": "/api/generate", "body": {"model": "gpt-oss:20b", "keep_alive": 0}}
     assert ollama_unloader(object()) is None
+
+
+def test_image_numbers_never_reuse_and_images_are_listed_in_pages_beyond_the_screen_window(tmp_path):
+    p = Canned(*([IMG] * 7))
+    s = sc.StudioSession(p, root=tmp_path, generator=get_generator("fake"))
+    for _ in range(7):
+        s.turn("그려줘")
+    ids = [t.data["image"]["id"] for t in s.turns]
+    assert [i.split("-")[1] for i in ids] == [f"{n:03d}" for n in range(1, 8)]
+    s.turns = s.turns[2:]                                                                    # 앞쪽 기록이 잘려 나가도 남은 번호와 겹치지 않는다
+    assert s._next_image_no() == 8
+    a = s.images(0, 3)
+    assert a["total"] == 5 and [r["id"] for r in a["images"]] == ids[:1:-1][:3]             # 최신 순
+    b = s.images(3, 3)
+    assert [r["id"] for r in b["images"]] == ids[:1:-1][3:] and s.images(0, 1000)["images"].__len__() == 5
+    assert s.state_json()["images_total"] == 5
+
+
+def test_images_endpoint_pages_and_rejects_bad_numbers(tmp_path, stop):
+    srv = make_server(sc.StudioSession(Canned(IMG, IMG, IMG), root=tmp_path, generator=get_generator("fake")), 0)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    stop(srv)
+    for _ in range(3):
+        call(srv, "POST", "/api/turn", {"text": "그려줘"})
+    st, r = call(srv, "GET", "/api/images?offset=1&limit=1")
+    assert st == 200 and r["total"] == 3 and len(r["images"]) == 1 and r["images"][0]["id"].startswith("img-002-") and r["images"][0]["real"] is False
+    assert call(srv, "GET", "/api/images?offset=x")[0] == 400
+
+
+def test_studio_page_has_cards_viewer_gallery_and_no_floating_side_panel_or_dark_theme():
+    from cont.dialogue.serve_studio import PAGE
+    for need in ('id="vw"', 'role="dialog"', 'aria-modal="true"', "Escape", "loading=\"lazy\"", 'id="gal"', "원본 받기", "실행 정보", "크게 보기"):
+        assert need in PAGE, need
+    assert "prefers-color-scheme" not in PAGE and "<aside" not in PAGE
+    assert "볼트" not in PAGE and "본딩" not in PAGE                                          # 빈 화면에서는 산업 결과 문구가 없다
+    assert "[hidden]{display:none!important}" in PAGE                                        # 단추의 display 규칙이 hidden 속성을 덮어 '더 보기' 등이 남아 보이지 않게
+
+
+def _lum(h):
+    c = [int(h[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+    c = [x / 12.92 if x <= 0.03928 else ((x + 0.055) / 1.055) ** 2.4 for x in c]
+    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+
+
+def test_color_tokens_keep_text_contrast_at_least_4_5():
+    from cont.view.result_viewer import CSS, TOKENS
+
+    def ratio(a, b):
+        x, y = sorted((_lum(a), _lum(b)), reverse=True)
+        return (x + 0.05) / (y + 0.05)
+    t = TOKENS
+    for fg, bg in [("ink", "bg"), ("ink", "panel"), ("sub", "bg"), ("sub", "panel"), ("bad", "panel"), ("ink", "me")]:
+        assert ratio(t[fg], t[bg]) >= 4.5, (fg, bg)
+    assert ratio("#FFFFFF", t["sig"]) >= 4.5 and ratio(t["sig"], t["panel"]) >= 4.5            # 주 버튼 글자(흰색)와 강조색 글자
+    assert ratio("#7A4A30", t["panel"]) >= 4.5                                               # 가짜 표시 글자
+    assert all(v in CSS for v in t.values())                                                  # 토큰이 실제 CSS에 쓰인다
+
+
+def test_favicon_request_is_answered_without_an_error(tmp_path, stop):
+    srv = make_server(sc.StudioSession(Canned(), root=tmp_path), 0)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    stop(srv)
+    c = http.client.HTTPConnection("127.0.0.1", srv.server_address[1], timeout=10)
+    c.request("GET", "/favicon.ico")
+    r = c.getresponse()
+    r.read()
+    assert r.status == 204
