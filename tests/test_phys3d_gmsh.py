@@ -11,7 +11,13 @@ os.environ["CONT_PHYS3D_TEST_HOOKS"] = "1"
 
 from cont.view.phys3d import cad, cadgmsh, cadjob
 
-pytestmark = pytest.mark.skipif(not cadgmsh.available(), reason="Gmsh 실행 불가")
+_REQUIRED = os.environ.get("CONT_REQUIRE_GMSH") == "1"    # 전용 CI 작업에서는 Gmsh가 없어 건너뛰는 것을 실패로 만든다
+pytestmark = [] if _REQUIRED else pytest.mark.skipif(not cadgmsh.available(), reason="Gmsh 실행 불가")
+
+
+def test_gmsh_is_available_when_required():
+    if _REQUIRED:
+        assert cadgmsh.available(), "CONT_REQUIRE_GMSH=1 인데 Gmsh를 실행할 수 없습니다"
 
 
 @pytest.fixture(autouse=True)

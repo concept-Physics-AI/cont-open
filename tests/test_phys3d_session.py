@@ -59,3 +59,33 @@ def test_rejects_bad_id_corrupt_file_and_unknown_schema(tmp_path):
 def test_restore_accepts_screen_params_shape():
     st = {**STATE, "params": {"beam": {"length": 400}, "heat": STATE["params"]}}
     assert session.load(session.save(st)["id"])["state"]["restore_check"]["shape"] == "유효"
+
+
+def test_concurrent_saves_use_distinct_temp_files_and_never_corrupt(tmp_path):
+    """같은 세션에 여러 창이 동시에 저장해도 임시 파일이 겹치지 않고, 성공한 저장만 revision이 하나씩 오른다."""
+    import threading
+    first = session.save({"kind": "heat", "params": {"heat": {"lx": 100, "ly": 60, "thickness": 10}}})
+    sid, results = first["id"], []
+
+    def worker(i):
+        try:
+            results.append(session.save({"kind": "heat", "params": {"heat": {"lx": 100, "ly": 60, "thickness": 10}}, "n": i}, sid, 1)["revision"])
+        except session.SessionConflict:
+            results.append("conflict")
+
+    ts = [threading.Thread(target=worker, args=(i,)) for i in range(8)]
+    [t.start() for t in ts]
+    [t.join() for t in ts]
+    assert results.count(2) == 1 and results.count("conflict") == 7     # 같은 revision에서 시작한 8개 중 하나만 성공
+    assert session.load(sid)["revision"] == 2
+    assert not list((tmp_path / "sessions").glob("*.tmp"))              # 남은 임시 파일 없음
+
+
+def test_legacy_file_without_revision_is_treated_as_revision_zero(tmp_path):
+    import json as _j
+    sid = "legacyfile0001"
+    (tmp_path / "sessions").mkdir(exist_ok=True)
+    (tmp_path / "sessions" / f"{sid}.json").write_text(_j.dumps({"schema": session.SCHEMA, "id": sid, "state": {"kind": "beam"}}), encoding="utf-8")
+    with pytest.raises(session.SessionConflict):
+        session.save({"kind": "beam"}, sid, None)
+    assert session.save({"kind": "beam"}, sid, 0)["revision"] == 1
