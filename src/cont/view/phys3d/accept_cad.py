@@ -178,7 +178,28 @@ def main() -> int:
         finally:
             by.kill()
 
-    for n, f in (("1 판 생성", s1), ("2 구멍 두 개", s2), ("3 구멍2 지름 12", s3), ("4 필렛 4모서리", s4), ("5 STEP 저장·재열기·필렛 개수/위치", s5), ("6 표시 메시 3단계·닫힘 검사", s6), ("7 모따기·포켓·단차", s7), ("8 거절", s8), ("9 면 참조 실제 대상", s9), ("10 멈춘 작업 제한 시간", s10), ("11 취소", s11)):
+    def s12():
+        """포켓 생성 → 면 참조(hole.N.wall·pocket.N.wall·pocket.N.floor) → 치수 수정 → STEP 재열기 → 세션 저장·복원(같은 형상 버전)."""
+        import numpy as np
+        from cont.view.phys3d import session
+        pts = lambda mesh, ref: np.array([q for f in mesh["faces"] if f["ref"] == ref for q in zip(f["pos"][0::3], f["pos"][1::3], f["pos"][2::3])])
+        m = cad.add_feature(cad.add_hole(cad.build("plate", D), 8, 25, 30), {"op": "pocket", "d": 12, "x": 70, "y": 30, "depth": 4})
+        mesh = cad.tessellate(m)
+        refs = {f["ref"] for f in mesh["faces"]}
+        topo = cad.mesh_topology(mesh)
+        n = cad.edit_feature(m, 1, d=14, x=65, depth=3)
+        mesh2 = cad.tessellate(n)
+        w, fl = pts(mesh2, "pocket.1.wall"), pts(mesh2, "pocket.1.floor")
+        wall_ok = abs((w[:, 0].min() + w[:, 0].max()) / 2 - 65) < 0.2 and abs((w[:, 0].max() - w[:, 0].min()) / 2 - 7) < 0.2 and abs(fl[:, 1].mean() - 7) < 1e-3
+        reopen = cad.reopen_check(n, cad.export_step(n, out / "pocket_edit.step"))
+        os.environ["CONT_PHYS3D_DATA"] = str(out / "pocket_session_data")
+        state = {"kind": "heat", "params": {"heat": dict(D)}, "holes": n.holes, "features": n.features, "history": [], "view": {"sel_ref": "pocket.1.floor"}}
+        got = session.load(session.save(state)["id"])["state"]
+        rc = got["restore_check"]
+        ok = {"refs": {"hole.1.wall", "pocket.1.wall", "pocket.1.floor"} <= refs and sorted(f["ref"] for f in mesh["faces"]).count("bottom") == 1, "closed": bool(topo["closed"]) and topo["orientation_conflicts"] == 0, "after_edit_refs": bool(wall_ok), "step": bool(reopen["matches_model"]), "session": rc["version_match"] is True and rc["selection"] == "유효" and got["shape_record"]["version"] == n.version}
+        return {"checks": ok, "version_before": m.version, "version_after": n.version, "topology": topo, "_ok": all(ok.values())}
+
+    for n, f in (("1 판 생성", s1), ("2 구멍 두 개", s2), ("3 구멍2 지름 12", s3), ("4 필렛 4모서리", s4), ("5 STEP 저장·재열기·필렛 개수/위치", s5), ("6 표시 메시 3단계·닫힘 검사", s6), ("7 모따기·포켓·단차", s7), ("8 거절", s8), ("9 면 참조 실제 대상", s9), ("10 멈춘 작업 제한 시간", s10), ("11 취소", s11), ("12 포켓 면 참조·수정·STEP·세션 복원", s12)):
         step(n, f)
     res["all_ok"] = all(s["ok"] for s in res["steps"])
     res["finished_utc"] = datetime.now(timezone.utc).isoformat()
