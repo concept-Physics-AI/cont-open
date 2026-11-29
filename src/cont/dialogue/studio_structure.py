@@ -233,6 +233,18 @@ def quantities(text: str) -> list[dict[str, Any]]:
     return out
 
 
+def fill_unique_load(kind: str | None, params: Mapping[str, Any], text: str) -> dict[str, Any]:
+    """보를 만들 때 LLM이 하중(load_n)을 빠뜨렸으면, 사용자 문장에 힘 단위 숫자가 정확히 하나일 때만 그 값을 N으로 환산해 채운다.
+    값의 근거는 이어서 ground_items가 다시 확인한다(같은 문장·단위 종류·환산값). 숫자가 둘 이상이거나 힘 단위가 없으면 채우지 않는다."""
+    out = dict(params)
+    if kind != "beam" or out.get("load_n") is not None:
+        return out
+    forces = [q for q in quantities(text) if q["quantity"] == "force"]
+    if len(forces) == 1 and forces[0]["value"] > 0:
+        out["load_n"] = forces[0]["value"] * forces[0]["factor"]
+    return out
+
+
 def stored_inputs(spec: "CupSpec | PipeSpec | BeamSpec") -> dict[str, dict[str, Any]]:
     """계산에 다시 쓸 수 있는, 이 구조에 이미 저장된 입력. 사용자가 말한 것(user_stated)으로 기록된 보 하중 항목만 인정한다.
     기본 가정값(출처 없음)이나 제안 수락 값은 사용자 입력으로 승격하지 않는다."""

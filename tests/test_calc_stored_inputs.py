@@ -63,3 +63,14 @@ def test_young_modulus_is_not_taken_from_stored_inputs_only_load(tmp_path):
     s.turn("보 하중 1000N")
     t = s.turn("계산해줘")                                                      # 재질도 탄성계수도 없다: 임의 값을 정하지 않고 묻는다
     assert t.kind == "chat" and "탄성계수" in t.reply
+
+
+def test_create_fills_load_the_llm_omitted_only_when_one_force_number_is_in_the_sentence(tmp_path):
+    s = sess(tmp_path, J(op="create", kind="beam", params={"length": 400, "width": 20, "depth": 30}),
+             J(op="create", kind="beam", params={"length": 400}), J(op="create", kind="beam", params={"length": 400, "load_n": 5000}))
+    a = s.turn("길이 400mm, 폭 20mm, 깊이 30mm인 보를 만들어줘. 중앙에 1000N 하중이 걸려.").data["structure"]
+    assert a["params"]["load_n"] == 1000 and any(e["item"] == "load_n" for e in a["evidence"])         # LLM이 빠뜨린 하중을 문장에서 채움
+    b = s.turn("길이 400mm 보를 만들어줘, 하중은 1000N과 2000N 중 아직 못 정했어").data["structure"]
+    assert b["params"]["load_n"] is None                                                               # 힘 숫자가 둘이면 고르지 않는다
+    c = s.turn("길이 400mm 보를 5kN으로 만들어줘").data["structure"]
+    assert c["params"]["load_n"] == 5000                                                               # kN은 N으로 환산(이미 있는 근거 규칙)
