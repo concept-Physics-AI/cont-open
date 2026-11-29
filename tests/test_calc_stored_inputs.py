@@ -82,5 +82,6 @@ def test_llm_output_with_two_json_lines_uses_only_the_first_request(tmp_path):
     s = sess(tmp_path, two)
     t = s.turn("길이 400mm 보를 만들어줘")
     assert t.kind == "structure" and t.data["structure"]["params"]["length"] == 400 and not t.data["structure"].get("calc")
+    assert t.data["ignored_requests"] == ["calculate"] and "추가 요청 1건" in t.reply and "실행하지 않았습니다" in t.reply    # 버린 사실을 알린다
     from cont.dialogue import studio_structure as sst
     assert sst.parse_structure_request('{"structure":{"op":"create","kind":"beam"}} 만들었어요') is None        # 뒤에 일반 문장이 붙으면 요청이 아니다

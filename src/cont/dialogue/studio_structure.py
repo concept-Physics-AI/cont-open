@@ -58,8 +58,20 @@ def parse_structure_request(raw: str) -> dict[str, Any] | None:
         obj, end = json.JSONDecoder().raw_decode(t)            # 실제 LLM이 JSON을 두 줄 이상 내는 일이 있다(예: 생성 뒤에 요청하지 않은 계산). 첫 요청 하나만 쓴다
     except ValueError:
         return None
-    if t[end:].strip() and not t[end:].strip().startswith("{"):
+    rest = t[end:].strip()
+    if rest and not rest.startswith("{"):
         return None                                            # JSON 뒤에 일반 문장이 붙은 것은 구조 요청으로 보지 않는다(기존 동작과 같다)
+    ignored: list[str] = []                                    # 첫 요청 뒤에 온 JSON 요청은 실행하지 않되 버렸다는 사실을 기록해 답에 알린다
+    dec = json.JSONDecoder()
+    while rest.startswith("{"):
+        try:
+            extra, n = dec.raw_decode(rest)
+        except ValueError:
+            ignored.append("해석할 수 없는 요청")
+            break
+        a2 = extra.get("structure") if isinstance(extra, Mapping) else None
+        ignored.append(str(a2.get("op")) if isinstance(a2, Mapping) and a2.get("op") else "알 수 없는 요청")
+        rest = rest[n:].strip()
     if not isinstance(obj, Mapping) or "structure" not in obj:
         return None
     a = obj["structure"]
@@ -85,6 +97,7 @@ def parse_structure_request(raw: str) -> dict[str, Any] | None:
     out["material"] = str(mat) if mat is not None else None
     name = a.get("name")
     out["name"] = str(name) if name is not None else None
+    out["ignored_extra"] = ignored
     return out
 
 
