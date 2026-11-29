@@ -381,7 +381,7 @@ const R=ConT.result,num=R.num,badge=R.badge,sbadge=R.sbadge;
 const item=r=>Object.assign(R.item(r),{open:r.kind==="scene"||r.kind==="structure"?"/physics?result="+encodeURIComponent(r.id)+(r.project?"&project="+encodeURIComponent(r.project):""):null});     // 같은 결과 ID를 Physics에서 연다
 function near(){return log.scrollHeight-log.scrollTop-log.clientHeight<80}
 function add(cls,txt){const d=document.createElement("div");d.className="m "+cls;d.textContent=txt;log.appendChild(d);return d}
-const EXAMPLES=[["관 단면","가운데가 좁은 관을 단면으로 보여줘."],["컵 단면","컵을 단면으로 보여줘. 높이 90mm, 지름 80mm."],["보 처짐 계산","양 끝이 받쳐진 강재 보를 단면으로 보여줘."]];
+const EXAMPLES=[["관 단면","가운데가 좁은 관을 단면으로 보여줘."],["컵 단면","컵을 단면으로 보여줘. 높이 90mm, 지름 80mm."],["보 단면","양 끝이 받쳐진 강재 보를 단면으로 보여줘."]];
 function emptyState(){const d=document.createElement("div");d.className="empty";const h=document.createElement("b");h.textContent="무엇을 만들어 볼까요?";d.appendChild(h);
  const p=document.createElement("p");p.textContent="말로 구조를 만들고 고치면, 결과가 카드로 쌓이고 저장됩니다. 아래 예시를 누르면 입력칸에 채워지고, 보내기를 눌러야 실행됩니다.";d.appendChild(p);
  const w=document.createElement("div");w.className="ex";for(const [k,t] of EXAMPLES){const b=document.createElement("button");b.type="button";b.textContent=k;b.title=t;b.onclick=()=>{const i=$("t");i.value=t;i.focus()};w.appendChild(b)}d.appendChild(w);
