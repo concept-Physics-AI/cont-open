@@ -1,13 +1,33 @@
 """'계산해줘'는 이 대상·이 version에 저장된, 사용자가 말한 입력을 쓴다. 다른 대상·기본 가정·LLM이 채운 숫자는 쓰지 않는다. (가짜 LLM 공급자)"""
 import json
 
-import pytest
+from cont.dialogue import studio_chat as sc
+from cont.llm.base import LLMResponse
 
-from tests.test_studio_structure import J, sess
+
+class Canned:
+    name = model = "canned"
+
+    def __init__(self, *replies):
+        self.r = list(replies)
+
+    def complete(self, messages, **opts):
+        return LLMResponse(self.r.pop(0), "canned", "canned")
 
 
-def calc_turn(s, text):
-    return s.turn(text)
+class NoGen:
+    name, real = "forbidden", True
+
+    def generate(self, *a, **k):
+        raise AssertionError("이미지 생성기가 호출됐다")
+
+
+def J(**kw):
+    return json.dumps({"structure": kw}, ensure_ascii=False)
+
+
+def sess(tmp_path, *replies):
+    return sc.StudioSession(Canned(*replies), root=tmp_path, generator=NoGen())
 
 
 def test_calculate_alone_uses_stored_load_and_does_not_ask_again(tmp_path):
