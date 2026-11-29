@@ -215,6 +215,54 @@ def _surface_tris(g, tag: int, sign: int):
     return pts, idx
 
 
+def _orient_faces(raw):
+    """면별 삼각분할 감김을 닫힌 표면 하나로 일관되게 맞춘다.
+    Gmsh의 면 고유 방향·경계 부호는 불리언 연산(포켓 등) 뒤 일부 면에서 바깥쪽과 어긋난다. 그래서 인접한 면이 공유하는 모서리가
+    서로 반대 방향으로 지나도록 면 단위로 전파하고, 전체 부피의 부호가 양수가 되도록 마지막에 한 번 정한다. 반환: 면별 뒤집을지 여부."""
+    import numpy as np
+    from collections import deque
+    key = lambda p: tuple(int(round(c * 1e4)) for c in p)
+    edges: dict = {}
+    for f, (pts, idx) in enumerate(raw):
+        ks = [key(p) for p in pts]
+        for a, b, c in idx.tolist():
+            for u, v in ((a, b), (b, c), (c, a)):
+                ku, kv = ks[u], ks[v]
+                if ku <= kv:
+                    edges.setdefault((ku, kv), []).append((f, 1))
+                else:
+                    edges.setdefault((kv, ku), []).append((f, -1))
+    adj: dict = {f: {} for f in range(len(raw))}
+    for lst in edges.values():
+        if len(lst) != 2:
+            continue
+        (fa, da), (fb, db) = lst
+        if fa != fb:
+            rel = 0 if da != db else 1          # 1이면 두 면의 현재 감김이 서로 어긋남
+            adj[fa][fb] = rel
+            adj[fb][fa] = rel
+    flip = [None] * len(raw)
+    for start in range(len(raw)):
+        if flip[start] is not None:
+            continue
+        flip[start] = 0
+        q = deque([start])
+        while q:
+            a = q.popleft()
+            for b, rel in adj[a].items():
+                want = flip[a] ^ rel
+                if flip[b] is None:
+                    flip[b] = want
+                    q.append(b)
+    vol = 0.0
+    for f, (pts, idx) in enumerate(raw):
+        i = idx[:, [0, 2, 1]] if flip[f] else idx
+        vol += float(np.einsum("ij,ij->", pts[i[:, 0]], np.cross(pts[i[:, 1]], pts[i[:, 2]]))) / 6.0
+    if vol < 0:
+        flip = [1 - x for x in flip]
+    return flip
+
+
 def _circle_fit(xy):
     import numpy as np
     A = np.c_[2 * xy[:, 0], 2 * xy[:, 1], np.ones(len(xy))]
@@ -235,11 +283,18 @@ def tessellate(m, lin_defl: float = 0.05, ang_defl: float = 0.1) -> dict[str, An
         (_, vol), = g.model.getEntities(3)
         bnd = g.model.getBoundary([(3, vol)], combined=False, oriented=True)
         faces: list[dict[str, Any]] = []
-        for k, (dim, signed) in enumerate(bnd):
-            tag, sign = abs(signed), (1 if signed > 0 else -1)
-            pts, idx = _surface_tris(g, tag, sign)
-            if len(idx) == 0:
+        raw = []
+        for dim, signed in bnd:
+            pts0, idx0 = _surface_tris(g, abs(signed), 1 if signed > 0 else -1)
+            if len(idx0) == 0:
                 raise cad.CadError("면 삼각분할에 실패했습니다")
+            raw.append((pts0, idx0))
+        flips = _orient_faces(raw)
+        for k, (dim, signed) in enumerate(bnd):
+            tag = abs(signed)
+            pts, idx = raw[k]
+            if flips[k]:
+                idx = idx[:, [0, 2, 1]]
             cen = tuple(float(c) for c in pts.mean(0))
             stype = g.model.getType(2, tag)
             tn = np.cross(pts[idx[:, 1]] - pts[idx[:, 0]], pts[idx[:, 2]] - pts[idx[:, 0]])

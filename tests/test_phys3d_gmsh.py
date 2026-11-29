@@ -254,3 +254,45 @@ def test_gmsh_works_in_a_non_main_thread_like_the_server_request_thread():
     t.start()
     t.join(60)
     assert out.get("v") is True, out
+
+
+def _face_points(mesh, ref):
+    import numpy as np
+    pts = np.array([p for f in mesh["faces"] if f["ref"] == ref for p in zip(f["pos"][0::3], f["pos"][1::3], f["pos"][2::3])])
+    return pts
+
+
+def test_pocket_faces_closed_mesh_and_refs_after_edits(tmp_path):
+    """포켓 바닥·벽 참조가 공통 계약(pocket.N.floor/wall)대로 나오고, 불리언 연산 뒤에도 메시가 닫힌 단일 표면이며 바닥이 위(+Z 바깥)를 본다."""
+    from cont.view.phys3d import cad
+    m = cad.add_feature(cad.add_hole(cad.build("plate", {"lx": 100, "ly": 60, "thickness": 10}), 8, 25, 30), {"op": "pocket", "d": 12, "x": 70, "y": 30, "depth": 4})
+    mesh = cad.tessellate(m)
+    refs = {f["ref"] for f in mesh["faces"]}
+    assert {"hole.1.wall", "pocket.1.wall", "pocket.1.floor", "top", "bottom"} <= refs
+    assert sorted(f["ref"] for f in mesh["faces"]).count("bottom") == 1               # 포켓 바닥이 bottom으로 잘못 분류되지 않는다
+    topo = cad.mesh_topology(mesh)
+    assert topo["closed"] and topo["orientation_conflicts"] == 0 and topo["euler"] == 0
+    floor = next(f for f in mesh["faces"] if f["ref"] == "pocket.1.floor")
+    assert sum(floor["nrm"][1::3]) / (len(floor["nrm"]) / 3) > 0.99                    # 화면 Y(위)가 바깥 방향
+    # 치수 수정 뒤에도 같은 참조가 새 위치·깊이를 가리킨다
+    n = cad.edit_feature(m, 1, d=14, x=65, depth=3)
+    mesh2 = cad.tessellate(n)
+    assert cad.mesh_topology(mesh2)["closed"]
+    wall = _face_points(mesh2, "pocket.1.wall")
+    assert abs((wall[:, 0].min() + wall[:, 0].max()) / 2 - 65) < 0.2 and abs((wall[:, 2].min() + wall[:, 2].max()) / 2 - 30) < 0.2 and abs((wall[:, 0].max() - wall[:, 0].min()) / 2 - 7) < 0.2
+    fl = _face_points(mesh2, "pocket.1.floor")
+    assert abs(fl[:, 1].mean() - 7) < 1e-3                                              # 두께 10 - 깊이 3
+    r = cad.reopen_check(n, cad.export_step(n, tmp_path / "pocket.step"))
+    assert r["matches_model"] and r["solids"] == 1
+
+
+def test_pocket_session_roundtrip_restores_same_version(tmp_path, monkeypatch):
+    from cont.view.phys3d import cad, session
+    monkeypatch.setenv("CONT_PHYS3D_DATA", str(tmp_path))
+    feats = [{"op": "pocket", "d": 12, "x": 70, "y": 30, "depth": 4}]
+    st = {"kind": "heat", "params": {"heat": {"lx": 100, "ly": 60, "thickness": 10}}, "holes": [{"d": 8, "x": 25, "y": 30}], "features": feats, "history": [], "view": {"sel_ref": "pocket.1.floor"}}
+    sid = session.save(st)["id"]
+    got = session.load(sid)["state"]
+    expect = cad.add_feature(cad.add_hole(cad.build("plate", {"lx": 100, "ly": 60, "thickness": 10}), 8, 25, 30), feats[0])
+    assert got["restore_check"]["version_match"] is True and got["shape_record"]["version"] == expect.version
+    assert got["restore_check"]["selection"] == "유효"
