@@ -78,7 +78,7 @@ def test_scene_view_and_thumbnail_serve_the_same_result_id(tmp_path, stop):
     assert st == 200 and rec["spec_version"] in text and "<canvas" in text and "재생" in text and "물리 시간이 아닙니다" in text   # 회전·재생이 있는 실제 장면 보기
     assert "접근" in text and "정렬" in text and "접촉" in text                                                                    # 같은 부품 ID로 세 단계
     st, svg = call(srv, "GET", f"/api/scene/{rec['id']}/thumb.svg")
-    assert st == 200 and svg.startswith(b"<svg")
+    assert st == 200 and svg.startswith(b"<svg") and b'xmlns="http://www.w3.org/2000/svg"' in svg[:200]      # <img>로 그리려면 이름공간이 필요하다
     assert call(srv, "GET", "/api/scene/scn-999-000000000000")[0] == 404
 
 

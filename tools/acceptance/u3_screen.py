@@ -49,6 +49,7 @@ with sync_playwright() as p:
         sid = json.loads(get("/api/results"))["results"][0]["id"]
         check("scene_card_shown", "장면" in card.inner_text() and sid.startswith("scn-"), card.inner_text().replace("\n", " "))
         check("scene_card_labels_not_calculation", "설명용" in pg.locator("#log").inner_text())
+        check("scene_card_thumbnail_renders", pg.evaluate("document.querySelector('#log .rc img').naturalWidth") > 0, "미리 그림이 깨지지 않고 그려졌는지")
         pg.screenshot(path=os.path.join(OUT, "u3_01_scene_card.png"))
         # 2) 확대 보기: 같은 뷰어에서 3D
         card.click(); pg.wait_for_selector("#vw:not([hidden])"); pg.wait_for_selector("#vws iframe")
@@ -113,6 +114,7 @@ with sync_playwright() as p:
         # 6) 결과 모음
         pg.keyboard.press("Escape"); pg.click("#gb"); pg.wait_for_selector("#gal:not([hidden])")
         check("gallery_lists_both_kinds", pg.locator("#galg button").count() == 2, pg.locator("#galn").inner_text())
+        check("gallery_thumbnails_render", pg.evaluate("[...document.querySelectorAll('#galg img')].every(i=>i.complete&&i.naturalWidth>0)"))
         pg.screenshot(path=os.path.join(OUT, "u3_06_gallery.png")); pg.keyboard.press("Escape")
         # 7) Physics에서 같은 결과 ID로 열기
         pg.locator("#log .rc").first.click(); pg.wait_for_selector("#vwo:not([hidden])")
@@ -125,6 +127,7 @@ with sync_playwright() as p:
         pg.screenshot(path=os.path.join(OUT, "u3_07_physics_same_result.png"))
         pg.keyboard.press("Escape")
         check("physics_panel_lists_result", pg.locator("#srl button").count() == 2)
+        check("physics_panel_thumbnails_render", pg.evaluate("[...document.querySelectorAll('#srl img')].every(i=>i.complete&&i.naturalWidth>0)"))
         # 8) Studio → Physics → Studio 이동 뒤에도 같은 결과
         pg.locator("a[href='/']").first.click(); pg.wait_for_selector("#log .rc")
         check("back_to_studio_keeps_results", pg.locator("#log .rc").count() == 2)

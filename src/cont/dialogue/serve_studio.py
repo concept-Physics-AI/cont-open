@@ -138,7 +138,10 @@ def make_handler(app: StudioApp, port: int):
                     return self._send(404, b"not found", "text/plain")
                 if m.group(2) == "/view":
                     return self._send(200, scene4d_page(sv[0], sv[1], title=rec["name"], embed=parse_qs(urlsplit(self.path).query).get("embed") == ["1"]).encode("utf-8"), "text/html; charset=utf-8")
-                return self._send(200, iso_svg(viewer_data(sv[0].to_assembly()), 240, 180, label=rec["name"], background="#EEF2F5").encode("utf-8"), "image/svg+xml")
+                svg = iso_svg(viewer_data(sv[0].to_assembly()), 240, 180, label=rec["name"], background="#EEF2F5")
+                if 'xmlns="' not in svg[:200]:                 # <img>로 쓰는 단독 SVG에는 이름공간이 있어야 브라우저가 그린다
+                    svg = svg.replace("<svg ", '<svg xmlns="http://www.w3.org/2000/svg" ', 1)
+                return self._send(200, svg.encode("utf-8"), "image/svg+xml")
             m = re.fullmatch(r"/api/image/([A-Za-z0-9-]+)", path)
             if m:
                 png = app.session.image_bytes(m.group(1))
