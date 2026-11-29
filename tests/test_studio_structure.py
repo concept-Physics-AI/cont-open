@@ -326,3 +326,27 @@ def test_default_studio_screen_offers_example_chips_that_only_fill_the_input():
     assert "function emptyState" in PAGE and "무엇을 만들어 볼까요?" in PAGE and "보내기를 눌러야 실행" in PAGE
     assert "i.value=t;i.focus()" in PAGE and ".click()" not in PAGE[PAGE.index("function emptyState"):PAGE.index("function card(")]   # 예시를 눌러도 자동 전송하지 않는다
     assert "3D 회전·재생은 이 결과에 연결되어 있지 않습니다" in PAGE
+
+
+def test_followup_after_a_question_keeps_the_value_the_user_said_before(tmp_path):
+    s = sess(tmp_path, J(op="create", kind="pipe", params={}), J(op="create", kind="pipe", params={}),
+             J(op="modify", kind="pipe", target=None, changes={"throat_radius": 5}),
+             J(op="modify", kind="pipe", target="target.pipe.001", changes={"throat_radius": 5}))
+    s.turn("관 단면")
+    s.turn("관 하나 더")
+    ask = s.turn("관 가운데 반지름을 5mm로 바꿔줘")
+    assert ask.kind == "chat" and "어느 관" in ask.reply
+    t = s.turn("관 1이야")                                                  # 이 문장에는 숫자가 없지만 앞서 사용자가 5mm라고 말했다
+    r = t.data["structure"]
+    assert r["target_id"] == "target.pipe.001" and r["version"] == 2 and r["params"]["throat_radius"] == 5.0
+
+
+def test_followup_does_not_accept_a_number_nobody_said(tmp_path):
+    s = sess(tmp_path, J(op="create", kind="pipe", params={}), J(op="create", kind="pipe", params={}),
+             J(op="modify", kind="pipe", target=None, changes={"throat_radius": 5}),
+             J(op="modify", kind="pipe", target="target.pipe.001", changes={"throat_radius": 7}))
+    s.turn("관 단면")
+    s.turn("관 하나 더")
+    s.turn("관 가운데 반지름을 5mm로 바꿔줘")
+    t = s.turn("관 1이야")
+    assert t.kind == "chat" and "어떤 값으로" in t.reply and s.results()["total"] == 2        # 7은 아무도 말하지 않았다

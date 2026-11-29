@@ -478,6 +478,11 @@ class StudioSession:
         with self._lock:
             return [t.data["structure"]["target_id"] for t in self.turns if t.kind == "structure" and isinstance(t.data.get("structure"), Mapping)]
 
+    def _grounding_text(self, text: str) -> str:
+        """숫자 근거로 쓰는 사용자 말: 이번 문장과, 이어지는 흐름에서 사용자가 직전에 한 말 두 번. 되물은 뒤 '관 1이야'처럼 짧게 답해도 앞서 말한 값은 인정한다(LLM의 말은 근거가 아니다)."""
+        prev = [t.text for t in self.chain()[-2:] if t.text]
+        return " ".join(prev + [text])
+
     def _resolve_target(self, req: Mapping[str, Any]) -> tuple[dict[str, Any] | None, str]:
         """요청의 대상을 현재 흐름의 대상 하나로 정한다. (기록, "") 또는 (None, 되묻는/거절하는 문장)."""
         heads = self._chain_structure_heads()
@@ -583,7 +588,7 @@ class StudioSession:
         chat = lambda msg: self._end(StudioTurn(text, "chat", msg, {"structure_note": op}), job)
         try:
             if op == "create":
-                kept, dropped = sst.ground(req["params"], text)                         # 사용자 문장에 없는 숫자는 쓰지 않는다
+                kept, dropped = sst.ground(req["params"], self._grounding_text(text))                         # 사용자 문장에 없는 숫자는 쓰지 않는다
                 spec = sst.build_spec(kind, kept, req.get("name") or None)
                 if kept:
                     spec = replace(spec, dimension_status="user_input")
@@ -607,7 +612,7 @@ class StudioSession:
             spec = structure_from_dict(got[1]["spec"])
             old_world = WorldSpec.from_dict(got[1]["world"])
             if op == "modify":
-                changes, bad = sst.ground(req["changes"], text)
+                changes, bad = sst.ground(req["changes"], self._grounding_text(text))
                 if bad:
                     return chat(f"{', '.join(sst.LABELS[k] for k in bad)}을(를) 어떤 값으로 바꿀지 문장에서 확인하지 못해 고치지 않았습니다. 바꿀 값을 숫자로 알려 주세요(비율로 말씀하셔도 됩니다).")
                 new = sst.apply_changes(spec, changes, req["scale"])
@@ -630,7 +635,7 @@ class StudioSession:
                 if not req.get("material"):
                     req = {**req, "material": raw["material"]}
                 raw.pop("material")
-            cond, bad = sst.ground(raw, text)
+            cond, bad = sst.ground(raw, self._grounding_text(text))
             bad.pop("youngs_modulus_mpa", None)                          # 탄성계수 숫자를 LLM이 채운 것은 쓰지 않는다. 재질 이름(material)이나 사용자가 말한 값만 쓴다
             if bad:
                 return chat(f"조건 {', '.join(bad)}의 값을 문장에서 확인하지 못해 계산하지 않았습니다. 값을 직접 알려 주세요.")
