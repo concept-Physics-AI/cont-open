@@ -45,9 +45,18 @@ class StudioApp:
         self.identity: dict[str, Any] = {}                 # make_server가 시작할 때 한 번 채운다
 
     def _execute(self, job: dict[str, Any], ctx: Any) -> tuple[dict[str, Any], dict[str, Any]]:
+        ex = getattr(ctx, "extra", None) or {}
+        aj = ex.get("anchor_job")
+        if aj:                                                     # 앞선 같은 새 대화의 작업이 끝났다면 그 결과 턴 뒤에 이어 붙인다
+            pj = self.jobs.get(aj)
+            if pj and pj["status"] == "completed" and (pj.get("result") or {}).get("turn_seq"):
+                ex["anchor"] = pj["result"]["turn_seq"]
         t = self.ws.get(job.get("project")).run_turn(job["text"], ctx)
         d = t.to_dict()
+        sess = self.ws.get(job.get("project"))
         res: dict[str, Any] = {"kind": t.kind}
+        if t.seq:
+            res["turn_seq"], res["thread"] = t.seq, sess.root_of(t.seq)         # 결과는 접수된 원래 대화에 귀속한다
         if t.data.get("save_failed"):                      # 결과 파일은 저장됐지만 대화 기록을 쓰지 못했다: 완료로만 보이지 않게 표시한다
             res["recoverable"] = True
             ctx.note("결과 파일은 저장됐지만 대화 기록 저장에 실패했습니다(" + str(t.data["save_failed"]) + "). 서버를 다시 켜면 결과 모음에서 '복구됨'으로 찾을 수 있습니다.")
@@ -57,6 +66,7 @@ class StudioApp:
             res["scene_id"] = t.data["scene"]["id"]
         elif t.kind == "structure":
             res["structure_id"] = t.data["structure"]["id"]
+            res["target_id"], res["version"] = t.data["structure"].get("target_id"), int(t.data["structure"].get("version") or 1)
         return res, d
 
     def _estimates(self, sess: StudioSession) -> dict[str, Any]:
@@ -191,6 +201,10 @@ def make_handler(app: StudioApp, port: int):
                     return self._json(500, {"error": str(e)})
             if path == "/api/state":
                 return self._json(200, app.snapshot(sess))
+            if path == "/api/threads":                                 # 대화 목록(작업과 별개)
+                return self._json(200, {"threads": sess.threads(), "current": (sess.root_of(sess._head) if sess._head else None)})
+            if path == "/api/jobs":                                    # 작업함: 이 프로젝트의 모든 작업을 원래 대화·요청·기준 버전과 함께
+                return self._json(200, {"jobs": app.jobs.listing(sess.project_id if pid else None, default_id=app.ws.default_id), "server_time": app.jobs._clock()})
             if path in ("/api/turns", "/api/points"):
                 try:
                     a, b = int(q.get("before" if path == "/api/turns" else "offset", ["0"])[0]), int(q.get("limit", ["24"])[0])
@@ -289,6 +303,36 @@ def make_handler(app: StudioApp, port: int):
                     return self._json(400, {"error": "요청 형식이 맞지 않습니다"})
                 j = app.jobs.cancel(mc.group(1))
                 return self._json(200, {"job": j, **app.snapshot(app.ws.get(j.get("project")))}) if j else self._json(404, {"error": "그 작업이 없습니다"})
+            if path in ("/api/thread/new", "/api/thread/continue", "/api/thread/link"):
+                d = self._body()
+                if d is None:
+                    return self._json(400, {"error": "요청 형식이 맞지 않습니다"})
+                tp = d.get("project")
+                if (tp is not None and not isinstance(tp, str)) or not app.ws.has(tp):
+                    return self._json(404, {"error": "그 프로젝트가 없습니다"})
+                ts = app.ws.get(tp)
+                try:
+                    if path == "/api/thread/new":
+                        out = ts.new_thread()
+                    elif path == "/api/thread/continue":
+                        n = d.get("turn")
+                        if isinstance(n, bool) or not isinstance(n, int):
+                            return self._json(400, {"error": "turn은 정수여야 합니다"})
+                        out = ts.continue_from(n)
+                    else:
+                        jid = d.get("job_id")
+                        jv = app.jobs.get(jid) if isinstance(jid, str) else None
+                        if jv is None:
+                            return self._json(404, {"error": "그 작업이 없습니다"})
+                        if (jv.get("project") or app.ws.default_id) != ts.project_id:
+                            return self._json(409, {"error": "다른 프로젝트의 작업 결과는 연결할 수 없습니다"})
+                        if jv["status"] != "completed" or not (jv.get("result") or {}).get("turn_seq"):
+                            return self._json(409, {"error": "아직 성공으로 끝나지 않은 작업은 연결할 수 없습니다"})
+                        t = ts.link_result(jid, jv["result"]["turn_seq"], jv.get("text", ""))
+                        out = {"linked_turn": t.seq}
+                except StudioChatError as e:
+                    return self._json(400, {"error": str(e)})
+                return self._json(200, {**out, **app.snapshot(ts)})
             if path == "/api/fab/board":
                 from cont.fab import board as fb, board_view as fv
                 d = self._body()
@@ -406,8 +450,32 @@ def make_handler(app: StudioApp, port: int):
                 if not isinstance(res, dict) or not isinstance(res.get("id"), str) or res.get("mode") not in ("latest", "branch"):
                     return self._json(400, {"error": "resolve 형식이 맞지 않습니다"})
                 extra["resolve"] = {"id": res["id"][:40], "mode": res["mode"]}
+            ss = app.ws.get(pid)
+            after = d.get("after")
+            if after is not None and (not isinstance(after, str) or app.jobs.get(after) is None):
+                return self._json(400, {"error": "선행 작업을 찾지 못했습니다"})
+            anchor = ss._head
+            if after is not None:                                      # 후속 작업은 선행 작업의 대화에 이어 붙는다(그 사이 다른 대화로 옮겨도 마찬가지)
+                pv = app.jobs.get(after) or {}
+                extra["anchor_job"] = after
+                if (pv.get("link") or {}).get("anchor") is not None:
+                    anchor = pv["link"]["anchor"]
+            elif anchor == 0:                                          # 새 대화의 첫 요청이 아직 끝나지 않았다면(그 뒤 새 대화를 다시 시작하지 않았다면) 같은 새 대화에 이어 붙인다
+                for aj in app.jobs.snapshot()["active"]:
+                    lk = aj.get("link") or {}
+                    if (aj.get("project") or app.ws.default_id) == pid and lk.get("anchor") == 0 and lk.get("epoch") == ss.thread_epoch:
+                        extra["anchor_job"] = aj["job_id"]
+                        break
+            extra["anchor"] = anchor
+            extra["anchor_epoch"] = ss.thread_epoch
+            extra["anchor_max"] = max((t.seq for t in ss.turns), default=0)
+            heads = ss._chain_structure_heads()
+            lt = max(heads.values(), key=lambda r: r["turn"]) if heads else None
+            link = {"project": pid, "thread": (ss.root_of(anchor) if anchor else None), "anchor": anchor, "epoch": ss.thread_epoch, "request_text": text.strip()[:200],
+                    "target_id": lt["target_id"] if lt else None, "base_version": (lt["version"] if lt else None),
+                    "inputs": {"seen": extra.get("seen"), "resolve": extra.get("resolve")}}
             try:
-                job, created = app.jobs.submit(text.strip()[:MAX_TEXT], rid, pid, extra)
+                job, created = app.jobs.submit(text.strip()[:MAX_TEXT], rid, pid, extra, link, after)
             except QueueFull as e:
                 return self._json(429, {"error": str(e)})
             except PersistFailed as e:
@@ -492,7 +560,7 @@ def main(argv: list[str] | None = None) -> None:
 PAGE_CSS = """
 .m.st{color:var(--sub,#596674);font-size:.92em}.chs{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.chs button{font:inherit;padding:6px 14px;border:1px solid var(--sig,#0F766E);border-radius:999px;background:#fff;color:var(--sig,#0F766E);cursor:pointer;min-height:40px}.chs button:hover{background:var(--me,#E6F4F1)}
 .m.st button{font:inherit;padding:2px 10px;border:1px solid var(--line,#E2E7E7);border-radius:8px;background:#fff;cursor:pointer}
-.jc{display:flex;flex-direction:column;align-items:flex-start;gap:6px;max-width:min(520px,100%);color:#1f2d3a}.jnew{animation:jin .15s ease-out}.jc .jt{font-weight:600}.jel,.jest,.jnote{font-size:.88em}
+.toast{position:fixed;right:14px;top:52px;z-index:60;max-width:min(360px,calc(100% - 28px));background:#fff;border:1px solid #1f2d3a;border-radius:8px;padding:10px 12px;font-size:14px;display:flex;flex-direction:column;gap:6px}.toast[hidden]{display:none}.rowj{border-top:1px solid #d9dee3;padding:8px 0;display:flex;flex-direction:column;gap:4px;font-size:14px}.rowj small{color:#4a5560}.rowj .acts{display:flex;gap:6px;flex-wrap:wrap}.rowj .mine{font-weight:600}.jc{display:flex;flex-direction:column;align-items:flex-start;gap:6px;max-width:min(520px,100%);color:#1f2d3a}.jnew{animation:jin .15s ease-out}.jc .jt{font-weight:600}.jel,.jest,.jnote{font-size:.88em}
 .jph{width:100%;min-height:72px;border:1px dashed var(--line,#E2E7E7);border-radius:10px;background:linear-gradient(90deg,#f3f6f6,#e9eeee,#f3f6f6);background-size:200% 100%;animation:jsh 1.6s linear infinite}.jph.big{min-height:220px}
 .conn{padding:8px 12px;border-radius:8px;background:#FFF7E6;border:1px solid #F0C36D;color:#6B4A00;margin:6px 0}
 .jc button{font:inherit;padding:2px 10px;border:1px solid var(--line,#E2E7E7);border-radius:8px;background:#fff;cursor:pointer;min-height:34px}.jc button:focus-visible{outline:3px solid #2a6df4;outline-offset:2px}.jdone{color:#1f2d3a}.conn[hidden]{display:none}
@@ -531,6 +599,7 @@ PAGE = """<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name=
 <title>ConT Studio</title><style>""" + VIEWER_CSS + PAGE_CSS + """</style></head><body>
 <div class="shell"><aside id="side" aria-label="목록"><h2>프로젝트</h2><select id="pj" aria-label="프로젝트"></select><button type="button" id="np">새 프로젝트</button>
 <h2>검토 지점</h2><button type="button" id="pb">FLUX 검토 지점 <span id="pn"></span></button>
+<h2>대화와 작업</h2><button type="button" id="nt">다른 이야기 시작</button><button type="button" id="jb">작업함 <span id="jbn"></span></button>
 <h2>결과</h2><button type="button" id="gb">결과 모음 <span id="gn"></span></button><button type="button" id="ib">실행 정보</button></aside>
 <main>
 <div class="bar"><button type="button" id="sb" aria-controls="side" aria-expanded="true" aria-label="왼쪽 목록 접기·펼치기">☰</button><h1>대화</h1></div>
@@ -543,6 +612,10 @@ PAGE = """<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name=
 <div class="ov" id="pts" role="dialog" aria-modal="true" aria-labelledby="ptst" hidden><div class="box" style="width:min(640px,100%)"><header><h2 id="ptst">검토 지점</h2><button type="button" id="ptsx" aria-label="닫기">닫기</button></header>
  <div class="pane"><p class="cap1"><small>지점에서 이어 하면 그 위치 뒤에 새 갈래가 생기고, 원래 대화·결과는 그대로 남습니다. 결과를 크게 연 뒤 '지점 저장'으로 카메라·선택·재생 위치까지 남길 수 있습니다.</small></p>
  <button type="button" id="ptsn">지금 위치 저장</button><div id="ptsl"></div><button type="button" id="ptsm" hidden>더 보기</button></div></div></div>
+<div class="ov" id="jbx" role="dialog" aria-modal="true" aria-labelledby="jbxt" hidden><div class="box" style="width:min(680px,100%)"><header><h2 id="jbxt">작업함</h2><button type="button" id="jbxx" aria-label="닫기">닫기</button></header>
+ <div class="pane"><p class="cap1"><small>대화와 작업은 따로 움직입니다. 작업은 요청한 대화에 결과가 붙고, 다른 대화에서 쓰려면 '이 대화에 연결'로 결과 참조를 만듭니다. 원래 대화는 바뀌지 않습니다.</small></p>
+ <h3>대화</h3><div id="jbt"></div><h3>작업</h3><div id="jbl"></div></div></div></div>
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 <div class="ov" id="inf" role="dialog" aria-modal="true" aria-labelledby="inft" hidden><div class="box" style="width:min(560px,100%)"><header><h2 id="inft">지금 할 수 있는 일과 실행 정보</h2><button type="button" id="infx" aria-label="닫기">닫기</button></header>
  <div class="pane"><div id="caps"></div><div id="env"></div></div></div></div>
 """ + VIEWER_HTML + """
@@ -597,14 +670,14 @@ setInterval(()=>{for(const e of document.querySelectorAll("[data-el]")){const c=
 function paint(s){const keep=near(),top=log.scrollTop;log.textContent="";total=s.results_total||s.images_total||0;$("gn").textContent=total?"("+total+")":"";
  const pid=s.project.id;
  SNAP={now:(s.jobs||{}).server_time||0,est:s.estimates||{},gen:s.generator||null,at:Date.now()};
- const act=((s.jobs&&s.jobs.active)||[]).filter(j=>(j.project||s.projects[0].id)===pid);lastJobs=act;PJ=pid;try{sessionStorage.setItem("cont.project",pid)}catch(e){}
+ const allAct=((s.jobs&&s.jobs.active)||[]).filter(j=>(j.project||s.projects[0].id)===pid),here=j=>{const lk=j.link||{},t=lk.thread;return t===undefined||t===null?((s.thread===null||s.thread===undefined)&&(lk.epoch===undefined||lk.epoch===s.epoch)):t===s.thread},act=allAct.filter(here);lastJobs=allAct;THR=s.thread;PJ=pid;try{sessionStorage.setItem("cont.project",pid)}catch(e){}
  $("pn").textContent=s.points_total?"("+s.points_total+")":"";const br=$("brn");br.hidden=!s.branched;br.textContent=s.branched?"이 대화 흐름 밖에 다른 갈래 "+s.other_turns+"턴이 저장되어 있습니다. '검토 지점'에서 이어 하기로 오갈 수 있고, 어느 쪽도 지워지지 않습니다.":"";
  const sel=$("pj");if(sel.dataset.n!==String(s.projects.length)||sel.value!==pid){sel.textContent="";for(const p of s.projects){const o=document.createElement("option");o.value=p.id;o.textContent=p.name+" ("+p.id+")";sel.appendChild(o)}sel.value=pid;sel.dataset.n=String(s.projects.length)}
  if(!s.turns.length&&!act.length){log.innerHTML="";log.appendChild(emptyState())}
  const imgs=s.turns.filter(t=>t.kind==="image"||t.kind==="scene"||t.kind==="structure").map(t=>Object.assign({project:pid,version:1,parent:null},t.kind==="scene"?t.data.scene:t.kind==="structure"?t.data.structure:Object.assign({kind:"image"},t.data.image)));
  if(s.turns_more)add("a","(이전 대화 "+(s.turns_total-s.turns.length)+"턴은 저장되어 있으며 이 화면에는 최근 "+s.turns.length+"턴만 보입니다.)");
  SEEN={};for(const r of imgs)if(r.kind==="structure"&&r.target_id)SEEN[r.target_id]=r.version;const lastTurn=s.turns[s.turns.length-1];
- for(const t of s.turns){if(t.text)add("u",t.text);const d=add("a"+(t.kind==="refused"?" refused":""),t.reply);
+ for(const t of s.turns){if(t.text)add("u",t.text);const d=add("a"+(t.kind==="refused"?" refused":""),t.reply);if(t.seq&&t.seq!==s.head&&t.kind!=="refused"){const cb=document.createElement("button");cb.type="button";cb.textContent="여기서 이어가기";cb.setAttribute("aria-label","이 답변에서 이어가기(원래 흐름은 지워지지 않습니다)");cb.onclick=()=>threadOp("/api/thread/continue",{turn:t.seq});d.appendChild(document.createElement("br"));d.appendChild(cb)}
   if(t===lastTurn&&t.data&&Array.isArray(t.data.choices)&&!act.length){const bx=document.createElement("div");bx.className="chs";for(const c of t.data.choices){const b=document.createElement("button");b.type="button";b.textContent=c.label;b.onclick=()=>send(c.text,c.resolve?{resolve:c.resolve}:null);bx.appendChild(b)}d.appendChild(bx)}if(t.kind==="image")d.appendChild(card(imgs.find(x=>x.id===t.data.image.id),imgs));else if(t.kind==="scene")d.appendChild(card(imgs.find(x=>x.id===t.data.scene.id),imgs));else if(t.kind==="structure")d.appendChild(card(imgs.find(x=>x.id===t.data.structure.id),imgs))}
  for(const j of act){add("u",j.text);log.appendChild(jobLine(j))}
  {const ds=dismissed();for(const j of((s.jobs&&s.jobs.recent)||[]).filter(j=>(j.project||s.projects[0].id)===pid&&["cancelled","failed","interrupted"].includes(j.status)&&!ds.includes(j.job_id)))log.appendChild(doneLine(j))}
@@ -614,8 +687,34 @@ function paint(s){const keep=near(),top=log.scrollTop;log.textContent="";total=s
  $("env").innerHTML=esc("배포: "+s.build+" · LLM: "+(s.llm||"연결 안 됨")+(s.saved?" · 대화 기록 저장됨":" · 저장 안 함")+" · 대기열 최대 "+((s.jobs||{}).queue_max||"-")+"건 · 같은 요청 ID 중복 방지는 최근 "+((s.jobs||{}).keep_jobs||"-")+"건 기록 안에서만")
   +(rec.length?'<div class="jl"><b>최근 작업</b>'+rec.map(j=>'<div>'+esc(j.job_id+" · "+j.status+(j.error?" · "+j.error:"")+(j.notes&&j.notes.length?" · "+j.notes.join(" / "):""))+'</div>').join("")+'</div>':"")
   +((s.jobs||{}).persist_error?'<div class="jl">작업 기록 저장 실패: '+esc(s.jobs.persist_error)+'</div>':"");
- if(act.length&&!poll)poll=setInterval(load,1000);if(!act.length&&poll&&!lost){clearInterval(poll);poll=null}}
+ notifyDone(s,pid);$("jbn").textContent=allAct.length?"("+allAct.length+" 진행)":"";
+ if(allAct.length&&!poll)poll=setInterval(load,1000);if(!allAct.length&&poll&&!lost){clearInterval(poll);poll=null}}
 try{const sy=new URLSearchParams(location.search).get("say");if(sy){$("t").value=sy.slice(0,400)}}catch(e){}
+let THR=null;
+function toast(msg,actions){const t=$("toast");t.textContent="";const m=document.createElement("div");m.textContent=msg;t.appendChild(m);for(const a of actions||[]){const b=document.createElement("button");b.type="button";b.textContent=a.label;b.onclick=()=>{a.fn();t.hidden=true};t.appendChild(b)}const x=document.createElement("button");x.type="button";x.textContent="닫기";x.onclick=()=>{t.hidden=true};t.appendChild(x);t.hidden=false}
+function notified(){try{return JSON.parse(sessionStorage.getItem("cont.nt")||"[]")}catch(e){return[]}}
+function notifyDone(s,pid){const seen=notified();let ch=false;for(const j of((s.jobs&&s.jobs.recent)||[])){if((j.project||s.projects[0].id)!==pid||seen.includes(j.job_id))continue;
+  const th=(j.result||{}).thread??(j.link||{}).thread,elsewhere=th!==undefined&&th!==null&&th!==s.thread;
+  if(j.status==="completed"&&elsewhere){seen.push(j.job_id);ch=true;toast("다른 대화에서 요청한 작업이 끝났습니다: "+((j.link||{}).request_text||j.text).slice(0,40),[{label:"결과 열기",fn:()=>openJobResult(j)},{label:"이 대화에 연결",fn:()=>linkJob(j.job_id)}])}
+  else if(["failed","blocked","interrupted"].includes(j.status)&&elsewhere){seen.push(j.job_id);ch=true;toast("다른 대화의 작업이 끝나지 못했습니다("+j.status+"): "+(j.error||""),[{label:"작업함",fn:()=>openBox()}])}
+  else if(j.status==="completed"||["failed","blocked","interrupted","cancelled"].includes(j.status)){seen.push(j.job_id);ch=true}}
+ if(ch)try{sessionStorage.setItem("cont.nt",JSON.stringify(seen.slice(-200)))}catch(e){}}
+async function threadOp(path,body){try{const r=await fetch(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(Object.assign({project:PJ},body||{}))});const j=await r.json();if(!r.ok){toast(j.error||"처리하지 못했습니다");return null}pending=true;paint(j);return j}catch(e){toast("서버에 연결하지 못했습니다");return null}}
+async function linkJob(id){const j=await threadOp("/api/thread/link",{job_id:id});if(j)toast("이 대화에 결과 참조를 연결했습니다. 이어서 말씀하실 수 있습니다.")}
+async function openJobResult(j){const rid=(j.result||{}).image_id||(j.result||{}).scene_id||(j.result||{}).structure_id;if(!rid)return;try{const r=await (await fetch(U("/api/result/"+rid))).json();ConT.viewer.open([item(r)],0,$("jb"))}catch(e){toast("결과를 열지 못했습니다")}}
+async function openBox(){const [a,b]=await Promise.all([fetch(U("/api/threads")).then(r=>r.json()),fetch(U("/api/jobs")).then(r=>r.json())]);
+ const T=$("jbt");T.textContent="";for(const t of a.threads){const d=document.createElement("div");d.className="rowj";d.innerHTML='<span class="'+(t.current?"mine":"")+'">'+esc(t.title||"(제목 없음)")+(t.current?" · 지금 대화":"")+'</span><small>턴 '+t.turns+'개</small>';const c=document.createElement("button");c.type="button";c.textContent="이 대화로 이동";c.disabled=t.current;c.onclick=async()=>{if(await threadOp("/api/thread/continue",{turn:t.tip}))ConT.modal.close($("jbx"))};const w=document.createElement("div");w.className="acts";w.appendChild(c);d.appendChild(w);T.appendChild(d)}
+ if(!a.threads.length)T.textContent="아직 대화가 없습니다.";
+ const L=$("jbl");L.textContent="";for(const j of b.jobs){const d=document.createElement("div");d.className="rowj";const lk=j.link||{};const th=(j.result||{}).thread??lk.thread;
+  d.innerHTML='<span>'+esc((lk.request_text||j.text).slice(0,60))+'</span><small>'+esc(j.status+(j.wait_reason?" · "+j.wait_reason:"")+(j.error?" · "+j.error:"")+" · "+j.job_id+(th?" · 원래 대화 #"+th:" · 새 대화")+(lk.target_id?" · 대상 "+lk.target_id+(lk.base_version?" v"+lk.base_version:""):""))+'</small>';
+  const w=document.createElement("div");w.className="acts";
+  if(j.status==="completed"&&(j.result||{}).turn_seq){const o=document.createElement("button");o.type="button";o.textContent="결과 열기";o.onclick=()=>openJobResult(j);w.appendChild(o);if(th!==THR){const k=document.createElement("button");k.type="button";k.textContent="이 대화에 연결";k.onclick=async()=>{await linkJob(j.job_id);ConT.modal.close($("jbx"))};w.appendChild(k)}}
+  if(["queued","running"].includes(j.status)){const k=document.createElement("button");k.type="button";k.textContent="취소 요청";k.onclick=()=>cancel(j.job_id);w.appendChild(k)}
+  if(["queued","running","completed"].includes(j.status)){const k=document.createElement("button");k.type="button";k.textContent="이 작업 뒤에 이어서 요청";k.onclick=()=>{AFTER=j.job_id;ConT.modal.close($("jbx"));$("t").placeholder="이 작업이 성공한 뒤에 실행할 요청을 입력하세요";$("t").focus()};w.appendChild(k)}
+  d.appendChild(w);L.appendChild(d)}
+ if(!b.jobs.length)L.textContent="아직 작업이 없습니다.";ConT.modal.open($("jbx"),$("jb"))}
+let AFTER=null;
+$("nt").onclick=()=>threadOp("/api/thread/new",{});$("jb").onclick=()=>openBox();$("jbxx").onclick=()=>ConT.modal.close($("jbx"));$("jbx").addEventListener("mousedown",e=>{if(e.target===$("jbx"))ConT.modal.close($("jbx"))});
 async function load(){try{const r=await fetch(U("/api/state"));if(!r.ok)throw new Error("state");const j=await r.json();setConn(true);paint(j)}catch(e){setConn(false);if(!poll)poll=setInterval(load,2000)}}
 function rid(){const a=new Uint8Array(12);crypto.getRandomValues(a);return"req-"+Array.from(a,x=>x.toString(16).padStart(2,"0")).join("")}
 async function post(body,tries){for(let i=0;i<tries;i++){try{return await fetch("/api/turn",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(Object.assign({project:PJ},body))})}catch(e){await new Promise(r=>setTimeout(r,800))}}return null}
@@ -625,7 +724,7 @@ let SEEN={};
  function set(c){closed=c;sh.classList.toggle("closed",c);sb.setAttribute("aria-expanded",String(!c));try{localStorage.setItem("cont.side",c?"0":"1")}catch(e){}}set(closed);sb.onclick=()=>set(!closed)})();
 async function send(over,extra){if(busy)return;const v=(over||$("t").value).trim();if(!v)return;busy=true;
  const id=rid();pending=true;
- try{const r=await post(Object.assign({text:v,request_id:id,seen:SEEN},extra||{}),3);                         // 응답을 잃으면 같은 요청 ID로 다시 보내므로 두 번 만들어지지 않는다
+ try{const r=await post(Object.assign({text:v,request_id:id,seen:SEEN},AFTER?{after:AFTER}:{},extra||{}),3);AFTER=null;$("t").placeholder="무엇이든 말씀해 보세요";                         // 응답을 잃으면 같은 요청 ID로 다시 보내므로 두 번 만들어지지 않는다
   if(!r){add("a refused","서버에 연결하지 못했습니다. 요청이 등록됐는지 같은 요청 ID로 상태를 다시 확인합니다(다시 보내도 두 번 만들어지지 않습니다).");setConn(false);if(!poll)poll=setInterval(load,2000);await load()}
   else{const j=await r.json();if(!r.ok){add("a refused",j.error||"요청을 처리하지 못했습니다")}else{if(!over)$("t").value="";paint(j)}}}
  catch(e){add("a refused","요청을 처리하지 못했습니다")}

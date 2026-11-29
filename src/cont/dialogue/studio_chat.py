@@ -112,7 +112,7 @@ class StudioTurn:
 
     @classmethod
     def from_dict(cls, d: Mapping[str, Any]) -> "StudioTurn":
-        if not isinstance(d, Mapping) or d.get("kind") not in ("chat", "refused", "image", "scene", "structure") or not isinstance(d.get("text"), str) or not isinstance(d.get("reply"), str):
+        if not isinstance(d, Mapping) or d.get("kind") not in ("chat", "refused", "image", "scene", "structure", "ref") or not isinstance(d.get("text"), str) or not isinstance(d.get("reply"), str):
             raise StudioChatError("대화 기록 항목의 모양이 맞지 않습니다")
         data = d.get("data")
         seq, prev = d.get("seq", 0), d.get("prev", 0)
@@ -222,10 +222,23 @@ class StudioSession:
         self.llm_opts = dict(llm_opts or {})
         self._lock = threading.RLock()
         self.turns: list[StudioTurn] = []                   # 이 프로젝트의 모든 턴(모든 갈래). 잘라 내지 않는다
-        self.head = 0                                       # 지금 이어 가는 흐름의 마지막 턴 seq
+        self._head = 0                                      # 사용자가 지금 이어 가는 흐름의 마지막 턴 seq
+        self.thread_epoch = 0                               # 새 대화 시작·이어가기를 할 때마다 늘어난다(접수 뒤 대화를 바꿨는지 구분)
+        self._tl = threading.local()                        # 작업 실행 중에는 그 작업이 접수된 대화 위치를 쓴다(사용자가 다른 대화로 옮겨도 결과가 섞이지 않는다)
         self.flux = FluxPoints(self.root, project_id)
         if self.root is not None and (self.root / FILE).exists():
             self._load()
+
+    @property
+    def head(self) -> int:
+        return self._tl.pos if getattr(self._tl, "on", False) else self._head
+
+    @head.setter
+    def head(self, v: int) -> None:
+        if getattr(self._tl, "on", False):
+            self._tl.pos = v
+        else:
+            self._head = v
 
     # --- 저장 ---
     def _load(self) -> None:
@@ -242,13 +255,13 @@ class StudioSession:
         if body["schema"] == 1:
             for i, t in enumerate(turns, 1):                # 옛 파일은 한 줄 흐름이다
                 t.seq, t.prev = i, i - 1
-            self.turns, self.head = turns, len(turns)
+            self.turns, self._head = turns, len(turns)
             try:
                 if not (self.root / BACKUP_V1).exists():
                     shutil.copy2(path, self.root / BACKUP_V1)
                 self._save()
             except OSError as e:
-                self.turns, self.head = [], 0
+                self.turns, self._head = [], 0
                 raise StudioChatError(f"옛 대화 파일을 새 형식으로 바꾸지 못했습니다({type(e).__name__}). 원본은 그대로 두었습니다") from e
             return
         seqs = [t.seq for t in turns]
@@ -257,13 +270,13 @@ class StudioSession:
         head = body.get("head", max(seqs, default=0))
         if not isinstance(head, int) or isinstance(head, bool) or (head and head not in set(seqs)):
             raise StudioChatError("대화 파일의 현재 위치(head)가 맞지 않습니다")
-        self.turns, self.head = turns, head
+        self.turns, self._head = turns, head
 
     def _save(self) -> None:
         if self.root is None:
             return
         self.root.mkdir(parents=True, exist_ok=True)
-        body = {"schema": SCHEMA, "project": self.project_id, "head": self.head, "turns": [t.to_dict() for t in self.turns]}
+        body = {"schema": SCHEMA, "project": self.project_id, "head": self._head, "turns": [t.to_dict() for t in self.turns]}
         tmp = self.root / (FILE + ".tmp")
         tmp.write_text(json.dumps(body, ensure_ascii=False, indent=1), encoding="utf-8")
         os.replace(tmp, self.root / FILE)
@@ -303,7 +316,12 @@ class StudioSession:
         with self._lock:
             t.seq, t.prev = 1 + max((x.seq for x in self.turns), default=0), self.head
             self.turns.append(t)
-            self.head = t.seq
+            if getattr(self._tl, "on", False):
+                self._tl.pos = t.seq
+                if self._head == t.prev and self.thread_epoch == self._tl.epoch:      # 사용자가 아직 이 대화에 있으면 화면도 함께 이어 간다. 다른 대화로 옮겼다면 건드리지 않는다
+                    self._head = t.seq
+            else:
+                self._head = t.seq
             try:
                 self._save()
             except OSError as e:
@@ -319,7 +337,43 @@ class StudioSession:
     def turn(self, text: str, extra: "dict[str, Any] | None" = None) -> StudioTurn:
         return self.run_turn(text, NoJob(extra))
 
+    def tip_of(self, seq: int, after_seq: int = 0) -> int:
+        """seq에서 접수 이후(after_seq보다 큰 번호)에 한 갈래로만 이어진 끝 턴. 먼저 끝난 같은 대화의 앞선 작업 결과 뒤에 이어 붙이되,
+        접수 전부터 있던 갈래나 갈림길로는 가지 않는다(과거 지점에서 이어 하기가 원래 흐름 뒤로 붙지 않게)."""
+        with self._lock:
+            kids: dict[int, list[int]] = {}
+            for t in self.turns:
+                if t.seq > after_seq:
+                    kids.setdefault(t.prev, []).append(t.seq)
+            q = seq
+            while q and len(kids.get(q, [])) == 1:
+                q = kids[q][0]
+            return q
+
+    def root_of(self, seq: int) -> int:
+        with self._lock:
+            by = {t.seq: t for t in self.turns}
+            q, n = seq, 0
+            while q in by and by[q].prev and n <= len(by):
+                q, n = by[q].prev, n + 1
+            return q if q in by else 0
+
     def run_turn(self, text: str, job: Any) -> StudioTurn:
+        """접수 때 정한 대화 위치(extra.anchor)에서 실행한다. 없으면 지금 위치."""
+        anchor = (getattr(job, "extra", None) or {}).get("anchor")
+        if anchor is None or getattr(self._tl, "on", False):
+            return self._run_turn(text, job)
+        with self._lock:
+            pos = self.tip_of(int(anchor), int((getattr(job, "extra", None) or {}).get("anchor_max") or 0)) if int(anchor) else 0
+            if int(anchor) and not any(t.seq == int(anchor) for t in self.turns):
+                pos = self._head
+            self._tl.on, self._tl.pos, self._tl.epoch = True, pos, int((getattr(job, "extra", None) or {}).get("anchor_epoch", self.thread_epoch))
+        try:
+            return self._run_turn(text, job)
+        finally:
+            self._tl.on = False
+
+    def _run_turn(self, text: str, job: Any) -> StudioTurn:
         text = (text or "").strip()[:MAX_TEXT]
         if not text:
             return StudioTurn("", "refused", "말을 입력하세요.")                       # 기록하지 않는다
@@ -467,6 +521,9 @@ class StudioSession:
         for t in self.chain():
             if t.kind == "structure" and isinstance(t.data.get("structure"), Mapping):
                 r = t.data["structure"]
+                out[r["target_id"]] = self._norm(r, "structure", t.seq)
+            elif t.kind == "ref" and isinstance((t.data.get("ref") or {}).get("structure"), Mapping):      # 다른 대화에서 만든 결과를 참조로 가져온 경우
+                r = t.data["ref"]["structure"]
                 out[r["target_id"]] = self._norm(r, "structure", t.seq)
         return out
 
@@ -1217,12 +1274,68 @@ class StudioSession:
         b = p.read_bytes()
         return b if hashlib.sha256(b).hexdigest() == rec.get("sha256") else None
 
+    # --- 대화(흐름)와 작업의 분리 ---
+    def new_thread(self) -> dict[str, Any]:
+        """다른 이야기 시작: 지금 위치를 비운다. 기존 대화·결과·작업은 그대로 두고, 다음 말이 새 대화의 첫 턴이 된다."""
+        with self._lock:
+            old = self._head
+            self._head = 0
+            self.thread_epoch += 1
+            try:
+                self._save()
+            except OSError as e:
+                self._head = old
+                raise StudioChatError(f"새 대화 위치를 저장하지 못했습니다({type(e).__name__})") from e
+            return {"thread": None, "previous": self.root_of(old) if old else None}
+
+    def continue_from(self, turn_seq: int) -> dict[str, Any]:
+        """선택한 턴에서 이어가기. 그 턴 뒤에 붙는 새 갈래가 되고 원래 흐름은 지우지 않는다."""
+        with self._lock:
+            if not any(t.seq == turn_seq for t in self.turns):
+                raise StudioChatError("그 턴이 이 프로젝트 기록에 없습니다")
+            old = self._head
+            self._head = int(turn_seq)
+            self.thread_epoch += 1
+            try:
+                self._save()
+            except OSError as e:
+                self._head = old
+                raise StudioChatError(f"이어 하기 위치를 저장하지 못했습니다({type(e).__name__})") from e
+            return {"thread": self.root_of(self._head), "head": self._head}
+
+    def threads(self) -> list[dict[str, Any]]:
+        """대화 목록: 대화(첫 턴 seq) · 제목 · 끝 위치 · 턴 수 · 현재 여부. 가장 최근에 움직인 대화가 앞."""
+        with self._lock:
+            roots = [t for t in self.turns if t.prev == 0]
+            cur = self.root_of(self._head) if self._head else None
+            out = []
+            for r in roots:
+                members = [t for t in self.turns if self.root_of(t.seq) == r.seq]
+                out.append({"thread": r.seq, "title": (r.text or r.reply or "")[:40], "turns": len(members), "tip": self.tip_of(r.seq),
+                            "last_seq": max(t.seq for t in members), "current": r.seq == cur})
+            return sorted(out, key=lambda d: -d["last_seq"])
+
+    def link_result(self, job_id: str, turn_seq: int, request_text: str = "") -> StudioTurn:
+        """다른 대화에서 끝난 작업 결과를 지금 대화에 '결과 참조'로 연결한다. 원래 대화의 귀속은 바뀌지 않고, 같은 작업은 한 번만 연결된다."""
+        with self._lock:
+            src = next((t for t in self.turns if t.seq == turn_seq), None)
+            if src is None or src.kind not in ("image", "scene", "structure"):
+                raise StudioChatError("연결할 수 있는 결과가 그 작업에 없습니다")
+            for t in self.chain():
+                if t.kind == "ref" and (t.data.get("ref") or {}).get("job_id") == job_id:
+                    return t
+            rec = src.data[src.kind]
+            ref = {"job_id": job_id, "origin_turn": src.seq, "origin_thread": self.root_of(src.seq), "kind": src.kind, "result_id": rec.get("id"),
+                   "project": self.project_id, "target_id": rec.get("target_id"), "version": int(rec.get("version") or 1), "request_text": request_text[:200], src.kind: dict(rec)}
+            name = rec.get("name") or rec.get("id")
+            return self._append(StudioTurn("", "ref", f"다른 대화에서 요청한 작업 결과를 연결했습니다: {name}" + (f" (version {ref['version']})" if src.kind == "structure" else "") + ". 이 결과를 기준으로 이어서 말씀하실 수 있습니다.", {"ref": ref}))
+
     def state_json(self) -> dict[str, Any]:
         with self._lock:
             ch = self.chain()
             allr = self._all_results()
             return {"turns": [t.to_dict() for t in ch[-60:]], "turns_total": len(ch), "turns_more": len(ch) > 60,
                     "images_total": sum(1 for r in allr if r["kind"] == "image"), "results_total": len(allr), "points_total": len(self.flux.points),
-                    "head": self.head, "other_turns": len(self.turns) - len(ch), "branched": len(self.turns) > len(ch),
+                    "head": self._head, "thread": (self.root_of(self._head) if self._head else None), "epoch": self.thread_epoch, "other_turns": len(self.turns) - len(ch), "branched": len(self.turns) > len(ch),
                     "project": {"id": self.project_id, "name": self.project_name},
                     "capabilities": capability_table(self.generator), "llm": getattr(self.provider, "name", None), "saved": self.root is not None}

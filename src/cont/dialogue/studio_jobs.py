@@ -31,7 +31,7 @@ FILE = "studio_jobs.json"
 SCHEMA = 1
 REQUEST_ID = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
 ACTIVE = ("queued", "running", "cancel_requested")
-FINISHED = ("completed", "failed", "cancelled", "interrupted")
+FINISHED = ("completed", "failed", "cancelled", "interrupted", "blocked")
 PHASES = ("llm", "model_prep", "generating", "saving")
 CANCEL_MODES = ("before_start", "wait_for_current", "interrupt")
 
@@ -83,12 +83,14 @@ class Job:
     committing: bool = False              # 결과 반영을 시작했다. 이후에는 취소할 수 없다
     turn: dict[str, Any] | None = None    # 방금 끝난 대화 턴(메모리에만 있고 저장하지 않는다)
     project: str | None = None            # 작업이 속한 프로젝트 ID(없으면 기본 프로젝트)
+    link: dict[str, Any] = field(default_factory=dict)    # 작업의 출처: 프로젝트·원래 대화(thread)·요청 메시지·대상·기준 버전·입력 조건. 저장한다
+    after: str | None = None              # 선행 작업 ID. 그 작업이 성공으로 끝난 뒤에만 실행한다
     extra: dict[str, Any] = field(default_factory=dict)   # 화면이 본 상태(seen)·충돌 선택(resolve). 메모리에만 두고 저장하지 않는다
 
     def to_dict(self) -> dict[str, Any]:
         return {"job_id": self.job_id, "request_id": self.request_id, "text": self.text, "seq": self.seq, "status": self.status, "phase": self.phase,
                 "created": self.created, "started": self.started, "finished": self.finished, "result": self.result, "error": self.error,
-                "cancel_mode": self.cancel_mode, "notes": list(self.notes), "project": self.project}
+                "cancel_mode": self.cancel_mode, "notes": list(self.notes), "project": self.project, "link": dict(self.link), "after": self.after}
 
     @classmethod
     def from_dict(cls, d: dict[str, Any]) -> "Job":
@@ -96,7 +98,8 @@ class Job:
                 or d.get("status") not in ACTIVE + FINISHED or not isinstance(d.get("seq"), int):
             raise JobError("작업 기록 항목의 모양이 맞지 않습니다")
         return cls(d["job_id"], d["request_id"], d["text"], d["seq"], d["status"], d.get("phase"), float(d.get("created") or 0), d.get("started"), d.get("finished"),
-                   d.get("result"), d.get("error"), d.get("cancel_mode") or "before_start", list(d.get("notes") or []), project=d.get("project"))
+                   d.get("result"), d.get("error"), d.get("cancel_mode") or "before_start", list(d.get("notes") or []), project=d.get("project"),
+                   link=dict(d.get("link") or {}), after=d.get("after"))
 
 
 class JobContext:
@@ -207,7 +210,8 @@ class StudioJobs:
             self._by_request.pop(j.request_id, None)
 
     # --- 등록·조회 ---
-    def submit(self, text: str, request_id: str | None = None, project: str | None = None, extra: dict[str, Any] | None = None) -> tuple[dict[str, Any], bool]:
+    def submit(self, text: str, request_id: str | None = None, project: str | None = None, extra: dict[str, Any] | None = None, link: dict[str, Any] | None = None,
+               after: str | None = None) -> tuple[dict[str, Any], bool]:
         """작업을 등록한다. 같은 요청 ID가 다시 오면 새로 만들지 않고 그 작업을 돌려준다(두 번째 값 False)."""
         if request_id is not None and not REQUEST_ID.match(request_id):
             raise JobError("요청 ID 형식이 맞지 않습니다")
@@ -219,13 +223,16 @@ class StudioJobs:
                 if j.text != text or (project is not None and j.project is not None and j.project != project):
                     raise RequestConflict("같은 요청 ID에 다른 내용이 왔습니다")
                 return j.to_dict(), False
+            if after is not None and after not in self._jobs:
+                raise JobError("선행 작업을 찾지 못했습니다")
             if len(self._queue) >= self.queue_max:
                 raise QueueFull(f"대기열이 가득 찼습니다(최대 {self.queue_max}건). 앞 작업이 끝난 뒤 다시 보내 주세요")
-            j = Job("job-" + uuid.uuid4().hex[:12], rid, text, self._seq, created=self._clock(), project=project, extra=dict(extra or {}))
+            j = Job("job-" + uuid.uuid4().hex[:12], rid, text, self._seq, created=self._clock(), project=project, extra=dict(extra or {}), link=dict(link or {}), after=after)
             self._seq += 1
             self._jobs[j.job_id] = j
             self._by_request[rid] = j.job_id
             self._queue.append(j.job_id)
+            self._resolve_deps()
             self._trim()
             self._persist()
             if self.root is not None and self._persist_error:                # 영속 모드에서 접수 기록을 못 남겼으면 접수하지 않는다(정상 접수처럼 보이지 않게)
@@ -244,6 +251,10 @@ class StudioJobs:
 
     def _view(self, j: Job) -> dict[str, Any]:
         d = j.to_dict()
+        if j.status == "queued" and j.after:
+            pred = self._jobs.get(j.after)
+            if pred is not None and pred.status in ACTIVE:
+                d["wait_reason"] = f"선행 작업 {pred.job_id}이(가) 끝나기를 기다립니다(성공했을 때만 실행합니다)"
         if j.status == "queued" and j.job_id in self._queue:
             d["ahead"] = list(self._queue).index(j.job_id) + (1 if any(x.status in ("running", "cancel_requested") for x in self._jobs.values()) else 0)
         return d
@@ -254,6 +265,12 @@ class StudioJobs:
             act = [self._view(j) for j in sorted(self._jobs.values(), key=lambda x: x.seq) if j.status in ACTIVE]
             done = [self._view(j) for j in sorted(self._jobs.values(), key=lambda x: -x.seq) if j.status in FINISHED][: self.recent]
             return {"active": act, "recent": list(reversed(done)), "queue_max": self.queue_max, "keep_jobs": self.keep_jobs, "persist_error": self._persist_error, "server_time": self._clock()}
+
+    def listing(self, project: str | None = None, default_id: str | None = None, limit: int = 100) -> list[dict[str, Any]]:
+        """작업함: 모든 작업(진행·완료·실패·막힘)을 최근 순으로. 프로젝트를 주면 그 프로젝트 것만."""
+        with self._cv:
+            js = [j for j in self._jobs.values() if project is None or (j.project or default_id) == project]
+            return [self._view(j) for j in sorted(js, key=lambda x: -x.seq)[:limit]]
 
     def wait(self, job_id: str, timeout: float = 600.0) -> dict[str, Any] | None:
         """작업이 끝날 때까지 기다린다(시험·동기 호출용). 끝난 작업의 턴은 turn 키로 준다."""
@@ -271,6 +288,38 @@ class StudioJobs:
             d["turn"] = j.turn
             return d
 
+    def _resolve_deps(self) -> None:
+        """선행 작업이 성공하지 못했거나 대상·조건이 바뀌었으면 후속 작업을 실행하지 않고 이유와 함께 '막힘'으로 표시한다. 락 안에서 부른다."""
+        changed = True
+        while changed:
+            changed = False
+            for jid in list(self._queue):
+                j = self._jobs[jid]
+                if not j.after:
+                    continue
+                pred = self._jobs.get(j.after)
+                why = None
+                if pred is None:
+                    why = "선행 작업 기록이 없어 실행하지 않았습니다"
+                elif pred.status in ("failed", "cancelled", "interrupted", "blocked"):
+                    why = {"failed": "선행 작업이 실패했습니다", "cancelled": "선행 작업이 취소됐습니다", "interrupted": "선행 작업이 중단됐습니다", "blocked": "선행 작업이 막혔습니다"}[pred.status]
+                elif pred.status == "completed":
+                    want, got = j.link.get("target_id"), (pred.result or {}).get("target_id")
+                    if want and got and want != got:
+                        why = f"조건이 바뀌었습니다: 후속 작업은 {want}를 기준으로 접수됐지만 선행 결과는 {got}입니다"
+                if why:
+                    self._queue.remove(jid)
+                    j.status, j.phase, j.finished, j.error = "blocked", None, self._clock(), why
+                    j.notes.append(why + ". 실행하지 않았습니다. 필요하면 조건을 확인해 다시 요청하세요.")
+                    changed = True
+
+    def _next_runnable(self) -> str | None:
+        for jid in self._queue:
+            j = self._jobs[jid]
+            if not j.after or (self._jobs.get(j.after) is not None and self._jobs[j.after].status == "completed"):
+                return jid
+        return None
+
     # --- 취소 ---
     def cancel(self, job_id: str) -> dict[str, Any] | None:
         with self._cv:
@@ -284,6 +333,7 @@ class StudioJobs:
                     pass
                 j.status, j.phase, j.finished = "cancelled", None, self._clock()
                 j.notes.append("대기 중에 취소했습니다. 모델은 실행되지 않았습니다.")
+                self._resolve_deps()
             elif j.status == "running":
                 if j.committing:
                     if "결과 저장 단계라 취소하지 못했습니다." not in j.notes:
@@ -325,11 +375,16 @@ class StudioJobs:
     def _loop(self) -> None:
         while True:
             with self._cv:
-                while not self._queue and not self._closed:
-                    self._cv.wait()
+                while not self._closed:
+                    self._resolve_deps()
+                    nxt = self._next_runnable()
+                    if nxt is not None:
+                        break
+                    self._cv.wait(1.0)
                 if self._closed:
                     return
-                j = self._jobs[self._queue.popleft()]
+                self._queue.remove(nxt)
+                j = self._jobs[nxt]
                 j.status, j.phase, j.started, j.cancel_mode = "running", "llm", self._clock(), "wait_for_current"
                 self._persist()
             outcome, result, turn, err = "completed", None, None, None
@@ -352,6 +407,7 @@ class StudioJobs:
                         j.status, j.error = "failed", str((turn or {}).get("reply", ""))[:200]
                     else:
                         j.status = "completed"
+                self._resolve_deps()
                 self._persist()
                 self._cv.notify_all()
 

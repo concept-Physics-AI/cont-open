@@ -65,7 +65,7 @@ def test_scene_request_makes_a_scene_result_with_id_version_and_honest_labels(tm
     assert rec["origin"] == "template" and rec["dimension_status"] == "illustrative" and rec["editable"] is False and rec["real"] is False
     assert "설명용 템플릿" in r["turn"]["reply"] and "물리 시간이 아닙니다" in r["turn"]["reply"]
     assert rec["spec_version"] and (tmp_path / "scenes" / (rec["id"] + ".json")).is_file()
-    assert r["job"]["result"] == {"kind": "scene", "scene_id": rec["id"]}
+    assert {k: v for k, v in r["job"]["result"].items() if k not in ("turn_seq", "thread")} == {"kind": "scene", "scene_id": rec["id"]}     # turn_seq·thread는 원래 대화 귀속 표시
 
 
 def test_scene_view_and_thumbnail_serve_the_same_result_id(tmp_path, stop):
