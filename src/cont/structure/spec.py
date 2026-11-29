@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 from dataclasses import asdict, dataclass, field
 from typing import Any
@@ -16,6 +17,7 @@ from typing import Any
 ID_RE = re.compile(r"^[a-z][a-z0-9_]*(\.[a-z0-9_]+)*$")
 DIMENSION_STATUS = ("illustrative", "user_input", "measured", "from_data")
 KINDS = ("cup", "pipe", "beam")
+UNIT = "mm"                          # 길이 단위. 하중 N, 탄성계수 MPa(N/mm²)
 SUPPORT_KINDS = ("pin", "roller", "fixed")
 
 
@@ -24,9 +26,15 @@ class StructureError(ValueError):
 
 
 def _pos(name: str, v: Any) -> float:
-    if isinstance(v, bool) or not isinstance(v, (int, float)) or not v > 0:
-        raise StructureError(f"{name}={v!r}: 0보다 큰 수여야 합니다")
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or not v > 0:
+        raise StructureError(f"{name}={v!r}: 0보다 큰 유한한 수여야 합니다")
     return float(v)
+
+
+def _name(v: Any) -> str:
+    if not isinstance(v, str) or not v.strip() or len(v) > 80 or any(ord(c) < 32 for c in v):
+        raise StructureError("이름은 1~80자의 문자열이어야 합니다(제어 문자 없음)")
+    return v
 
 
 def _canon(d: dict[str, Any]) -> str:
@@ -53,12 +61,14 @@ class _Base:
     dimension_status = "illustrative"
 
     def _check_status(self) -> None:
+        _name(self.name)
         if self.dimension_status not in DIMENSION_STATUS:
             raise StructureError(f"dimension_status는 {DIMENSION_STATUS} 중 하나여야 합니다")
 
     def to_dict(self) -> dict[str, Any]:
         d = asdict(self)           # type: ignore[call-overload]
         d["kind"] = self.kind
+        d["unit"] = UNIT
         return d
 
     @property
@@ -88,7 +98,7 @@ class CupSpec(_Base):
             raise StructureError("컵 벽 두께가 지름에 비해 너무 큽니다 (안쪽 지름이 0 이하)")
         if self.height <= self.base:
             raise StructureError("컵 높이가 바닥 두께보다 커야 합니다")
-        if not 0 < self.fill <= 1:
+        if isinstance(self.fill, bool) or not isinstance(self.fill, (int, float)) or not 0 < self.fill <= 1:
             raise StructureError("물 높이 비율 fill은 0 초과 1 이하여야 합니다")
         self._check_status()
 
@@ -116,7 +126,7 @@ class PipeSpec(_Base):
             _pos(n, getattr(self, n))
         if self.throat_radius >= self.radius:
             raise StructureError("수축부 반지름은 관 안쪽 반지름보다 작아야 합니다")
-        if not 0 < self.throat_center < 1:
+        if isinstance(self.throat_center, bool) or not isinstance(self.throat_center, (int, float)) or not 0 < self.throat_center < 1:
             raise StructureError("throat_center는 0과 1 사이여야 합니다")
         a, b = self.throat_span()
         if a < 0 or b > self.length:
@@ -185,11 +195,11 @@ class BeamSpec(_Base):
         for s in self.supports:
             if s.kind not in SUPPORT_KINDS:
                 raise StructureError(f"지지 {s.id}: kind는 {SUPPORT_KINDS} 중 하나여야 합니다")
-            if not 0 <= s.at <= self.length:
-                raise StructureError(f"지지 {s.id}의 위치 {s.at}가 보 밖입니다 (0~{self.length})")
+            if not isinstance(s.at, (int, float)) or isinstance(s.at, bool) or not math.isfinite(s.at) or not 0 <= s.at <= self.length:
+                raise StructureError(f"지지 {s.id}의 위치 {s.at}가 보 밖이거나 유한한 수가 아닙니다 (0~{self.length})")
         for l in self.loads:
-            if not 0 <= l.at <= self.length:
-                raise StructureError(f"하중 {l.id}의 위치 {l.at}가 보 밖입니다 (0~{self.length})")
+            if not isinstance(l.at, (int, float)) or isinstance(l.at, bool) or not math.isfinite(l.at) or not 0 <= l.at <= self.length:
+                raise StructureError(f"하중 {l.id}의 위치 {l.at}가 보 밖이거나 유한한 수가 아닙니다 (0~{self.length})")
             if l.magnitude is not None:
                 _pos(f"하중 {l.id} 크기", l.magnitude)
         if len({s.at for s in self.supports}) != len(self.supports):
@@ -212,7 +222,9 @@ class BeamSpec(_Base):
 def from_dict(d: dict[str, Any]) -> "CupSpec | PipeSpec | BeamSpec":
     try:
         k = d["kind"]
-        body = {a: b for a, b in d.items() if a != "kind"}
+        body = {a: b for a, b in d.items() if a not in ("kind", "unit")}
+        if d.get("unit", UNIT) != UNIT:
+            raise StructureError(f"길이 단위 {d.get('unit')!r}: {UNIT}만 읽을 수 있습니다")
         if k == "cup":
             return CupSpec(**body)
         if k == "pipe":
