@@ -49,6 +49,8 @@ class StudioApp:
             res["image_id"] = t.data["image"]["id"]
         elif t.kind == "scene":
             res["scene_id"] = t.data["scene"]["id"]
+        elif t.kind == "structure":
+            res["structure_id"] = t.data["structure"]["id"]
         return res, d
 
     def snapshot(self, session: StudioSession | None = None) -> dict[str, Any]:
@@ -130,7 +132,7 @@ def make_handler(app: StudioApp, port: int):
                 except ValueError:
                     return self._json(400, {"error": "before·offset·limit은 정수여야 합니다"})
                 return self._json(200, sess.turns_page(a, b) if path == "/api/turns" else sess.flux.page(a, b))
-            m = re.fullmatch(r"/api/result/((?:img|scn)-\d{3,}-[0-9a-f]{12})(/versions)?", path)
+            m = re.fullmatch(r"/api/result/((?:img|scn|str)-\d{3,}-[0-9a-f]{12})(/versions)?", path)
             if m:
                 got = sess.versions(m.group(1)) if m.group(2) else sess.result(m.group(1))
                 return self._json(200, {"versions": got} if m.group(2) else got) if got else self._json(404, {"error": "그 결과가 없습니다"})
@@ -166,6 +168,22 @@ def make_handler(app: StudioApp, port: int):
                 if 'xmlns="' not in svg[:200]:                 # <img>로 쓰는 단독 SVG에는 이름공간이 있어야 브라우저가 그린다
                     svg = svg.replace("<svg ", '<svg xmlns="http://www.w3.org/2000/svg" ', 1)
                 return self._send(200, svg.encode("utf-8"), "image/svg+xml")
+            m = re.fullmatch(r"/api/structure/(str-\d{3,}-[0-9a-f]{12})(/view\.svg|/thumb\.svg|/compare)?", path)
+            if m:
+                if not m.group(2):
+                    rec = sess.structure_record(m.group(1))
+                    return self._json(200, rec) if rec else self._send(404, b"not found", "text/plain")
+                if m.group(2) == "/compare":
+                    cmp = sess.structure_compare(m.group(1))
+                    return self._json(200, cmp) if cmp else self._json(404, {"error": "비교할 이전 version이 없습니다"})
+                try:
+                    sc = float(q["scale"][0]) if "scale" in q else None
+                except ValueError:
+                    return self._json(400, {"error": "scale은 숫자여야 합니다"})
+                got = sess.structure_svg(m.group(1), sc)
+                if got is None:
+                    return self._send(404, b"not found", "text/plain")
+                return self._send(200, got[0].encode("utf-8"), "image/svg+xml")
             m = re.fullmatch(r"/api/image/([A-Za-z0-9-]+)", path)
             if m:
                 png = sess.image_bytes(m.group(1))
@@ -358,12 +376,12 @@ const $=id=>document.getElementById(id),log=$("log"),esc=ConT.esc;let busy=false
 try{PJ=new URLSearchParams(location.search).get("project")||sessionStorage.getItem("cont.project")}catch(e){PJ=new URLSearchParams(location.search).get("project")}
 const U=u=>PJ?u+(u.includes("?")?"&":"?")+"project="+encodeURIComponent(PJ):u;
 const R=ConT.result,num=R.num,badge=R.badge,sbadge=R.sbadge;
-const item=r=>Object.assign(R.item(r),{open:r.kind==="scene"?"/physics?result="+encodeURIComponent(r.id)+(r.project?"&project="+encodeURIComponent(r.project):""):null});     // 같은 결과 ID를 Physics에서 연다
+const item=r=>Object.assign(R.item(r),{open:r.kind==="scene"||r.kind==="structure"?"/physics?result="+encodeURIComponent(r.id)+(r.project?"&project="+encodeURIComponent(r.project):""):null});     // 같은 결과 ID를 Physics에서 연다
 function near(){return log.scrollHeight-log.scrollTop-log.clientHeight<80}
 function add(cls,txt){const d=document.createElement("div");d.className="m "+cls;d.textContent=txt;log.appendChild(d);return d}
-function card(r,list){const sc=r.kind==="scene",b=document.createElement("button");b.type="button";b.className="rc";b.setAttribute("aria-label",(sc?"장면 ":"이미지 ")+num(r.id)+" 크게 보기");
+function card(r,list){const sc=r.kind==="scene",st=r.kind==="structure",b=document.createElement("button");b.type="button";b.className="rc";b.setAttribute("aria-label",(st?"구조 단면 ":sc?"장면 ":"이미지 ")+num(r.id)+" 크게 보기");
  const src=R.thumb(r);
- b.innerHTML='<img loading="lazy" decoding="async" alt="" src="'+src+'"><span class="cap">'+(sc?sbadge(r):badge(r))+'<span>'+(sc?"장면 "+esc(num(r.id))+" · "+esc(r.name):"이미지 "+esc(num(r.id))+" · "+esc(r.model))+'</span><span class="go">'+(sc?"크게 보기 · 돌려보기·4D 재생":"크게 보기")+'</span></span>';
+ b.innerHTML='<img loading="lazy" decoding="async" alt="" src="'+src+'"><span class="cap">'+(st?R.stbadge(r):sc?sbadge(r):badge(r))+'<span>'+(st?esc(r.name)+(r.version>1?" · v"+r.version:""):sc?"장면 "+esc(num(r.id))+" · "+esc(r.name):"이미지 "+esc(num(r.id))+" · "+esc(r.model))+'</span><span class="go">'+(st?"크게 보기":sc?"크게 보기 · 돌려보기·4D 재생":"크게 보기")+'</span></span>';
  b.onclick=()=>ConT.viewer.open(list.map(item),list.indexOf(r),b);return b}
 const PH={llm:"답하는 중",model_prep:"모델 준비 중",generating:"이미지 생성 중",saving:"결과 저장 중"};
 let poll=null,lastJobs=[],pending=null;
@@ -379,9 +397,9 @@ function paint(s){const keep=near(),top=log.scrollTop;log.textContent="";total=s
  $("pn").textContent=s.points_total?"("+s.points_total+")":"";const br=$("brn");br.hidden=!s.branched;br.textContent=s.branched?"이 대화 흐름 밖에 다른 갈래 "+s.other_turns+"턴이 저장되어 있습니다. '검토 지점'에서 이어 하기로 오갈 수 있고, 어느 쪽도 지워지지 않습니다.":"";
  const sel=$("pj");if(sel.dataset.n!==String(s.projects.length)||sel.value!==pid){sel.textContent="";for(const p of s.projects){const o=document.createElement("option");o.value=p.id;o.textContent=p.name+" ("+p.id+")";sel.appendChild(o)}sel.value=pid;sel.dataset.n=String(s.projects.length)}
  if(!s.turns.length&&!act.length){log.innerHTML='<div class="empty"><b>안녕하세요.</b>무엇을 함께 살펴볼까요?</div>'}
- const imgs=s.turns.filter(t=>t.kind==="image"||t.kind==="scene").map(t=>Object.assign({project:pid,version:1,parent:null},t.kind==="scene"?t.data.scene:Object.assign({kind:"image"},t.data.image)));
+ const imgs=s.turns.filter(t=>t.kind==="image"||t.kind==="scene"||t.kind==="structure").map(t=>Object.assign({project:pid,version:1,parent:null},t.kind==="scene"?t.data.scene:t.kind==="structure"?t.data.structure:Object.assign({kind:"image"},t.data.image)));
  if(s.turns_more)add("a","(이전 대화 "+(s.turns_total-s.turns.length)+"턴은 저장되어 있으며 이 화면에는 최근 "+s.turns.length+"턴만 보입니다.)");
- for(const t of s.turns){if(t.text)add("u",t.text);const d=add("a"+(t.kind==="refused"?" refused":""),t.reply);if(t.kind==="image")d.appendChild(card(imgs.find(x=>x.id===t.data.image.id),imgs));else if(t.kind==="scene")d.appendChild(card(imgs.find(x=>x.id===t.data.scene.id),imgs))}
+ for(const t of s.turns){if(t.text)add("u",t.text);const d=add("a"+(t.kind==="refused"?" refused":""),t.reply);if(t.kind==="image")d.appendChild(card(imgs.find(x=>x.id===t.data.image.id),imgs));else if(t.kind==="scene")d.appendChild(card(imgs.find(x=>x.id===t.data.scene.id),imgs));else if(t.kind==="structure")d.appendChild(card(imgs.find(x=>x.id===t.data.structure.id),imgs))}
  for(const j of act){add("u",j.text);log.appendChild(jobLine(j))}
  if(keep||pending){log.scrollTop=log.scrollHeight;pending=null}else log.scrollTop=top;
  $("caps").innerHTML=s.capabilities.map(c=>'<div class="cap1"><b>'+esc(c.name)+'</b><span class="st '+(c.state==="연결됨"?"on":"")+'">'+esc(c.state)+'</span><small>'+esc(c.note)+'</small></div>').join("");
@@ -403,8 +421,8 @@ async function send(){if(busy)return;const v=$("t").value.trim();if(!v)return;bu
  busy=false;$("t").focus()}
 async function galMore(reset){if(reset){galItems=[];galOff=0;$("galg").textContent=""}
  const j=await (await fetch(U("/api/results?offset="+galOff+"&limit=24"))).json();galOff+=j.results.length;
- for(const r of j.results){galItems.push(r);const sc=r.kind==="scene",b=document.createElement("button");b.type="button";b.setAttribute("aria-label",(sc?"장면 ":"이미지 ")+num(r.id)+" 크게 보기");
-  b.innerHTML='<img loading="lazy" decoding="async" alt="" src="'+R.thumb(r)+'"><span>'+(sc?"장면 ":"이미지 ")+esc(num(r.id))+(r.version>1?" v"+r.version:"")+' '+(sc?sbadge(r):badge(r))+(r.status&&r.status!=="ok"&&r.status!=="unsaved"?' <span class="badge fake">'+(r.status==="missing"?"파일 없음":"파일이 바뀜")+'</span>':"")+(r.recovered?' <span class="badge">복구됨</span>':"")+'</span>';
+ for(const r of j.results){galItems.push(r);const sc=r.kind==="scene",st=r.kind==="structure",b=document.createElement("button");b.type="button";b.setAttribute("aria-label",(st?"구조 단면 ":sc?"장면 ":"이미지 ")+num(r.id)+" 크게 보기");
+  b.innerHTML='<img loading="lazy" decoding="async" alt="" src="'+R.thumb(r)+'"><span>'+(st?esc(r.name)+" ":sc?"장면 ":"이미지 ")+(st?"":esc(num(r.id)))+(r.version>1?" v"+r.version:"")+' '+(st?R.stbadge(r):sc?sbadge(r):badge(r))+(r.status&&r.status!=="ok"&&r.status!=="unsaved"?' <span class="badge fake">'+(r.status==="missing"?"파일 없음":"파일이 바뀜")+'</span>':"")+(r.recovered?' <span class="badge">복구됨</span>':"")+'</span>';
   b.onclick=()=>ConT.viewer.open(galItems.map(item),galItems.indexOf(r),b);$("galg").appendChild(b)}
  $("galn").textContent=j.total?(galOff+" / "+j.total+"건"):"아직 만든 결과가 없습니다";$("galm").hidden=galOff>=j.total}
 $("f").addEventListener("submit",e=>{e.preventDefault();send()});
@@ -417,7 +435,7 @@ $("np").onclick=async()=>{const n=prompt("새 프로젝트 이름");if(!n)return
 document.addEventListener("cont:results-changed",load);
 async function ptsMore(reset){if(reset){ptsOff=0;$("ptsl").textContent=""}const j=await (await fetch(U("/api/points?offset="+ptsOff+"&limit=24"))).json();ptsOff+=j.points.length;
  for(const p of j.points){const d=document.createElement("div");d.className="cap1";const sel=p.selection&&p.selection.result_id;
-  d.innerHTML='<b>'+esc(p.label)+'</b> <span class="st">'+esc(p.id)+'</span><small>대화 '+p.turn_count+'턴 위치'+(p.subject?" · 대상: "+esc(p.subject.kind==="scene"?p.subject.name:"이미지"):" · 대상 없음")+(sel?" · 선택 결과 "+esc(sel)+(p.conditions?" (version "+p.conditions.result_version+")":""):"")+(p.camera?" · 카메라 저장":"")+(p.playback_t?" · 재생 "+p.playback_t.toFixed(1)+"초":"")+'</small>';
+  d.innerHTML='<b>'+esc(p.label)+'</b> <span class="st">'+esc(p.id)+'</span><small>대화 '+p.turn_count+'턴 위치'+(p.subject?" · 대상: "+esc(p.subject.kind==="scene"||p.subject.kind==="structure"?p.subject.name:"이미지"):" · 대상 없음")+(sel?" · 선택 결과 "+esc(sel)+(p.conditions?" (version "+p.conditions.result_version+")":""):"")+(p.camera?" · 카메라 저장":"")+(p.playback_t?" · 재생 "+p.playback_t.toFixed(1)+"초":"")+'</small>';
   const b=document.createElement("button");b.type="button";b.textContent="여기서 이어 하기";b.onclick=()=>resume(p.id);d.appendChild(b);$("ptsl").appendChild(d)}
  $("ptsm").hidden=ptsOff>=j.total;if(!j.total)$("ptsl").innerHTML='<p class="cap1">아직 저장한 지점이 없습니다.</p>'}
 async function resume(id){const r=await fetch("/api/point/"+id+"/resume",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({project:PJ})});const j=await r.json();

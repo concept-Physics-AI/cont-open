@@ -42,7 +42,7 @@ HTML = """
   <div class="vtools" id="vwtl">
    <button type="button" id="vwp" aria-label="이전 결과">이전</button><button type="button" id="vwn" aria-label="다음 결과">다음</button>
    <button type="button" id="vwf">맞춤</button><button type="button" id="vwm" aria-label="축소">−</button><button type="button" id="vwa" aria-label="확대">+</button>
-   <span class="sp"></span><span id="vwmsg" class="badge" role="status" hidden></span><button type="button" id="vwv" hidden>이 보기 저장</button><button type="button" id="vwk">지점 저장</button><a class="btn" id="vwo" hidden>Physics에서 열기</a><a class="btn" id="vwd" download>원본 받기</a>
+   <span class="sp"></span><span id="vwmsg" class="badge" role="status" hidden></span><button type="button" id="vwv" hidden>이 보기 저장</button><button type="button" id="vwc" hidden>이전 버전과 비교</button><button type="button" id="vwk">지점 저장</button><a class="btn" id="vwo" hidden>Physics에서 열기</a><a class="btn" id="vwd" download>원본 받기</a>
   </div>
   <details class="vinfo" id="vwi"><summary>실행 정보</summary><dl id="vwdl"></dl></details>
  </div>
@@ -56,17 +56,26 @@ window.ConT=window.ConT||{};
  const esc=x=>String(x).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
  C.esc=esc;
  // 결과 기록(/api/results의 한 항목) → 확대 보기 항목. Studio·Physics가 같은 결과 ID·version을 같은 방식으로 연다.
- const num=id=>String(parseInt((String(id).match(/^(?:img|scn)-([0-9]+)-/)||[0,0])[1],10));
+ const num=id=>String(parseInt((String(id).match(/^(?:img|scn|str)-([0-9]+)-/)||[0,0])[1],10));
  const badge=r=>r.real?'<span class="badge real">실제 생성</span>':'<span class="badge fake">가짜 자리표시 그림(실제 이미지 아님)</span>';
  const sbadge=()=>'<span class="badge fake">설명용 장면(계산·측정 결과 아님)</span>';
  const pj=(r,sep)=>r.project?sep+"project="+encodeURIComponent(r.project):"";
  const ver=r=>(r.version>1?"version "+r.version+" (부모 "+r.parent+")":"version 1(원본)")+(r.recovered?" · 복구됨(기록 없이 파일만 남아 되살림)":"");
- function item(r){if(r.kind==="scene")return{kind:"scene",latest:r.latest,rid:r.id,project:r.project,src:"/api/scene/"+r.id+"/view?embed=1"+pj(r,"&"),title:"장면 "+num(r.id),badge:sbadge(r),alt:r.name+" 3D·4D 장면",
+ const KB={image:"설명 이미지",structure:"구조 단면",scene:"3D 장면",calc:"계산 결과"};C.kindLabel=r=>r.kind==="structure"&&r.calc?"구조 단면 · 계산 결과 포함":KB[r.kind]||r.kind;
+ const stbadge=r=>r.stale?'<span class="badge fake">이전 버전(현재 구조와 다름)</span>':'<span class="badge">구조 단면 · 코드가 그림</span>';
+ const pnum=p=>p===null||p===undefined?"-":(p>=1000?p:Number(p).toPrecision(5).replace(/[.]?0+$/,""));
+ function structInfo(r){const rows=[["결과 ID",r.id],["프로젝트",r.project||""],["대상 ID",r.target_id],["version",ver(r)],["현재 상태",r.stale?"이전 버전 — 같은 대상의 더 새 version이 있음(보존됨)":"최신 version"],["파일 상태",r.status||"확인 전"],["구분","구조 단면(2D). 생성 모델이 그린 이미지가 아님"],["이름",r.name],["변경",r.change_note||""],
+  ["치수",r.dimension_status==="illustrative"?"설명용 기본값":r.dimension_status==="user_input"?"사용자 입력값":r.dimension_status],["구조 version",r.structure_version],["WorldSpec version",r.world_version],["그린 코드",r.renderer],["생성 모델","사용 안 함"]];
+  for(const [k,v] of Object.entries(r.params||{}))if(v!==null)rows.push(["매개변수 "+k,pnum(v)]);
+  if(r.calc)rows.push(["계산 결과","최대 처짐 "+pnum(r.calc.max_deflection_mm)+" mm (위치 "+pnum(r.calc.max_at_x_mm)+" mm) · 출처 "+r.calc.source],["계산 조건","하중(N) "+pnum(r.calc.inputs.P)+" · 탄성계수(MPa) "+pnum(r.calc.inputs.E)+((r.calc.assumptions||[]).length?" · 기본 가정 있음":"")]);
+  rows.push(["파일 해시(sha256)",r.sha256]);return rows}
+ function item(r){if(r.kind==="structure")return{kind:"structure",latest:r.latest,rid:r.id,parent:r.parent,project:r.project,src:"/api/structure/"+r.id+"/view.svg"+pj(r,"?"),title:r.name+" · 구조 단면"+(r.version>1?" v"+r.version:""),badge:stbadge(r),alt:r.name+" 구조 단면",filename:r.id+".svg",info:structInfo(r)};
+  if(r.kind==="scene")return{kind:"scene",latest:r.latest,rid:r.id,project:r.project,src:"/api/scene/"+r.id+"/view?embed=1"+pj(r,"&"),title:"장면 "+num(r.id),badge:sbadge(r),alt:r.name+" 3D·4D 장면",
   info:[["결과 ID",r.id],["프로젝트",r.project||""],["version",ver(r)],["파일 상태",r.status||"확인 전"],["구분","설명용 3D·4D 장면 (CAD 편집 아님)"],["이름",r.name],["명세 version",r.spec_version],["치수",r.dimension_status==="illustrative"?"설명용 값":r.dimension_status],["할 수 있는 조작",(r.capabilities||[]).join(", ")],["파일 해시(sha256)",r.sha256]]};
   return{kind:"image",rid:r.id,project:r.project,src:"/api/image/"+r.id+pj(r,"?"),title:"이미지 "+num(r.id),badge:badge(r),alt:r.prompt,filename:r.id+".png",
   info:[["결과 ID",r.id],["프로젝트",r.project||""],["version",ver(r)],["파일 상태",r.status||"확인 전"],["구분",r.real?"실제 생성":"가짜 자리표시 그림(실제 이미지 아님)"],["모델",r.model],["seed",r.seed],["크기",r.width+"×"+r.height],["해시(sha256)",r.sha256],["요청 묘사",r.prompt]]}}
- const thumb=r=>r.kind==="scene"?"/api/scene/"+r.id+"/thumb.svg"+pj(r,"?"):"/api/image/"+r.id+pj(r,"?");
- C.result={num,badge,sbadge,item,thumb,pj};
+ const thumb=r=>r.kind==="scene"?"/api/scene/"+r.id+"/thumb.svg"+pj(r,"?"):r.kind==="structure"?"/api/structure/"+r.id+"/thumb.svg"+pj(r,"?"):"/api/image/"+r.id+pj(r,"?");
+ C.result={num,badge,sbadge,item,thumb,pj,stbadge};
  const stack=[];                                   // 열린 창 순서. Esc는 맨 위 창만 닫고, 닫으면 연 단추로 포커스를 돌려준다
  function focusables(el){return [...el.querySelectorAll('button:not([disabled]),a[href],summary,[tabindex="0"],input,textarea')].filter(e=>!e.closest("[hidden]")&&e.offsetParent!==null)}
  C.modal={
@@ -87,15 +96,21 @@ window.ConT=window.ConT||{};
   sc=Math.max(.25,Math.min(8,sc*k));im.style.width=(base*sc)+"px"}
  function show(){const it=items[idx];const st=stage();st.classList.add("fit");sc=1;st.textContent="";
   $("vwt").textContent=it.title||"결과";$("vwb").innerHTML=it.badge||"";
-  const supported=it.kind==="image",isScene=it.kind==="scene";
+  const supported=it.kind==="image"||it.kind==="structure",isScene=it.kind==="scene",isStruct=it.kind==="structure";
   for(const id of ["vwf","vwm","vwa","vwd"])$(id).hidden=!supported;
-  $("vwo").hidden=!it.open;if(it.open)$("vwo").href=it.open;$("vwv").hidden=!isScene;$("vwk").hidden=!it.rid;msg("");
+  $("vwo").hidden=!it.open;if(it.open)$("vwo").href=it.open;$("vwv").hidden=!isScene;$("vwc").hidden=!(isStruct&&it.parent);$("vwk").hidden=!it.rid;msg("");
   $("vwp").hidden=$("vwn").hidden=items.length<2;$("vwp").disabled=idx===0;$("vwn").disabled=idx===items.length-1;
   if(supported){const im=new Image();im.alt=it.alt||it.title||"결과 이미지";im.src=it.src;im.onerror=()=>{st.innerHTML='<div class="vnone">이 결과를 불러오지 못했습니다. 파일이 없거나 기록된 해시와 달라 내주지 않았을 수 있습니다.</div>';$("vwd").hidden=true};st.appendChild(im);$("vwd").href=it.src;$("vwd").setAttribute("download",it.filename||"result.png")}
   else if(isScene){st.classList.remove("fit");const fr=document.createElement("iframe");fr.className="vframe";fr.title=it.alt||it.title||"3D·4D 장면";fr.src=it.src;
    fr.addEventListener("load",()=>{try{fr.contentWindow.focus()}catch(e){}});st.appendChild(fr)}
   else st.innerHTML='<div class="vnone">이 형식('+esc(it.kind)+')은 확대 보기에서 아직 지원하지 않습니다.</div>';
   $("vwdl").innerHTML=(it.info||[]).map(r=>"<dt>"+esc(r[0])+"</dt><dd>"+esc(r[1])+"</dd>").join("");$("vwi").hidden=!(it.info&&it.info.length)}
+ async function compare(){const it=items[idx],st=stage();let j;try{const r=await fetch("/api/structure/"+it.rid+"/compare"+pj({project:it.project},"?"));j=await r.json();if(!r.ok){msg(j.error||"비교하지 못했습니다");return}}catch(e){msg("비교하지 못했습니다");return}
+  st.classList.remove("fit");st.textContent="";const w=document.createElement("div");w.style.cssText="display:flex;flex-wrap:wrap;gap:12px;width:100%";
+  const col=(rec,t)=>{const d=document.createElement("figure");d.style.cssText="margin:0;flex:1 1 300px";const im=new Image();im.alt=t;im.src="/api/structure/"+rec.id+"/view.svg"+pj({project:it.project},"?");im.style.cssText="width:100%;max-width:100%;background:#fff";const c=document.createElement("figcaption");c.textContent=t;d.appendChild(im);d.appendChild(c);return d};
+  w.appendChild(col(j.a,"이전 version "+j.a.version));w.appendChild(col(j.b,"이 version "+j.b.version));st.appendChild(w);
+  const ch=document.createElement("div");ch.style.cssText="width:100%;margin-top:10px;font-size:14px";ch.textContent=j.changes.length?"바뀐 값: "+j.changes.map(c=>c.label+" "+pnum(c.before)+" → "+pnum(c.after)).join(" · "):"치수는 같고 계산 결과만 다릅니다";st.appendChild(ch);
+  $("vwf").hidden=$("vwm").hidden=$("vwa").hidden=true;msg("두 version은 모두 보존되어 있습니다")}
  function go(d){const n=idx+d;if(n<0||n>=items.length)return;idx=n;show()}
  const msg=t=>{const m=$("vwmsg");m.textContent=t;m.hidden=!t};
  function askState(){return new Promise(res=>{const f=stage().querySelector("iframe");if(!f){res(null);return}const id=String(Math.random());
@@ -112,7 +127,7 @@ window.ConT=window.ConT||{};
   if(restore){const f=stage().querySelector("iframe");if(f)f.addEventListener("load",()=>f.contentWindow.postMessage({cont:"set-view",state:restore},location.origin))}
   C.modal.open($("vw"),opener||document.activeElement)},close(){C.modal.close($("vw"))}};
  window.addEventListener("message",e=>{if(e.origin===location.origin&&e.data&&e.data.cont==="close-viewer"&&C.modal.top()===$("vw"))C.modal.close($("vw"))});
- document.addEventListener("DOMContentLoaded",()=>{$("vwx").onclick=()=>C.modal.close($("vw"));$("vwf").onclick=fit;$("vwm").onclick=()=>zoom(.8);$("vwa").onclick=()=>zoom(1.25);$("vwv").onclick=saveView;$("vwk").onclick=savePoint;$("vwp").onclick=()=>go(-1);$("vwn").onclick=()=>go(1);
+ document.addEventListener("DOMContentLoaded",()=>{$("vwx").onclick=()=>C.modal.close($("vw"));$("vwf").onclick=fit;$("vwm").onclick=()=>zoom(.8);$("vwa").onclick=()=>zoom(1.25);$("vwv").onclick=saveView;$("vwc").onclick=compare;$("vwk").onclick=savePoint;$("vwp").onclick=()=>go(-1);$("vwn").onclick=()=>go(1);
   $("vw").addEventListener("mousedown",e=>{if(e.target===$("vw"))C.modal.close($("vw"))})});
 })(window.ConT);
 """
