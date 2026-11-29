@@ -321,6 +321,22 @@ def make_handler(app: StudioApp, port: int):
                     return self._json(201, {"new_project": app.ws.create(d["name"]), **app.snapshot()})
                 except WorkspaceError as e:
                     return self._json(400, {"error": str(e)})
+            if path == "/api/structure/change":                                      # 조건 패널: 자연어와 같은 변경 서비스·같은 저장 경로
+                from cont.dialogue import change_service as cs
+                d = self._body()
+                if d is None or not isinstance(d.get("target"), str) or not isinstance(d.get("expected_version"), str) or not isinstance(d.get("changes"), list):
+                    return self._json(400, {"error": "target(문자열)·expected_version(문자열)·changes(목록)가 필요합니다"})
+                pid = d.get("project")
+                if pid is not None and not isinstance(pid, str) or not app.ws.has(pid):
+                    return self._json(404, {"error": "그 프로젝트가 없습니다"})
+                sess = app.ws.get(pid)
+                if app.jobs.snapshot()["active"]:
+                    return self._json(409, {"error": "진행 중인 작업이 있어 지금은 조건을 바꿀 수 없습니다. 끝나거나 취소한 뒤 다시 시도하세요"})
+                try:
+                    t = sess.panel_change(d["target"], d["expected_version"], d["changes"])
+                except cs.ChangeError as e:
+                    return self._json(409 if e.code == "version_conflict" else 422, e.to_dict())
+                return self._json(201, {"turn": t.to_dict(), **app.snapshot(sess)})
             mp = re.fullmatch(r"/api/(point|scene/(scn-\d{3,}-[0-9a-f]{12})/version|point/(ckp-\d{3,})/resume)", path)
             if mp:
                 d = self._body()

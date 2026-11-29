@@ -28,6 +28,7 @@ from cont.generation import GenerationCancelled, GenerationError, ImageRequest, 
 from cont.dialogue.studio_flux import FluxError, FluxPoints
 from cont.objspec import ObjectSpec, ObjectSpecError, ViewState, hybrid_bonding_stack
 from cont.dialogue import studio_structure as sst
+from cont.dialogue import change_service as cs
 from cont.structure import StructureError, View as StructView, beam_deflection, render_scene as render_structure, from_dict as structure_from_dict
 from cont.world import Condition, WorldSpec, next_target_id, world_from_structure
 
@@ -706,6 +707,28 @@ class StudioSession:
                 self.head = parent["turn"]                      # 이 결과를 보던 version의 턴에서 이어 간다(다른 갈래는 지우지 않는다)
         return self._append(StudioTurn(text, "structure", reply, {"structure": rec}))
 
+    def panel_change(self, target_id: str, expected_version: str, changes: Any) -> StudioTurn:
+        """조건 패널의 변경. 자연어와 같은 변경 서비스(cs.prepare_change)를 거쳐 같은 저장 경로로 새 version을 만든다.
+        검증에 실패하면 cs.ChangeError를 던지고 구조·결과·revision은 아무것도 바뀌지 않는다."""
+        head = self._chain_structure_heads().get(target_id)
+        if head is None:
+            raise cs.ChangeError("invalid_request", "그 구조가 이 대화 흐름에 없습니다", target=target_id)
+        got = self._structure_body(head["id"])
+        if got is None:
+            raise cs.ChangeError("invalid_request", "그 구조의 저장 파일을 확인하지 못했습니다")
+        spec, old_world = structure_from_dict(got[1]["spec"]), WorldSpec.from_dict(got[1]["world"])
+        plan = cs.prepare_change(spec, expected_version, changes, "panel", target_id=target_id)
+        if cs.E_ITEM in plan.conditions:
+            raise cs.ChangeError("unsupported_item", "탄성계수는 구조를 고치는 값이 아니라 계산 조건입니다. 계산할 때 알려 주세요(패널의 계산 조건은 후속)", item=cs.E_ITEM)
+        new = plan.new_spec
+        world = replace(old_world, parent_version=old_world.version, targets=(replace(old_world.targets[0], name=new.name, structure=replace(old_world.targets[0].structure, version=new.version)),))
+        render_structure(new)
+        chg = ", ".join(f"{d['label']} {sst.fmt_value(d['before'])}→{sst.fmt_value(d['after'])}" for d in plan.diff)
+        job = NoJob()
+        return self._store_structure(f"[조건 패널] {chg}", new, world, None, head, target_id, f"수정(패널): {chg}",
+                                     f"{spec.name}을 고쳐 version {{V}}로 저장했습니다(조건 패널). 바뀐 값: {chg}. 이전 version {head['version']}은 그대로 있습니다. 계산 결과는 다시 계산하기 전까지 붙지 않습니다.",
+                                     job, {}, evidence=list(plan.evidence), shown=None, branch=False)
+
     def _run_structure(self, text: str, req: Mapping[str, Any], job: Any, tm: dict[str, float], *, shown_text: str | None = None, pending_from: int | None = None,
                        seen: "Mapping[str, Any] | None" = None, force: "Mapping[str, Any] | None" = None) -> StudioTurn:
         """text는 값의 근거가 되는 사용자 문장(되묻기 뒤 이어 받은 요청이면 원래 요청 문장), shown_text는 대화에 기록할 이번 문장."""
@@ -760,25 +783,37 @@ class StudioSession:
             if op == "modify":
                 sst.check_names(spec.kind, req["changes"], "고칠 수 있는")
                 sst.check_names(spec.kind, req["scale"], "비율로 고칠 수 있는")
-                changes, bad, evidence = sst.ground_items(req["changes"], text)
-                scale, vague = sst.ground_scale(req["scale"], text)
-                if vague:
-                    cur = sst.spec_params(spec)
-                    k, f = next(iter(vague.items()))
-                    lab = sst.LABELS.get(k, k)
-                    base = cur.get(k)
-                    if base is None or not 0 < f <= 100 or k not in cur:
-                        return chat(f"{lab}을(를) 얼마로 바꿀지 알려 주세요.")
-                    sug = round(base * f, 3)
-                    who = spec.name
-                    return chat(f"{who}의 {lab}을(를) 얼마나 바꿀까요? 지금 {base:g}mm이고, {sug:g}mm로 바꾸는 안을 드립니다. 원하는 값이 있으면 직접 알려 주세요.",
-                                [{"label": f"{sug:g}mm로 바꾸기", "text": f"{who}의 {lab}을 {sug:g}mm로 바꿔줘"}], pending=False)
-                if bad:
-                    return chat(f"{', '.join(sst.LABELS[k] for k in bad)}을(를) 어떤 값으로 바꿀지 문장에서 확인하지 못해 고치지 않았습니다. 바꿀 값을 숫자로 알려 주세요(비율로 말씀하셔도 됩니다).", pending=True)
-                new = sst.apply_changes(spec, changes, scale)
-                diffs = sst.diff_params(sst.spec_params(spec), sst.spec_params(new))
-                if not diffs:                                                              # 값이 같으면(치수 출처 표시만 달라도) 새 version을 만들지 않는다
-                    return chat(f"{spec.name}의 값이 이미 같아서 새 version을 만들지 않았습니다.")
+                plan = None
+                if req["changes"] and not req["scale"] and "youngs_modulus_mpa" not in req["changes"]:
+                    try:                                                                   # 조건 패널과 같은 변경 서비스(단위·근거·범위 검증)를 거친다
+                        plan = cs.prepare_change(spec, spec.version, req["changes"], "natural_language", target_id=head["target_id"], text=text)
+                    except cs.ChangeError as e:
+                        if e.code == "ungrounded":
+                            return chat(f"{', '.join(sst.LABELS.get(k, k) for k in e.detail.get('items', []))}을(를) 어떤 값으로 바꿀지 문장에서 확인하지 못해 고치지 않았습니다. 바꿀 값을 숫자로 알려 주세요(비율로 말씀하셔도 됩니다).", pending=True)
+                        if e.code == "invalid_request" and "이미 같아서" in e.message:
+                            return chat(f"{spec.name}의 값이 이미 같아서 새 version을 만들지 않았습니다.")
+                        return chat(e.message)
+                    new, diffs, evidence = plan.new_spec, list(plan.diff), list(plan.evidence)
+                else:
+                    changes, bad, evidence = sst.ground_items(req["changes"], text)
+                    scale, vague = sst.ground_scale(req["scale"], text)
+                    if vague:
+                        cur = sst.spec_params(spec)
+                        k, f = next(iter(vague.items()))
+                        lab = sst.LABELS.get(k, k)
+                        base = cur.get(k)
+                        if base is None or not 0 < f <= 100 or k not in cur:
+                            return chat(f"{lab}을(를) 얼마로 바꿀지 알려 주세요.")
+                        sug = round(base * f, 3)
+                        who = spec.name
+                        return chat(f"{who}의 {lab}을(를) 얼마나 바꿀까요? 지금 {base:g}mm이고, {sug:g}mm로 바꾸는 안을 드립니다. 원하는 값이 있으면 직접 알려 주세요.",
+                                    [{"label": f"{sug:g}mm로 바꾸기", "text": f"{who}의 {lab}을 {sug:g}mm로 바꿔줘"}], pending=False)
+                    if bad:
+                        return chat(f"{', '.join(sst.LABELS[k] for k in bad)}을(를) 어떤 값으로 바꿀지 문장에서 확인하지 못해 고치지 않았습니다. 바꿀 값을 숫자로 알려 주세요(비율로 말씀하셔도 됩니다).", pending=True)
+                    new = sst.apply_changes(spec, changes, scale)
+                    diffs = sst.diff_params(sst.spec_params(spec), sst.spec_params(new))
+                    if not diffs:                                                              # 값이 같으면(치수 출처 표시만 달라도) 새 version을 만들지 않는다
+                        return chat(f"{spec.name}의 값이 이미 같아서 새 version을 만들지 않았습니다.")
                 world = replace(old_world, parent_version=old_world.version, targets=(replace(old_world.targets[0], name=new.name, structure=replace(old_world.targets[0].structure, version=new.version)),))
                 tm["structure_s"] = round(time.perf_counter() - t0, 4)
                 render_structure(new)
