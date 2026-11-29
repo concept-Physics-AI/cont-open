@@ -721,3 +721,28 @@ parallel_tracks:
   - '#135: 시작 때 git HEAD를 고정한다. dirty 검사는 cont 모듈 하위만 본다. 외부 설정 변경·지연 import·실제 모델 ID(가중치 revision)는 아직 기록하지 않는다. 노트북 확인 전'
   - '문서 정정: 3D·4D 뷰어는 외부 라이브러리 없는 자체 WebGL(three.js 아님). WorldSpec은 컵·관·보 구조 계약으로 구현됨(본딩 장면에는 미연결)'
   - '이미지 공급자 기본값은 fake, VLM은 현재 문자열 메시지만 받으므로 이미지 이해는 미연결, 부분 편집 공급자 미지원'
+
+resume_checkpoint:
+  as_of: '2026-11-29T22:25+09:00'
+  note: 세션 중단 시 다음 세션이 Git·프로세스와 대조해 이어가는 기록. 자동으로 계속 실행된다는 뜻이 아니다. 작업자는 한 명이며 트랙은 번갈아 진행한다(동시 실행 수 1).
+  track_naming: 최신 운영 명령문(22:00)은 통합 책임자 + A 저장·Windows / B 대화·변경 서비스 / C UI·시각화·시간 / D 잔차·FLUX로 나눈다. 위 parallel_tracks의 A/B/C 표기와 작업 ID 대응은 유지하고 이름만 갱신한다.
+  main_sha: aa97683
+  open_prs:
+  - {pr: 132, head: b1e38ca, ci: success, state: 병합 대기(도구 권한 차단 기록 있음)}
+  - {pr: 133, head: 65404bd, ci: success, state: 병합 대기, remaining: '자산 126개 해시·D01~D04 투명·카드 잘림 실화면, FAB 둘러보기와 보드 연결'}
+  - {pr: 134, head: this, ci: pending, state: 원장·문서}
+  - {pr: 135, head: 55e9b05, ci: success, state: 병합 대기, remaining: '검토 통합본에서 시작 신원 확인'}
+  - {pr: 136, head: 99e880a, ci: success, state: 병합 대기}
+  - {pr: 137, head: current, base: feat/beam-3d, ci: see PR, state: '저장·프로젝트·계보·충돌 안내 수정 반영. 남음: Windows 잠금 실행, 실제 LLM 13단계'}
+  - {pr: 138, head: current, base: feat/beam-3d, ci: see PR, state: '계산해줘 저장 입력 재사용(자연어 경로만). 조건 패널 공통 서비스는 후속'}
+  evidence_dirs:
+  - /home/claude/evidence/beam3d_20261129/
+  - /home/claude/evidence/fab_project_20261129/
+  worktrees: {main_clone: /home/claude/cont-open, ledger: /tmp/ledgerwt, demo_fix: /tmp/mainwt}
+  last_results: '3.13 전체 916 통과 1 skip(#137 6131dad), 920 통과 1 skip(#138 593afb8). 샌드박스 Chrome에서 추가 프로젝트 FAB 담기·두 창 충돌 안내 유지·열기 확인(가짜 LLM). 모두 해당 SHA의 결과다.'
+  next_ready_task: '조건 패널 + 자연어가 공유하는 변경 서비스(prepare_change/apply_change) 설계·구현. 소유 파일 studio_chat·studio_structure(통합 책임자)'
+  blocked:
+  - {item: main 병합, reason: 실행 도구의 권한 분류기가 거절(원문은 merge_block_record), unblock: 대표가 직접 병합 또는 도구 권한 변경, meanwhile: 격리 검토 통합본 구성}
+  - {item: Windows 파일 잠금 실행, reason: 샌드박스는 Linux, unblock: 노트북에서 pytest tests/test_fab_board.py 실행, meanwhile: 단일 writer 전제 유지}
+  - {item: 실제 LLM·Chrome 13단계, reason: 실제 LLM은 노트북에서만 실행, unblock: 노트북 검토 포트 격리 실행}
+  - {item: 자동 점검 예약 작업 복구, reason: Windows 권한 0x80070005, unblock: 관리자 권한으로 기존 작업 action만 수정}
