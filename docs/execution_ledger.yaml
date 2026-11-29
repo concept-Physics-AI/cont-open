@@ -723,7 +723,7 @@ parallel_tracks:
   - '이미지 공급자 기본값은 fake, VLM은 현재 문자열 메시지만 받으므로 이미지 이해는 미연결, 부분 편집 공급자 미지원'
 
 resume_checkpoint:
-  as_of: '2026-11-29T22:25+09:00'
+  as_of: '2026-11-29T23:20+09:00'
   note: 세션 중단 시 다음 세션이 Git·프로세스와 대조해 이어가는 기록. 자동으로 계속 실행된다는 뜻이 아니다. 작업자는 한 명이며 트랙은 번갈아 진행한다(동시 실행 수 1).
   track_naming: 최신 운영 명령문(22:00)은 통합 책임자 + A 저장·Windows / B 대화·변경 서비스 / C UI·시각화·시간 / D 잔차·FLUX로 나눈다. 위 parallel_tracks의 A/B/C 표기와 작업 ID 대응은 유지하고 이름만 갱신한다.
   main_sha: aa97683
@@ -737,7 +737,8 @@ resume_checkpoint:
   - {pr: 138, head: current, base: feat/beam-3d, ci: see PR, state: '계산해줘 저장 입력 재사용(자연어 경로만). 조건 패널 공통 서비스는 후속'}
   evidence_dirs: '증거 파일(화면·e2e 스크립트)은 저장소 밖 작업 폴더에 있다. 공개 저장소에는 경로를 적지 않고, 보존 시 해시·크기·실행 SHA로 기록한다'
   worktrees: '작업 폴더 3개(제품 작업본, 원장 작업본, demo 수정 작업본). 경로는 적지 않는다'
-  last_results: '3.13 전체 916 통과 1 skip(#137 6131dad), 920 통과 1 skip(#138 593afb8). 샌드박스 Chrome에서 추가 프로젝트 FAB 담기·두 창 충돌 안내 유지·열기 확인(가짜 LLM). 모두 해당 SHA의 결과다.'
+  review_integration: {branch: review/integration-20261129, note: 'main이 아님·배포 아님. 격리 검토 통합본', composition: '#132 b1e38ca, #133 65404bd, #135 55e9b05, #136 99e880a, #137 358110e, #138 047cab6 + 22d83da(보 생성 하중 보충·파서) + b378f05(장면 서버 잠금 경쟁 수정) + 담당 B caad885 + C b744063 + D 297b703', conflicts: '#135 serve_studio make_server 인자, #136 test_studio_structure 양쪽 시험 유지, #137 serve_studio /api/identity·/fab/board 양쪽 유지'}
+  last_results: '실제 gpt-oss 13단계(노트북 격리 포트, 22d83da): 1000N→0.148148mm, 500N→0.074074mm가 독립 해석 기준과 일치, 재시작 뒤 고정 버전 복원·과거 지점에서 이어 수정 분기·원본 보존 확인. 전체 시험은 최종 합성 SHA에서 다시 돌린 결과만 쓴다. 이전 수치 재사용 금지. 3.13 전체 916 통과 1 skip(#137 6131dad), 920 통과 1 skip(#138 593afb8). 샌드박스 Chrome에서 추가 프로젝트 FAB 담기·두 창 충돌 안내 유지·열기 확인(가짜 LLM). 모두 해당 SHA의 결과다.'
   next_ready_task: '조건 패널 + 자연어가 공유하는 변경 서비스(prepare_change/apply_change) 설계·구현. 소유 파일 studio_chat·studio_structure(통합 책임자)'
   blocked:
   - {item: main 병합, reason: 실행 도구의 권한 분류기가 거절(원문은 merge_block_record), unblock: 대표가 직접 병합 또는 도구 권한 변경, meanwhile: 격리 검토 통합본 구성}
