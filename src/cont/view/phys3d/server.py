@@ -1,0 +1,86 @@
+"""독립 검토 서버: 렌더러 계약 데이터를 만드는 무상태 계산 창구. 기존 Studio 서버·프로젝트·저장소를 쓰지 않는다.
+
+    python -m cont.view.phys3d.server --port 8801
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlsplit
+
+from cont.view.phys3d import data
+from cont.view.phys3d.page import page
+
+
+def _params(q: dict[str, list[str]]) -> dict[str, object]:
+    out: dict[str, object] = {}
+    for k, v in q.items():
+        s = v[0]
+        try:
+            out[k] = float(s)
+        except ValueError:
+            out[k] = s
+    return out
+
+
+def make_server(port: int = 8801, build: str = "") -> ThreadingHTTPServer:
+    from cont.runtime_identity import capture, public_view
+    ident = capture({"port": port, "build": build or "물리 검토 화면(독립 실행)", "scope": "phys3d-review"})
+    html = page().encode("utf-8")
+    lock = threading.Semaphore(2)                                     # 동시 계산을 제한해 서버가 계산 폭주로 멈추지 않게 한다(화면은 서버 계산과 별개로 계속 그려진다)
+
+    class H(BaseHTTPRequestHandler):
+        def _send(self, code: int, body: bytes, ctype: str) -> None:
+            self.send_response(code)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _json(self, code: int, obj: object) -> None:
+            self._send(code, json.dumps(obj, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
+
+        def do_GET(self) -> None:  # noqa: N802
+            u = urlsplit(self.path)
+            if u.path in ("/", "/index.html"):
+                return self._send(200, html, "text/html; charset=utf-8")
+            if u.path == "/favicon.ico":
+                return self._send(204, b"", "image/x-icon")
+            if u.path == "/api/info":
+                return self._json(200, {**public_view(ident), "materials": data.MATERIALS,
+                                        "scope": {"beam": "양 끝 핀·롤러 단순 지지 · 집중하중 하나 · 해석해", "heat": "2차원 판 · 네 변 온도 고정 · 유한차분(크랭크-니콜슨)"}})
+            if u.path in ("/api/beam", "/api/heat"):
+                try:
+                    with lock:
+                        p = _params(parse_qs(u.query))
+                        return self._json(200, data.beam_payload(p) if u.path.endswith("beam") else data.heat_payload(p))
+                except (data.ViewerDataError, ValueError) as e:
+                    return self._json(400, {"error": str(e)})
+            return self._send(404, b"not found", "text/plain")
+
+        def log_message(self, *_: object) -> None:
+            pass
+
+    return ThreadingHTTPServer(("127.0.0.1", port), H)
+
+
+def main(argv: list[str] | None = None) -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--port", type=int, default=8801)
+    ap.add_argument("--build", default="")
+    a = ap.parse_args(argv)
+    srv = make_server(a.port, a.build)
+    print(f"http://127.0.0.1:{srv.server_address[1]}  (끝내기: Ctrl+C)")
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        srv.server_close()
+
+
+if __name__ == "__main__":
+    main()
