@@ -11,7 +11,6 @@ import json
 import os
 import re
 import threading
-import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -104,17 +103,9 @@ def make_handler(app: StudioApp, port: int):
 
 
 def ollama_unloader(provider: Any):
-    """Ollama가 들고 있는 LLM을 GPU에서 내리는 함수(keep_alive=0). 이미지 모델에 메모리를 내줄 때 쓴다. 주소를 모르면 None."""
-    base, model = getattr(provider, "base_url", ""), getattr(provider, "model", "")
-    if not base or not model:
-        return None
-    root = re.sub(r"/v1/?$", "", base.rstrip("/"))
-
-    def unload() -> None:
-        req = urllib.request.Request(root + "/api/generate", data=json.dumps({"model": model, "keep_alive": 0}).encode("utf-8"),
-                                     headers={"Content-Type": "application/json"}, method="POST")
-        urllib.request.urlopen(req, timeout=30).read()
-    return unload
+    """Ollama가 들고 있는 LLM을 GPU에서 내리는 함수. 실제 호출은 cont.llm 어댑터 안에 있다(규칙 7). 주소를 모르면 None."""
+    from cont.llm.providers import ollama_unload_fn
+    return ollama_unload_fn(provider)
 
 
 def make_server(session: StudioSession, port: int = 8771, build: str = "") -> ThreadingHTTPServer:
