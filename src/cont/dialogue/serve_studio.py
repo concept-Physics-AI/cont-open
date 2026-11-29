@@ -483,12 +483,12 @@ def main(argv: list[str] | None = None) -> None:
 PAGE_CSS = """
 .m.st{color:var(--sub,#596674);font-size:.92em}.chs{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.chs button{font:inherit;padding:6px 14px;border:1px solid var(--sig,#0F766E);border-radius:999px;background:#fff;color:var(--sig,#0F766E);cursor:pointer;min-height:40px}.chs button:hover{background:var(--me,#E6F4F1)}
 .m.st button{font:inherit;padding:2px 10px;border:1px solid var(--line,#E2E7E7);border-radius:8px;background:#fff;cursor:pointer}
-.jc{display:flex;flex-direction:column;align-items:flex-start;gap:6px;max-width:min(520px,100%);animation:jin .15s ease-out}.jc .jt{font-weight:600}.jel,.jest,.jnote{font-size:.88em}
+.jc{display:flex;flex-direction:column;align-items:flex-start;gap:6px;max-width:min(520px,100%);color:#1f2d3a}.jnew{animation:jin .15s ease-out}.jc .jt{font-weight:600}.jel,.jest,.jnote{font-size:.88em}
 .jph{width:100%;min-height:72px;border:1px dashed var(--line,#E2E7E7);border-radius:10px;background:linear-gradient(90deg,#f3f6f6,#e9eeee,#f3f6f6);background-size:200% 100%;animation:jsh 1.6s linear infinite}.jph.big{min-height:220px}
 .conn{padding:8px 12px;border-radius:8px;background:#FFF7E6;border:1px solid #F0C36D;color:#6B4A00;margin:6px 0}
-.jc button{font:inherit;padding:2px 10px;border:1px solid var(--line,#E2E7E7);border-radius:8px;background:#fff;cursor:pointer;min-height:34px}.jc button:focus-visible{outline:3px solid #2a6df4;outline-offset:2px}.jdone{color:var(--sub,#596674)}
+.jc button{font:inherit;padding:2px 10px;border:1px solid var(--line,#E2E7E7);border-radius:8px;background:#fff;cursor:pointer;min-height:34px}.jc button:focus-visible{outline:3px solid #2a6df4;outline-offset:2px}.jdone{color:#1f2d3a}.conn[hidden]{display:none}
 @keyframes jsh{from{background-position:200% 0}to{background-position:-200% 0}}@keyframes jin{from{opacity:0}to{opacity:1}}
-@media (prefers-reduced-motion:reduce){.jph,.jc{animation:none}}
+@media (prefers-reduced-motion:reduce){.jph,.jnew{animation:none}}
 .jl{margin-top:10px;font-size:.85em;color:var(--sub,#596674)}.jl div{overflow-wrap:anywhere}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,"Malgun Gothic","Apple SD Gothic Neo",sans-serif}
 .shell{display:flex;height:calc(100dvh - var(--psw,0px))}
@@ -557,7 +557,7 @@ function card(r,list){const sc=r.kind==="scene",st=r.kind==="structure",b=docume
  b.innerHTML='<img loading="lazy" decoding="async" alt="" src="'+src+'"><span class="cap">'+(st?R.stbadge(r):sc?sbadge(r):badge(r))+'<span>'+(st?esc(r.name)+(r.version>1?" · v"+r.version:""):sc?"장면 "+esc(num(r.id))+" · "+esc(r.name):"이미지 "+esc(num(r.id))+" · "+esc(r.model))+'</span>'+(st?verState(r,list):"")+'<span class="go">'+(st?"크게 보기":sc?"크게 보기 · 돌려보기·4D 재생":"크게 보기")+'</span></span>';
  b.onclick=()=>ConT.viewer.open(list.map(item),list.indexOf(r),b);return b}
 const PH={llm:"요청을 이해하고 답하는 중입니다.",model_prep:"이미지 모델을 준비하고 있습니다.",generating:"이미지를 만들고 있습니다.",saving:"결과를 저장하고 있습니다."};
-let poll=null,lastJobs=[],pending=null,lost=false,SNAP={now:0,est:{},gen:null,at:Date.now()};
+const SEENJ=new Set();let poll=null,lastJobs=[],pending=null,lost=false,SNAP={now:0,est:{},gen:null,at:Date.now()};
 function fmtS(x){x=Math.max(0,Math.round(x));return x>=60?Math.floor(x/60)+"분 "+(x%60)+"초":x+"초"}
 function elapsedOf(j){return SNAP.now?(SNAP.now-(j.created||SNAP.now))+(Date.now()-SNAP.at)/1000:0}
 function estOf(){const c=Object.values(SNAP.est||{}).filter(e=>SNAP.gen&&e.model===SNAP.gen.name);if(c.length!==1)return null;const e=c[0],r=[];
@@ -566,7 +566,7 @@ function estOf(){const c=Object.values(SNAP.est||{}).filter(e=>SNAP.gen&&e.model
 function statusText(j){if(j.status==="queued")return"요청을 받았습니다. "+(j.ahead?"앞선 작업 "+j.ahead+"건이 끝나기를 기다리고 있습니다.":"곧 시작합니다.");
  if(j.status==="cancel_requested")return j.cancel_mode==="interrupt"?"취소 요청됨 · 생성을 멈추는 중입니다. 아직 취소가 끝나지 않았습니다.":"취소 요청됨 · 지금 하던 계산이 끝나기를 기다립니다. 끝나도 그 결과는 대화에 넣지 않습니다.";
  return PH[j.phase]||"처리 중입니다."}
-function jobLine(j){const d=document.createElement("div");d.className="m a st jc";d.dataset.job=j.job_id;d.dataset.created=j.created||"";d.setAttribute("role","status");d.setAttribute("aria-live","polite");
+function jobLine(j){const d=document.createElement("div");d.className="m a st jc"+(SEENJ.has(j.job_id)?"":" jnew");SEENJ.add(j.job_id);d.dataset.job=j.job_id;d.dataset.created=j.created||"";d.setAttribute("role","status");d.setAttribute("aria-live","polite");
  const t=document.createElement("div");t.className="jt";t.textContent=statusText(j);d.appendChild(t);
  const img=j.phase==="model_prep"||j.phase==="generating"||j.phase==="saving",ph=document.createElement("div");ph.className="jph"+(img?" big":"");ph.setAttribute("aria-hidden","true");d.appendChild(ph);
  const el=document.createElement("div");el.className="jel";el.dataset.el="1";el.textContent="경과 "+fmtS(elapsedOf(j));d.appendChild(el);
@@ -576,12 +576,12 @@ function jobLine(j){const d=document.createElement("div");d.className="m a st jc
  if(j.phase==="generating"&&j.status==="running"){const n=document.createElement("div");n.className="jnote";n.textContent="기다리는 동안 기존 결과를 열어 보거나 입력할 수 있습니다. 진행률은 측정할 수 없어 표시하지 않습니다.";d.appendChild(n)}
  if(j.status!=="cancel_requested"){const c=document.createElement("button");c.type="button";c.textContent="취소 요청";c.setAttribute("aria-label","이 작업 취소 요청");c.onclick=()=>cancel(j.job_id);d.appendChild(c)}return d}
 function dismissed(){try{return JSON.parse(sessionStorage.getItem("cont.dj")||"[]")}catch(e){return[]}}
-function doneLine(j){const d=document.createElement("div");d.className="m a jc jdone";d.dataset.job=j.job_id;d.setAttribute("role","status");
+function doneLine(j){const d=document.createElement("div");d.className="m a jc jdone"+(SEENJ.has("d"+j.job_id)?"":" jnew");SEENJ.add("d"+j.job_id);d.dataset.job=j.job_id;d.setAttribute("role","status");
  const msg={cancelled:"취소 완료. 이 작업의 결과는 대화에 넣지 않았고 기존 결과는 그대로입니다.",failed:"작업이 실패했습니다"+(j.error?": "+j.error:"")+". 입력한 내용과 기존 결과는 그대로입니다.",interrupted:"서버가 다시 시작되어 이 작업은 중단됐습니다. 자동으로 다시 실행하지 않았습니다. 필요하면 다시 요청해 주세요."}[j.status];
  const t=document.createElement("div");t.className="jt";t.textContent=msg;d.appendChild(t);
  const c=document.createElement("button");c.type="button";c.textContent="닫기";c.onclick=()=>{try{sessionStorage.setItem("cont.dj",JSON.stringify(dismissed().concat(j.job_id)))}catch(e){}d.remove()};d.appendChild(c);
  const r=document.createElement("button");r.type="button";r.textContent="같은 내용 다시 요청";r.onclick=()=>{$("t").value=j.text.slice(0,400);$("t").focus()};d.appendChild(r);return d}
-function setConn(ok){let b=$("conn");if(!b){b=document.createElement("div");b.id="conn";b.setAttribute("role","status");b.className="conn";log.parentNode.insertBefore(b,log)}
+function setConn(ok){let b=$("conn");if(!b){b=document.createElement("div");b.id="conn";b.hidden=true;b.setAttribute("role","status");b.className="conn";log.parentNode.insertBefore(b,log)}
  if(ok&&lost){lost=false;b.textContent="다시 연결됐습니다. 작업 상태를 불러왔습니다.";setTimeout(()=>{if(!lost)b.hidden=true},3000);b.hidden=false}
  else if(!ok){lost=true;b.hidden=false;b.textContent="서버와 연결이 끊겼습니다. 서버에서 진행 중인 작업은 계속될 수 있어 실패로 보지 않습니다. 다시 연결하는 중입니다(같은 작업 ID로 상태를 복구합니다)."}}
 setInterval(()=>{for(const e of document.querySelectorAll("[data-el]")){const c=+e.closest("[data-created]").dataset.created;if(c&&SNAP.now)e.textContent="경과 "+fmtS((SNAP.now-c)+(Date.now()-SNAP.at)/1000)}},1000);
