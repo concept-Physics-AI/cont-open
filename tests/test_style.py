@@ -95,3 +95,19 @@ def test_old_version_is_kept_and_reproducible():
 def test_diagram_style_is_separate_and_flat():
     d = compose_style("a pipe cross-section", style_id="cont-diagram")
     assert d.style == "cont-diagram@1" and "flat vector look" in d.prompt and "three-dimensional render" in d.negative
+
+
+def test_vivid_style_is_a_separate_style_and_does_not_change_clean_v2():
+    v = compose_style("a cup", style_id="cont-vivid")
+    assert v.style == "cont-vivid@1" and "cyan and blue" in v.prompt and "orange accent" in v.prompt and "dark background" in v.negative
+    assert compose_style("a cup").style == "cont-clean@2"                              # 기본 스타일은 그대로 cont-clean@2다
+    assert compose_style("a cup", version=2).fingerprint == "e7c96280d683"              # cont-clean@2 문구가 바뀌지 않았다
+    assert compose_style("a cup", version=1).fingerprint == "23db312ebf46"
+    assert "cut-away" in compose_style("a cup", style_id="cont-vivid", options=("cutaway",)).prompt
+    assert compose_style("a cup", style_id="cont-vivid").fingerprint != compose_style("a cup").fingerprint
+
+
+@pytest.mark.parametrize("rep", ["structure", "result"])
+def test_vivid_style_also_refuses_structure_and_result(rep):
+    with pytest.raises(StyleError):
+        compose_style("a pipe", style_id="cont-vivid", representation=rep)

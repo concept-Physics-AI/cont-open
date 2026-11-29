@@ -49,3 +49,21 @@ styles:
           glossy reflections, shadows, busy background, people, clutter
         representations: [concept]
         evidence: 설명용 도식 생성 이미지. 치수·수치·변형의 정확성은 보장하지 않는다
+  cont-vivid:
+    label: ConT 선명한 설명 이미지(밝은 배경·시안/블루·주황 강조)
+    current: 1
+    versions:
+      1:
+        prefix: "vivid clean three-dimensional technical illustration of "
+        suffix: >-
+          bright white studio background, precise structure with clear separate parts,
+          saturated cyan and blue materials with neutral light grey details and a single orange accent on the key part,
+          crisp soft lighting, gentle shadows, consistent three-quarter view, high clarity, minimal decoration,
+          no text, no labels, no numbers
+        negative: >-
+          text, letters, numbers, labels, legend, color bar, scale bar, axis, watermark, flat vector, cartoon,
+          glossy reflections, chrome, neon glow, dramatic lighting, lens flare, dark background, busy background, people, clutter
+        representations: [concept]
+        options:
+          cutaway: "cut-away cross-section showing the internal structure"
+        evidence: 설명용 생성 이미지(색·강조는 보기용). 색은 온도·응력 같은 값을 뜻하지 않고 수치·범례·치수는 그림에서 읽을 수 없으며 계산 근거가 아니다. cont-clean@2와 별도 스타일이며 실제 SDXL에서의 모양은 아직 확인하지 않았다
