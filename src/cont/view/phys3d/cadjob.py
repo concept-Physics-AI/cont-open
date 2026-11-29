@@ -168,53 +168,112 @@ def run_remote(spec: dict[str, Any], progress: Progress | None = None, cancelled
         time.sleep(0.1)
 
 
-def run_process(spec: dict[str, Any], progress: Progress | None = None, cancelled: Callable[[], bool] | None = None, timeout_s: float = 120.0) -> dict[str, Any]:
-    """같은 PC의 별도 프로세스(cadproc)에서 계산한다. 취소·시간 초과는 프로세스를 끝내 마지막 유효 형상을 보존한다."""
+def _kill_tree(pid: int) -> None:
+    """이 작업 프로세스와 그 자식만 끝낸다(다른 Python·LLM 프로세스는 건드리지 않는다). Windows의 가상환경 실행기는 자식 인터프리터를 따로 띄우므로 트리째 끝낸다."""
+    import signal
+    import subprocess
+    try:
+        if os.name == "nt":
+            subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True, timeout=10)
+        else:
+            os.killpg(pid, signal.SIGKILL)
+    except Exception:
+        try:
+            os.kill(pid, signal.SIGKILL if os.name != "nt" else signal.SIGTERM)
+        except Exception:
+            pass
+
+
+def pid_alive(pid: int) -> bool:
+    import subprocess
+    if os.name == "nt":
+        out = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH"], capture_output=True, text=True, timeout=10).stdout
+        return str(pid) in out
+    try:
+        os.kill(pid, 0)
+        return True
+    except OSError:
+        return False
+
+
+def run_process(spec: dict[str, Any], progress: Progress | None = None, cancelled: Callable[[], bool] | None = None, timeout_s: float = 120.0, kill_wait_s: float = 10.0) -> dict[str, Any]:
+    """같은 PC의 별도 프로세스(cadproc)에서 계산한다. 시간은 단조 시계로 재고, 입력 전달·종료 대기에도 제한을 둔다.
+    취소·시간 초과는 이 작업의 프로세스 트리만 끝내 마지막 유효 형상을 보존한다. 단계별 시각(초)은 결과의 process.phases에 남긴다."""
     import queue
     import subprocess
     import sys
-    p = subprocess.Popen([sys.executable, "-m", "cont.view.phys3d.cadproc"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", env=dict(os.environ))
+    mono = time.monotonic
+    t0 = mono()
+    ph: dict[str, float] = {}
+    mark = lambda k: ph.setdefault(k, round(mono() - t0, 3))
+    kw: dict[str, Any] = {"start_new_session": True} if os.name != "nt" else {}
+    p = subprocess.Popen([sys.executable, "-m", "cont.view.phys3d.cadproc"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", env=dict(os.environ), **kw)
+    mark("spawned")
     q: "queue.Queue[str | None]" = queue.Queue()
     err: list[str] = []
     threading.Thread(target=lambda: ([q.put(ln) for ln in p.stdout], q.put(None)), daemon=True).start()           # type: ignore[union-attr]
     threading.Thread(target=lambda: err.append(p.stderr.read()[-600:]), daemon=True).start()                      # type: ignore[union-attr]
-    try:
-        p.stdin.write(json.dumps(spec))                                                                            # type: ignore[union-attr]
-        p.stdin.close()                                                                                            # type: ignore[union-attr]
-    except OSError:
-        pass
-    t0, res, error = time.time(), None, None
+
+    def feed() -> None:                                       # 입력 전달이 막혀도 시간 제한 감시가 멈추지 않도록 별도 스레드에서 쓴다
+        try:
+            p.stdin.write(json.dumps(spec))                  # type: ignore[union-attr]
+            p.stdin.close()                                  # type: ignore[union-attr]
+            mark("input_sent")
+        except (OSError, ValueError):
+            ph.setdefault("input_failed", round(mono() - t0, 3))
+    threading.Thread(target=feed, daemon=True).start()
+    res, error, child_pid, why = None, None, None, None
     try:
         while True:
             if cancelled and cancelled():
+                why = "canceled"
                 raise Canceled()
-            if time.time() - t0 > timeout_s:
+            if mono() - t0 > timeout_s:
+                why = "timeout"
                 raise CadWorkerError(f"CAD 계산이 {int(timeout_s)}초 안에 끝나지 않아 작업 프로세스를 끝냈습니다. 마지막 유효 형상을 유지합니다.")
             try:
                 ln = q.get(timeout=0.1)
             except queue.Empty:
                 continue
             if ln is None:
+                mark("stdout_closed")
                 break
             try:
                 o = json.loads(ln)
             except ValueError:
                 continue
-            if "progress" in o and progress:
-                progress(o["progress"][0], float(o["progress"][1]))
+            if "hello" in o:
+                child_pid = o["hello"]["pid"]
+                mark("child_started")
+            elif "progress" in o:
+                mark("first_progress")
+                if progress:
+                    progress(o["progress"][0], float(o["progress"][1]))
             elif "result" in o:
                 res = o["result"]
+                mark("result_received")
             elif "error" in o:
                 error = o
+                mark("error_received")
+    except (Canceled, CadWorkerError) as e:
+        e.process = {"phases": ph, "pids": [p.pid, child_pid], "ended": why}      # type: ignore[attr-defined]
+        raise
     finally:
         if p.poll() is None:
-            p.kill()
-        p.wait()
+            _kill_tree(p.pid)
+        try:
+            p.wait(timeout=kill_wait_s)                        # 종료 대기에도 제한을 둔다
+            mark("exited")
+        except subprocess.TimeoutExpired:
+            ph["exit_wait_timeout"] = round(mono() - t0, 3)
+        if child_pid and why and pid_alive(child_pid):
+            _kill_tree(child_pid)
     if res is None and error is None:
         raise CadWorkerError("CAD 작업 프로세스가 결과 없이 종료되었습니다(코드 %s). 마지막 유효 형상을 유지합니다. %s" % (p.returncode, (err[0] if err else "")[-200:]))
     if error is not None:
         raise (cad.CadError(error["error"]) if error.get("kind") == "cad" else CadWorkerError("CAD 작업 프로세스 오류: " + error["error"]))
     res["computed_on"] = {**res.get("computed_on", {}), "where": "local-process"}
+    res["process"] = {"phases": ph, "pid": child_pid, "launcher_pid": p.pid, "exit_code": p.returncode, "timeout_s": timeout_s}
     return res
 
 

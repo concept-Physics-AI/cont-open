@@ -337,13 +337,28 @@ def reopen_check(m, path: str | Path, tol: float = 1e-4) -> dict[str, Any]:
             else:
                 used.append(hit)
         left = [f for i, f in enumerate(found) if i not in used]
-        want_r = [float(f["r"]) for f in m.features if f["op"] == "fillet" for _ in f["edges"]]
-        # 필렛 원통은 곡면 일부라 원 맞춤 반지름이 표시 메시 근사 때문에 약간 다를 수 있어 0.02 mm로 판정한다
-        fillet_ok = all(any(abs(l["d"] / 2 - r) < 2e-2 for l in left) for r in set(want_r)) and all(any(abs(l["d"] / 2 - r) < 2e-2 for r in want_r) for l in left) if (want_r or left) else True
+        # 필렛: 지정한 모서리마다 대응하는 원통이 있어야 한다(개수·반지름·위치). 수직 모서리(vert.*)는 중심 위치까지, 그 밖의 모서리는 개수·반지름만 대조한다.
+        fillet_detail: list[dict[str, Any]] = []
+        pool = list(left)
+        lx, ly = (m.dims["lx"], m.dims["ly"]) if m.kind == "plate" else (0.0, 0.0)
+        for f in (f for f in m.features if f["op"] == "fillet"):
+            r = float(f["r"])
+            for e in f["edges"]:
+                hit = None
+                if e.startswith("vert.x") and len(e) == 9:
+                    cx = r if e[6] == "0" else lx - r
+                    cy = r if e[8] == "0" else ly - r
+                    hit = next((i for i, l in enumerate(pool) if abs(l["d"] / 2 - r) < 2e-2 and abs(l["x"] - cx) < 2e-2 and abs(l["y"] - cy) < 2e-2 and l["axis_z"] > 0.5), None)
+                else:
+                    hit = next((i for i, l in enumerate(pool) if abs(l["d"] / 2 - r) < 2e-2 and l["axis_z"] < 0.5), None)
+                fillet_detail.append({"edge": e, "r": r, "found": hit is not None})
+                if hit is not None:
+                    pool.pop(hit)
+        fillet_ok = all(d["found"] for d in fillet_detail) and not pool          # 남는 원통(예상 밖의 필렛)도 없어야 한다
         n_chamf = sum(len(f["edges"]) for f in m.features if f["op"] == "chamfer")
         chamfer_ok = sum(1 for p in planes if p) == n_chamf
         holes_ok = circ_ok and fillet_ok and chamfer_ok
         est = m.derived.get("edge_removed_mm3", 0.0)
         vol_ok = abs(vol - m.expected_volume) / m.expected_volume < 1e-6 + (0.05 * est / m.expected_volume if est else 0.0)
         return {"solids": len(vols), "volume_mm3": vol, "extent_mm": list(got), "extent_ok": ext_ok, "origin_ok": origin_ok, "holes_found": found, "holes_ok": holes_ok, "circular_ok": circ_ok,
-                "fillet_ok": fillet_ok, "chamfer_ok": chamfer_ok, "volume_ok": vol_ok, "matches_model": len(vols) == 1 and vol_ok and ext_ok and origin_ok and holes_ok}
+                "fillet_ok": fillet_ok, "fillet_detail": fillet_detail, "fillet_unexpected": len(pool), "chamfer_ok": chamfer_ok, "volume_ok": vol_ok, "matches_model": len(vols) == 1 and vol_ok and ext_ok and origin_ok and holes_ok}

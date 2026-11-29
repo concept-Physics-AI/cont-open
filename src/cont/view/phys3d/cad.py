@@ -550,6 +550,54 @@ def tessellate(m: CadModel, lin_defl: float = 0.05, ang_defl: float = 0.1) -> di
             "bbox": [min(xs), min(ys), min(zs), max(xs), max(ys), max(zs)], "tessellation": {"lin_defl_mm": lin_defl, "ang_defl_rad": ang_defl, "triangles": sum(len(fc["idx"]) // 3 for fc in faces), "vertices": sum(len(fc["pos"]) // 3 for fc in faces), "note": "표시 메시 허용오차이며 해석 격자 크기·수렴과 무관"}}
 
 
+def mesh_topology(mesh: dict[str, Any], tol: float = 1e-3) -> dict[str, Any]:
+    """표시 메시의 닫힘 검사. 면마다 따로 둔 정점(날카로운 모서리 표현)을 tol(mm) 안에서 같은 점으로 대응시킨 뒤,
+    경계 모서리(한 번만 쓰임)·비다양체 모서리(셋 이상)·방향 충돌(같은 방향으로 두 번 쓰임)·퇴화 삼각형·오일러 지표를 센다.
+    부피 일치만으로는 닫힌 표면을 보장하지 못하므로 따로 확인한다."""
+    cell: dict[tuple[int, int, int], list[int]] = {}
+    rep: list[int] = []                                      # 정점 번호 → 대표 번호
+    pts: list[tuple[float, float, float]] = []
+
+    def vid(x: float, y: float, z: float) -> int:
+        cx, cy, cz = int(x // tol), int(y // tol), int(z // tol)
+        for dx in (-1, 0, 1):
+            for dy in (-1, 0, 1):
+                for dz in (-1, 0, 1):
+                    for j in cell.get((cx + dx, cy + dy, cz + dz), ()):
+                        a = pts[j]
+                        if abs(a[0] - x) <= tol and abs(a[1] - y) <= tol and abs(a[2] - z) <= tol:
+                            return j
+        j = len(pts)
+        pts.append((x, y, z))
+        cell.setdefault((cx, cy, cz), []).append(j)
+        return j
+
+    directed: dict[tuple[int, int], int] = {}
+    tris = degenerate = 0
+    for fc in mesh["faces"]:
+        P, I = fc["pos"], fc["idx"]
+        ids = [vid(P[3 * k], P[3 * k + 1], P[3 * k + 2]) for k in range(len(P) // 3)]
+        for t in range(0, len(I), 3):
+            a, b, c = ids[I[t]], ids[I[t + 1]], ids[I[t + 2]]
+            tris += 1
+            if a == b or b == c or a == c:
+                degenerate += 1
+                continue
+            for u, v in ((a, b), (b, c), (c, a)):
+                directed[(u, v)] = directed.get((u, v), 0) + 1
+    und: dict[tuple[int, int], int] = {}
+    for (u, v), n in directed.items():
+        k = (u, v) if u < v else (v, u)
+        und[k] = und.get(k, 0) + n
+    boundary = sum(1 for n in und.values() if n == 1)
+    nonmanifold = sum(1 for n in und.values() if n > 2)
+    conflict = sum(1 for n in directed.values() if n > 1)
+    used = {i for e in und for i in e}
+    chi = len(used) - len(und) + (tris - degenerate)
+    return {"vertices_welded": len(used), "edges": len(und), "triangles": tris, "degenerate": degenerate, "boundary_edges": boundary, "nonmanifold_edges": nonmanifold,
+            "orientation_conflicts": conflict, "euler": chi, "closed": boundary == 0 and nonmanifold == 0 and conflict == 0 and degenerate == 0 and chi % 2 == 0, "tol_mm": tol}
+
+
 def mesh_volume(mesh: dict[str, Any]) -> float:
     """표시 메시의 부피(발산 정리). CAD 솔리드 부피와 같아야 메시가 바깥쪽 감김으로 닫혀 있다는 뜻이다."""
     v = 0.0

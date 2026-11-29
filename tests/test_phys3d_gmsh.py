@@ -6,6 +6,8 @@ import threading
 import time
 
 import pytest
+import os
+os.environ["CONT_PHYS3D_TEST_HOOKS"] = "1"
 
 from cont.view.phys3d import cad, cadgmsh, cadjob
 
@@ -78,12 +80,85 @@ def test_process_job_records_engine_and_matches_inproc():
     assert r["computed_on"]["pid"] != __import__("os").getpid()
 
 
-def test_process_cancel_kills_process_and_error_is_cad_error():
-    t0 = time.time()
-    with pytest.raises(cadjob.Canceled):
-        cadjob.run_process({"kind": "plate", "dims": DIMS, "holes": [], "features": [], "mesh": "high", "step": True}, None, lambda: time.time() - t0 > 0.05)
+def test_process_cancel_kills_only_that_process_and_next_job_succeeds():
+    spec = {"kind": "plate", "dims": DIMS, "holes": [], "features": [], "mesh": "low", "step": False, "_test_sleep_s": 60}
+    bystander = subprocess.Popen([sys.executable, "-c", "import time;time.sleep(120)"])
+    try:
+        t0 = time.monotonic()
+        with pytest.raises(cadjob.Canceled) as ei:
+            cadjob.run_process(spec, None, lambda: time.monotonic() - t0 > 1.5)
+        pids = [x for x in ei.value.process["pids"] if x]
+        time.sleep(0.5)
+        assert all(not cadjob.pid_alive(x) for x in pids), pids               # 이 작업의 프로세스(트리)가 실제로 끝났다
+        assert bystander.poll() is None                                       # 다른 Python 프로세스는 그대로
+        ok = cadjob.run_process({**spec, "_test_sleep_s": 0, "step": True})   # 다음 작업이 정상 실행된다
+        assert ok["step"]["reopen"]["matches_model"] and "result_received" in ok["process"]["phases"]
+    finally:
+        bystander.kill()
+
+
+def test_process_timeout_kills_hung_job_and_keeps_last_valid_shape():
+    m = cad.add_hole(cad.build("plate", DIMS), 10, 30, 30)
+    v0 = m.version
+    spec = {"kind": "plate", "dims": DIMS, "holes": [], "features": [], "mesh": "low", "step": False, "_test_sleep_s": 60}
+    t0 = time.monotonic()
+    with pytest.raises(cadjob.CadWorkerError) as ei:
+        cadjob.run_process(spec, None, None, timeout_s=2.0)
+    assert time.monotonic() - t0 < 15 and ei.value.process["ended"] == "timeout"
+    time.sleep(0.5)
+    assert all(not cadjob.pid_alive(x) for x in ei.value.process["pids"] if x)
+    assert m.version == v0 and cad.validate(m)["volume_ok"]                    # 마지막 유효 형상 보존
+    assert cadjob.run_process({**spec, "_test_sleep_s": 0})["process"]["phases"]["exited"] >= 0
+
+
+def test_process_error_is_cad_error():
     with pytest.raises(cad.CadError):
         cadjob.run({"kind": "plate", "dims": DIMS, "holes": [{"d": 10, "x": 1, "y": 1}], "features": []})
+
+
+def test_mesh_is_topologically_closed_and_detects_defects():
+    m = cad.add_feature(cad.add_hole(cad.add_hole(cad.build("plate", DIMS), 10, 30, 30), 8, 70, 30), {"op": "fillet", "edges": ["vert.x0y0", "vert.x1y0", "vert.x0y1", "vert.x1y1"], "r": 6})
+    for q in ("low", "standard", "high"):
+        t = cad.mesh_topology(cad.tessellate(m, *cad.QUALITY[q]))
+        assert t["closed"] and t["boundary_edges"] == 0 and t["nonmanifold_edges"] == 0 and t["orientation_conflicts"] == 0 and t["euler"] == -2, (q, t)   # 구멍 둘 = 종수 2
+    bad = cad.tessellate(m, *cad.QUALITY["low"])
+    bad["faces"][0]["idx"] = bad["faces"][0]["idx"][3:]
+    assert cad.mesh_topology(bad)["boundary_edges"] > 0
+    flip = cad.tessellate(m, *cad.QUALITY["low"])
+    i = flip["faces"][0]["idx"]
+    i[0], i[1] = i[1], i[0]
+    assert cad.mesh_topology(flip)["orientation_conflicts"] > 0
+
+
+def test_fillet_reopen_checks_each_edge_position_and_count(tmp_path):
+    m = cad.add_feature(cad.build("plate", DIMS), {"op": "fillet", "edges": ["vert.x0y0", "vert.x1y1"], "r": 6})
+    r = cad.reopen_check(m, cad.export_step(m, tmp_path / "a.step"))
+    assert r["fillet_ok"] and [d["edge"] for d in r["fillet_detail"]] == ["vert.x0y0", "vert.x1y1"] and r["fillet_unexpected"] == 0
+    other = cad.add_feature(cad.build("plate", DIMS), {"op": "fillet", "edges": ["vert.x1y0", "vert.x0y1"], "r": 6})       # 같은 반지름·같은 개수, 위치만 다른 STEP
+    assert not cad.reopen_check(m, cad.export_step(other, tmp_path / "b.step"))["fillet_ok"]
+    three = cad.add_feature(cad.build("plate", DIMS), {"op": "fillet", "edges": ["vert.x0y0", "vert.x1y1", "vert.x1y0"], "r": 6})   # 개수가 다른 STEP
+    assert not cad.reopen_check(m, cad.export_step(three, tmp_path / "c.step"))["fillet_ok"]
+
+
+def _wall_center_radius(mesh, ref):
+    f = next(f for f in mesh["faces"] if f["ref"] == ref)
+    P = f["pos"]
+    pts = [(P[i], P[i + 2]) for i in range(0, len(P), 3)]                       # 화면 X=길이, Z=폭
+    xs, zs = [p[0] for p in pts], [p[1] for p in pts]
+    cx, cz = (min(xs) + max(xs)) / 2, (min(zs) + max(zs)) / 2                   # 원통 벽의 외접 사각형 중심(정점이 균일하지 않아도 정확)
+    return cx, cz, ((max(xs) - min(xs)) + (max(zs) - min(zs))) / 4
+
+
+def test_face_refs_point_at_the_same_hole_after_dimension_edit_and_fail_loud_when_gone():
+    m = cad.add_hole(cad.add_hole(cad.build("plate", DIMS), 10, 30, 30), 8, 70, 30)
+    for mm in (m, cad.edit_dimension(m, "lx", 120), cad.edit_dimension(cad.edit_hole(m, 2, d=12), "ly", 70)):
+        mesh = cad.tessellate(mm, 0.05, 0.15)
+        for i, h in enumerate(mm.holes, 1):
+            cx, cz, r = _wall_center_radius(mesh, f"hole.{i}.wall")
+            assert abs(cx - h["x"]) < 0.05 and abs(cz - h["y"]) < 0.05 and abs(r - h["d"] / 2) < 0.05, (i, h, (cx, cz, r))   # 이름이 아니라 실제 위치·반지름이 같은 구멍
+    with pytest.raises(cad.CadError):
+        cad.edit_dimension(m, "lx", 52)                                         # 구멍 2가 판 밖으로 나가면 조용히 옮기지 않고 거절
+    assert cad.tessellate(m, 0.2, 0.35)["version"] == m.version                  # 기존 형상은 그대로
 
 
 def test_gmsh_path_does_not_import_ocp():

@@ -16,8 +16,12 @@ def main() -> int:
     def emit(o: dict) -> None:
         out.write(json.dumps(o, ensure_ascii=False) + "\n")
         out.flush()
+    emit({"hello": {"pid": os.getpid()}})
     try:
         spec = json.loads(sys.stdin.read())
+        if os.environ.get("CONT_PHYS3D_TEST_HOOKS") == "1" and spec.get("_test_sleep_s"):      # 멈춘 작업을 흉내 내는 시험용 지연(설정된 때만)
+            import time
+            time.sleep(float(spec["_test_sleep_s"]))
         from cont.view.phys3d import cad, cadjob
         try:
             res = cadjob.run_spec(spec, lambda s, f: emit({"progress": [s, f]}))
