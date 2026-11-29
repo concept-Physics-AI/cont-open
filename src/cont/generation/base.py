@@ -11,6 +11,10 @@ class GenerationError(ValueError):
     """Bad request or a generator that could not produce an image."""
 
 
+class GenerationCancelled(Exception):
+    """The caller asked to stop (should_cancel() became true) and the generator stopped between steps. Not an error."""
+
+
 @dataclass(frozen=True)
 class ImageRequest:
     prompt: str

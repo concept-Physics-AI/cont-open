@@ -22,12 +22,12 @@ def check(name, ok, detail=""):
 
 
 def say(pg, text, tag, want_cards=None, timeout=900000):
-    n = pg.locator("#log .m.a").count()
+    n = pg.locator("#log .m.a:not(.st)").count()
     pg.fill("#t", text)
     pg.click("#b")
     t0 = time.time()
-    pg.wait_for_function("n => document.querySelectorAll('#log .m.a').length > n && !document.querySelector('#log .m.a:last-child').textContent.includes('답하는 중')", arg=n, timeout=timeout)
-    last = pg.locator("#log .m.a").last
+    pg.wait_for_function("n => document.querySelectorAll('#log .m.a:not(.st)').length > n && !document.querySelector('#log .st')", arg=n, timeout=timeout)
+    last = pg.locator("#log .m.a:not(.st)").last
     rec["steps"].append({"step": tag, "user": text, "reply": last.inner_text()[:600], "seconds": round(time.time() - t0, 1), "refused": "refused" in (last.get_attribute("class") or "")})
     if want_cards is not None:
         check(tag + "_cards", pg.locator("#log .rc").count() == want_cards, f"cards={pg.locator('#log .rc').count()}")

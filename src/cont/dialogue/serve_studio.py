@@ -17,6 +17,7 @@ from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
 from cont.dialogue.studio_chat import MAX_TEXT, StudioSession
+from cont.dialogue.studio_jobs import JobError, QueueFull, RequestConflict, StudioJobs
 from cont.view.result_viewer import CSS as VIEWER_CSS, HTML as VIEWER_HTML, JS as VIEWER_JS
 from cont.view.switcher import with_switcher
 from cont.view.workspaces import fab_page, physics_page
@@ -25,11 +26,22 @@ MAX_BODY = 4000
 
 
 class StudioApp:
-    def __init__(self, session: StudioSession, build: str = ""):
-        self.session, self.lock, self.build = session, threading.Lock(), build or os.environ.get("CONT_BUILD_ID", "") or "개발 검토본(배포 이름 미지정)"
+    """화면 상태·작업 관리. 모델 실행은 작업 관리자의 실행기 하나가 하고, 요청 처리 스레드는 모델 실행을 기다리지 않는다(wait 요청 제외)."""
+
+    def __init__(self, session: StudioSession, build: str = "", jobs: StudioJobs | None = None):
+        self.session, self.build = session, build or os.environ.get("CONT_BUILD_ID", "") or "개발 검토본(배포 이름 미지정)"
+        self.jobs = jobs or StudioJobs(session.root, self._execute)
+
+    def _execute(self, job: dict[str, Any], ctx: Any) -> tuple[dict[str, Any], dict[str, Any]]:
+        t = self.session.run_turn(job["text"], ctx)
+        d = t.to_dict()
+        res: dict[str, Any] = {"kind": t.kind}
+        if t.kind == "image":
+            res["image_id"] = t.data["image"]["id"]
+        return res, d
 
     def snapshot(self) -> dict[str, Any]:
-        return {**self.session.state_json(), "build": self.build}
+        return {**self.session.state_json(), "jobs": self.jobs.snapshot(), "build": self.build}
 
 
 NAV = {"studio": "/", "physics": "/physics", "fab": "/fab"}     # 세 작업 공간은 한 서버 안의 주소로 오간다
@@ -62,20 +74,21 @@ def make_handler(app: StudioApp, port: int):
             if path in pages:
                 return self._send(200, pages[path], "text/html; charset=utf-8")
             if path == "/api/state":
-                with app.lock:
-                    return self._json(200, app.snapshot())
+                return self._json(200, app.snapshot())
+            m = re.fullmatch(r"/api/job/(job-[0-9a-f]{12})", path)
+            if m:
+                j = app.jobs.get(m.group(1))
+                return self._json(200, j) if j else self._json(404, {"error": "그 작업이 없습니다"})
             if path == "/api/images":
                 q = parse_qs(urlsplit(self.path).query)
                 try:
                     off, lim = int(q.get("offset", ["0"])[0]), int(q.get("limit", ["24"])[0])
                 except ValueError:
                     return self._json(400, {"error": "offset·limit은 정수여야 합니다"})
-                with app.lock:
-                    return self._json(200, app.session.images(off, lim))
+                return self._json(200, app.session.images(off, lim))
             m = re.fullmatch(r"/api/image/([A-Za-z0-9-]+)", path)
             if m:
-                with app.lock:
-                    png = app.session.image_bytes(m.group(1))
+                png = app.session.image_bytes(m.group(1))
                 return self._send(200, png, "image/png") if png else self._send(404, b"not found", "text/plain")
             return self._send(404, b"not found", "text/plain")
 
@@ -95,19 +108,34 @@ def make_handler(app: StudioApp, port: int):
                 return None
 
         def do_POST(self) -> None:  # noqa: N802
-            if urlsplit(self.path).path != "/api/turn":
+            path = urlsplit(self.path).path
+            mc = re.fullmatch(r"/api/job/(job-[0-9a-f]{12})/cancel", path)
+            if mc:
+                if self._body() is None:
+                    return self._json(400, {"error": "요청 형식이 맞지 않습니다"})
+                j = app.jobs.cancel(mc.group(1))
+                return self._json(200, {"job": j, **app.snapshot()}) if j else self._json(404, {"error": "그 작업이 없습니다"})
+            if path != "/api/turn":
                 return self._send(404, b"not found", "text/plain")
             d = self._body()
             text = d.get("text") if d else None
             if not isinstance(text, str) or not text.strip():
                 return self._json(400, {"error": "말을 입력하세요"})
-            if not app.lock.acquire(blocking=False):
-                return self._json(409, {"error": "이전 말에 답하는 중입니다. 끝난 뒤 다시 보내세요"})
+            rid = d.get("request_id")
+            if rid is not None and not isinstance(rid, str):
+                return self._json(400, {"error": "요청 ID 형식이 맞지 않습니다"})
             try:
-                t = app.session.turn(text)
-                return self._json(200, {"turn": t.to_dict(), **app.snapshot()})
-            finally:
-                app.lock.release()
+                job, created = app.jobs.submit(text.strip()[:MAX_TEXT], rid)
+            except QueueFull as e:
+                return self._json(429, {"error": str(e)})
+            except RequestConflict as e:
+                return self._json(409, {"error": str(e)})
+            except JobError as e:
+                return self._json(400, {"error": str(e)})
+            if d.get("wait") is True:                                      # 시험·스크립트용: 끝날 때까지 기다린 뒤 턴을 함께 돌려준다
+                done = app.jobs.wait(job["job_id"]) or job
+                return self._json(200, {"turn": done.get("turn"), "job": {k: v for k, v in done.items() if k != "turn"}, **app.snapshot()})
+            return self._json(202 if created else 200, {"job": job, "duplicate": not created, **app.snapshot()})
 
         def log_message(self, *_: Any) -> None:
             pass
@@ -121,8 +149,8 @@ def ollama_unloader(provider: Any):
     return ollama_unload_fn(provider)
 
 
-def make_server(session: StudioSession, port: int = 8771, build: str = "") -> ThreadingHTTPServer:
-    app = StudioApp(session, build)
+def make_server(session: StudioSession, port: int = 8771, build: str = "", jobs: StudioJobs | None = None) -> ThreadingHTTPServer:
+    app = StudioApp(session, build, jobs)
     srv = ThreadingHTTPServer(("127.0.0.1", port), make_handler(app, port))
     srv.studio_app = app  # type: ignore[attr-defined]
     return srv
@@ -160,6 +188,8 @@ def main(argv: list[str] | None = None) -> None:
 
 
 PAGE_CSS = """
+.m.st{color:var(--sub,#596674);font-size:.92em}.m.st button{font:inherit;padding:2px 10px;border:1px solid var(--line,#E2E7E7);border-radius:8px;background:#fff;cursor:pointer}
+.jl{margin-top:10px;font-size:.85em;color:var(--sub,#596674)}.jl div{overflow-wrap:anywhere}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,"Malgun Gothic","Apple SD Gothic Neo",sans-serif}
 main{display:flex;flex-direction:column;height:calc(100dvh - var(--psw,0px));max-width:880px;margin:0 auto;padding:0 16px}
 .bar{display:flex;align-items:center;gap:8px;padding:12px 0 8px}.bar h1{font-size:18px;margin:0;flex:1}
@@ -198,23 +228,43 @@ const num=id=>String(parseInt((id.match(/^img-(\d+)-/)||[0,0])[1],10));
 const badge=r=>r.real?'<span class="badge real">실제 생성</span>':'<span class="badge fake">가짜 자리표시 그림(실제 이미지 아님)</span>';
 function item(r){return{kind:"image",src:"/api/image/"+r.id,title:"이미지 "+num(r.id),badge:badge(r),alt:r.prompt,filename:r.id+".png",
  info:[["결과 ID",r.id],["구분",r.real?"실제 생성":"가짜 자리표시 그림(실제 이미지 아님)"],["모델",r.model],["seed",r.seed],["크기",r.width+"×"+r.height],["해시(sha256)",r.sha256],["요청 묘사",r.prompt]]}}
-function add(cls,txt){const d=document.createElement("div");d.className="m "+cls;d.textContent=txt;log.appendChild(d);log.scrollTop=log.scrollHeight;return d}
+function near(){return log.scrollHeight-log.scrollTop-log.clientHeight<80}
+function add(cls,txt){const d=document.createElement("div");d.className="m "+cls;d.textContent=txt;log.appendChild(d);return d}
 function card(r,list){const b=document.createElement("button");b.type="button";b.className="rc";b.setAttribute("aria-label","이미지 "+num(r.id)+" 크게 보기");
  b.innerHTML='<img loading="lazy" decoding="async" alt="" src="/api/image/'+esc(r.id)+'"><span class="cap">'+badge(r)+'<span>이미지 '+esc(num(r.id))+' · '+esc(r.model)+'</span><span class="go">크게 보기</span></span>';
  b.onclick=()=>ConT.viewer.open(list.map(item),list.indexOf(r),b);return b}
-function paint(s){log.textContent="";total=s.images_total||0;$("gn").textContent=total?"("+total+")":"";
- if(!s.turns.length){log.innerHTML='<div class="empty"><b>안녕하세요.</b>무엇을 함께 살펴볼까요?</div>'}
+const PH={llm:"답하는 중",model_prep:"모델 준비 중",generating:"이미지 생성 중",saving:"결과 저장 중"};
+let poll=null,lastJobs=[],pending=null;
+function statusText(j){if(j.status==="queued")return"순서를 기다리는 중"+(j.ahead?"(앞에 "+j.ahead+"건)":"");
+ if(j.status==="cancel_requested")return j.cancel_mode==="interrupt"?"취소 요청됨 · 생성을 멈추는 중":"취소 요청됨 · 현재 계산 종료 대기";
+ return(PH[j.phase]||"처리 중")+(j.phase==="generating"?" · 다른 결과를 보면서 기다릴 수 있어요.":"")}
+function jobLine(j){const d=document.createElement("div");d.className="m a st";d.dataset.job=j.job_id;d.setAttribute("role","status");
+ d.appendChild(document.createTextNode(statusText(j)+"　"));
+ if(j.status!=="cancel_requested"){const c=document.createElement("button");c.type="button";c.textContent="취소";c.onclick=()=>cancel(j.job_id);d.appendChild(c)}return d}
+function paint(s){const keep=near(),top=log.scrollTop;log.textContent="";total=s.images_total||0;$("gn").textContent=total?"("+total+")":"";
+ const act=(s.jobs&&s.jobs.active)||[];lastJobs=act;
+ if(!s.turns.length&&!act.length){log.innerHTML='<div class="empty"><b>안녕하세요.</b>무엇을 함께 살펴볼까요?</div>'}
  const imgs=s.turns.filter(t=>t.kind==="image").map(t=>t.data.image);
  for(const t of s.turns){if(t.text)add("u",t.text);const d=add("a"+(t.kind==="refused"?" refused":""),t.reply);if(t.kind==="image")d.appendChild(card(t.data.image,imgs))}
+ for(const j of act){add("u",j.text);log.appendChild(jobLine(j))}
+ if(keep||pending){log.scrollTop=log.scrollHeight;pending=null}else log.scrollTop=top;
  $("caps").innerHTML=s.capabilities.map(c=>'<div class="cap1"><b>'+esc(c.name)+'</b><span class="st '+(c.state==="연결됨"?"on":"")+'">'+esc(c.state)+'</span><small>'+esc(c.note)+'</small></div>').join("");
- $("env").textContent="배포: "+s.build+" · LLM: "+(s.llm||"연결 안 됨")+(s.saved?" · 대화 기록 저장됨":" · 저장 안 함")}
-async function load(){paint(await (await fetch("/api/state")).json())}
-async function send(){if(busy)return;const v=$("t").value.trim();if(!v)return;busy=true;$("b").disabled=true;
- if(log.querySelector(".empty"))log.textContent="";add("u",v);const w=add("a","답하는 중…");$("t").value="";
- try{const r=await fetch("/api/turn",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text:v})});const j=await r.json();
-  if(!r.ok){w.textContent=j.error||"요청을 처리하지 못했습니다";w.classList.add("refused")}else paint(j)}
- catch(e){w.textContent="서버에 연결하지 못했습니다";w.classList.add("refused")}
- busy=false;$("b").disabled=false;$("t").focus()}
+ const rec=((s.jobs&&s.jobs.recent)||[]).slice().reverse();
+ $("env").innerHTML=esc("배포: "+s.build+" · LLM: "+(s.llm||"연결 안 됨")+(s.saved?" · 대화 기록 저장됨":" · 저장 안 함")+" · 대기열 최대 "+((s.jobs||{}).queue_max||"-")+"건")
+  +(rec.length?'<div class="jl"><b>최근 작업</b>'+rec.map(j=>'<div>'+esc(j.job_id+" · "+j.status+(j.error?" · "+j.error:"")+(j.notes&&j.notes.length?" · "+j.notes.join(" / "):""))+'</div>').join("")+'</div>':"")
+  +((s.jobs||{}).persist_error?'<div class="jl">작업 기록 저장 실패: '+esc(s.jobs.persist_error)+'</div>':"");
+ if(act.length&&!poll)poll=setInterval(load,1000);if(!act.length&&poll){clearInterval(poll);poll=null}}
+async function load(){try{paint(await (await fetch("/api/state")).json())}catch(e){}}
+function rid(){const a=new Uint8Array(12);crypto.getRandomValues(a);return"req-"+Array.from(a,x=>x.toString(16).padStart(2,"0")).join("")}
+async function post(body,tries){for(let i=0;i<tries;i++){try{return await fetch("/api/turn",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)})}catch(e){await new Promise(r=>setTimeout(r,800))}}return null}
+async function cancel(id){try{paint((await (await fetch("/api/job/"+id+"/cancel",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"})).json()))}catch(e){}}
+async function send(){if(busy)return;const v=$("t").value.trim();if(!v)return;busy=true;
+ const id=rid();pending=true;
+ try{const r=await post({text:v,request_id:id},3);                         // 응답을 잃으면 같은 요청 ID로 다시 보내므로 두 번 만들어지지 않는다
+  if(!r){add("a refused","서버에 연결하지 못했습니다. 작업이 등록됐는지 상태를 다시 확인합니다.");await load()}
+  else{const j=await r.json();if(!r.ok){add("a refused",j.error||"요청을 처리하지 못했습니다")}else{$("t").value="";paint(j)}}}
+ catch(e){add("a refused","요청을 처리하지 못했습니다")}
+ busy=false;$("t").focus()}
 async function galMore(reset){if(reset){galItems=[];galOff=0;$("galg").textContent=""}
  const j=await (await fetch("/api/images?offset="+galOff+"&limit=24")).json();galOff+=j.images.length;
  for(const r of j.images){galItems.push(r);const b=document.createElement("button");b.type="button";b.setAttribute("aria-label","이미지 "+num(r.id)+" 크게 보기");

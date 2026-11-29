@@ -13,12 +13,14 @@ import hashlib
 import json
 import os
 import re
+import threading
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Mapping
 
 from cont.dialogue.context import ContextLimits, build_messages, configured_limits
-from cont.generation import GenerationError, ImageRequest
+from cont.dialogue.studio_jobs import Cancelled, NoJob
+from cont.generation import GenerationCancelled, GenerationError, ImageRequest
 
 FILE = "studio_chat.json"
 SCHEMA = 1
@@ -141,13 +143,18 @@ def _clean_reply(raw: Any) -> str:
 
 
 class StudioSession:
+    """대화 상태(턴)와 저장. 모델 호출은 잠금 밖에서 하고, 턴 목록·파일 저장만 짧은 잠금(`_lock`)으로 보호한다.
+
+    `run_turn(text, job)`은 작업 관리자(`studio_jobs`)의 실행기에서 부른다. `turn(text)`은 작업 관리 없이 바로 실행하는 같은 동작이다(시험·평가기용)."""
+
     def __init__(self, provider: Any | None = None, *, root: str | Path | None = None, limits: ContextLimits | None = None, llm_opts: Mapping[str, Any] | None = None,
                  generator: Any | None = None, before_image: Callable[[], Any] | None = None, after_image: Callable[[], Any] | None = None):
         self.provider, self.generator = provider, generator
-        self.before_image, self.after_image = before_image, after_image          # GPU 메모리를 나눠 쓸 때 LLM·생성기를 번갈아 내리는 연결점(실패해도 생성은 시도한다)
+        self.before_image, self.after_image = before_image, after_image          # GPU 메모리를 나눠 쓸 때 LLM·생성기를 번갈아 내리는 연결점
         self.root = Path(root) if root is not None else None
         self.limits = limits or configured_limits()
         self.llm_opts = dict(llm_opts or {})
+        self._lock = threading.RLock()
         self.turns: list[StudioTurn] = []
         if self.root is not None and (self.root / FILE).exists():
             self.turns = self._load()
@@ -173,94 +180,133 @@ class StudioSession:
 
     # --- 대화 ---
     def _messages(self, text: str) -> list[Any]:
-        history = [(t.text, t.reply + (f"\n(요청 묘사: {t.data['image'].get('prompt', '')})" if t.kind == "image" else ""))
-                   for t in self.turns if t.kind in ("chat", "image")]                                      # 거절된 턴은 문맥에 넣지 않는다
+        with self._lock:
+            history = [(t.text, t.reply + (f"\n(요청 묘사: {t.data['image'].get('prompt', '')})" if t.kind == "image" else ""))
+                       for t in self.turns if t.kind in ("chat", "image")]                                  # 거절된 턴은 문맥에 넣지 않는다
         return build_messages(SYSTEM_PROMPT + (IMAGE_RULE if self.generator is not None else ""), _capability_text(self.generator), history, text, self.limits)
 
-    def _end(self, t: StudioTurn) -> StudioTurn:
-        self.turns.append(t)
-        try:
-            self._save()
-        except OSError as e:
-            t.data = {**t.data, "save_failed": type(e).__name__}
+    def _append(self, t: StudioTurn) -> StudioTurn:
+        with self._lock:
+            self.turns.append(t)
+            try:
+                self._save()
+            except OSError as e:
+                t.data = {**t.data, "save_failed": type(e).__name__}
         return t
 
+    def _end(self, t: StudioTurn, job: Any) -> StudioTurn:
+        """결과를 대화에 반영한다. 취소가 이미 요청됐으면 반영하지 않고 Cancelled를 던진다(늦게 도착한 결과를 정상 완료로 쓰지 않는다)."""
+        if not job.begin_commit():
+            raise Cancelled()
+        return self._append(t)
+
     def turn(self, text: str) -> StudioTurn:
+        return self.run_turn(text, NoJob())
+
+    def run_turn(self, text: str, job: Any) -> StudioTurn:
         text = (text or "").strip()[:MAX_TEXT]
         if not text:
             return StudioTurn("", "refused", "말을 입력하세요.")                       # 기록하지 않는다
         if self.provider is None:
-            return self._end(StudioTurn(text, "refused", UNCONNECTED_REPLY))
+            return self._end(StudioTurn(text, "refused", UNCONNECTED_REPLY), job)
+        msgs = self._messages(text)
+        job.phase("llm")
         try:
-            raw = self.provider.complete(self._messages(text), **self.llm_opts).text
+            raw = self.provider.complete(msgs, **self.llm_opts).text
         except Exception as e:                                                      # 공급자 오류는 실패로 남기고 문맥에서는 뺀다
-            return self._end(StudioTurn(text, "refused", f"LLM 호출에 실패했습니다({type(e).__name__}). 다시 시도해 주세요."))
+            return self._end(StudioTurn(text, "refused", f"LLM 호출에 실패했습니다({type(e).__name__}). 다시 시도해 주세요."), job)
+        if job.cancelled():
+            raise Cancelled()
         if self.generator is not None:
             try:
                 prompt = parse_image_request(raw)
             except ValueError as e:
-                return self._end(StudioTurn(text, "refused", f"이미지 요청 형식이 맞지 않아 만들지 않았습니다: {e}"))
+                return self._end(StudioTurn(text, "refused", f"이미지 요청 형식이 맞지 않아 만들지 않았습니다: {e}"), job)
             if prompt is not None:
-                return self._make_image(text, prompt)
+                return self._make_image(text, prompt, job)
         reply = _clean_reply(raw)
         if not reply:
-            return self._end(StudioTurn(text, "refused", "LLM이 빈 답을 보냈습니다. 다시 시도해 주세요."))
+            return self._end(StudioTurn(text, "refused", "LLM이 빈 답을 보냈습니다. 다시 시도해 주세요."), job)
         reply, noted = mark_numbers(reply)
-        return self._end(StudioTurn(text, "chat", reply, {"numeric_notice": True} if noted else {}))
+        return self._end(StudioTurn(text, "chat", reply, {"numeric_notice": True} if noted else {}), job)
 
     # --- 이미지 ---
     def _next_image_no(self) -> int:
         """다음 이미지 번호. 남은 기록의 가장 큰 번호 다음 값(지워진 번호를 다시 쓰지 않는다)."""
-        nums = [int(m.group(1)) for t in self.turns if t.kind == "image" and (m := re.match(r"img-(\d+)-", str(t.data.get("image", {}).get("id", ""))))]
+        with self._lock:
+            nums = [int(m.group(1)) for t in self.turns if t.kind == "image" and (m := re.match(r"img-(\d+)-", str(t.data.get("image", {}).get("id", ""))))]
         return 1 + max(nums, default=0)
 
     def images(self, offset: int = 0, limit: int = 24) -> dict[str, Any]:
         """저장된 이미지 기록을 최신 순으로 쪽 단위로 돌려준다. 화면의 최근 60턴 조회와 무관하게 남은 기록 전부를 찾을 수 있다."""
-        recs = [{**t.data["image"], "turn": i} for i, t in enumerate(self.turns) if t.kind == "image" and isinstance(t.data.get("image"), Mapping)]
+        with self._lock:
+            recs = [{**t.data["image"], "turn": i} for i, t in enumerate(self.turns) if t.kind == "image" and isinstance(t.data.get("image"), Mapping)]
         recs.reverse()
         offset, limit = max(0, int(offset)), min(max(1, int(limit)), 100)
         return {"total": len(recs), "offset": offset, "images": recs[offset:offset + limit]}
 
-    def _make_image(self, text: str, prompt: str) -> StudioTurn:
+    def _make_image(self, text: str, prompt: str, job: Any) -> StudioTurn:
         g = self.generator
+        seed = self._next_image_no()
         warn = ""
         try:
             if self.before_image:
+                job.phase("model_prep")
                 try:
                     self.before_image()
-                except Exception as e:                                           # 메모리 정리 실패는 알리고 생성은 시도한다
+                except Exception as e:                                           # 메모리 정리 실패는 조용히 넘기지 않고 실행 기록에 남기며, 생성은 한 번만 시도한다
                     warn = f"(GPU 메모리 정리에 실패했습니다: {type(e).__name__})"
+                    job.note(f"이미지 전 LLM 해제 실패: {type(e).__name__}: {str(e)[:120]}")
+            job.phase("generating")
             try:
-                res = g.generate(ImageRequest(prompt=prompt, seed=self._next_image_no()))
+                if getattr(g, "supports_cancel", False):
+                    job.cancel_mode("interrupt")
+                    res = g.generate(ImageRequest(prompt=prompt, seed=seed), should_cancel=job.cancelled)
+                else:
+                    res = g.generate(ImageRequest(prompt=prompt, seed=seed))
             finally:
                 if self.after_image:
                     try:
                         self.after_image()
-                    except Exception:
-                        pass
+                    except Exception as e:
+                        job.note(f"이미지 모델 해제 실패: {type(e).__name__}: {str(e)[:120]}")
+        except GenerationCancelled:
+            raise Cancelled()
         except (GenerationError, Exception) as e:
-            return self._end(StudioTurn(text, "refused", f"이미지를 만들지 못했습니다({type(e).__name__}: {str(e)[:120]}). {warn}".strip()))
+            msg = f"{type(e).__name__}: {str(e)[:120]}"
+            if "out of memory" in str(e).lower() or "outofmemory" in type(e).__name__.lower():
+                job.note("GPU 메모리 부족: 같은 요청을 자동으로 다시 시도하거나 모델을 반복해서 불러오지 않았습니다.")
+            return self._end(StudioTurn(text, "refused", f"이미지를 만들지 못했습니다({msg}). {warn}".strip()), job)
+        if job.cancelled():
+            raise Cancelled()
         if not isinstance(res.png, bytes) or not res.png.startswith(b"\x89PNG"):
-            return self._end(StudioTurn(text, "refused", "생성기가 올바른 PNG를 주지 않아 이미지를 쓰지 않았습니다."))
+            return self._end(StudioTurn(text, "refused", "생성기가 올바른 PNG를 주지 않아 이미지를 쓰지 않았습니다."), job)
+        if not job.begin_commit():                                              # 여기부터 취소할 수 없다
+            raise Cancelled()
+        job.phase("saving")
         n = self._next_image_no()
         iid = f"img-{n:03d}-{res.sha256[:12]}"
         saved = False
         if self.root is not None:
             d = self.root / IMAGE_DIR
-            d.mkdir(parents=True, exist_ok=True)
-            tmp = d / (iid + ".png.tmp")
-            tmp.write_bytes(res.png)
-            os.replace(tmp, d / (iid + ".png"))
-            saved = True
+            try:
+                d.mkdir(parents=True, exist_ok=True)
+                tmp = d / (iid + ".png.tmp")
+                tmp.write_bytes(res.png)
+                os.replace(tmp, d / (iid + ".png"))
+                saved = True
+            except OSError as e:
+                return self._append(StudioTurn(text, "refused", f"이미지 파일을 저장하지 못했습니다({type(e).__name__}). 결과를 대화에 넣지 않았습니다."))
         rec = {**res.record(), "id": iid, "prompt": prompt, "saved": saved}
         reply = f"이미지를 만들었습니다({res.model}, seed {res.seed}). " + IMAGE_NOTE + ("" if res.real else "\n" + FAKE_NOTE)
-        return self._end(StudioTurn(text, "image", reply, {"image": rec}))
+        return self._append(StudioTurn(text, "image", reply, {"image": rec}))
 
     def image_bytes(self, iid: str) -> bytes | None:
         """기록에 있는 이미지의 파일을 돌려준다. 파일이 없거나 기록된 해시와 다르면 None(바뀐 파일을 같은 결과로 내주지 않는다)."""
         if self.root is None or not IMAGE_ID.match(iid or ""):
             return None
-        rec = next((t.data["image"] for t in self.turns if t.kind == "image" and t.data.get("image", {}).get("id") == iid), None)
+        with self._lock:
+            rec = next((t.data["image"] for t in self.turns if t.kind == "image" and t.data.get("image", {}).get("id") == iid), None)
         p = self.root / IMAGE_DIR / (iid + ".png")
         if rec is None or not p.is_file():
             return None
@@ -268,5 +314,6 @@ class StudioSession:
         return b if hashlib.sha256(b).hexdigest() == rec.get("sha256") else None
 
     def state_json(self) -> dict[str, Any]:
-        return {"turns": [t.to_dict() for t in self.turns[-60:]], "images_total": sum(1 for t in self.turns if t.kind == "image"), "capabilities": capability_table(self.generator),
-                "llm": getattr(self.provider, "name", None), "saved": self.root is not None}
+        with self._lock:
+            return {"turns": [t.to_dict() for t in self.turns[-60:]], "images_total": sum(1 for t in self.turns if t.kind == "image"), "capabilities": capability_table(self.generator),
+                    "llm": getattr(self.provider, "name", None), "saved": self.root is not None}
