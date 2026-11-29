@@ -174,7 +174,7 @@ def _kill_tree(pid: int) -> None:
     import subprocess
     try:
         if os.name == "nt":
-            subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True, timeout=10)
+            subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True, timeout=10)             # 이 PID의 트리만
         else:
             os.killpg(pid, signal.SIGKILL)
     except Exception:
@@ -187,8 +187,8 @@ def _kill_tree(pid: int) -> None:
 def pid_alive(pid: int) -> bool:
     import subprocess
     if os.name == "nt":
-        out = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH"], capture_output=True, text=True, timeout=10).stdout
-        return str(pid) in out
+        raw = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"], capture_output=True, timeout=10).stdout or b""     # 콘솔 코드페이지 문제를 피해 바이트로 읽는다
+        return f'"{pid}"'.encode() in raw
     try:
         os.kill(pid, 0)
         return True
