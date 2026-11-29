@@ -437,3 +437,14 @@ def test_color_tokens_keep_text_contrast_at_least_4_5():
     assert ratio("#FFFFFF", t["sig"]) >= 4.5 and ratio(t["sig"], t["panel"]) >= 4.5            # 주 버튼 글자(흰색)와 강조색 글자
     assert ratio("#7A4A30", t["panel"]) >= 4.5                                               # 가짜 표시 글자
     assert all(v in CSS for v in t.values())                                                  # 토큰이 실제 CSS에 쓰인다
+
+
+def test_favicon_request_is_answered_without_an_error(tmp_path, stop):
+    srv = make_server(sc.StudioSession(Canned(), root=tmp_path), 0)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    stop(srv)
+    c = http.client.HTTPConnection("127.0.0.1", srv.server_address[1], timeout=10)
+    c.request("GET", "/favicon.ico")
+    r = c.getresponse()
+    r.read()
+    assert r.status == 204

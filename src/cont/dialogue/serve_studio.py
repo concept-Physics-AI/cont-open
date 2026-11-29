@@ -55,6 +55,10 @@ def make_handler(app: StudioApp, port: int):
         def do_GET(self) -> None:  # noqa: N802
             path = urlsplit(self.path).path
             path = "/" if path == "/index.html" else path
+            if path == "/favicon.ico":                      # 아이콘은 없다. 브라우저 콘솔에 404 오류가 남지 않게 빈 응답
+                self.send_response(204)
+                self.send_header("Content-Length", "0")
+                return self.end_headers()
             if path in pages:
                 return self._send(200, pages[path], "text/html; charset=utf-8")
             if path == "/api/state":
