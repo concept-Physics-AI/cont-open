@@ -239,12 +239,16 @@ entries:
   next_action: serve_scene에 이미지 전달 경로·이미지 카드·저장·재열기 연결, 생성기를 선택 가능하게(기본 fake 유지, real 여부를 화면에 표시) — U1 결과 카드·확대 보기·결과 모음(후속 PR; 개발 PC 실제 모델 인수는 보고된 29개 항목 통과, 대표 직접 인수 미완료). 다음 U2 작업 상태
 - job_id: GF06
   owner: Claude(채팅 개발 창)
-  prs: []
+  prs:
+  - 130
   branches:
   - feat/structure-world-style2
   changed_paths:
   - src/cont/structure
   - src/cont/world
+  - src/cont/dialogue/studio_structure.py
+  - src/cont/dialogue/studio_chat.py
+  - src/cont/view/result_viewer.py
   - config/generation/styles.yaml
   levels:
     code:
@@ -254,29 +258,35 @@ entries:
       - src/cont/structure/render.py
       - src/cont/structure/calc.py
       - src/cont/world/spec.py
+      - src/cont/dialogue/studio_structure.py
       - src/cont/generation/style.py
-      note: 컵·관·보 구조 명세와 장면 렌더러, 보 처짐 해석해, WorldSpec 최소 계약, 스타일 버전 구조(cont-clean@2, cont-diagram@1). Studio 대화·화면 연결과 저장은 없다
+      note: PR 130 브랜치 기준(미병합). 컵·관·보 구조 명세와 2D 단면 렌더러, 보 처짐 해석해, WorldSpec 최소 계약, 스타일 버전(cont-clean@2, cont-diagram@1), Studio 대화의 만들기·수정·계산·비교·검토 지점 저장·복원, 공통 확대 보기의 계산 결과 띠. 3D·4D 연결은 없다
     unit_test:
       state: partial
       evidence:
       - tests/test_structure.py
       - tests/test_world_spec.py
       - tests/test_style.py
-      note: 명세 검증, 유체가 벽 안에 있는지, 설명용과 계산 변위 구분, 결과가 world version을 바꾸지 않는지, 옛 스타일 지문 보존. 실제 이미지 품질 시험이 아니다
+      - tests/test_studio_structure.py
+      note: 명세 검증, 독립 수치 적분 대조, 말하지 않은 숫자 차단, 수정·계산 연동, 재시작 복원, 옛 스타일 지문 보존. 전체 시험은 뷰어 수정 직후 857 통과·1 건너뜀(그 뒤 수정은 일부만 재실행). 실제 이미지 품질 시험이 아니다
     real_model:
-      state: none
-      evidence: []
+      state: partial
+      evidence:
+      - tools/acceptance/structure_flow.py
+      note: 'LLM gpt-oss:20b(ollama_local)로 관·보·컵 생성, 말로 수정, 보 처짐 계산 확인. 구조 단면은 생성 모델 없이 코드가 그림(generator none). 실행 기록은 개발 PC의 struct_out*_20261129에 있고 저장소에는 없다. cont-clean@2 SDXL 전후 비교·seed 2·3·인페인팅은 실행 전'
     browser:
-      state: none
-      evidence: []
+      state: partial
+      evidence:
+      - tools/acceptance/structure_flow.py
+      note: '실제 Chrome(playwright)에서 관 만들기→확대→수정→이전 버전 비교→검토 지점 저장→서버 재시작→복원→Physics 같은 결과 열기, 보 계산 띠, 컵 만들기·수정 확인. 두 개 대상 되묻기와 모바일 대화 상태는 미확인'
     external_deploy:
       state: none
       evidence: []
     user_acceptance:
       state: none
       evidence: []
-  blocker: ''
-  next_action: Studio 대화에서 구조 장면 요청을 연결하고 결과 카드·크게 보기·저장을 붙인 뒤 개발 PC에서 v2 스타일 전후 비교를 실행
+  blocker: 'PR 130 미병합(병합은 자동 분류기가 막아 대표 허가 대기, 거부 원문 미확보·해제 조건 미확인)'
+  next_action: 두 개 대상 되묻기 실제 LLM 확인, 관 압력·컵 냉각 계산기 없음 유지, cont-clean@2 SDXL 전후 비교와 인페인팅 준비, 3D 장면은 같은 명세에서 후속
 - job_id: GF07
   owner: Claude(채팅 개발 창)
   prs:
