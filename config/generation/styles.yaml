@@ -1,19 +1,69 @@
 # ConT 이미지 스타일 규칙. 스타일은 ID와 버전으로 부르고, 결과 기록에 ID@버전·원 프롬프트·최종 프롬프트를 남긴다.
-# 규칙을 바꾸면 version을 올린다(같은 버전의 문구를 조용히 바꾸지 않는다). 설정: 이 파일 + styles.local.yaml(저장소 밖).
+# 규칙을 바꾸면 새 version을 추가한다(같은 버전의 문구를 조용히 바꾸지 않는다). 지난 버전은 지우지 않아 옛 결과를 같은 규칙으로 다시 만들 수 있다.
+# 설정: 이 파일 + styles.local.yaml(저장소 밖). 모양: styles.<id>.current + styles.<id>.versions.<번호>.
 # 이 스타일은 '개념 설명 이미지(concept)'에만 쓴다. 구조 표현(실제 장면·형상 명세)과 계산 결과 표현(계산 데이터·단위·범례)은
 # 생성 모델이 아니라 전용 렌더러가 만든다 — compose_style은 그 두 종류 요청을 거절한다.
+# options: 요청이 있을 때만 붙는 문구(예: 단면). 모든 이미지에 강제하지 않는다.
 default: cont-clean
 styles:
   cont-clean:
-    version: 1
-    label: ConT 기본 설명 스타일
-    prefix: "clean technical explanatory illustration of "
-    suffix: >-
-      bright plain white background, clear simplified structure, readable cut-away cross-section,
-      restrained matte materials in navy and grey with a single muted teal accent, soft even lighting,
-      consistent three-quarter view, flat vector look, minimal decoration, no text, no labels, no numbers
-    negative: >-
-      text, letters, numbers, labels, legend, color bar, scale bar, axis, watermark, photograph, glossy reflections,
-      dramatic lighting, lens flare, busy background, people, clutter
-    representations: [concept]
-    evidence: 설명용 생성 이미지. 수치·범례·치수는 그림에서 읽을 수 없고 계산 근거가 아니다
+    label: ConT 기본 물리 이미지(밝은 배경·입체·무광)
+    current: 2
+    versions:
+      1:
+        prefix: "clean technical explanatory illustration of "
+        suffix: >-
+          bright plain white background, clear simplified structure, readable cut-away cross-section,
+          restrained matte materials in navy and grey with a single muted teal accent, soft even lighting,
+          consistent three-quarter view, flat vector look, minimal decoration, no text, no labels, no numbers
+        negative: >-
+          text, letters, numbers, labels, legend, color bar, scale bar, axis, watermark, photograph, glossy reflections,
+          dramatic lighting, lens flare, busy background, people, clutter
+        representations: [concept]
+        evidence: 설명용 생성 이미지. 수치·범례·치수는 그림에서 읽을 수 없고 계산 근거가 아니다
+      2:
+        prefix: "refined three-dimensional technical product render of "
+        suffix: >-
+          light neutral white studio background, precise three-dimensional structure with clear separate parts,
+          matte brushed metal and matte plastic materials in navy, grey and a single muted teal accent,
+          soft diffused lighting, gentle shadows, consistent three-quarter view, minimal decoration,
+          no text, no labels, no numbers
+        negative: >-
+          text, letters, numbers, labels, legend, color bar, scale bar, axis, watermark, flat vector, cartoon,
+          glossy reflections, chrome, dramatic lighting, lens flare, grey background, busy background, people, clutter
+        representations: [concept]
+        options:
+          cutaway: "cut-away cross-section showing the internal structure"
+        evidence: 설명용 생성 이미지. 수치·범례·치수는 그림에서 읽을 수 없고 계산 근거가 아니다. 치수·연결·지지·변형의 정확성은 이 스타일이 보장하지 않는다
+  cont-diagram:
+    label: ConT 설명 도식(단순한 선·단면·방향 표시)
+    current: 1
+    versions:
+      1:
+        prefix: "simple explanatory line diagram of "
+        suffix: >-
+          flat vector look, clean thin outlines, plain white background, a few flat colors in navy, grey and muted teal,
+          simple arrows for direction, orthographic or section view, no shading, no text, no labels, no numbers
+        negative: >-
+          text, letters, numbers, labels, legend, color bar, scale bar, axis, watermark, photograph, three-dimensional render,
+          glossy reflections, shadows, busy background, people, clutter
+        representations: [concept]
+        evidence: 설명용 도식 생성 이미지. 치수·수치·변형의 정확성은 보장하지 않는다
+  cont-vivid:
+    label: ConT 선명한 설명 이미지(밝은 배경·시안/블루·주황 강조)
+    current: 1
+    versions:
+      1:
+        prefix: "vivid clean three-dimensional technical illustration of "
+        suffix: >-
+          bright white studio background, precise structure with clear separate parts,
+          saturated cyan and blue materials with neutral light grey details and a single orange accent on the key part,
+          crisp soft lighting, gentle shadows, consistent three-quarter view, high clarity, minimal decoration,
+          no text, no labels, no numbers
+        negative: >-
+          text, letters, numbers, labels, legend, color bar, scale bar, axis, watermark, flat vector, cartoon,
+          glossy reflections, chrome, neon glow, dramatic lighting, lens flare, dark background, busy background, people, clutter
+        representations: [concept]
+        options:
+          cutaway: "cut-away cross-section showing the internal structure"
+        evidence: 설명용 생성 이미지(색·강조는 보기용). 색은 온도·응력 같은 값을 뜻하지 않고 수치·범례·치수는 그림에서 읽을 수 없으며 계산 근거가 아니다. cont-clean@2와 별도 스타일이며 실제 SDXL에서의 모양은 아직 확인하지 않았다

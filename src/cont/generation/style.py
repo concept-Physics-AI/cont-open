@@ -58,8 +58,23 @@ def _one_line(v: Any) -> str:
     return " ".join(str(v).split())
 
 
+def _resolve(cfg: dict[str, Any], sid: str, version: int | None) -> tuple[dict[str, Any], int]:
+    """스타일 항목에서 버전 하나를 고른다. version을 안 주면 current. 옛 평면 모양(version 키 하나)도 읽는다."""
+    s = cfg["styles"][sid]
+    if "versions" not in s:
+        v = int(s.get("version", 1))
+        if version not in (None, v):
+            raise StyleError(f"style {sid}: version {version} not defined (only {v})")
+        return s, v
+    vs = {int(k): x for k, x in s["versions"].items()}
+    v = int(version if version is not None else s["current"])
+    if v not in vs:
+        raise StyleError(f"style {sid}: version {v} not defined (known: {sorted(vs)})")
+    return {**{k: x for k, x in s.items() if k not in ("versions", "current")}, **vs[v]}, v
+
+
 def compose_style(prompt: str, negative: str = "", style_id: str | None = None, representation: str = "concept",
-                  config_dir: Path | None = None) -> StyledPrompt:
+                  config_dir: Path | None = None, version: int | None = None, options: tuple[str, ...] = ()) -> StyledPrompt:
     if representation not in REPRESENTATIONS:
         raise StyleError(f"representation={representation!r}: need one of {REPRESENTATIONS}")
     if representation != "concept":
@@ -71,18 +86,25 @@ def compose_style(prompt: str, negative: str = "", style_id: str | None = None, 
     sid = style_id or cfg["default"]
     if not sid or sid not in cfg["styles"]:
         raise StyleError(f"style '{sid}' not in config/generation/styles*.yaml (known: {sorted(cfg['styles'])})")
-    s = cfg["styles"][sid]
+    s, ver = _resolve(cfg, sid, version)
     if representation not in (s.get("representations") or ()):
         raise StyleError(f"style {sid} does not cover representation {representation}")
     base = prompt.strip().rstrip(".")
-    final = _one_line(f"{s['prefix']}{base}, {s['suffix']}")
+    opts = s.get("options") or {}
+    unknown = [o for o in options if o not in opts]
+    if unknown:
+        raise StyleError(f"style {sid}@{ver}: option {unknown} not defined (known: {sorted(opts)})")
+    extra = "".join(f", {opts[o]}" for o in options)
+    final = _one_line(f"{s['prefix']}{base}{extra}, {s['suffix']}")
     neg = ", ".join(x for x in (negative.strip().rstrip(","), _one_line(s["negative"])) if x)
-    fp = hashlib.sha256(json.dumps({k: _one_line(s[k]) for k in ("prefix", "suffix", "negative")}, sort_keys=True,
+    fp = hashlib.sha256(json.dumps({k: _one_line(s[k]) for k in ("prefix", "suffix", "negative")}
+                                   | ({"options": {k: _one_line(v) for k, v in sorted(opts.items())}} if opts else {}), sort_keys=True,
                                    ensure_ascii=False).encode("utf-8")).hexdigest()[:12]
-    return StyledPrompt(final, neg, f"{sid}@{s['version']}", base, negative, representation, _one_line(s.get("evidence", "")), fp)
+    return StyledPrompt(final, neg, f"{sid}@{ver}", base, negative, representation, _one_line(s.get("evidence", "")), fp)
 
 
-def apply_style(request: ImageRequest, style_id: str | None = None, config_dir: Path | None = None) -> tuple[ImageRequest, StyledPrompt]:
+def apply_style(request: ImageRequest, style_id: str | None = None, config_dir: Path | None = None,
+                version: int | None = None, options: tuple[str, ...] = ()) -> tuple[ImageRequest, StyledPrompt]:
     """요청의 프롬프트·부정 프롬프트에 스타일을 입히고 request.style에 ID@버전을 넣은 새 요청을 돌려준다. 원 요청은 바뀌지 않는다."""
-    sp = compose_style(request.prompt, request.negative_prompt, style_id, "concept", config_dir)
+    sp = compose_style(request.prompt, request.negative_prompt, style_id, "concept", config_dir, version, options)
     return replace(request, prompt=sp.prompt, negative_prompt=sp.negative, style=sp.style), sp

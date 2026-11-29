@@ -17,7 +17,7 @@ import time
 import shutil
 import threading
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Callable, Mapping
 
@@ -26,6 +26,9 @@ from cont.dialogue.studio_jobs import Cancelled, NoJob
 from cont.generation import GenerationCancelled, GenerationError, ImageRequest, apply_style
 from cont.dialogue.studio_flux import FluxError, FluxPoints
 from cont.objspec import ObjectSpec, ObjectSpecError, ViewState, hybrid_bonding_stack
+from cont.dialogue import studio_structure as sst
+from cont.structure import StructureError, View as StructView, beam_deflection, render_scene as render_structure, from_dict as structure_from_dict
+from cont.world import Condition, WorldSpec, next_target_id, world_from_structure
 
 FILE = "studio_chat.json"
 BACKUP_V1 = "studio_chat.schema1.json"       # 옛 형식(최근 400턴만 남던 파일)의 원본. 새 형식으로 바꾸기 전에 그대로 복사해 둔다
@@ -37,12 +40,15 @@ DEFAULT_PROJECT = ("prj-001", "기본 프로젝트")
 IMAGE_DIR = "images"
 SCENE_DIR = "scenes"
 SCENE_ID = re.compile(r"^scn-\d{3,}-[0-9a-f]{12}$")
+STRUCT_DIR = "structures"
+STRUCT_ID = re.compile(r"^str-\d{3,}-[0-9a-f]{12}$")
 # 대화로 만들 수 있는 장면 템플릿. 치수는 설명용 값이다(실측·계산 아님). 새 템플릿은 여기에만 추가한다.
 SCENE_TEMPLATES: dict[str, tuple[str, Any]] = {"hybrid_bonding_stack": ("하이브리드 본딩 층 구조(설명용)", hybrid_bonding_stack)}
 SCENE_NOTE = "이 장면은 설명용 템플릿이며 치수·움직임은 계산·측정 결과가 아닙니다. 재생 시간은 물리 시간이 아닙니다."
 MAX_IMAGE_PROMPT = 600
 LABEL_NOTE = 60
 IMAGE_ID = re.compile(r"^img-\d{3,}-[0-9a-f]{12}$")
+STRUCTURE_NOTE = "이 그림은 구조 명세에서 코드가 그린 2D 단면이며 생성 모델이 그린 이미지가 아닙니다. 계산·측정 결과가 아닙니다."
 IMAGE_NOTE = "이 그림은 설명을 돕는 표현이며 물리 계산·측정 결과가 아닙니다."
 FAKE_NOTE = "※ 가짜 생성기가 만든 자리표시 그림입니다. 실제 이미지 생성이 아닙니다."
 
@@ -50,8 +56,9 @@ FAKE_NOTE = "※ 가짜 생성기가 만든 자리표시 그림입니다. 실제
 CAPABILITIES: tuple[tuple[str, str, str], ...] = (
     ("대화·일반 설명", "연결됨", "인사, 개념·원리 설명, 후속 질문. 이 대화의 숫자는 계산·측정 결과가 아니다"),
     ("장면(3D·4D) 보기", "일부", "요청하면 설명용 층 구조 장면을 만들어 결과 카드로 보여 주고, 크게 열어 회전·확대·부품 선택·단계 재생(접근·정렬·접촉)을 할 수 있다. 장면 수정·치수 편집(CAD)·물리 계산은 이 화면에 연결되지 않았다"),
+    ("구조 단면(컵·관·보)", "연결됨", "요청하면 컵·관·보를 구조 명세에서 2D 단면으로 그려 결과 카드로 보여 주고, 크게 열어 볼 수 있다. 치수를 말로 고치면 같은 대상의 새 version이 생기고 이전 version은 남는다. 3D·회전·재생은 이 결과에 연결되지 않았다. 계산은 보 처짐(양 끝 단순 지지·집중하중 하나)만 지원하고 관 압력·컵 냉각 수치는 지원하지 않는다"),
     ("이미지 만들기", "연결 전", "이 화면에는 연결되지 않았다"),                        # 생성기가 있으면 _capabilities()가 바꾼다
-    ("물리 계산·그래프", "연결 전", "계산 도구가 연결되지 않아 온도·응력·변형 같은 수치를 계산해 줄 수 없다"),
+    ("물리 계산·그래프", "연결 전", "온도·응력·압력·냉각 같은 물리 수치를 계산해 주는 도구는 연결되지 않았다. 단 하나의 예외는 위 '구조 단면' 항목의 보 처짐 계산(양 끝 단순 지지·집중하중 하나)이며, 사용자가 보 처짐 계산을 요청하면 거절하지 말고 구조 계산 JSON을 출력한다"),
     ("프로젝트 저장", "일부", "대화·이미지·장면을 한도 없이 저장하고 다시 열면 복원한다. 프로젝트를 나누고, 장면 보기를 새 version으로 저장하며, 검토 지점에서 이어 할 수 있다. 이미지 수정 version·그래프·대상(subject) 관리는 아직 없다"),
 )
 
@@ -102,7 +109,7 @@ class StudioTurn:
 
     @classmethod
     def from_dict(cls, d: Mapping[str, Any]) -> "StudioTurn":
-        if not isinstance(d, Mapping) or d.get("kind") not in ("chat", "refused", "image", "scene") or not isinstance(d.get("text"), str) or not isinstance(d.get("reply"), str):
+        if not isinstance(d, Mapping) or d.get("kind") not in ("chat", "refused", "image", "scene", "structure") or not isinstance(d.get("text"), str) or not isinstance(d.get("reply"), str):
             raise StudioChatError("대화 기록 항목의 모양이 맞지 않습니다")
         data = d.get("data")
         seq, prev = d.get("seq", 0), d.get("prev", 0)
@@ -283,9 +290,11 @@ class StudioSession:
     def _messages(self, text: str) -> list[Any]:
         with self._lock:
             history = [(t.text, t.reply + (f"\n(요청 묘사: {t.data['image'].get('prompt', '')})" if t.kind == "image" else
-                                              f"\n(만든 장면: {t.data['scene'].get('name', '')}, 설명용)" if t.kind == "scene" else ""))
-                       for t in self.chain() if t.kind in ("chat", "image", "scene")]                                 # 지금 흐름의 턴만, 거절된 턴은 문맥에 넣지 않는다
-        return build_messages(SYSTEM_PROMPT + (IMAGE_RULE if self.generator is not None else "") + SCENE_RULE, _capability_text(self.generator), history, text, self.limits)
+                                              f"\n(만든 장면: {t.data['scene'].get('name', '')}, 설명용)" if t.kind == "scene" else
+                                              f"\n(만든 구조: {t.data['structure'].get('target_id', '')} {t.data['structure'].get('name', '')} version {t.data['structure'].get('version', 1)})" if t.kind == "structure" else ""))
+                       for t in self.chain() if t.kind in ("chat", "image", "scene", "structure")]                                 # 지금 흐름의 턴만, 거절된 턴은 문맥에 넣지 않는다
+        return build_messages(SYSTEM_PROMPT + (IMAGE_RULE if self.generator is not None else "") + SCENE_RULE + sst.STRUCT_RULE,
+                              _capability_text(self.generator) + self._targets_text(), history, text, self.limits)
 
     def _append(self, t: StudioTurn) -> StudioTurn:
         with self._lock:
@@ -327,6 +336,12 @@ class StudioSession:
         tm["llm_s"] = round(time.perf_counter() - t0, 3)
         if job.cancelled():
             raise Cancelled()
+        try:
+            sreq = sst.parse_structure_request(raw)
+        except sst.StructureRequestError as e:
+            return self._end(StudioTurn(text, "refused", f"구조 요청 형식이 맞지 않아 만들지 않았습니다: {e}"), job)
+        if sreq is not None:
+            return self._run_structure(text, sreq, job, tm)
         try:
             tpl = parse_scene_request(raw)
         except ValueError as e:
@@ -434,6 +449,251 @@ class StudioSession:
         reply = f"이미지를 만들었습니다({res.model}, seed {res.seed}). " + IMAGE_NOTE + ("" if res.real else "\n" + FAKE_NOTE)
         return self._append(StudioTurn(text, "image", reply, {"image": rec}))
 
+
+    # --- 구조(컵·관·보) ---
+    def _chain_structure_heads(self) -> dict[str, dict[str, Any]]:
+        """지금 흐름에서 대상(target_id)별 가장 새 구조 결과 기록. 다른 갈래의 결과는 이 흐름의 대상이 아니다."""
+        out: dict[str, dict[str, Any]] = {}
+        for t in self.chain():
+            if t.kind == "structure" and isinstance(t.data.get("structure"), Mapping):
+                r = t.data["structure"]
+                out[r["target_id"]] = self._norm(r, "structure", t.seq)
+        return out
+
+    def _targets_text(self) -> str:
+        heads = self._chain_structure_heads()
+        if not heads:
+            return "\n현재 구조 대상: 없음"
+        last = max(heads.values(), key=lambda r: r["turn"])["target_id"]
+        lines = [f"- {tid} ({sst.KINDS[r['structure_kind']]}, 이름 {r['name']}, version {r['version']}{', 가장 최근' if tid == last else ''}): "
+                 + ", ".join(f"{k}={v:g}" for k, v in (r.get('params') or {}).items() if v is not None) for tid, r in sorted(heads.items())]
+        return "\n현재 구조 대상(길이 mm):\n" + "\n".join(lines)
+
+    def _next_structure_no(self) -> int:
+        with self._lock:
+            nums = [int(m.group(1)) for t in self.turns if t.kind == "structure" and (m := re.match(r"str-(\d+)-", str(t.data.get("structure", {}).get("id", ""))))]
+        return 1 + max(nums, default=0)
+
+    def _all_target_ids(self) -> list[str]:
+        with self._lock:
+            return [t.data["structure"]["target_id"] for t in self.turns if t.kind == "structure" and isinstance(t.data.get("structure"), Mapping)]
+
+    def _grounding_text(self, text: str) -> str:
+        """숫자 근거로 쓰는 사용자 말: 이번 문장과, 이어지는 흐름에서 사용자가 직전에 한 말 두 번. 되물은 뒤 '관 1이야'처럼 짧게 답해도 앞서 말한 값은 인정한다(LLM의 말은 근거가 아니다)."""
+        prev = [t.text for t in self.chain()[-2:] if t.text]
+        return " ".join(prev + [text])
+
+    _RECENT = ("방금", "아까", "최근", "마지막", "latest")
+    _ORD = {1: ("첫", "1번", "하나째"), 2: ("두번째", "두 번째", "둘째", "2번"), 3: ("세번째", "세 번째", "셋째", "3번")}
+
+    def _user_named(self, rec: Mapping[str, Any], tid: str, text: str) -> bool:
+        """사용자가 이 대상을 말로 가리켰는지: ID, 이름(공백 무시), 번호·순서 표현. LLM이 고른 대상은 근거가 아니다."""
+        flat = text.replace(" ", "")
+        if tid in text or str(rec.get("name", "")).replace(" ", "") in flat:
+            return True
+        m = re.search(r"(\d+)$", str(rec.get("name", "")))
+        return bool(m) and any(w.replace(" ", "") in flat for w in self._ORD.get(int(m.group(1)), (f"{m.group(1)}번",)))
+
+    def _resolve_target(self, req: Mapping[str, Any], text: str = "") -> tuple[dict[str, Any] | None, str]:
+        """요청의 대상을 현재 흐름의 대상 하나로 정한다. (기록, "") 또는 (None, 되묻는/거절하는 문장)."""
+        heads = self._chain_structure_heads()
+        kind, tid = req.get("kind"), req.get("target")
+        pool = {k: v for k, v in heads.items() if kind is None or v["structure_kind"] == kind}
+        opts = "; ".join(f"{k}({r['name']}, version {r['version']})" for k, r in sorted(pool.items()))
+        ask_msg = f"어느 {sst.KINDS[kind] if kind else '구조'}인가요? 지금 있는 것: {opts}. 대상을 알려 주세요(예: 가장 최근 것, 또는 이름)."
+        if tid == "latest":
+            if not pool:
+                return None, "고칠 구조가 아직 없습니다. 먼저 만들어 달라고 해 주세요."
+            if len(pool) > 1 and not any(w in text for w in self._RECENT):
+                return None, ask_msg                                    # 같은 종류가 둘 이상인데 사용자가 '방금·최근' 같은 말을 하지 않았다
+            return max(pool.values(), key=lambda r: r["turn"]), ""
+        if tid:
+            if tid not in heads:
+                return None, f"'{tid}'라는 대상이 이 대화에 없습니다(있는 것: {', '.join(sorted(heads)) or '없음'})."
+            if kind is not None and heads[tid]["structure_kind"] != kind:
+                return None, f"{tid}는 {sst.KINDS[heads[tid]['structure_kind']]}이라 {sst.KINDS[kind]} 요청을 적용하지 않았습니다."
+            if len(pool) > 1 and heads[tid]["structure_kind"] == kind and not self._user_named(heads[tid], tid, text):
+                return None, ask_msg                                    # LLM이 고른 대상을 사용자가 말하지 않았다
+            return heads[tid], ""
+        if not pool:
+            return None, ("이 대화에는 만든 " + (sst.KINDS[kind] if kind else "구조") + "가 없습니다. 먼저 만들어 달라고 해 주세요.")
+        if len(pool) == 1:
+            return next(iter(pool.values())), ""
+        return None, ask_msg
+
+    def _structure_body(self, iid: str) -> tuple[dict[str, Any], dict[str, Any]] | None:
+        """기록에 있는 구조의 (기록, 파일 내용). 파일이 없거나 기록된 해시와 다르면 None(다른 결과로 대체하지 않는다)."""
+        if self.root is None or not STRUCT_ID.match(iid or ""):
+            return None
+        rec = self._lookup(iid, "structure")
+        p = self.root / STRUCT_DIR / (iid + ".json")
+        if rec is None or not p.is_file():
+            return None
+        raw = p.read_text(encoding="utf-8")
+        if hashlib.sha256(raw.encode("utf-8")).hexdigest() != rec.get("sha256"):
+            return None
+        try:
+            return dict(rec), json.loads(raw)
+        except ValueError:
+            return None
+
+    def structure_record(self, iid: str) -> dict[str, Any] | None:
+        got = self._structure_body(iid)
+        return self.result(iid) if got else None
+
+    def structure_svg(self, iid: str, scale: float | None = None) -> tuple[str, dict[str, Any]] | None:
+        """저장된 명세에서 단면 SVG를 그린다(생성 모델 없음). 계산 결과는 그 구조 version으로 계산된 것일 때만 붙는다. (svg, 출처 기록)."""
+        got = self._structure_body(iid)
+        if got is None:
+            return None
+        try:
+            spec = structure_from_dict(got[1]["spec"])
+            sc = render_structure(spec, got[1].get("calc"), view=StructView(deform_scale=scale if scale is not None else (got[1].get("view") or {}).get("deform_scale")))
+        except (StructureError, ValueError, KeyError, TypeError):
+            return None
+        return sc.svg, sc.provenance
+
+    def structure_compare(self, iid: str) -> dict[str, Any] | None:
+        """이 version과 부모 version의 값 차이. 부모가 없으면 None."""
+        got = self._structure_body(iid)
+        if got is None or not got[0].get("parent"):
+            return None
+        par = self._structure_body(got[0]["parent"])
+        if par is None:
+            return None
+        return {"a": {"id": par[0]["id"], "version": par[0]["version"]}, "b": {"id": got[0]["id"], "version": got[0]["version"]},
+                "changes": sst.diff_params(par[0].get("params") or {}, got[0].get("params") or {}),
+                "calc_before": par[0].get("calc"), "calc_after": got[0].get("calc")}
+
+    def _store_structure(self, text: str, spec: Any, world: WorldSpec, calc: dict[str, Any] | None, parent: Mapping[str, Any] | None,
+                         target_id: str, note: str, reply: str, job: Any, tm: dict[str, float]) -> StudioTurn:
+        body = {"schema": 1, "project": self.project_id, "target_id": target_id, "spec": spec.to_dict(), "world": world.to_dict(), "calc": calc, "view": {"deform_scale": None}}
+        canon = json.dumps(body, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        sha = hashlib.sha256(canon.encode("utf-8")).hexdigest()
+        if not job.begin_commit():
+            raise Cancelled()
+        job.phase("saving")
+        with self._lock:
+            iid = f"str-{self._next_structure_no():03d}-{sha[:12]}"
+            same_root = [r for r in self._all_results() if parent is not None and r["root"] == parent["root"]]
+            ver = 1 + max((r["version"] for r in same_root), default=0)
+        saved = False
+        if self.root is not None:
+            d = self.root / STRUCT_DIR
+            try:
+                d.mkdir(parents=True, exist_ok=True)
+                tmp = d / (iid + ".json.tmp")
+                tmp.write_text(canon, encoding="utf-8")
+                os.replace(tmp, d / (iid + ".json"))
+                saved = True
+            except OSError as e:
+                return self._append(StudioTurn(text, "refused", f"구조 파일을 저장하지 못했습니다({type(e).__name__}). 결과를 대화에 넣지 않았습니다."))
+        cs = None
+        if calc and calc.get("supported"):
+            cs = {"state": "computed", "source": calc["source"], "max_deflection_mm": calc["max_deflection_mm"], "max_at_x_mm": calc["max_at_x_mm"],
+                  "deflection_at_load_mm": calc["deflection_at_load_mm"], "inputs": calc["inputs"], "unit": calc["unit"], "assumptions": calc.get("assumptions", [])}
+        rec = {"id": iid, "kind": "structure", "name": spec.name, "structure_kind": spec.kind, "target_id": target_id, "structure_version": spec.version, "world_version": world.version,
+               "sha256": sha, "saved": saved, "dimension_status": spec.dimension_status, "origin": "structure_spec", "real": False, "capabilities": ["확대"], "editable": True,
+               "renderer": "cont.structure.render@2", "generator": "none", "params": sst.spec_params(spec), "calc": cs, "change_note": note,
+               "version": ver, "parent": parent["id"] if parent is not None else None, "root": parent["root"] if parent is not None else iid, "timings": dict(tm)}
+        return self._append(StudioTurn(text, "structure", reply, {"structure": rec}))
+
+    def _run_structure(self, text: str, req: Mapping[str, Any], job: Any, tm: dict[str, float]) -> StudioTurn:
+        t0 = time.perf_counter()
+        op, kind = req["op"], req.get("kind")
+        chat = lambda msg: self._end(StudioTurn(text, "chat", msg, {"structure_note": op}), job)
+        try:
+            if op == "create":
+                kept, dropped = sst.ground(req["params"], self._grounding_text(text))                         # 사용자 문장에 없는 숫자는 쓰지 않는다
+                spec = sst.build_spec(kind, kept, req.get("name") or None)
+                if kept:
+                    spec = replace(spec, dimension_status="user_input")
+                if not req.get("name"):
+                    n = 1 + sum(1 for tid in set(self._all_target_ids()) if tid.startswith(f"target.{kind}."))
+                    spec = replace(spec, name=f"{sst.KINDS[kind]} {n}")
+                tid = next_target_id(kind, self._all_target_ids())
+                world = world_from_structure(f"world.{tid.split('target.', 1)[1]}", spec, sst.PHENOMENON[kind], (), "none", tid)
+                render_structure(spec)                                                   # 그릴 수 있는지 먼저 확인(생성 모델은 쓰지 않는다)
+                tm["structure_s"] = round(time.perf_counter() - t0, 4)
+                note = "설명용 기본값으로" if spec.dimension_status == "illustrative" else "말씀하신 치수와 나머지는 설명용 기본값으로"
+                extra = (f" 말씀하지 않은 값 {', '.join(sst.LABELS[k] for k in dropped)}은(는) 쓰지 않고 기본값을 두었습니다." if dropped else "")
+                return self._store_structure(text, spec, world, None, None, tid, "처음 만듦",
+                                             f"{spec.name}의 구조 단면을 만들었습니다({note}).{extra} " + STRUCTURE_NOTE, job, tm)
+            head, ask = self._resolve_target(req, text)
+            if head is None:
+                return chat(ask)
+            got = self._structure_body(head["id"])
+            if got is None:
+                return chat("그 구조의 저장 파일을 확인하지 못해 수정하지 않았습니다(파일이 없거나 바뀌었습니다).")
+            spec = structure_from_dict(got[1]["spec"])
+            old_world = WorldSpec.from_dict(got[1]["world"])
+            if op == "modify":
+                changes, bad = sst.ground(req["changes"], self._grounding_text(text))
+                if bad:
+                    return chat(f"{', '.join(sst.LABELS[k] for k in bad)}을(를) 어떤 값으로 바꿀지 문장에서 확인하지 못해 고치지 않았습니다. 바꿀 값을 숫자로 알려 주세요(비율로 말씀하셔도 됩니다).")
+                new = sst.apply_changes(spec, changes, req["scale"])
+                diffs = sst.diff_params(sst.spec_params(spec), sst.spec_params(new))
+                if not diffs:                                                              # 값이 같으면(치수 출처 표시만 달라도) 새 version을 만들지 않는다
+                    return chat(f"{spec.name}의 값이 이미 같아서 새 version을 만들지 않았습니다.")
+                world = replace(old_world, parent_version=old_world.version, targets=(replace(old_world.targets[0], name=new.name, structure=replace(old_world.targets[0].structure, version=new.version)),))
+                tm["structure_s"] = round(time.perf_counter() - t0, 4)
+                render_structure(new)
+                chg = ", ".join(f"{d['label']} {d['before']:g}→{d['after']:g}" for d in diffs)
+                return self._store_structure(text, new, world, None, head, head["target_id"], f"수정: {chg}",
+                                             f"{spec.name}을 고쳐 version {head['version'] + 1}로 저장했습니다. 바뀐 값: {chg}. 이전 version {head['version']}은 그대로 있고 '이전 버전'으로 표시됩니다. "
+                                             "계산 결과가 있었다면 이 구조에는 다시 계산하기 전까지 붙지 않습니다.", job, tm)
+            # calculate
+            if spec.kind != "beam":
+                return chat(f"{sst.KINDS[spec.kind]}의 수치 계산(압력·냉각 등)은 아직 지원하지 않습니다. 지금 계산할 수 있는 것은 보 처짐(양 끝 단순 지지·집중하중 하나)뿐입니다. "
+                            f"{spec.name}의 구조 단면은 이미 보여 드릴 수 있고, 치수를 말씀해 주시면 고칠 수 있습니다.")
+            raw = dict(req["conditions"])
+            if isinstance(raw.get("material"), str):                       # LLM이 재질 이름을 조건 안에 넣은 경우
+                if not req.get("material"):
+                    req = {**req, "material": raw["material"]}
+                raw.pop("material")
+            cond, bad = sst.ground(raw, self._grounding_text(text))
+            bad.pop("youngs_modulus_mpa", None)                          # 탄성계수 숫자를 LLM이 채운 것은 쓰지 않는다. 재질 이름(material)이나 사용자가 말한 값만 쓴다
+            if bad:
+                return chat(f"조건 {', '.join(bad)}의 값을 문장에서 확인하지 못해 계산하지 않았습니다. 값을 직접 알려 주세요.")
+            allowed = {"load_n", "youngs_modulus_mpa", "load_at"}
+            if set(cond) - allowed:
+                return chat(f"보 계산에 쓰는 조건은 하중(load_n), 탄성계수(youngs_modulus_mpa), 하중 위치(load_at)입니다. 모르는 조건 {sorted(set(cond) - allowed)}는 쓰지 않았습니다.")
+            ch = {k: v for k, v in cond.items() if k in ("load_n", "load_at")}
+            new = sst.apply_changes(spec, ch, {}) if ch else spec
+            load = new.loads[0].magnitude
+            E, E_src, assumptions = None, "", []
+            if "youngs_modulus_mpa" in cond:
+                E, E_src = sst._num("youngs_modulus_mpa", cond["youngs_modulus_mpa"]), "user_input"
+            elif req.get("material"):
+                E, label = sst.material_modulus(req["material"])
+                E_src = "illustrative"
+                assumptions.append(f"탄성계수는 재질 '{label}'의 기본 가정값 {E:g} MPa(대표값, 실제 재질 시험값 아님)")
+            else:
+                prev = next((c for c in old_world.conditions if c.id == "cond.youngs_modulus"), None)
+                if prev is not None:
+                    E, E_src = float(prev.value), prev.status
+            missing = [n for n, v in (("하중(N)", load), ("탄성계수(MPa) 또는 재질", E)) if v is None]
+            if missing:
+                return chat("계산하려면 조건이 더 필요합니다: " + ", ".join(missing) + ". 알려 주시면 계산합니다(보는 양 끝 단순 지지·집중하중 하나로 계산하며, 값을 임의로 정하지 않습니다).")
+            calc = beam_deflection(new, E)
+            if not calc.get("supported"):
+                return chat(f"이 보는 계산하지 못했습니다: {calc['reason']}.")
+            calc["assumptions"] = assumptions
+            conds = (Condition("cond.load", float(load), "N", "user_input"), Condition("cond.youngs_modulus", float(E), "MPa", E_src))
+            ph = replace(old_world.phenomena[0], conditions=("cond.load", "cond.youngs_modulus"))
+            world = replace(old_world, parent_version=old_world.version, conditions=conds, phenomena=(ph,),
+                            targets=(replace(old_world.targets[0], structure=replace(old_world.targets[0].structure, version=new.version)),))
+            if head.get("calc") and head["calc"].get("inputs") == calc["inputs"]:
+                return chat("같은 조건으로 이미 계산해 두었습니다. 새 version을 만들지 않았습니다.")
+            tm["structure_s"] = round(time.perf_counter() - t0, 4)
+            render_structure(new, calc)
+            reply = (f"{spec.name}의 처짐을 계산했습니다(version {head['version'] + 1}). 최대 처짐 {calc['max_deflection_mm']:.4g} mm(위치 {calc['max_at_x_mm']:.4g} mm), "
+                     f"하중 {load:g} N, 탄성계수 {E:g} MPa. 계산기는 양 끝 단순 지지·집중하중 하나·선형 탄성(오일러-베르누이 해석해)이며 단면 치수는 입력값입니다. "
+                     + ("".join(a + ". " for a in assumptions)) + "그림의 변형은 보기 좋게 확대해 그렸고 배율이 그림에 적혀 있습니다.")
+            return self._store_structure(text, new, world, calc, head, head["target_id"], "처짐 계산", reply, job, tm)
+        except (sst.StructureRequestError, StructureError, ValueError) as e:
+            return self._end(StudioTurn(text, "refused", f"구조 요청을 처리하지 못했습니다: {str(e)[:200]}"), job)
+
     # --- 장면 ---
     def _next_scene_no(self) -> int:
         with self._lock:
@@ -516,13 +776,13 @@ class StudioSession:
     def _all_results(self) -> list[dict[str, Any]]:
         """모든 갈래의 결과를 만든 순서로. 대화에서 보이지 않는 다른 갈래의 결과도 지우지 않는다."""
         with self._lock:
-            return [self._norm(t.data["image"], "image", t.seq) if t.kind == "image" else self._norm(t.data["scene"], "scene", t.seq)
-                    for t in self.turns if t.kind in ("image", "scene") and isinstance(t.data.get("image" if t.kind == "image" else "scene"), Mapping)]
+            return [self._norm(t.data[t.kind], t.kind, t.seq) for t in self.turns if t.kind in ("image", "scene", "structure") and isinstance(t.data.get(t.kind), Mapping)]
 
     def _file_of(self, rec: Mapping[str, Any]) -> Path | None:
         if self.root is None:
             return None
-        return self.root / (IMAGE_DIR if rec["kind"] == "image" else SCENE_DIR) / (rec["id"] + (".png" if rec["kind"] == "image" else ".json"))
+        d = {"image": IMAGE_DIR, "scene": SCENE_DIR, "structure": STRUCT_DIR}[rec["kind"]]
+        return self.root / d / (rec["id"] + (".png" if rec["kind"] == "image" else ".json"))
 
     def _status(self, rec: Mapping[str, Any]) -> str:
         """ok | missing | changed | unsaved. 파일을 기록된 해시와 대조한다(바뀐 파일을 같은 결과로 내주지 않는다)."""
@@ -541,7 +801,7 @@ class StudioSession:
         out: list[dict[str, Any]] = []
         if self.root is None:
             return out
-        for kind, d, ext, rx in (("image", IMAGE_DIR, ".png", IMAGE_ID), ("scene", SCENE_DIR, ".json", SCENE_ID)):
+        for kind, d, ext, rx in (("image", IMAGE_DIR, ".png", IMAGE_ID), ("scene", SCENE_DIR, ".json", SCENE_ID), ("structure", STRUCT_DIR, ".json", STRUCT_ID)):
             try:
                 names = sorted(os.listdir(self.root / d))
             except OSError:
@@ -566,6 +826,15 @@ class StudioSession:
                                     "spec_version": body.get("spec", {}).get("version", "")})
                     except (ValueError, AttributeError):
                         continue
+                elif kind == "structure":
+                    try:
+                        body = json.loads(raw.decode("utf-8"))
+                        sp = structure_from_dict(body["spec"])
+                        rec.update({"name": sp.name, "structure_kind": sp.kind, "target_id": body["target_id"], "structure_version": sp.version,
+                                    "world_version": WorldSpec.from_dict(body["world"]).version, "origin": "structure_spec", "real": False, "capabilities": ["확대"], "editable": True,
+                                    "dimension_status": sp.dimension_status, "params": sst.spec_params(sp), "calc": None})
+                    except (ValueError, KeyError, TypeError, AttributeError):
+                        continue
                 else:
                     rec.update({"model": "기록 없음(복구됨)", "seed": None, "prompt": "(요청 기록 없음)", "real": False, "width": None, "height": None})
                 out.append(rec)
@@ -582,6 +851,8 @@ class StudioSession:
         heads = set(self._heads(recs).values())
         for r in page:
             r["status"], r["latest"] = self._status(r), r["id"] in heads
+            if r["kind"] == "structure":
+                r["stale"] = not r["latest"]               # 같은 대상의 더 새 version이 있다: 이 결과는 현재 구조·조건과 맞지 않는다(보존만 한다)
         return {"total": len(recs), "offset": offset, "results": page, "project": self.project_id}
 
     def result(self, iid: str) -> dict[str, Any] | None:
@@ -591,6 +862,10 @@ class StudioSession:
         r = next((x for x in recs if x["id"] == iid), None)
         if r is not None:
             r["status"] = self._status(r)
+            if r["kind"] == "structure":
+                heads = set(self._heads(recs).values())
+                r["latest"] = r["id"] in heads
+                r["stale"] = not r["latest"]
         return r
 
     def versions(self, iid: str) -> list[dict[str, Any]] | None:
@@ -667,6 +942,10 @@ class StudioSession:
         if rec["kind"] == "scene":
             return ({"kind": "scene", "name": rec.get("name"), "template": rec.get("template"), "spec_version": rec.get("spec_version")},
                     {"result_id": rec["id"], "result_version": rec["version"], "dimension_status": rec.get("dimension_status"), "origin": rec.get("origin"), "sha256": rec.get("sha256")})
+        if rec["kind"] == "structure":
+            return ({"kind": "structure", "name": rec.get("name"), "structure_kind": rec.get("structure_kind"), "target_id": rec.get("target_id"), "structure_version": rec.get("structure_version")},
+                    {"result_id": rec["id"], "result_version": rec["version"], "world_version": rec.get("world_version"), "params": rec.get("params"), "calc": rec.get("calc"),
+                     "dimension_status": rec.get("dimension_status"), "origin": rec.get("origin"), "sha256": rec.get("sha256")})
         return ({"kind": "image", "prompt": rec.get("prompt")},
                 {"result_id": rec["id"], "result_version": rec["version"], "model": rec.get("model"), "seed": rec.get("seed"), "width": rec.get("width"), "height": rec.get("height"), "sha256": rec.get("sha256")})
 
@@ -684,15 +963,21 @@ class StudioSession:
             if not isinstance(parts, list) or not all(isinstance(x, str) for x in parts) or len(parts) > 64:
                 raise StudioChatError("선택한 부품 목록의 형식이 맞지 않습니다")
             if parts:
-                if rec is None or rec["kind"] != "scene":
-                    raise StudioChatError("부품 선택은 장면 결과에서만 할 수 있습니다")
-                sv = self.scene_spec(rec["id"])
-                if sv is None:
-                    raise StudioChatError("선택한 장면 파일을 확인하지 못했습니다")
-                known = {p.id for p in sv[0].parts}
+                if rec is None or rec["kind"] not in ("scene", "structure"):
+                    raise StudioChatError("부품·영역 선택은 장면·구조 결과에서만 할 수 있습니다")
+                if rec["kind"] == "structure":
+                    st = self._structure_body(rec["id"])
+                    if st is None:
+                        raise StudioChatError("선택한 구조 파일을 확인하지 못했습니다")
+                    known = {r.id for r in structure_from_dict(st[1]["spec"]).regions()}
+                else:
+                    sv = self.scene_spec(rec["id"])
+                    if sv is None:
+                        raise StudioChatError("선택한 장면 파일을 확인하지 못했습니다")
+                    known = {p.id for p in sv[0].parts}
                 bad = [x for x in parts if x not in known]
                 if bad:
-                    raise StudioChatError(f"장면에 없는 부품입니다: {bad[0][:40]}")
+                    raise StudioChatError(f"결과에 없는 부품·영역입니다: {bad[0][:40]}")
             sel = {"result_id": rec["id"] if rec else None, "parts": list(parts)}
         cam: dict[str, Any] | None = None
         if camera:
