@@ -55,9 +55,11 @@ def parse_structure_request(raw: str) -> dict[str, Any] | None:
     if not t.startswith("{"):
         return None
     try:
-        obj = json.loads(t)
+        obj, end = json.JSONDecoder().raw_decode(t)            # 실제 LLM이 JSON을 두 줄 이상 내는 일이 있다(예: 생성 뒤에 요청하지 않은 계산). 첫 요청 하나만 쓴다
     except ValueError:
         return None
+    if t[end:].strip() and not t[end:].strip().startswith("{"):
+        return None                                            # JSON 뒤에 일반 문장이 붙은 것은 구조 요청으로 보지 않는다(기존 동작과 같다)
     if not isinstance(obj, Mapping) or "structure" not in obj:
         return None
     a = obj["structure"]

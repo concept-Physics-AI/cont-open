@@ -74,3 +74,13 @@ def test_create_fills_load_the_llm_omitted_only_when_one_force_number_is_in_the_
     assert b["params"]["load_n"] is None                                                               # 힘 숫자가 둘이면 고르지 않는다
     c = s.turn("길이 400mm 보를 5kN으로 만들어줘").data["structure"]
     assert c["params"]["load_n"] == 5000                                                               # kN은 N으로 환산(이미 있는 근거 규칙)
+
+
+def test_llm_output_with_two_json_lines_uses_only_the_first_request(tmp_path):
+    """실제 gpt-oss가 생성 JSON 뒤에 요청하지 않은 계산 JSON을 한 줄 더 낸 경우(노트북 8791 관찰). 원문 JSON을 대화창에 보이지 않고 첫 요청만 실행한다."""
+    two = J(op="create", kind="beam", params={"length": 400}) + "\n" + J(op="calculate", kind="beam", target="latest", conditions={"load_n": 1000})
+    s = sess(tmp_path, two)
+    t = s.turn("길이 400mm 보를 만들어줘")
+    assert t.kind == "structure" and t.data["structure"]["params"]["length"] == 400 and not t.data["structure"].get("calc")
+    from cont.dialogue import studio_structure as sst
+    assert sst.parse_structure_request('{"structure":{"op":"create","kind":"beam"}} 만들었어요') is None        # 뒤에 일반 문장이 붙으면 요청이 아니다
