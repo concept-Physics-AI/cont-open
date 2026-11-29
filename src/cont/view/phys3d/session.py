@@ -1,0 +1,96 @@
+"""Physics 화면 세션 저장·복원. 대화·형상 이력(구멍·형상 연산)·입력 출처·보기 상태를 JSON 파일로 남긴다.
+
+저장 위치는 환경 변수 CONT_PHYS3D_DATA(없으면 ~/.cont/phys3d). 저장소 안에는 쓰지 않는다.
+복원할 때는 저장된 형상을 CAD로 다시 만들어 유효성을 확인하고, 선택 대상이 새 형상에 아직 있는지 함께 알려 준다.
+없으면 재선택을 안내한다(면 번호만으로 이어 붙이지 않는다). 계산 결과 수치는 저장하지 않고 입력 조건으로 다시 계산한다.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import time
+from pathlib import Path
+from typing import Any
+
+SCHEMA = "cont.phys3d.session/0.1"
+MAX_BYTES = 400_000
+_ID = re.compile(r"^[a-z0-9-]{8,40}$")
+
+
+class SessionError(ValueError):
+    pass
+
+
+def data_dir() -> Path:
+    d = Path(os.environ.get("CONT_PHYS3D_DATA") or Path.home() / ".cont" / "phys3d") / "sessions"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def _path(sid: str) -> Path:
+    if not _ID.match(sid or ""):
+        raise SessionError("세션 ID 형식이 올바르지 않습니다")
+    return data_dir() / f"{sid}.json"
+
+
+def new_id(seed: str = "") -> str:
+    return hashlib.sha256(f"{time.time_ns()}{seed}{os.getpid()}".encode()).hexdigest()[:16]
+
+
+def save(state: dict[str, Any], sid: str | None = None) -> dict[str, Any]:
+    if not isinstance(state, dict) or state.get("kind") not in ("beam", "heat"):
+        raise SessionError("저장할 상태에 kind(beam|heat)가 필요합니다")
+    sid = sid or new_id()
+    body = {"schema": SCHEMA, "id": sid, "saved_at": time.strftime("%Y-%m-%dT%H:%M:%S"), "state": state}
+    raw = json.dumps(body, ensure_ascii=False)
+    if len(raw.encode()) > MAX_BYTES:
+        raise SessionError("저장 내용이 너무 큽니다")
+    p = _path(sid)
+    tmp = p.with_suffix(".tmp")
+    tmp.write_text(raw, encoding="utf-8")
+    tmp.replace(p)                                      # 쓰는 도중 중단돼도 이전 저장을 깨지 않는다
+    return {"id": sid, "bytes": len(raw.encode()), "sha256": hashlib.sha256(raw.encode()).hexdigest()}
+
+
+def load(sid: str) -> dict[str, Any]:
+    p = _path(sid)
+    if not p.exists():
+        raise SessionError("저장된 세션이 없습니다")
+    try:
+        body = json.loads(p.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as e:
+        raise SessionError(f"저장 파일이 손상되었습니다: {e}") from e
+    if body.get("schema") != SCHEMA:
+        raise SessionError(f"알 수 없는 세션 형식입니다: {body.get('schema')!r}")
+    st = body["state"]
+    st["restore_check"] = restore_check(st)
+    return body
+
+
+def restore_check(st: dict[str, Any]) -> dict[str, Any]:
+    """저장된 형상을 다시 만들어 보고, 선택했던 면 참조가 아직 있는지 확인한다."""
+    out: dict[str, Any] = {"shape": "해당 없음", "selection": "없음", "messages": []}
+    if st.get("kind") != "heat" or not (st.get("holes") or st.get("features")):
+        return out
+    from cont.view.phys3d import cad
+    p = st.get("params") or {}
+    p = p.get(st["kind"], p) if isinstance(p.get(st["kind"]), dict) else p      # 화면은 {beam:{…}, heat:{…}} 형태로 저장한다
+    try:
+        dims = {"lx": float(p["lx"]), "ly": float(p["ly"]), "thickness": float(p["thickness"])}
+        m = cad.build("plate", dims, st.get("holes") or [], st.get("features") or [])
+        out["shape"] = "유효"
+        out["version"] = m.version
+        out["volume_mm3"] = cad.validate(m)["volume_mm3"]
+    except Exception as e:
+        out["shape"] = "복원 실패"
+        out["messages"].append(f"저장된 형상을 다시 만들지 못했습니다: {e}. 기본 형상으로 시작합니다.")
+        return out
+    ref = (st.get("view") or {}).get("sel_ref")
+    if ref:
+        refs = {f["ref"] for f in cad.tessellate_cached(m)["faces"]}
+        out["selection"] = "유효" if ref in refs else "사라짐"
+        if ref not in refs:
+            out["messages"].append(f"저장 때 선택했던 대상({ref})이 현재 형상에 없습니다. 대상을 다시 선택해 주세요.")
+    return out

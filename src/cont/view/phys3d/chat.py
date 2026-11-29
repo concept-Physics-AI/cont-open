@@ -55,10 +55,11 @@ SYSTEM_PROMPT = (
     '{"op":"set","param":P,"value":숫자,"unit":단위} · {"op":"scale","param":P,"factor":숫자} · '
     '{"op":"hole","d":지름mm,"x":mm,"y":mm} (x,y 생략하면 판 가운데) · {"op":"edit_hole","index":구멍번호,"d":mm,"x":mm,"y":mm} · '
     '{"op":"ask","topic":"max_location|why_slow|evidence|result"} · {"op":"show","view":"section|compare|graph|struct|field"} · '
+    '{"op":"fillet","edges":[모서리참조],"r":mm} · {"op":"chamfer","edges":[모서리참조],"d":mm} · {"op":"pocket","d":mm,"x":mm,"y":mm,"depth":mm} (막힌 원형 포켓) · {"op":"step","side":"x0|x1","width":mm,"height":mm} (윗면 한쪽 끝 단차) · {"op":"edit_feature","index":연산번호,"r|d|depth|width|height":mm} · '
     '{"op":"compare_geometry"} (이전 형상과 비교) · {"op":"export_step"} · {"op":"compare_material","material":M} · {"op":"switch","kind":"beam|heat"} · '
     '{"op":"need","text":"되물을 한국어 한 문장"} · {"op":"unsupported","reason":"한국어 한 문장"}. '
     "허용 P: beam(load_n,length,width,depth,load_at,e_mpa) heat(t_init,t_edge,duration,lx,ly,thickness,nx,material). "
-    "구멍 좌표 x,y는 판 모서리에서 잰 mm, 판은 x=길이 방향 y=폭 방향이다. "
+    "구멍 좌표 x,y는 판 모서리에서 잰 mm, 판은 x=길이 방향 y=폭 방향이다. 모서리참조: vert.x0y0|vert.x1y0|vert.x0y1|vert.x1y1(세로 모서리), top.x0|x1|y0|y1, bottom.x0|x1|y0|y1. 모서리를 확정할 수 없으면 need. "
     "사용자가 말한 숫자·단위만 쓰고, 말하지 않은 값은 만들거나 추측하지 말고 need로 한 번만 묻는다. 이미 state에 확정된 값은 다시 묻지 않는다. "
     "'이 하중/이 구멍' 같은 지시어는 selection을 보고 대상을 정한다(구멍이 여러 개인데 selection이 없으면 need). "
     "숫자 계산 결과나 물리 설명은 쓰지 않는다. 응력·안전율·수명·진동·대류(공기 냉각)는 op=unsupported로 둔다."
@@ -98,6 +99,13 @@ def rules_parse(text: str, state: Mapping[str, Any]) -> list[dict[str, Any]]:
         return [{"op": "export_step"}]
     if re.search(r"이전\s*(형상|모양|도면|CAD)|전\s*형상|형상.{0,6}비교", t):
         return [{"op": "compare_geometry"}]
+    if re.search(r"필렛|라운드|둥글|모따기|챔퍼|포켓|단차|계단|홈을? ?(파|내)", t):
+        got = _feature_clause(t, state.get("selection") or {}, state)
+        return ([{"op": "switch", "kind": "heat"}] if kind != "heat" else []) + got
+    if (state.get("pending") or {}).get("op") in ("fillet", "chamfer", "pocket", "step", "edit_feature"):
+        got = _feature_clause(t, state.get("selection") or {}, state, state["pending"])
+        if got:
+            return got
     if re.search(r"(^|\s)판|열|온도|식|뜨거|차갑|가장자리", t) and "보" not in t.replace("보여", "").replace("보기", "").replace("보면", ""):
         want = "heat"
     elif re.search(r"보(를|가|의|는|에|\s|$)|처짐|휘|하중|지지|받치", t):
@@ -226,6 +234,89 @@ def _clause(c: str, kind: str, sel: Mapping[str, Any], state: Mapping[str, Any])
     return out
 
 
+_SIDE = {"왼쪽": "x0", "오른쪽": "x1", "앞": "y0", "뒤": "y1", "앞쪽": "y0", "뒤쪽": "y1"}
+
+
+def _edges_from_text(c: str, sel: Mapping[str, Any]) -> list[str] | None:
+    """말에서 모서리 참조를 읽는다. 확정할 수 없으면 None(되묻는다). 면 번호는 쓰지 않는다."""
+    corners = ["vert.x0y0", "vert.x1y0", "vert.x0y1", "vert.x1y1"]
+    if re.search(r"네 ?(개의 )?(모서리|꼭짓점|모퉁이)|세로 모서리|모서리 기둥|꼭짓점|모퉁이", c):
+        return corners
+    z = "bottom" if re.search(r"아랫면|아래", c) else ("top" if re.search(r"윗면|위", c) else None)
+    sides = [v for k, v in (("왼쪽", "x0"), ("오른쪽", "x1"), ("앞", "y0"), ("뒤", "y1")) if k in c]
+    if z and re.search(r"가장자리|테두리|둘레|전체|모두", c) and not sides:
+        return [f"{z}.{s}" for s in ("x0", "x1", "y0", "y1")]
+    if z and sides:
+        return [f"{z}.{s}" for s in sides]
+    if sel.get("type") == "face" and sel.get("id") in ("top", "bottom") and re.search(r"이 면|가장자리|테두리|모서리", c):
+        return [f"{sel['id']}.{s}" for s in ("x0", "x1", "y0", "y1")]
+    return None
+
+
+def _feature_clause(c: str, sel: Mapping[str, Any], state: Mapping[str, Any], pend: Mapping[str, Any] | None = None) -> list[dict[str, Any]]:
+    """필렛·모따기·포켓·단차(CAD 형상 연산)와 크기 수정을 명령으로 바꾼다. 값이 부족하면 부족한 것만 한 번 묻는다."""
+    pend = dict(pend or {})
+    mm = re.search(_NUM + r"\s*(mm|밀리)?", c)
+    val = float(mm.group(1)) if mm and (mm.group(2) or pend or re.search(r"필렛|모따기|챔퍼|포켓|단차|깊이|높이|폭", c)) else None
+    feats = state.get("features") or []
+    op = pend.get("op") or ("fillet" if re.search(r"필렛|라운드|둥글", c) else "chamfer" if re.search(r"모따기|챔퍼", c) else "pocket" if re.search(r"포켓|홈", c) else "step")
+    # 이미 있는 연산의 크기 수정: 선택한 면(fillet./chamfer.) 또는 "반지름을 ~로"
+    ref = sel.get("ref") if sel.get("type") == "feature" else None
+    if op in ("fillet", "chamfer") and (ref or (re.search(r"바꿔|수정|키워|줄여|으로 해|로 해|반지름을|반지름은|거리를|거리는", c) and not _edges_from_text(c, sel))) and feats:
+        idx = pend.get("index") or (sel.get("index") if ref else None)
+        same = [i for i, f in enumerate(feats, 1) if f["op"] == op]
+        idx = idx or (same[0] if len(same) == 1 else None)
+        if idx is None:
+            return [{"op": "need", "what": "feature_index", "pending": {"op": "edit_feature", "index": None}, "text": f"{'필렛' if op == 'fillet' else '모따기'}가 여러 개입니다. 장면에서 해당 곡면(경사면)을 클릭하거나 번호를 말씀해 주세요."}]
+        if val is None:
+            return [{"op": "need", "what": "feature_value", "pending": {"op": "edit_feature", "index": idx}, "text": f"새 {'반지름' if op == 'fillet' else '거리'}를 mm로 알려주세요."}]
+        return [{"op": "edit_feature", "index": idx, ("r" if op == "fillet" else "d"): val}]
+    if pend.get("op") == "edit_feature":
+        if val is None:
+            return []
+        f = feats[(pend["index"] or 1) - 1]
+        return [{"op": "edit_feature", "index": pend["index"] or 1, ("r" if f["op"] == "fillet" else "d"): val}]
+    if op in ("fillet", "chamfer"):
+        edges = pend.get("edges") or _edges_from_text(c, sel)
+        if not edges:
+            return [{"op": "need", "what": "edges", "pending": {"op": op, "value": val}, "text": "어느 모서리인가요? 예: 판 네 모서리(세로), 윗면 가장자리 전체, 윗면 왼쪽 모서리. 면을 먼저 선택해도 됩니다."}]
+        val = val if val is not None else pend.get("value")
+        if val is None:
+            return [{"op": "need", "what": "size", "pending": {"op": op, "edges": edges}, "text": f"{'반지름' if op == 'fillet' else '모따기 거리'}를 mm로 알려주세요."}]
+        return [{"op": op, "edges": edges, ("r" if op == "fillet" else "d"): val}]
+    if op == "pocket":
+        d = re.search(r"지름\s*" + _NUM, c)
+        dep = re.search(r"깊이\s*" + _NUM, c)
+        px, py = re.search(r"x\s*=?\s*" + _NUM, c), re.search(r"y\s*=?\s*" + _NUM, c)
+        need = []
+        got = {k: pend.get(k) for k in ("d", "depth", "x", "y")}
+        if d:
+            got["d"] = float(d.group(1))
+        if dep:
+            got["depth"] = float(dep.group(1))
+        if px and py:
+            got["x"], got["y"] = float(px.group(1)), float(py.group(1))
+        elif re.search(r"가운데|중앙", c):
+            got["x"] = got["y"] = "center"
+        if got["d"] is None:
+            need.append("지름")
+        if got["depth"] is None:
+            need.append("깊이")
+        if got["x"] is None:
+            need.append("위치(x, y 또는 '가운데')")
+        if need:
+            return [{"op": "need", "what": "pocket", "pending": {"op": "pocket", **{k: v for k, v in got.items() if v is not None}}, "text": "막힌 포켓(바닥이 평면)을 만들려면 " + ", ".join(need) + "을(를) 알려주세요."}]
+        return [{"op": "pocket", **got}]
+    w = re.search(r"폭\s*" + _NUM, c)
+    h = re.search(r"(높이|깊이)\s*" + _NUM, c)
+    side = next((v for k, v in _SIDE.items() if k in c and v in ("x0", "x1")), None)
+    got = {"width": float(w.group(1)) if w else pend.get("width"), "height": float(h.group(2)) if h else pend.get("height"), "side": side or pend.get("side")}
+    need = [n for n, k in (("폭", "width"), ("높이", "height"), ("왼쪽/오른쪽 중 어느 끝인지", "side")) if got[k] is None]
+    if need:
+        return [{"op": "need", "what": "step", "pending": {"op": "step", **{k: v for k, v in got.items() if v is not None}}, "text": "윗면 한쪽 끝을 전폭으로 깎는 단차를 만들려면 " + ", ".join(need) + "을(를) 알려주세요."}]
+    return [{"op": "step", **got}]
+
+
 def _hole_clause(c: str, kind: str, sel: Mapping[str, Any], state: Mapping[str, Any], pend: Mapping[str, Any] | None) -> list[dict[str, Any]]:
     """구멍 추가/수정 말을 명령으로 바꾼다. 이미 확정된 값(pend의 d, 선택한 구멍)은 다시 묻지 않는다."""
     holes = state.get("holes") or ([state["hole"]] if state.get("hole") else [])
@@ -275,7 +366,7 @@ def _hole_clause(c: str, kind: str, sel: Mapping[str, Any], state: Mapping[str, 
 
 
 # ---------------------------------------------------------------- LLM 경로(cont.llm 어댑터만 사용)
-ALLOWED_OPS = {"set", "scale", "ask", "show", "compare_material", "switch", "unsupported", "hole", "edit_hole", "compare_geometry", "export_step", "need"}
+ALLOWED_OPS = {"set", "scale", "ask", "show", "compare_material", "switch", "unsupported", "hole", "edit_hole", "compare_geometry", "export_step", "need", "fillet", "chamfer", "pocket", "step", "edit_feature"}
 CALL_LOG: list[dict[str, Any]] = []
 
 
@@ -293,7 +384,7 @@ def llm_parse(text: str, state: Mapping[str, Any], provider: Any) -> tuple[list[
     """실제 모델에 현재 형상·선택·최근 대화를 주고 명령 JSON을 받는다. (명령 목록 또는 None, 원문, 지연 ms)."""
     from cont.llm.base import Message
     ctx = {"kind": state.get("kind"), "params": state.get("params"), "holes": state.get("holes") or ([state["hole"]] if state.get("hole") else []),
-           "selection": state.get("selection"), "pending": state.get("pending"), "recent": (state.get("recent") or [])[-6:]}
+           "features": state.get("features") or [], "selection": state.get("selection"), "pending": state.get("pending"), "recent": (state.get("recent") or [])[-6:]}
     t0 = time.time()
     r = provider.complete([Message("system", SYSTEM_PROMPT), Message("user", json.dumps(ctx, ensure_ascii=False) + "\n사용자 말: " + text)])
     ms = int((time.time() - t0) * 1000)
@@ -349,12 +440,14 @@ SOLVERS = {
 }
 
 
-def support_check(kind: str, holes: list[Mapping[str, Any]] | None, material_known: bool = True, loads: tuple[str, ...] = (), supports: tuple[str, ...] = (), analysis: str | None = None) -> dict[str, Any]:
+def support_check(kind: str, holes: list[Mapping[str, Any]] | None, material_known: bool = True, loads: tuple[str, ...] = (), supports: tuple[str, ...] = (), analysis: str | None = None, features: list[Mapping[str, Any]] | None = None) -> dict[str, Any]:
     """형상·재료·하중·경계조건·해석 종류가 현재 계산기의 지원 범위 안인지 함께 본다. 하나라도 벗어나면 해석 가능으로 표시하지 않는다."""
     sv = SOLVERS[kind]
     why = []
     if len(holes or []) > sv["max_holes"]:
         why.append(f"구멍 {len(holes)}개: 현재 {sv['geometry']} 계산기는 구멍 없는 형상만 해석")
+    if features:
+        why.append("형상 연산(" + ", ".join(sorted({f["op"] for f in features})) + "): 현재 화면 계산기는 지원하지 않음(FEM 경로는 별도 검증 중)")
     if analysis and analysis != sv["analysis"]:
         why.append(f"해석 종류 '{analysis}'는 지원하지 않음(지원: {sv['analysis']})")
     for l in loads:
@@ -368,10 +461,10 @@ def support_check(kind: str, holes: list[Mapping[str, Any]] | None, material_kno
     return {"supported": not why, "reasons": why, "solver": sv["analysis"]}
 
 
-def status_of(kind: str, hole: Any, cadd: dict[str, Any] | None) -> dict[str, str]:
+def status_of(kind: str, hole: Any, cadd: dict[str, Any] | None, features: Any = None) -> dict[str, str]:
     """형상 생성·해석 지원·계산 성공·정확도 검증은 서로 다른 상태다(하나가 참이어도 다른 것을 보장하지 않는다)."""
     shape = ("CAD 솔리드 유효" if cadd and cadd.get("valid_solid") else "CAD 검사 못 함(엔진 없음 또는 실패)") if cadd is not None else "CAD 엔진 없음: 화면 메시만"
-    sc = support_check(kind, hole or [], True, (), (), None)
+    sc = support_check(kind, hole or [], True, (), (), None, features)
     supported = sc["supported"]
     return {"형상 생성": shape,
             "해석 지원": ("지원(보 해석식)" if kind == "beam" else "지원(직사각형 판 2D 열전도)") if supported else "미지원: " + "; ".join(sc["reasons"]),
@@ -380,17 +473,17 @@ def status_of(kind: str, hole: Any, cadd: dict[str, Any] | None) -> dict[str, st
             "현실 검증": "미수행(재료 상수는 대표값, 실측과 비교하지 않음)"}
 
 
-def evidence_card(kind: str, params: Mapping[str, Any], p: dict[str, Any], sources: Mapping[str, str], holes: list[Mapping[str, Any]] | None = None) -> dict[str, Any]:
+def evidence_card(kind: str, params: Mapping[str, Any], p: dict[str, Any], sources: Mapping[str, str], holes: list[Mapping[str, Any]] | None = None, features: list[Mapping[str, Any]] | None = None) -> dict[str, Any]:
     card = _evidence_core(kind, params, p, sources)
     hole = [dict(h) for h in (holes or [])]
     try:
-        cadd = cad.describe("plate" if kind == "heat" else kind, dict(params), hole or None)
+        cadd = cad.describe("plate" if kind == "heat" else kind, dict(params), hole or None, [dict(f) for f in (features or [])] or None)
     except Exception as e:                       # CAD 실패가 계산 근거 표시를 막지 않는다
         cadd = {"valid_solid": False, "error": str(e)}
-    card["status"] = status_of(kind, hole, cadd)
+    card["status"] = status_of(kind, hole, cadd, features)
     card["detail"]["cad"] = cadd
-    if hole:
-        card["check"] = "⚠ " + "; ".join(support_check(kind, hole)["reasons"]) + ". 아래 계산 결과는 구멍 없는 판(이전 형상) 기준이며 현재 구멍 형상의 결과가 아닙니다."
+    if hole or features:
+        card["check"] = "⚠ " + "; ".join(support_check(kind, hole, features=features)["reasons"]) + ". 아래 계산 결과는 구멍 없는 판(이전 형상) 기준이며 현재 구멍 형상의 결과가 아닙니다."
     return card
 
 
@@ -470,6 +563,8 @@ def handle(text: str, state: Mapping[str, Any], provider: Any = None) -> dict[st
     out_kind = kind
     holes = [dict(h) for h in (state.get("holes") or ([state["hole"]] if state.get("hole") else []))]
     prev_holes = [dict(h) for h in holes]
+    feats = [dict(f) for f in (state.get("features") or [])]
+    prev_feats = [dict(f) for f in feats]
     step_req = False
     before = None
     try:
@@ -487,7 +582,7 @@ def handle(text: str, state: Mapping[str, Any], provider: Any = None) -> dict[st
                 reply.append(f"{'보' if out_kind == 'beam' else '판 열전달'} 화면으로 전환했습니다(기본 조건).")
             elif op in ("hole", "edit_hole"):
                 dims = {"lx": float(params["lx"]), "ly": float(params["ly"]), "thickness": float(params["thickness"])}
-                m0 = cad.build("plate", dims, holes)
+                m0 = cad.build("plate", dims, holes, feats)
                 if op == "hole":
                     x = float(a["x"]) if a.get("x") is not None else dims["lx"] / 2
                     y = float(a["y"]) if a.get("y") is not None else dims["ly"] / 2
@@ -498,9 +593,34 @@ def handle(text: str, state: Mapping[str, Any], provider: Any = None) -> dict[st
                     m = cad.edit_hole(m0, int(a["index"]), **kw)
                     what = f"구멍 {a['index']}을 " + ", ".join(f"{ {'d': '지름', 'x': 'x', 'y': 'y'}[k]} {_fmt(float(v))}" for k, v in kw.items()) + "로 수정"
                 holes = [dict(h) for h in m.holes]
+                feats = [dict(f) for f in m.features]
                 v = cad.validate(m)
                 reply.append(f"{what} — CAD 솔리드를 이력 재생으로 다시 만들었습니다(유효·부피 {_fmt(v['volume_mm3'])} mm³, 형상 {m.version}). 화면의 3D 메시는 이 솔리드에서 만들어집니다. "
                              + "; ".join(support_check(out_kind if out_kind != "heat" else "heat", holes)["reasons"]) + ". 기존 계산 결과는 이전 형상의 결과로 남겨 두었습니다.")
+                ui["geometry_changed"] = True
+            elif op in ("fillet", "chamfer", "pocket", "step", "edit_feature"):
+                dims = {"lx": float(params["lx"]), "ly": float(params["ly"]), "thickness": float(params["thickness"])}
+                m0 = cad.build("plate", dims, holes, feats)
+                if op == "edit_feature":
+                    kw = {k: a[k] for k in ("r", "d", "depth", "width", "height", "x", "y") if a.get(k) is not None}
+                    m = cad.edit_feature(m0, int(a["index"]), **kw)
+                    what = f"{m0.features[int(a['index']) - 1]['op']} {a['index']}의 " + ", ".join(f"{k}={_fmt(float(v))} mm" for k, v in kw.items()) + " 수정"
+                else:
+                    feat = {k: v for k, v in a.items() if k != "op" and v is not None}
+                    if op == "pocket":
+                        for ax, key in (("x", "lx"), ("y", "ly")):
+                            if feat.get(ax) == "center":
+                                feat[ax] = dims[key] / 2
+                    m = cad.add_feature(m0, {"op": op, **feat})
+                    what = {"fillet": f"필렛 R{_fmt(feat.get('r', 0))} mm", "chamfer": f"모따기 {_fmt(feat.get('d', 0))} mm", "pocket": f"막힌 포켓 지름 {_fmt(feat.get('d', 0))} mm·깊이 {_fmt(feat.get('depth', 0))} mm",
+                            "step": f"단차(윗면 {feat.get('side')} 끝, 폭 {_fmt(feat.get('width', 0))}·높이 {_fmt(feat.get('height', 0))} mm)"}[op]
+                    if op in ("fillet", "chamfer"):
+                        what += " (" + ", ".join(feat["edges"]) + ")"
+                holes = [dict(h) for h in m.holes]
+                feats = [dict(f) for f in m.features]
+                v = cad.validate(m)
+                reply.append(f"{what}을(를) 실제 CAD 연산으로 적용했습니다(유효·부피 {_fmt(v['volume_mm3'])} mm³, 형상 {m.version}). 화면의 3D 메시는 이 솔리드에서 만들어지며 계산 격자와는 별개입니다. "
+                             + "; ".join(support_check("heat", holes, features=feats)["reasons"]) + ". 기존 계산 결과는 이전 형상의 결과로 남겨 두었습니다.")
                 ui["geometry_changed"] = True
             elif op == "compare_geometry":
                 if holes == prev_holes and not state.get("prev_holes") and not state.get("holes"):
@@ -517,7 +637,7 @@ def handle(text: str, state: Mapping[str, Any], provider: Any = None) -> dict[st
                 reply.append(a["text"])
             elif op == "need":
                 reply.append(a["text"])
-                if a.get("what") in ("hole", "hole_index", "hole_field"):
+                if a.get("what") in ("hole", "hole_index", "hole_field", "edges", "size", "pocket", "step", "feature_index", "feature_value"):
                     pending = dict(a.get("pending") or {"op": "hole"})
                 if a.get("what") == "amount":
                     pending = {"op": "scale", "param": a["param"], "dir": a.get("dir", 1), "compare": a.get("compare", False)}
@@ -571,7 +691,8 @@ def handle(text: str, state: Mapping[str, Any], provider: Any = None) -> dict[st
             elif op == "unknown":
                 reply.append("명령으로 이해하지 못했습니다. 예: '하중을 반으로 줄여줘', '가장자리를 20도로 유지해줘', '어디가 가장 많이 휘나요?'")
         except (ViewerDataError, cad.CadError) as e:
-            return {"ok": False, "reply": str(e), "engine": engine, "kind": out_kind, "pending": None, "changes": [], "ui": {}}
+            why = f"실패한 연산: {op}. 원인: {e} 마지막 유효 형상을 그대로 유지했습니다." if isinstance(e, cad.CadError) else str(e)
+            return {"ok": False, "reply": why, "engine": engine, "kind": out_kind, "pending": None, "changes": [], "ui": {}, "kept_last_valid_shape": isinstance(e, cad.CadError)}
     try:
         now = payload_for(out_kind, params)
     except ViewerDataError as e:
@@ -593,23 +714,23 @@ def handle(text: str, state: Mapping[str, Any], provider: Any = None) -> dict[st
             reply.append("계산을 다시 해서 시간 변화를 갱신했습니다.")
     for topic in ui.get("asks", []):
         reply.append(_answer(topic, out_kind, params, now, state.get("selection") or {}))
-    card = evidence_card(out_kind, params, now, sources, holes if out_kind == "heat" else None)
+    card = evidence_card(out_kind, params, now, sources, holes if out_kind == "heat" else None, feats if out_kind == "heat" else None)
     step = None
     if step_req:
-        step = _step_check(out_kind, params, holes)
+        step = _step_check(out_kind, params, holes, feats)
         reply.append(step["summary"])
     if changes or out_kind != kind:
         now["evidence"] = card
     return {"ok": True, "reply": "\n".join(reply) if reply else "변경 사항이 없습니다.", "kind": out_kind, "params": params, "sources": sources, "changes": changes,
             "payload": now if (changes or out_kind != kind) else None, "ui": ui, "evidence": card, "pending": pending, "engine": engine,
-            "holes": holes if out_kind == "heat" else [], "prev_holes": prev_holes if holes != prev_holes else state.get("prev_holes"), "step": step, "previous_max_mm": (before["results"]["deflection"]["max_mm"] if before and before["kind"] == "beam" else None)}
+            "holes": holes if out_kind == "heat" else [], "features": feats if out_kind == "heat" else [], "prev_features": prev_feats, "prev_holes": prev_holes if holes != prev_holes else state.get("prev_holes"), "step": step, "previous_max_mm": (before["results"]["deflection"]["max_mm"] if before and before["kind"] == "beam" else None)}
 
 
-def _step_check(kind: str, params: Mapping[str, Any], holes: list[dict[str, float]]) -> dict[str, Any]:
+def _step_check(kind: str, params: Mapping[str, Any], holes: list[dict[str, float]], feats: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     """현재 CAD를 STEP으로 쓰고 다시 열어 외곽·구멍까지 대조한다. 파일 해시를 함께 돌려 같은 파일임을 추적한다."""
     k = "plate" if kind == "heat" else kind
     dims = ({"lx": params["lx"], "ly": params["ly"], "thickness": params["thickness"]} if k == "plate" else {"length": params["length"], "width": params["width"], "depth": params["depth"]})
-    m = cad.build(k, dims, holes if k == "plate" else None)
+    m = cad.build(k, dims, holes if k == "plate" else None, feats if k == "plate" else None)
     path = os.path.join(tempfile.gettempdir(), f"cont_phys3d_{m.version}.step")
     cad.export_step(m, path)
     r = cad.reopen_check(m, path)

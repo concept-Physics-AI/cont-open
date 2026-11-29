@@ -156,3 +156,47 @@ def test_status_separates_shape_support_calc_accuracy_reality():
     st = r["evidence"]["status"]
     assert set(st) == {"형상 생성", "해석 지원", "계산 성공", "정확도 검증", "현실 검증"}
     assert st["현실 검증"].startswith("미수행")
+
+
+def _need_cad():
+    if not chat.cad.available():
+        __import__("pytest").skip("CAD 엔진(OCP) 없음")
+
+
+def test_fillet_chamfer_pocket_step_by_conversation_are_real_cad_ops():
+    _need_cad()
+    r = chat.handle("이 판 네 모서리에 5mm 필렛을 넣어줘", HEAT)
+    assert r["ok"] and r["features"][0]["op"] == "fillet" and len(r["features"][0]["edges"]) == 4 and r["ui"]["geometry_changed"]
+    assert "실제 CAD 연산" in r["reply"] and "이전 형상의 결과" in r["reply"]
+    st = {**HEAT, "features": r["features"]}
+    r2 = chat.handle("지름 12 깊이 4 가운데 포켓", st)
+    assert [f["op"] for f in r2["features"]] == ["fillet", "pocket"]
+    r3 = chat.handle("왼쪽 끝에 폭 20 높이 3 단차", {**HEAT, "features": r2["features"]})
+    assert [f["op"] for f in r3["features"]] == ["fillet", "pocket", "step"]
+    assert r3["evidence"]["status"]["해석 지원"].startswith("미지원") and "형상 연산" in r3["evidence"]["status"]["해석 지원"]
+
+
+def test_fillet_asks_only_missing_values_then_uses_selection():
+    _need_cad()
+    r = chat.handle("모서리에 필렛을 넣어줘", HEAT)
+    assert r["pending"]["op"] == "fillet" and r["changes"] == [] and not r.get("features")
+    r2 = chat.handle("네 모서리", {**HEAT, "pending": r["pending"]})
+    assert r2["pending"]["op"] == "fillet" and "반지름" in r2["reply"]
+    r3 = chat.handle("3mm", {**HEAT, "pending": r2["pending"]})
+    assert r3["features"][0]["r"] == 3 and len(r3["features"][0]["edges"]) == 4
+
+
+def test_fillet_radius_edit_by_selected_face_and_failure_keeps_shape():
+    _need_cad()
+    r = chat.handle("네 모서리에 5mm 필렛", HEAT)
+    sel = {"type": "feature", "op": "fillet", "index": 1, "ref": "fillet.1.vert.x0y0"}
+    r2 = chat.handle("이 필렛 반지름을 8mm로", {**HEAT, "features": r["features"], "selection": sel})
+    assert r2["ok"] and r2["features"][0]["r"] == 8
+    bad = chat.handle("이 필렛 반지름을 40mm로", {**HEAT, "features": r["features"], "selection": sel})
+    assert bad["ok"] is False and bad["kept_last_valid_shape"] and "마지막 유효 형상" in bad["reply"] and "features" not in bad
+
+
+def test_unknown_edge_phrase_asks_instead_of_guessing():
+    _need_cad()
+    r = chat.handle("모따기 2mm 해줘", HEAT)
+    assert r["pending"]["op"] == "chamfer" and "어느 모서리" in r["reply"]

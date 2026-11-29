@@ -174,3 +174,17 @@ def test_circular_features_overlap_and_step_conflict_rejected():
         cad.add_hole(m, 10, 55, 30)
     with pytest.raises(cad.CadError):
         cad.add_feature(m, {"op": "step", "side": "x0", "width": 60, "height": 3})
+
+
+def test_display_mesh_quality_levels_cache_and_volume():
+    m = cad.add_feature(cad.add_hole(cad.build("plate", PLATE), 10, 50, 30), {"op": "fillet", "edges": CORNERS, "r": 5})
+    tri = {}
+    for q in ("low", "standard", "high"):
+        mesh = cad.tessellate_cached(m, q)
+        tri[q] = mesh["tessellation"]["triangles"]
+        assert not mesh["cached"] and cad.mesh_volume(mesh) == pytest.approx(cad.validate(m)["volume_mm3"], rel=3e-3)
+        assert cad.tessellate_cached(m, q)["cached"] and mesh["tessellation"]["lin_defl_mm"] == cad.QUALITY[q][0]
+    assert tri["low"] < tri["standard"] < tri["high"]
+    with pytest.raises(cad.CadError):
+        cad.tessellate_cached(m, "ultra")
+    assert cad.tessellate_cached(cad.edit_hole(m, 1, d=12), "standard")["cached"] is False      # 형상 버전이 바뀌면 새로 만든다

@@ -22,6 +22,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -395,6 +396,26 @@ def _classify_cylinder(m: CadModel, c0: tuple[float, float], axis_z: bool, cen: 
     return _edge_feature_ref(m, "fillet", cen)
 
 
+QUALITY = {"low": (0.2, 0.35), "standard": (0.05, 0.15), "high": (0.01, 0.06)}      # (선형 허용오차 mm, 각도 허용오차 rad)
+_MESH_CACHE: dict[tuple[str, str], dict[str, Any]] = {}
+
+
+def tessellate_cached(m: CadModel, quality: str = "standard") -> dict[str, Any]:
+    """형상 버전·표시 허용오차(품질 단계)별 캐시. 표시 메시일 뿐이며 해석 격자의 수렴과는 무관하다."""
+    if quality not in QUALITY:
+        raise CadError(f"표시 품질은 {', '.join(QUALITY)} 중 하나여야 합니다")
+    key = (m.version, quality)
+    if key not in _MESH_CACHE:
+        t0 = time.time()
+        mesh = tessellate(m, *QUALITY[quality])
+        mesh.update(quality=quality, build_ms=int((time.time() - t0) * 1000), cached=False)
+        if len(_MESH_CACHE) >= 64:
+            _MESH_CACHE.pop(next(iter(_MESH_CACHE)))
+        _MESH_CACHE[key] = mesh
+        return mesh
+    return {**_MESH_CACHE[key], "cached": True}
+
+
 def tessellate(m: CadModel, lin_defl: float = 0.05, ang_defl: float = 0.1) -> dict[str, Any]:
     """솔리드를 삼각분할한다. 반환 좌표는 화면 좌표(`to_view`)이고 삼각형 감김은 바깥쪽에서 반시계다.
     면마다 의미 이름(top/bottom/edge.*/hole.N.wall)과 법선(면 안에서만 부드럽게)을 준다."""
@@ -462,7 +483,7 @@ def tessellate(m: CadModel, lin_defl: float = 0.05, ang_defl: float = 0.1) -> di
     ys = [v for fc in faces for v in fc["pos"][1::3]]
     zs = [v for fc in faces for v in fc["pos"][2::3]]
     return {"version": m.version, "kind": m.kind, "frame": "view(X=길이, Y=위, Z=폭) mm", "faces": faces,
-            "bbox": [min(xs), min(ys), min(zs), max(xs), max(ys), max(zs)], "tessellation": {"lin_defl_mm": lin_defl, "ang_defl_rad": ang_defl}}
+            "bbox": [min(xs), min(ys), min(zs), max(xs), max(ys), max(zs)], "tessellation": {"lin_defl_mm": lin_defl, "ang_defl_rad": ang_defl, "triangles": sum(len(fc["idx"]) // 3 for fc in faces), "vertices": sum(len(fc["pos"]) // 3 for fc in faces), "note": "표시 메시 허용오차이며 해석 격자 크기·수렴과 무관"}}
 
 
 def mesh_volume(mesh: dict[str, Any]) -> float:

@@ -7,6 +7,7 @@ from __future__ import annotations
 import argparse
 import json
 import threading
+from typing import Any
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
@@ -23,6 +24,17 @@ def _params(q: dict[str, list[str]]) -> dict[str, object]:
         except ValueError:
             out[k] = s
     return out
+
+
+def _features(qs: dict[str, list[str]]) -> list[dict[str, Any]]:
+    """쿼리 `features=<JSON 배열>`(필렛·모따기·포켓·단차 사양). 형식이 틀리면 ValueError."""
+    raw = (qs.get("features") or [""])[0]
+    if not raw:
+        return []
+    arr = json.loads(raw)
+    if not isinstance(arr, list) or len(arr) > 16 or any(not isinstance(f, dict) or "op" not in f for f in arr):
+        raise ValueError("features는 op가 있는 객체 목록(최대 16개)이어야 합니다")
+    return arr
 
 
 def _holes(qs: dict[str, list[str]]) -> list[dict[str, float]]:
@@ -75,6 +87,12 @@ def make_server(port: int = 8801, build: str = "", provider=None) -> ThreadingHT
                         return self._json(200, out)
                 except (data.ViewerDataError, ValueError) as e:
                     return self._json(400, {"error": str(e)})
+            if u.path == "/api/session":
+                try:
+                    from cont.view.phys3d import session
+                    return self._json(200, session.load((parse_qs(u.query).get("id") or [""])[0]))
+                except session.SessionError as e:
+                    return self._json(404, {"error": str(e)})
             if u.path == "/api/cad/mesh":
                 try:
                     from cont.view.phys3d import cad
@@ -82,8 +100,8 @@ def make_server(port: int = 8801, build: str = "", provider=None) -> ThreadingHT
                     kind = "beam" if q.get("kind") == "beam" else "plate"
                     dims = ({k: q.get(k, d) for k, d in (("length", 400.0), ("width", 20.0), ("depth", 30.0))} if kind == "beam"
                             else {k: q.get(k, d) for k, d in (("lx", 100.0), ("ly", 60.0), ("thickness", 10.0))})
-                    m = cad.build(kind, dims, _holes(parse_qs(u.query)) if kind == "plate" else None)
-                    return self._json(200, cad.tessellate(m))
+                    m = cad.build(kind, dims, _holes(parse_qs(u.query)) if kind == "plate" else None, _features(parse_qs(u.query)) if kind == "plate" else None)
+                    return self._json(200, cad.tessellate_cached(m, (parse_qs(u.query).get('quality') or ['standard'])[0]))
                 except (cad.CadError, ValueError, KeyError) as e:
                     return self._json(400, {"error": str(e)})
             if u.path == "/api/cad/step":
@@ -95,7 +113,7 @@ def make_server(port: int = 8801, build: str = "", provider=None) -> ThreadingHT
                     dims = ({k: q.get(k, d) for k, d in (("length", 400.0), ("width", 20.0), ("depth", 30.0))} if kind == "beam"
                             else {k: q.get(k, d) for k, d in (("lx", 100.0), ("ly", 60.0), ("thickness", 10.0))})
                     holes = _holes(parse_qs(u.query))
-                    m = cad.build(kind, dims, holes if kind == "plate" else None)
+                    m = cad.build(kind, dims, holes if kind == "plate" else None, _features(parse_qs(u.query)) if kind == "plate" else None)
                     with tempfile.TemporaryDirectory() as td:
                         pth = cad.export_step(m, td + "/part.step")
                         body = pth.read_bytes()
@@ -112,6 +130,16 @@ def make_server(port: int = 8801, build: str = "", provider=None) -> ThreadingHT
 
         def do_POST(self) -> None:  # noqa: N802
             u = urlsplit(self.path)
+            if u.path == "/api/session":
+                try:
+                    from cont.view.phys3d import session
+                    n = int(self.headers.get("Content-Length") or 0)
+                    if n > session.MAX_BYTES:
+                        return self._json(413, {"error": "저장 내용이 너무 큽니다"})
+                    b = json.loads(self.rfile.read(n) or b"{}")
+                    return self._json(200, session.save(b.get("state"), b.get("id")))
+                except (session.SessionError, ValueError) as e:
+                    return self._json(400, {"error": str(e)})
             if u.path != "/api/chat":
                 return self._send(404, b"not found", "text/plain")
             try:

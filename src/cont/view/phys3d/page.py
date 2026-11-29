@@ -65,7 +65,7 @@ HTML = """<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name=
  <details id="graphsBox" class="fold"><summary>그래프·수치 <span class="note">(요청하거나 근거를 확인할 때 펼칩니다)</span></summary><div class="graphs"><div class="card"><div id="g1"></div><div class="cap" id="g1t"></div></div><div class="card"><div id="g2"></div><div class="cap" id="g2t"></div></div></div></details>
 </div>
 <aside class="col side">
- <section class="card chat" aria-label="ConT와 탐구하기"><h2>ConT와 탐구하기 <span id="engine" class="pill"></span></h2>
+ <section class="card chat" aria-label="ConT와 탐구하기"><h2>ConT와 탐구하기 <span id="sessid" class="chip" title="이 대화·형상·보기 상태는 자동 저장되며 주소의 ?session= 으로 복원됩니다"></span><span id="engine" class="pill"></span></h2>
   <div id="selbar" class="selbar" aria-live="polite"></div>
   <div id="msgs" class="msgs" role="log" aria-live="polite"></div>
   <div id="sugg" class="sugg"></div>
