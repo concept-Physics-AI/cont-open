@@ -32,6 +32,7 @@ PR #102의 본딩 명세 기반 이미지 요청과 PR #104의 부품 선택 편
 - `depends_on`은 통합 인수 선행조건이다. 인터페이스 설계와 독립 구현을 먼저 할 수 있지만 시험용 응답으로 연결 인수를 통과시키지 않는다.
 - 현존 제품 기능 상태는 `config/status.yaml`에서 관리한다. 작업별 상태로 그 파일의 있음/뼈대/없음을 대체하지 않는다.
 - 코드 증거는 현재 경로를 재사용한다. 신규 책임 모듈·계약·API는 해당 작업에서 ARCHITECTURE와 책임 표를 먼저 정한 뒤 추가한다. 이 계획이 아직 없는 API를 이미 제공한다고 선언하지 않는다.
+- 작업의 실제 실행·증거 상태는 [execution_ledger.yaml](execution_ledger.yaml)에 적는다(CT02의 첫 최소판, `python -m cont.devplan`이 형식과 단계 순서를 검사). 정의 파일의 `planned`·`owner: null`은 바꾸지 않는다. 운영 안내는 [development_system.md](development_system.md).
 
 ## 3. 작업 목록
 
