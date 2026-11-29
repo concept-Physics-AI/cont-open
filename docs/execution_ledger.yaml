@@ -1,0 +1,499 @@
+# 실행 원장 — 상태: 정본(실행 상태). 정의는 docs/integration_jobs.yaml. 설명은 docs/development_system.md
+schema_version: 1
+kind: execution_ledger
+as_of_sha: aebeab2
+purpose: 작업별 실제 실행·증거 상태의 단일 기록. 작업의 정의·선행·인수 항목은 docs/integration_jobs.yaml이 정본이며 여기서 바꾸지 않는다. planned/owner=null은 정의 파일의 값이고 이 원장의 단계와 별개다.
+levels_meaning:
+  code: 구현이 저장소에 병합됨
+  unit_test: 자동 시험이 있고 통과함(건너뜀은 통과가 아님)
+  real_model: 가짜 공급자·가짜 생성기가 아닌 실제 모델로 실행한 증거
+  browser: 실제 브라우저(Chrome)에서 사용자 동작을 확인
+  external_deploy: 인증·격리를 갖춰 외부 기기에서 접속
+  user_acceptance: 대표가 사용자 흐름을 보고 인수(accepted_by·accepted_on 필요)
+rules:
+- partial은 해당 작업의 인수 항목 일부만 증거가 있다는 뜻이다. done은 그 단계의 인수 항목 전부다.
+- 증거 없는 상태는 none이다. 계획 문서만 바뀐 PR은 증거가 아니다.
+- 평가 점수(계획기 통과율)는 real_model 증거일 뿐 제품 완성도가 아니다.
+- 항목이 없는 작업은 미착수이며 원장에 적지 않아도 된다.
+entries:
+- job_id: CT02
+  owner: Claude(채팅 개발 창)
+  prs: []
+  branches:
+  - docs/development-system
+  changed_paths:
+  - docs/execution_ledger.yaml
+  - src/cont/devplan.py
+  levels:
+    code:
+      state: partial
+      evidence:
+      - src/cont/devplan.py
+      note: 원장 형식·단계 순서·증거 경로 검사만 한다. 작업 선점·자동 상태 전환은 없다
+    unit_test:
+      state: partial
+      evidence:
+      - tests/test_devplan.py
+    real_model:
+      state: none
+      evidence: []
+    browser:
+      state: none
+      evidence: []
+    external_deploy:
+      state: none
+      evidence: []
+    user_acceptance:
+      state: none
+      evidence: []
+  blocker: ''
+  next_action: 원장 항목을 PR마다 갱신하고(검사기로 확인), 담당·브랜치 선점 규칙이 필요한지 한 작업 끝난 뒤 판단
+- job_id: GF01
+  owner: Claude(채팅 개발 창)
+  prs:
+  - 106
+  - 109
+  - 111
+  branches: []
+  changed_paths:
+  - src/cont/llm/providers.py
+  - config/llm/providers.yaml
+  levels:
+    code:
+      state: partial
+      evidence:
+      - src/cont/llm/providers.py
+      note: 'Ollama의 commentary 도구 호출 읽기(PR #111). 가짜 생성기는 real=false로 기록'
+    unit_test:
+      state: partial
+      evidence:
+      - tests/test_llm.py
+      - tests/test_generation.py
+    real_model:
+      state: partial
+      evidence:
+      - docs/integration_evidence_20261127.md
+      note: SDXL fp16 한 번, 로컬 Ollama gpt-oss:20b·mpai-gpt-oss-20b. 클라우드 공급자는 실행하지 않았다
+    browser:
+      state: none
+      evidence: []
+    external_deploy:
+      state: none
+      evidence: []
+    user_acceptance:
+      state: none
+      evidence: []
+  blocker: 로컬 모델 실행은 대표 PC가 켜져 있고 Desktop Commander가 실행 중이어야 한다. 클라우드 공급자는 키·승인 필요
+  next_action: 설정의 비전 모델 이름(qwen3-vl:8b)과 설치된 이름(qwen3-vl:8b-instruct)을 맞추고 실제 응답으로 확인. 측정 결과에 코드 SHA·환경을 남기도록 측정기 보강
+- job_id: GF02
+  owner: Claude(채팅 개발 창)
+  prs:
+  - 105
+  - 112
+  branches: []
+  changed_paths: []
+  levels:
+    code:
+      state: partial
+      evidence:
+      - src/cont/service/project.py
+      note: 'PR #105(저장·재열기), #112(대화 기록)'
+    unit_test:
+      state: partial
+      evidence:
+      - tests/test_project.py
+    real_model:
+      state: none
+      evidence: []
+    browser:
+      state: partial
+      evidence:
+      - tests/test_serve_scene.py
+      note: 저장 단추→같은 폴더로 다시 열기는 서버 시험. 화면 시험은 가짜 공급자
+    external_deploy:
+      state: none
+      evidence: []
+    user_acceptance:
+      state: none
+      evidence: []
+  blocker: ''
+  next_action: 같은 부품 이름을 쓰는 두 프로젝트의 문맥·산출물이 섞이지 않는 시험, 화면에서 프로젝트를 만들고 여는 흐름
+- job_id: GF03
+  owner: Claude(채팅 개발 창)
+  prs:
+  - 108
+  - 110
+  - 111
+  branches:
+  - fix/scene-chat-camera-groups@215ba58 (측정 중, PR 없음)
+  changed_paths: []
+  levels:
+    code:
+      state: partial
+      evidence:
+      - src/cont/dialogue/scene_chat.py
+      note: '말→계획(JSON)→검증→도구 실행, 실패하면 요청 전체 되돌림(PR #108, #111)'
+    unit_test:
+      state: partial
+      evidence:
+      - tests/test_scene_chat.py
+      - tests/test_dialogue_plan.py
+    real_model:
+      state: partial
+      evidence:
+      - docs/objspec.md
+      note: 로컬 두 모델로 직접 쓴 사례 66개×3회. 사례는 자체 작성이고 일반화 근거가 아니다. 이 점수는 계획기 평가이며 제품 대화 성공률이 아니다
+    browser:
+      state: none
+      evidence: []
+    external_deploy:
+      state: none
+      evidence: []
+    user_acceptance:
+      state: none
+      evidence: []
+  blocker: '설명 질문 미지원: 평가 사례 w_question_stage_count가 거절을 통과로 센다(fix 브랜치 사례 파일)'
+  next_action: (1) fix/scene-chat-camera-groups 측정 결과로 PR 여부 결정 (2) 설명·확인 질문을 지원하는 대화 설계. 지금은 '부품이 몇 개야?' 같은 질문을 빈 계획으로 거절한다
+- job_id: GF04
+  owner: Claude(채팅 개발 창)
+  prs: []
+  branches: []
+  changed_paths: []
+  levels:
+    code:
+      state: partial
+      evidence:
+      - src/cont/dialogue/plan.py
+      note: 실행기의 취소·중복 방지·재시도는 있으나 장면 대화에서 호출하지 않는다
+    unit_test:
+      state: partial
+      evidence:
+      - tests/test_dialogue_plan.py
+      - tests/test_dialogue_plan_store.py
+    real_model:
+      state: none
+      evidence: []
+    browser:
+      state: none
+      evidence: []
+    external_deploy:
+      state: none
+      evidence: []
+    user_acceptance:
+      state: none
+      evidence: []
+  blocker: 선행 GF03의 실제 대화 인수가 끝나기 전에는 독립 설계 범위만 진행
+  next_action: 장면 서버에 요청 ID·진행 이벤트·취소·재시도를 연결(진행 표시는 관측된 이벤트만)
+- job_id: GF05
+  owner: Claude(채팅 개발 창)
+  prs:
+  - 102
+  - 106
+  branches: []
+  changed_paths: []
+  levels:
+    code:
+      state: partial
+      evidence:
+      - src/cont/objspec/image.py
+      - src/cont/generation/diffusers_gen.py
+      note: '명세 부품 목록으로 요청, 기록에 명세 version·모델·시드·해시(PR #102)'
+    unit_test:
+      state: partial
+      evidence:
+      - tests/test_objspec_image.py
+      - tests/test_generation.py
+    real_model:
+      state: partial
+      evidence:
+      - docs/integration_evidence_20261127.md
+      note: SDXL 한 번(RTX 5080). 그림의 부품 수·구조가 명세와 맞는지는 확인하지 않았다
+    browser:
+      state: none
+      evidence: []
+    external_deploy:
+      state: none
+      evidence: []
+    user_acceptance:
+      state: none
+      evidence: []
+  blocker: serve_scene의 이미지 전달 경로가 없고 기본 생성기가 fake. 그림 검수 방법 미정
+  next_action: serve_scene에 이미지 전달 경로·이미지 카드·저장·재열기 연결, 생성기를 선택 가능하게(기본 fake 유지, real 여부를 화면에 표시)
+- job_id: GF06
+  owner: Claude(채팅 개발 창)
+  prs: []
+  branches: []
+  changed_paths: []
+  levels:
+    code:
+      state: none
+      evidence: []
+    unit_test:
+      state: none
+      evidence: []
+    real_model:
+      state: none
+      evidence: []
+    browser:
+      state: none
+      evidence: []
+    external_deploy:
+      state: none
+      evidence: []
+    user_acceptance:
+      state: none
+      evidence: []
+  blocker: ''
+  next_action: 그래프·도식의 구조화 생성과 원본 연결(후순위)
+- job_id: GF07
+  owner: Claude(채팅 개발 창)
+  prs:
+  - 100
+  - 115
+  - 116
+  branches: []
+  changed_paths: []
+  levels:
+    code:
+      state: partial
+      evidence:
+      - src/cont/view/scene4d.py
+      - src/cont/objspec/scene.py
+      note: 'PR #100(재생·카메라·속도), #115(클릭 선택)'
+    unit_test:
+      state: partial
+      evidence:
+      - tests/test_scene4d.py
+      - tests/test_objspec.py
+    real_model:
+      state: partial
+      evidence:
+      - docs/objspec.md
+      note: 속도·카메라 요청을 로컬 두 모델로 측정. 카메라 용어('고도')와 묶음 이름은 아직 실패 사례가 남아 있다
+    browser:
+      state: partial
+      evidence:
+      - tests/test_scene4d.py
+      - tests/test_serve_scene.py
+      note: 실제 Chrome 재생·클릭·한 화면 흐름. 말 처리는 가짜 공급자
+    external_deploy:
+      state: none
+      evidence: []
+    user_acceptance:
+      state: none
+      evidence: []
+  blocker: ''
+  next_action: 실제 LLM + 실제 이미지 + Chrome으로 한 화면 흐름을 끝까지 돌려 증거를 남긴다(G1~G3)
+- job_id: GF08
+  owner: Claude(채팅 개발 창)
+  prs:
+  - 104
+  - 115
+  - 116
+  branches: []
+  changed_paths: []
+  levels:
+    code:
+      state: partial
+      evidence:
+      - src/cont/objspec/select.py
+      - src/cont/dialogue/scene_chat.py
+      note: 'PR #104(부품 선택 편집), #115·#116(화면 선택→세션)'
+    unit_test:
+      state: partial
+      evidence:
+      - tests/test_objspec_select.py
+      - tests/test_scene_chat.py
+      - tests/test_serve_scene.py
+    real_model:
+      state: partial
+      evidence:
+      - docs/objspec.md
+      note: 선택·수정 요청을 로컬 두 모델로 측정. 화면에서 고른 '그 부품'을 실제 LLM이 풀었는지는 측정하지 않았다
+    browser:
+      state: partial
+      evidence:
+      - tests/test_serve_scene.py
+      note: 클릭→세션 선택→다음 말 적용→해제, 가짜 공급자
+    external_deploy:
+      state: none
+      evidence: []
+    user_acceptance:
+      state: none
+      evidence: []
+  blocker: ''
+  next_action: 실제 LLM으로 화면 선택 뒤 '그 부품' 지시 측정, 오래된 화면 거절을 브라우저에서 확인
+- job_id: GF09
+  owner: Claude(채팅 개발 창)
+  prs: []
+  branches: []
+  changed_paths: []
+  levels:
+    code:
+      state: none
+      evidence: []
+    unit_test:
+      state: none
+      evidence: []
+    real_model:
+      state: none
+      evidence: []
+    browser:
+      state: none
+      evidence: []
+    external_deploy:
+      state: none
+      evidence: []
+    user_acceptance:
+      state: none
+      evidence: []
+  blocker: ''
+  next_action: 참조 이미지·마스크 편집(후순위, GF05·GF08 선행)
+- job_id: GF10
+  owner: Claude(채팅 개발 창)
+  prs:
+  - 104
+  branches: []
+  changed_paths: []
+  levels:
+    code:
+      state: partial
+      evidence:
+      - src/cont/objspec/select.py
+      - src/cont/objspec/check.py
+      note: '부품을 고치면 다시 만들 표현과 어긋난 표현을 알린다(PR #104)'
+    unit_test:
+      state: partial
+      evidence:
+      - tests/test_objspec_select.py
+      - tests/test_objspec.py
+    real_model:
+      state: none
+      evidence: []
+    browser:
+      state: none
+      evidence: []
+    external_deploy:
+      state: none
+      evidence: []
+    user_acceptance:
+      state: none
+      evidence: []
+  blocker: 그래프·계산 결과가 없어 갱신 또는 stale 표시를 만들 수 없다
+  next_action: 그래프·계산 결과와의 의존 연결(GF06 이후)
+- job_id: GF11
+  owner: Claude(채팅 개발 창)
+  prs:
+  - 105
+  - 112
+  - 113
+  branches: []
+  changed_paths: []
+  levels:
+    code:
+      state: partial
+      evidence:
+      - src/cont/service/project.py
+      - src/cont/dialogue/plan_store.py
+      note: 'PR #105, #112, #113(중단된 요청 알림·재실행·버리기)'
+    unit_test:
+      state: partial
+      evidence:
+      - tests/test_project.py
+      - tests/test_dialogue_plan_store.py
+      - tests/test_scene_chat.py
+      note: 실제 하위 프로세스를 os._exit로 종료한 시험 포함
+    real_model:
+      state: none
+      evidence: []
+    browser:
+      state: partial
+      evidence:
+      - tests/test_serve_scene.py
+      note: 저장 단추→폴더 저장→재열기. 중단된 요청 단추는 브라우저 시험 없음
+    external_deploy:
+      state: none
+      evidence: []
+    user_acceptance:
+      state: none
+      evidence: []
+  blocker: 재실행은 모든 단계를 다시 하므로 이미지 생성 같은 모델 호출이 중복된다. 선행 GF04 미충족
+  next_action: 중단된 요청 단추의 브라우저 시험, 재실행의 모델 호출 중복 정책, 자동 저장 여부 결정
+- job_id: GF12
+  owner: Claude(채팅 개발 창)
+  prs: []
+  branches: []
+  changed_paths: []
+  levels:
+    code:
+      state: none
+      evidence: []
+    unit_test:
+      state: none
+      evidence: []
+    real_model:
+      state: none
+      evidence: []
+    browser:
+      state: none
+      evidence: []
+    external_deploy:
+      state: none
+      evidence: []
+    user_acceptance:
+      state: none
+      evidence: []
+  blocker: ''
+  next_action: 이미지·도면·표 입력 이해(후순위, 비전 모델 설정 확인 선행)
+- job_id: GF13
+  owner: Claude(채팅 개발 창)
+  prs: []
+  branches: []
+  changed_paths: []
+  levels:
+    code:
+      state: none
+      evidence: []
+    unit_test:
+      state: none
+      evidence: []
+    real_model:
+      state: none
+      evidence: []
+    browser:
+      state: none
+      evidence: []
+    external_deploy:
+      state: none
+      evidence: []
+    user_acceptance:
+      state: none
+      evidence: []
+  blocker: ''
+  next_action: 사용자·프로젝트 접근 분리(외부 공개 전 필수). 지금은 폴더가 곧 프로젝트이고 127.0.0.1 단일 세션이다
+- job_id: GF14
+  owner: Claude(채팅 개발 창)
+  prs: []
+  branches: []
+  changed_paths: []
+  levels:
+    code:
+      state: none
+      evidence: []
+    unit_test:
+      state: none
+      evidence: []
+    real_model:
+      state: none
+      evidence: []
+    browser:
+      state: none
+      evidence: []
+    external_deploy:
+      state: none
+      evidence: []
+    user_acceptance:
+      state: none
+      evidence: []
+  blocker: ''
+  next_action: 본딩 흐름을 체결·관절에 재사용(G1~G3가 한 흐름으로 이어진 뒤)
