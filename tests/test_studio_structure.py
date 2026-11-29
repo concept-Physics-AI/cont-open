@@ -532,21 +532,6 @@ def test_http_stale_window_gets_choices_and_branch_choice_keeps_both_versions(tm
         srv.shutdown()
 
 
-def test_reviewer_counterexamples_are_rejected_and_units_convert_by_physical_quantity():
-    from cont.dialogue import studio_structure as sst
-    assert sst.ground_items({"radius": 5, "load_n": 1000}, "관 1의 반지름을 5mm로 바꿔줘.")[:2] == ({"radius": 5}, {"load_n": 1000})     # 대상 번호·다른 항목의 숫자가 새지 않는다
-    assert sst.ground_items({"load_n": 5000, "length": 5}, "하중을 5kN으로 바꿔줘.")[:2] == ({"load_n": 5000}, {"length": 5})
-    assert sst.ground_items({"length": 5}, "길이를 -5mm로 바꿔줘.")[0] == {}                                                          # 음수 부호를 양수로 읽지 않는다
-    assert sst.ground_items({"length": 2000, "width": 15}, "길이 2m, 폭 1.5cm")[0] == {"length": 2000, "width": 15}
-    assert "안쪽 반지름" in sst.STRUCT_RULE and "바깥쪽 몸체" not in sst.STRUCT_RULE and sst.LABELS["radius"] == "안쪽 반지름"
-
-
-def test_negative_value_from_llm_is_refused_not_saved(tmp_path):
-    s = sess(tmp_path, J(op="create", kind="pipe", params={"length": -5}))
-    t = s.turn("길이 -5mm 관을 만들어줘")
-    assert t.kind == "refused" and s.results()["total"] == 0
-
-
 def test_unit_kind_grounds_force_without_item_word_but_never_other_quantities():
     from cont.dialogue import studio_structure as sst
     kept, dropped, ev = sst.ground_items({"load_n": 1000}, "중앙에 1000N을 걸어줘")
@@ -561,3 +546,18 @@ def test_modify_from_unset_value_does_not_crash_and_says_unset(tmp_path):
     s.turn("보 만들어줘")
     t = s.turn("하중을 500N으로 바꿔줘")
     assert t.kind == "structure" and "하중(N) 없음→500" in t.reply or "하중(N) 200→500" in t.reply
+
+
+def test_reviewer_counterexamples_are_rejected_and_units_convert_by_physical_quantity():
+    from cont.dialogue import studio_structure as sst
+    assert sst.ground_items({"radius": 5, "load_n": 1000}, "관 1의 반지름을 5mm로 바꿔줘.")[:2] == ({"radius": 5}, {"load_n": 1000})     # 대상 번호·다른 항목의 숫자가 새지 않는다
+    assert sst.ground_items({"load_n": 5000, "length": 5}, "하중을 5kN으로 바꿔줘.")[:2] == ({"load_n": 5000}, {"length": 5})
+    assert sst.ground_items({"length": 5}, "길이를 -5mm로 바꿔줘.")[0] == {}                                                          # 음수 부호를 양수로 읽지 않는다
+    assert sst.ground_items({"length": 2000, "width": 15}, "길이 2m, 폭 1.5cm")[0] == {"length": 2000, "width": 15}
+    assert "안쪽 반지름" in sst.STRUCT_RULE and "바깥쪽 몸체" not in sst.STRUCT_RULE and sst.LABELS["radius"] == "안쪽 반지름"
+
+
+def test_negative_value_from_llm_is_refused_not_saved(tmp_path):
+    s = sess(tmp_path, J(op="create", kind="pipe", params={"length": -5}))
+    t = s.turn("길이 -5mm 관을 만들어줘")
+    assert t.kind == "refused" and s.results()["total"] == 0

@@ -298,6 +298,10 @@ class StudioSession:
                               _capability_text(self.generator) + self._targets_text(), history, text, self.limits)
 
     def _append(self, t: StudioTurn) -> StudioTurn:
+        ign = getattr(self, "_ignored_notice", None)
+        if ign:                                                                   # 요청하지 않은 추가 실행을 막았다는 사실을 답과 기록에 남긴다(조용히 버리지 않는다)
+            t.reply += f" (같은 응답에 함께 온 추가 요청 {len(ign)}건({', '.join(ign)})은 실행하지 않았습니다. 필요하면 따로 말해 주세요.)"
+            t.data = {**t.data, "ignored_requests": list(ign)}
         with self._lock:
             t.seq, t.prev = 1 + max((x.seq for x in self.turns), default=0), self.head
             self.turns.append(t)
@@ -349,7 +353,11 @@ class StudioSession:
         except sst.StructureRequestError as e:
             return self._end(StudioTurn(text, "refused", f"구조 요청 형식이 맞지 않아 만들지 않았습니다: {e}"), job)
         if sreq is not None:
-            return self._run_structure(text, sreq, job, tm, seen=seen)
+            self._ignored_notice = list(sreq.get("ignored_extra") or [])
+            try:
+                return self._run_structure(text, sreq, job, tm, seen=seen)
+            finally:
+                self._ignored_notice = []
         try:
             tpl = parse_scene_request(raw)
         except ValueError as e:
@@ -724,7 +732,8 @@ class StudioSession:
         try:
             if op == "create":
                 sst.check_names(kind, req["params"], "만들 때 쓰는")
-                kept, dropped, evidence = sst.ground_items(req["params"], text)                               # 사용자가 그 항목을 말한 구절의 숫자만 쓴다
+                params = sst.fill_unique_load(kind, req["params"], text)                                      # LLM이 빠뜨린 하중을 문장에 힘 숫자가 하나뿐일 때만 문장에서 채운다
+                kept, dropped, evidence = sst.ground_items(params, text)                                      # 사용자가 그 항목을 말한 구절의 숫자만 쓴다
                 spec = sst.build_spec(kind, kept, req.get("name") or None)
                 if kept:
                     src = {k: "user_stated" for k in kept}
@@ -796,8 +805,12 @@ class StudioSession:
                 raw.pop("material")
             cond, bad, evidence = sst.ground_items(raw, text)
             bad.pop("youngs_modulus_mpa", None)                          # 탄성계수 숫자를 LLM이 채운 것은 쓰지 않는다. 재질 이름(material)이나 사용자가 말한 값만 쓴다
+            stored = sst.stored_inputs(spec)                              # 이 대상·이 version에 저장된, 사용자가 말했다고 확인된 하중 입력
+            for k in [k for k in bad if k in stored]:                    # 이번 문장에 숫자가 없으면 LLM이 채운 값은 버리고 저장된 값을 쓴다(과거 대화의 다른 숫자를 가져오지 않는다)
+                bad.pop(k)
+                evidence.append(stored[k])
             if bad:
-                return chat(f"조건 {', '.join(bad)}의 값을 문장에서 확인하지 못해 계산하지 않았습니다. 값을 직접 알려 주세요.")
+                return chat(f"{spec.name}에 {', '.join(sst.LABELS.get(k, k) for k in bad)} 입력이 저장돼 있지 않고 이번 문장에서도 확인하지 못해 계산하지 않았습니다. 값을 직접 알려 주세요.")
             allowed = {"load_n", "youngs_modulus_mpa", "load_at"}
             if set(cond) - allowed:
                 return chat(f"보 계산에 쓰는 조건은 하중(load_n), 탄성계수(youngs_modulus_mpa), 하중 위치(load_at)입니다. 모르는 조건 {sorted(set(cond) - allowed)}는 쓰지 않았습니다.")
@@ -830,7 +843,8 @@ class StudioSession:
                 return chat("같은 조건으로 이미 계산해 두었습니다. 새 version을 만들지 않았습니다.")
             tm["structure_s"] = round(time.perf_counter() - t0, 4)
             render_structure(new, calc)
-            reply = (f"{spec.name}의 처짐을 계산했습니다(version {{V}}). 최대 처짐 {calc['max_deflection_mm']:.4g} mm(위치 {calc['max_at_x_mm']:.4g} mm), "
+            reuse = "".join(f"{e['label']} {sst.fmt_value(e['value'])}{e['unit']}은(는) 이 구조(version {head['version']})에 저장된 입력을 썼습니다. " for e in evidence if e.get("link") == "stored_input")
+            reply = (reuse + f"{spec.name}의 처짐을 계산했습니다(version {{V}}). 최대 처짐 {calc['max_deflection_mm']:.4g} mm(위치 {calc['max_at_x_mm']:.4g} mm), "
                      f"하중 {load:g} N, 탄성계수 {E:g} MPa. 계산기는 양 끝 단순 지지·집중하중 하나·선형 탄성(오일러-베르누이 해석해)이며 단면 치수는 입력값입니다. "
                      + ("".join(a + ". " for a in assumptions)) + "그림의 변형은 보기 좋게 확대해 그렸고 배율이 그림에 적혀 있습니다.")
             return self._store_structure(text, new, world, calc, head, head["target_id"], "처짐 계산", reply, job, tm, evidence=evidence, shown=shown, branch=bool(force and force.get("mode") == "branch"))

@@ -101,13 +101,18 @@ facts();graph();new ResizeObserver(draw).observe(cv);draw();
 """
 
 
-def page(scene: dict[str, Any], before: dict[str, Any] | None = None, changes: list[dict[str, Any]] | None = None, title: str = "") -> str:
+def page(scene: dict[str, Any], before: dict[str, Any] | None = None, changes: list[dict[str, Any]] | None = None, title: str = "", fab: dict[str, Any] | None = None) -> str:
     """scene/before: beam_scene 결과. 이전 version의 장면이 있으면 같은 그래프 축에 겹친다."""
     peak = max((abs(v) for v in scene["mesh"]["dy_mm"]), default=0.0)
     auto_k = min(40.0 / peak, 200.0) if peak > 0 else 1.0       # 화면 배율(표시용). 기준 보에서 보기 좋은 정도로 자동 정하고 슬라이더로 바꾼다
     data = {"scene": scene, "before": ({"curve": before.get("curve"), "calc_ref": before.get("calc_ref")} if before else None), "changes": changes or [], "auto_k": round(auto_k, 1)}
     blob = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
     kmax = max(200, int(auto_k * 2))
+    fabbtn, fabjs = "", ""
+    if fab:
+        from cont.fab.board_view import add_script
+        fabbtn = '<div class="bar"><button id="fabadd">FAB 내 작업에 추가(이 version 고정)</button><span id="fabmsg" class="note" role="status"></span></div>'
+        fabjs = add_script(fab)
     expl = "정적 조건 비교입니다(시간에 따른 진동 해석이 아닙니다)." if before else "해석식(오일러-베르누이) 계산 결과를 같은 보에 표시합니다."
     return f"""<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{title or "보 3D"}</title><style>{CSS}</style></head><body>
 <header><h1>{title or "보 3D 보기"}</h1><p>{expl} 3D는 렌더링용 메시이며 CAD 형상이 아닙니다.</p></header>
@@ -115,7 +120,7 @@ def page(scene: dict[str, Any], before: dict[str, Any] | None = None, changes: l
 <div class="bar"><button data-cam="base">기본</button><button data-cam="front">정면</button><button data-cam="side">옆</button><button data-cam="top">위</button><button id="fit">맞춤</button>
 <label class="t"><input type="checkbox" id="cl"> 처짐 크기 색</label><label class="t"><input type="checkbox" id="rs" checked> 변형 전 윤곽</label>
 <label class="t">변형 배율(표시용) <input id="kr" type="range" min="1" max="{kmax}" step="1" value="{round(auto_k)}"></label></div>
-<div id="leg" hidden><div class="leg"></div><div class="note">연한 색 = 처짐 0 → 진한 색 = 최대 처짐(이 장면의 최대값 기준)</div></div><div id="sel" aria-live="polite"></div></section>
+{fabbtn}<div id="leg" hidden><div class="leg"></div><div class="note">연한 색 = 처짐 0 → 진한 색 = 최대 처짐(이 장면의 최대값 기준)</div></div><div id="sel" aria-live="polite"></div></section>
 <aside><div class="card"><h2>계산 결과</h2><table id="f"></table></div><div class="card"><h2>처짐 곡선</h2><div id="g"></div></div>
 <div class="card" id="ch" hidden><h2>바뀐 조건</h2><table id="chl"></table></div></aside></div>
-<script>const DATA={blob};{JS}</script></body></html>"""
+<script>const DATA={blob};{JS}{fabjs}</script></body></html>"""
