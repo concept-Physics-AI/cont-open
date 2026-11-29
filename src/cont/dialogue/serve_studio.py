@@ -289,6 +289,7 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--llm", nargs="?", const="", default=None, metavar="공급자", help="대화에 쓸 LLM (이름을 비우면 기본 공급자)")
     ap.add_argument("--generator", default="fake", help="이미지 생성기 이름(기본 fake — 가짜 자리표시 그림이며 화면에도 그렇게 표시된다). 이미지를 끄려면 none")
     ap.add_argument("--sequential-gpu", action="store_true", help="이미지를 만들기 전에 LLM을 GPU에서 내리고, 만든 뒤 이미지 모델을 내린다(GPU 메모리가 둘을 함께 담지 못할 때)")
+    ap.add_argument("--style", default=None, metavar="스타일ID", help="이미지 요청마다 입힐 ConT 스타일(config/generation/styles.yaml). 비우면 스타일 없이 만든다")
     ap.add_argument("--build", default="", help="화면에 표시할 배포 이름(없으면 환경 변수 CONT_BUILD_ID)")
     a = ap.parse_args(argv)
     provider = None
@@ -303,7 +304,7 @@ def main(argv: list[str] | None = None) -> None:
     if a.sequential_gpu and gen is not None:
         before = ollama_unloader(provider) if provider is not None else None
         after = getattr(gen, "release", None)
-    srv = make_server(StudioSession(provider, root=a.root, generator=gen, before_image=before, after_image=after), a.port, a.build)
+    srv = make_server(StudioSession(provider, root=a.root, generator=gen, before_image=before, after_image=after, image_style=a.style), a.port, a.build)
     print(f"http://127.0.0.1:{a.port}  (끝내기: Ctrl+C)  LLM: {getattr(provider, 'name', '연결 안 됨')}  이미지: {getattr(gen, 'name', '없음')}{'' if gen is None else (' (실제)' if getattr(gen, 'real', False) else ' (가짜)')}  폴더: {a.root}")
     try:
         srv.serve_forever()

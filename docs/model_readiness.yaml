@@ -8,6 +8,10 @@ notes:
 - config_ref는 설정 위치 참조다. 공급자 설치·실행·편집 지원을 증명하지 않는다.
 - 2026-11-29 설계 검토: 대상(entity)·영역(region)·현상(phenomenon) 참조를 입출력에 더하는 것은 방향 확정·구현 전이며 아직 계약이 아니다(ARCHITECTURE.md '세계 현상 범위'). 현재 입출력은 본딩 ObjectSpec 기준이다.
 - 새 학습은 현재 필수가 아니며 자동 실행하지 않는다. 미학습 PINN 물리 값은 지원하는 기준 계산에서만 낸다.
+- '2026-11-29 코드 대조: 각 역할에 status_axes(code/provider/real_run/quality_eval/screen)를 따로 적었다. runtime_acceptance는 대표 인수 상태이므로 pending을 유지하며, 단위 시험·실제 실행·화면 연결의 증거는
+  status_axes에 있다. 설정 파일의 모델은 설치·실행 완료로 세지 않는다. 함수 앞에 ''(없음) 제안''이 붙은 것은 구현이 아니라 제안 API다. 표는 docs/model_function_map.md.'
+- 증거 SHA는 evidence_sha_code(코드·시험이 있는 커밋)와 evidence_sha_real_run(실제 모델·브라우저 실행 커밋)로 나눈다. 이전 실제 실행 SHA를 새 코드의 증거로 쓰지 않는다. 표(docs/model_function_map.md)는 tools/gen_model_map.py로
+  이 파일에서 만든 요약이며, 실행·증거 상태의 단일 기록은 docs/execution_ledger.yaml이다.
 models:
 - id: LLM_CHAT
   area: M01
@@ -33,6 +37,27 @@ models:
   - 코드·계약·설정 개정
   - 입력·출력·모델 또는 실제 계산 방법
   - 성공·실패·미실행 구분과 재현 명령
+  model_kind4: 기반 AI 모델(외부 가중치 gpt-oss:20b, 자체 학습 없음)
+  status_axes:
+    code: '있음: 공급자 어댑터와 문맥 조립'
+    provider: '연결: ollama_local(gpt-oss:20b) 설정과 실제 호출 기록'
+    real_run: '실행함: 개발 PC U4 인수(8f7fbf6)에서 인사·후속 대화'
+    quality_eval: '미실행: 전문 품질 평가 없음(studio_eval은 형식·거절 점검)'
+    screen: Studio 대화에 연결(U1~U4)
+  functions:
+  - cont.llm.get_provider / Provider.complete (src/cont/llm)
+  - cont.dialogue.context.build_messages
+  - cont.dialogue.studio_chat.StudioSession.say
+  input_schema: 'llm.Message(role, content: str)만 받는다. 이미지·파일 입력 없음'
+  output_schema: llm.LLMResponse(text, provider, model, usage)
+  engine: config/llm/providers.yaml의 공급자(기본 ollama_local)
+  unsupported: 이미지 입력, 도구 호출 형식 강제, 장기 검색 문맥(현재는 분기 체인+ContextLimits)
+  failure_handling: 공급자 오류는 턴 실패로 기록하고 기존 결과를 보존(StudioSession). 시간초과·취소는 작업(job) 상태로 표시
+  evidence_sha_code:
+  - 762ef9a
+  - 8f7fbf6
+  evidence_sha_real_run:
+  - 8f7fbf6
 - id: LLM_PLAN
   area: M01
   kind: 기반모형 추론
@@ -57,6 +82,25 @@ models:
   - 코드·계약·설정 개정
   - 입력·출력·모델 또는 실제 계산 방법
   - 성공·실패·미실행 구분과 재현 명령
+  model_kind4: 전문 기능 함수(LLM 공유) + 코드 검증
+  status_axes:
+    code: '있음: Plan 검증·순차 실행기, 체결 도구 묶음'
+    provider: LLM_CHAT과 같은 공급자를 쓴다
+    real_run: '미실행: Studio에서 실제 모델로 계획을 짠 기록 없음'
+    quality_eval: 없음
+    screen: 체결 대화(fastening_chat)에만 연결. Studio에는 미연결
+  functions:
+  - cont.dialogue.plan.parse / validate / Executor.execute
+  - cont.dialogue.plan_tools.fastening_tools
+  - cont.dialogue.plan_store
+  input_schema: 'Plan(steps: Step(id, tool, args, after)) JSON, 허용 도구 Tool 표'
+  output_schema: Run(steps별 StepState, 결과, 취소·시간초과)
+  engine: 코드 검증 + LLM 제안(공급자는 LLM_CHAT과 공유)
+  unsupported: Studio 이미지·장면·계산 도구, 오래된 선택 거절 정책의 Studio 적용
+  failure_handling: 없는 도구·순환·미해결 의존은 실행 전에 거절(PlanError). 단계 실패 시 이후 단계 중단·기록
+  evidence_sha_code:
+  - '3353372'
+  evidence_sha_real_run: []
 - id: VLM_INPUT
   area: M03
   kind: 기반모형 추론
@@ -79,6 +123,24 @@ models:
   - 코드·계약·설정 개정
   - 입력·출력·모델 또는 실제 계산 방법
   - 성공·실패·미실행 구분과 재현 명령
+  model_kind4: '기반 AI 모델(설정만 있음: qwen3-vl:8b)'
+  status_axes:
+    code: '없음: 이미지를 모델에 넘기는 코드 경로가 없다(Message는 문자열만)'
+    provider: '설정만: ollama_vision=qwen3-vl:8b. 개발 PC 설치 목록(2026-11-29 ollama list)에는 qwen3-vl:8b-instruct만 있어 설정명과 설치명이 다르다. 호출한 기록 없음'
+    real_run: 미실행
+    quality_eval: 미실행
+    screen: 없음
+  functions:
+  - '(없음) 제안: understand_asset()'
+  - cont.signal.csvio — CSV 입력 파서만 있음(VLM 아님)
+  input_schema: (제안) 원본 파일 sha256, 페이지·영역, 요청 필드. 현재 계약 없음
+  output_schema: (제안) 값·단위·원본 위치·확정/불명 상태. 현재 계약 없음
+  engine: (제안) VLM + OCR + 파서. 현재 호출 없음
+  unsupported: 사진·도면·표 이해 전체
+  failure_handling: (제안) 읽지 못한 값은 불명으로 두고 계산에 넘기지 않는다
+  evidence_sha_code:
+  - e5f1625
+  evidence_sha_real_run: []
 - id: IMAGE_CREATE
   area: M04
   kind: 기반모형 추론
@@ -102,6 +164,29 @@ models:
   - 코드·계약·설정 개정
   - 입력·출력·모델 또는 실제 계산 방법
   - 성공·실패·미실행 구분과 재현 명령
+  model_kind4: 기반 AI 모델(외부 가중치 SDXL base 1.0, 자체 학습 없음)
+  status_axes:
+    code: '있음: Generator 어댑터·요청 계약(참조·마스크·대상·스타일 필드)·ConT 스타일 최소판(generation/style.py: 식별자 기록+텍스트 규칙을 프롬프트로 적용, 개념 설명 이미지 전용)'
+    provider: '연결: sdxl(diffusers) 설정. 기본값은 fake'
+    real_run: '실행함: 8f7fbf6 SDXL 1024·30단계(U4 인수), 4dae2cc 스타일 전후 18장, 59b3f24 별도 포트 검토본에서 구간별 시간 3회'
+    quality_eval: '사람이 본 한계를 기록함(docs/style_timing_20261129.md): 톤·배경·시점 일관성은 좋아졌고 관 수축·보 처짐 같은 현상 충실도는 좋아지지 않음. 자동 평가 없음'
+    screen: Studio 이미지 생성에 연결(U1~U4)
+  functions:
+  - cont.generation.get_generator / Generator.generate
+  - cont.generation.base.ImageRequest·ImageRef·ImageMask·ensure_supported·request_record
+  - cont.objspec.image.image_prompt / generate_image
+  input_schema: ImageRequest(prompt, width, height, seed, steps, negative_prompt, mode, references, mask, target, style)
+  output_schema: ImageResult(png, model, weights, seed, real, params) + record()에 sha256
+  engine: diffusers SDXL(실제) / fake(시험용 가짜, real=False)
+  unsupported: mode=reference·edit, mask(모든 공급자가 거절), 참조 기반 스타일, 계산 결과·구조 표현(렌더러 몫이라 거절)
+  failure_handling: 잘못된 요청은 GenerationError, 미지원 능력은 UnsupportedRequest(모델 적재 전), 취소는 GenerationCancelled
+  evidence_sha_code:
+  - 8f7fbf6
+  - 47c9a1b
+  evidence_sha_real_run:
+  - 8f7fbf6
+  - 4dae2cc
+  - 59b3f24
 - id: IMAGE_EDIT
   area: M04
   kind: 기반모형 추론
@@ -125,6 +210,25 @@ models:
   - 코드·계약·설정 개정
   - 입력·출력·모델 또는 실제 계산 방법
   - 성공·실패·미실행 구분과 재현 명령
+  model_kind4: 기반 AI 모델(편집 지원 모델 미정) + 코드 검증
+  status_axes:
+    code: '계약만: ImageRequest(mode=edit, references, mask)와 거절 검사. 편집 실행 코드 없음'
+    provider: '없음: 편집을 지원하는 공급자가 없다(capabilities에 edit 없음)'
+    real_run: 미실행
+    quality_eval: 미실행
+    screen: 없음
+  functions:
+  - cont.generation.base.ensure_supported(미지원 거절)
+  - '(없음) 제안: edit_image()'
+  input_schema: ImageRequest(mode='edit', references=(ImageRef(role='subject'),), mask=ImageMask(sha256|rect), prompt)
+  output_schema: (제안) 새 이미지 + 부모 hash + 변경 영역 비교. 현재 ImageResult만
+  engine: (미정) 공급자 능력표를 먼저 만든 뒤 선택
+  unsupported: 편집 전체. fake·sdxl은 요청 시 명확히 거절
+  failure_handling: UnsupportedRequest로 거절하고 원본 결과를 건드리지 않는다. 조용히 새로 생성하지 않는다
+  evidence_sha_code:
+  - 4ce389a
+  - 47c9a1b
+  evidence_sha_real_run: []
 - id: SCENE_SPEC
   area: M10
   kind: 명세 생성·렌더링
@@ -150,6 +254,28 @@ models:
   - 코드·계약·설정 개정
   - 입력·출력·모델 또는 실제 계산 방법
   - 성공·실패·미실행 구분과 재현 명령
+  model_kind4: 전문 기능 함수 + 전용 엔진(별도 모형 없음)
+  status_axes:
+    code: '있음: 본딩 ObjectSpec·타임라인·3D/4D 뷰어'
+    provider: 해당 없음(LLM 명세 생성은 본딩 템플릿 안에서만)
+    real_run: '실행함: 개발 PC U3·U4 인수의 장면 회전·재생'
+    quality_eval: '없음: 범용 대상 평가 없음'
+    screen: Studio·Physics 공통 뷰어에 연결(본딩만)
+  functions:
+  - cont.objspec.spec.ObjectSpec / templates
+  - cont.objspec.select.select·edit_selection
+  - cont.objspec.scene.Timeline
+  - cont.view.scene4d.scene4d
+  input_schema: ObjectSpec(parts, stages, 재료·치수) JSON
+  output_schema: scene_data JSON, scene4d HTML, 장면 version(U4)
+  engine: 코드 템플릿·three.js 뷰어. 생성형 3D 모델 아님
+  unsupported: 본딩 외 대상, 임의 CAD 형상, WorldSpec(미구현)
+  failure_handling: 알 수 없는 부품·단계는 ObjectSpecError/SelectionError로 거절
+  evidence_sha_code:
+  - 762ef9a
+  - 8f7fbf6
+  evidence_sha_real_run:
+  - 8f7fbf6
 - id: KNOWLEDGE_RETRIEVAL
   area: M02
   kind: 검색·근거
@@ -171,6 +297,23 @@ models:
   - 코드·계약·설정 개정
   - 입력·출력·모델 또는 실제 계산 방법
   - 성공·실패·미실행 구분과 재현 명령
+  model_kind4: 전문 기능 함수(미구현) + 임베딩 모델(미정)
+  status_axes:
+    code: '없음: 검색·임베딩·재순위 코드 없음'
+    provider: 없음
+    real_run: 미실행
+    quality_eval: 미실행
+    screen: 없음
+  functions:
+  - '(없음) 제안: retrieve_evidence()'
+  input_schema: (제안) 질문, 허용 문서 범위, 프로젝트 ID
+  output_schema: (제안) 근거 문서·구간·인용
+  engine: (미정)
+  unsupported: 전체
+  failure_handling: (제안) 근거가 없으면 없다고 답하고 지어내지 않는다
+  evidence_sha_code:
+  - e5f1625
+  evidence_sha_real_run: []
 - id: PINN_HEAT
   area: PINN
   kind: 자체 모형 SW
@@ -196,6 +339,29 @@ models:
   - 코드·계약·설정 개정
   - 입력·출력·모델 또는 실제 계산 방법
   - 성공·실패·미실행 구분과 재현 명령
+  model_kind4: 연구모형(PINN) + 물리 계산기(유한차분 기준)
+  status_axes:
+    code: '있음: 1D·2D 열 PINN 연구 코드, 문지기, 기준 유한차분'
+    provider: 해당 없음
+    real_run: '해당 없음: 일반 경로는 학습하지 않는다. 연구용 research_train은 단위 시험에서만 실행. 메모리에 올렸다는 사실은 제품 정확도 검증이 아니다'
+    quality_eval: '없음: 실측 검증 없음(증거 수준 E0/E1)'
+    screen: Physics 열 비교 화면·서비스 팩 heat_pinn에 연결(학습은 연결 안 됨)
+  functions:
+  - cont.learn.heat1d.train / predict / teacher_field
+  - cont.learn.heat2d
+  - cont.learn.gate.query
+  - cont.learn.pack.HeatPinnPack.solve (일반 경로, 학습 없음)
+  - cont.learn.pack.research_train (연구용, 사람이 직접 호출)
+  - cont.packs.heat.fd (기준 유한차분)
+  input_schema: '{points:[[x,t],...] ≤20, alpha?, profile?} (heat_pinn 팩)'
+  output_schema: PhysicsAnswer(quantities, method, basis, evidence_level, validation)
+  engine: 올려 둔 PINN이 있고 학습 범위 안이면 PINN, 아니면 유한차분(물리 선생)
+  unsupported: 일반 형상·경계, 열원, 2D 서비스 팩, 학습된 가중치 저장·불러오기
+  failure_handling: 범위 밖은 값을 내지 않거나 물리 선생으로 되돌림. 일반 호출은 학습하지 않는다(이번 변경, tests/test_heat_pinn_pack.py)
+  evidence_sha_code:
+  - f578820
+  - 4ce389a
+  evidence_sha_real_run: []
 - id: PINN_STRUCTURE
   area: PINN
   kind: 자체 모형 SW
@@ -219,6 +385,24 @@ models:
   - 코드·계약·설정 개정
   - 입력·출력·모델 또는 실제 계산 방법
   - 성공·실패·미실행 구분과 재현 명령
+  model_kind4: 물리 계산기(축대칭 FEM) — 구조 PINN은 코드 없음
+  status_axes:
+    code: '부분: 축대칭 FEM만 있음. 구조 PINN 없음'
+    provider: 해당 없음
+    real_run: '실행함: FEM 단위 시험(체결 계산)'
+    quality_eval: '미실행: 실측 검증은 체결 범위 밖 미확인'
+    screen: 체결 화면에만 연결
+  functions:
+  - cont.fem.axisym.solve / edge_pressure
+  - cont.packs.fastening.*
+  input_schema: (축대칭) 격자 r,z, 영률, 푸아송비, 절점력
+  output_schema: Solution(변위·응력, von Mises)
+  engine: 유한요소(학습 없음)
+  unsupported: 봉·보·일반 3D 구조, 구조 PINN
+  failure_handling: 입력 형상 오류는 ValueError
+  evidence_sha_code:
+  - 6218f17
+  evidence_sha_real_run: []
 - id: PINN_VIBRATION
   area: PINN
   kind: 자체 모형 SW
@@ -242,6 +426,23 @@ models:
   - 코드·계약·설정 개정
   - 입력·출력·모델 또는 실제 계산 방법
   - 성공·실패·미실행 구분과 재현 명령
+  model_kind4: 물리 계산기(미구현) / 연구모형(미구현)
+  status_axes:
+    code: '없음: 진동 해석·PINN 코드 없음(signal은 CSV 입력)'
+    provider: 해당 없음
+    real_run: 미실행
+    quality_eval: 미실행
+    screen: 없음
+  functions:
+  - '(없음) 제안: 단일 자유도 기준해'
+  input_schema: (제안) 질량·강성·감쇠·외력·초기값
+  output_schema: (제안) 변위·속도·가속도·응답
+  engine: (제안) 해석해→수치적분
+  unsupported: 전체
+  failure_handling: (제안) 지원 밖 조건은 거절
+  evidence_sha_code:
+  - e5f1625
+  evidence_sha_real_run: []
 - id: PINN_FLOW
   area: PINN
   kind: 자체 모형 SW
@@ -265,6 +466,23 @@ models:
   - 코드·계약·설정 개정
   - 입력·출력·모델 또는 실제 계산 방법
   - 성공·실패·미실행 구분과 재현 명령
+  model_kind4: 물리 계산기(미구현) / 연구모형(미구현)
+  status_axes:
+    code: '없음: 유동 해석·PINN 코드 없음'
+    provider: 해당 없음
+    real_run: 미실행
+    quality_eval: 미실행
+    screen: 없음
+  functions:
+  - '(없음) 제안: 단순 관·채널 기준해'
+  input_schema: (제안) 통로·점성·밀도·유입 조건
+  output_schema: (제안) 속도·압력·유량
+  engine: (제안) 해석해
+  unsupported: 전체(난류·다상은 범위 밖)
+  failure_handling: (제안) 가정 위반 거절
+  evidence_sha_code:
+  - e5f1625
+  evidence_sha_real_run: []
 - id: INVERSE_OPERATOR
   area: PINN
   kind: 물리 연산자
@@ -287,6 +505,24 @@ models:
   - 코드·계약·설정 개정
   - 입력·출력·모델 또는 실제 계산 방법
   - 성공·실패·미실행 구분과 재현 명령
+  model_kind4: 물리 연산자 + 연구모형(열 역문제 PINN)
+  status_axes:
+    code: '부분: 열 Biot 수 역산(최소제곱·PINN)'
+    provider: 해당 없음
+    real_run: '실행함: 합성 관측 단위 시험'
+    quality_eval: '미실행: 실측 관측 검증 없음'
+    screen: 없음
+  functions:
+  - cont.learn.inverse_heat.least_squares_bi / train / answer
+  - cont.learn.gate
+  input_schema: InverseSetup(관측 위치·시각·값, bounds)
+  output_schema: Fitted·PhysicsAnswer(추정 Bi, 적합도)
+  engine: 최소제곱(기준) + PINN(연구)
+  unsupported: 열 외 물리, 일반 관측 정렬, 식별 한계 보고
+  failure_handling: 범위 밖·데이터 누락은 ValueError
+  evidence_sha_code:
+  - 56d78ec
+  evidence_sha_real_run: []
 - id: RESIDUAL_OPERATOR
   area: PINN
   kind: 물리 연산자
@@ -311,3 +547,23 @@ models:
   - 코드·계약·설정 개정
   - 입력·출력·모델 또는 실제 계산 방법
   - 성공·실패·미실행 구분과 재현 명령
+  model_kind4: 물리 연산자(부분)
+  status_axes:
+    code: '부분: PhysicsAnswer에 Residual 구조, 열 PINN 잔차. 종류·단위별 분리 연산자는 없음'
+    provider: 해당 없음
+    real_run: '실행함: 열 PINN 단위 시험'
+    quality_eval: 미실행
+    screen: 없음
+  functions:
+  - cont.answer.Residual / PhysicsAnswer
+  - cont.learn.heat1d (잔차 손실)
+  input_schema: (현재) 열 1D 문제의 장·방정식. 일반 입력 계약 없음
+  output_schema: Residual(종류, 값, 단위)
+  engine: 자동미분 잔차(학습 아님)
+  unsupported: 구조·유동·진동·관측 잔차 분리
+  failure_handling: 입력 오류 거절
+  evidence_sha_code:
+  - fe87f04
+  - 9ec23eb
+  evidence_sha_real_run: []
+baseline_commit_checked: 59b3f24

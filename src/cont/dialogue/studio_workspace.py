@@ -48,7 +48,8 @@ class Workspace:
         """이미 만든 세션(기본 프로젝트)과 같은 공급자·생성기·설정으로 다른 프로젝트 세션을 만드는 작업 공간."""
         def make(root: Path | None, pid: str, name: str) -> StudioSession:
             return StudioSession(session.provider, root=root, limits=session.limits, llm_opts=session.llm_opts, generator=session.generator,
-                                 before_image=session.before_image, after_image=session.after_image, project_id=pid, project_name=name)
+                                 before_image=session.before_image, after_image=session.after_image, project_id=pid, project_name=name,
+                                 image_style=session.image_style)
         return cls(session.root, make, first=session)
 
     def _load(self) -> None:

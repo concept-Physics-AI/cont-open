@@ -225,7 +225,7 @@ entries:
       state: partial
       evidence:
       - docs/integration_evidence_20261127.md
-      note: SDXL 한 번(RTX 5080). 그림의 부품 수·구조가 명세와 맞는지는 확인하지 않았다
+      note: SDXL 한 번(RTX 5080). 그림의 부품 수·구조가 명세와 맞는지는 확인하지 않았다. 2026-11-29 추가 실행(4dae2cc 스타일 전후 18장, 59b3f24 구간별 시간)은 docs/style_timing_20261129.md. 스타일은 톤·시점 일관성만 좋아졌고 현상 충실도는 좋아지지 않았다
     browser:
       state: none
       evidence: []
@@ -352,11 +352,15 @@ entries:
   changed_paths: []
   levels:
     code:
-      state: none
-      evidence: []
+      state: partial
+      evidence:
+      - src/cont/generation/base.py
+      note: 입력 계약(mode·references·mask·target·style)과 미지원 거절만 있다. 편집을 실행하는 코드·공급자는 없다(PR 129)
     unit_test:
-      state: none
-      evidence: []
+      state: partial
+      evidence:
+      - tests/test_image_contract.py
+      note: 계약 검증·마스크 무결성·미지원 거절 시험이다. 편집 결과 시험이 아니다
     real_model:
       state: none
       evidence: []
@@ -370,7 +374,7 @@ entries:
       state: none
       evidence: []
   blocker: ''
-  next_action: 참조 이미지·마스크 편집(후순위, GF05·GF08 선행)
+  next_action: 편집 지원 공급자 선정(후보·용량·라이선스는 docs/style_timing_20261129.md, 대표의 다운로드 승인 필요) 뒤 원본 한 장+영역+지시 → 새 결과 → 전후 비교 → 원본 보존·재열기. 텍스트 재생성을 편집으로 표시하지 않는다
 - job_id: GF10
   owner: Claude(채팅 개발 창)
   prs:
@@ -519,3 +523,38 @@ entries:
       evidence: []
   blocker: ''
   next_action: 본딩 G1~G3 인수(6번) 뒤 세계 계약 최소판(7번), 계산·그래프·조건 변경 기능이 갖춰진 시점에 컵 냉각 인수, 이어서 체결·관절에 재사용(컵 냉각은 본딩 인수·그래프 개발의 선행조건이 아니며 외부 공개·인증을 기다리지 않음)
+- job_id: PF01
+  owner: Claude(채팅 개발 창)
+  prs:
+  - 129
+  branches:
+  - feat/model-map-contracts
+  changed_paths:
+  - src/cont/learn/pack.py
+  - src/cont/view/physics_heat.py
+  levels:
+    code:
+      state: partial
+      evidence:
+      - src/cont/learn/pack.py
+      note: 일반 호출에서 자동 학습을 분리했다. 연구용 학습은 research_train을 직접 부를 때만 일어난다. 가중치 저장·불러오기와 가중치 상태 구분은 아직 없다
+    unit_test:
+      state: partial
+      evidence:
+      - tests/test_heat_pinn_pack.py
+      - tests/test_physics_heat.py
+      note: 일반 호출·화면 그리기가 학습 함수를 부르면 실패하는 시험이다. 학습된 모형의 정확도 시험이 아니다
+    real_model:
+      state: none
+      evidence: []
+    browser:
+      state: none
+      evidence: []
+    external_deploy:
+      state: none
+      evidence: []
+    user_acceptance:
+      state: none
+      evidence: []
+  blocker: ''
+  next_action: 가중치 없음·가중치 있으나 미검증·평가된 추론 가능 상태를 구분하는 기록과 저장·복원(학습 실행 없이)

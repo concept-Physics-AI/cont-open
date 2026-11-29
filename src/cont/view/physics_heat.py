@@ -1,7 +1,7 @@
 """Physics 열 비교 화면: 같은 기준 문제를 해석식, 수치해석(유한차분), PINN으로 풀어 편차를 한 표에 놓는다.
 
-계산은 이 화면을 만들 때 한다 (격자 수렴, PINN 학습). 값은 모두 같은 정의의 편차다: 해석해와의 차이를 x 101점 x 시각 11개에서 잰 RMS와 최대.
-편차가 허용되는지는 판정하지 않는다 (허용 오차를 정하지 않았다). torch가 없는 곳에서 만들면 PINN 행은 만들지 않고 없다고 적는다.
+계산은 이 화면을 만들 때 한다 (격자 수렴). PINN은 이 화면이 학습하지 않는다: 연구용으로 미리 올려 둔 모형(cont.learn.pack.research_train)이 있을 때만 행을 만든다. 값은 모두 같은 정의의 편차다: 해석해와의 차이를 x 101점 x 시각 11개에서 잰 RMS와 최대.
+편차가 허용되는지는 판정하지 않는다 (허용 오차를 정하지 않았다). 올려 둔 모형이 없거나 torch가 없으면 PINN 행은 만들지 않고 없다고 적는다.
 기준 문제: u_t = α u_xx, x∈[0,1], 양 끝 0, 초기 sin(πx), 무차원.
 """
 from __future__ import annotations
@@ -29,8 +29,22 @@ def _stats(err: np.ndarray) -> tuple[float, float]:
     return float(np.sqrt(np.mean(err ** 2))), float(np.max(np.abs(err)))
 
 
-@lru_cache(maxsize=2)
 def compare_data(profile: str | None = None) -> dict[str, Any]:
+    """유한차분 행은 캐시하고, PINN 행은 올려 둔 모형이 있을 때만 붙인다. 이 함수는 학습하지 않는다."""
+    from cont.learn import pack
+    prof = profile or _profile()
+    base = _fd_data()
+    trained = pack.loaded_model(prof) if available() else None
+    if trained is None:
+        return base
+    return _with_pinn(base, trained, prof)
+
+
+compare_data.cache_clear = lambda: _fd_data.cache_clear()   # 시험 호환
+
+
+@lru_cache(maxsize=2)
+def _fd_data() -> dict[str, Any]:
     p = heat1d.Heat1DProblem()
     xs, times = np.linspace(0.0, 1.0, NX), np.linspace(0.0, p.horizon, NT)
     gx, gt = np.meshgrid(xs, times)
@@ -48,19 +62,20 @@ def compare_data(profile: str | None = None) -> dict[str, Any]:
         prev = rms
         if nx == CHART_GRID:
             final_dev["fd"] = [float(v) for v in (field - exact)[-1]]
-    pinn: dict[str, Any] | None = None
-    if available():
-        cfg = load_profile(profile or _profile())
-        t = heat1d.train(p, cfg)
-        err = heat1d.predict(t, gx, gt) - exact
-        rms, mx = _stats(err)
-        pinn = {"fingerprint": t.record.fingerprint(), "seed": cfg.seed, "epochs": cfg.epochs, "profile": profile or _profile()}
-        rows.append({"method": "PINN", "kind": "학습한 모형", "setting": f"시드 {cfg.seed}, 은닉층 {list(cfg.hidden)}, 에포크 {cfg.epochs}, 지문 {t.record.fingerprint()}",
-                     "rms": rms, "max": mx, "status": "해석(학습한 모형)", "evidence": "E0",
-                     "note": "방정식·경계·초기 조건의 잔차로 학습, 측정 데이터 없음. 학습 범위 밖에서는 쓰지 않는다"})
-        final_dev["pinn"] = [float(v) for v in err[-1]]
-    return {"rows": rows, "xs": [float(v) for v in xs], "final_dev": final_dev, "pinn": pinn, "alpha": p.alpha, "horizon": p.horizon,
-            "fd_chart_nx": CHART_GRID}
+    return {"rows": rows, "xs": [float(v) for v in xs], "final_dev": final_dev, "pinn": None, "alpha": p.alpha, "horizon": p.horizon,
+            "fd_chart_nx": CHART_GRID, "_grid": (gx, gt, exact)}
+
+
+def _with_pinn(base: dict[str, Any], t: Any, profile: str) -> dict[str, Any]:
+    gx, gt, exact = base["_grid"]
+    cfg = load_profile(profile)
+    err = heat1d.predict(t, gx, gt) - exact
+    rms, mx = _stats(err)
+    pinn = {"fingerprint": t.record.fingerprint(), "seed": cfg.seed, "epochs": cfg.epochs, "profile": profile}
+    row = {"method": "PINN", "kind": "학습한 모형", "setting": f"시드 {cfg.seed}, 은닉층 {list(cfg.hidden)}, 에포크 {cfg.epochs}, 지문 {t.record.fingerprint()}",
+           "rms": rms, "max": mx, "status": "해석(학습한 모형)", "evidence": "E0",
+           "note": "방정식·경계·초기 조건의 잔차로 학습, 측정 데이터 없음. 학습 범위 밖에서는 쓰지 않는다"}
+    return {**base, "rows": [*base["rows"], row], "final_dev": {**base["final_dev"], "pinn": [float(v) for v in err[-1]]}, "pinn": pinn}
 
 
 CSS = """.hc{margin:8px 0;border:1px solid #DDE2E7;border-radius:16px;padding:20px 22px;background:#fff}.hc h2{margin-top:0}
@@ -108,7 +123,7 @@ def render_heat_compare() -> str:
     head = "<tr><th>방법</th><th>종류</th><th>설정</th><th>편차 RMS</th><th>편차 최대</th><th>값의 지위</th><th>증거 수준</th><th>비고</th></tr>"
     body = "".join(f"<tr><td>{e(r['method'])}</td><td>{e(r['kind'])}</td><td>{e(r['setting'])}</td><td class=\"n\">{_fmt(r['rms'])}</td>"
                    f"<td class=\"n\">{_fmt(r['max'])}</td><td>{e(r['status'])}</td><td>{e(r['evidence'])}</td><td>{e(r['note'])}</td></tr>" for r in d["rows"])
-    missing = "" if d["pinn"] else ('<p class="miss">이 화면을 만든 곳에는 학습 도구(PyTorch)가 없어 PINN 행을 만들지 않았습니다. '
+    missing = "" if d["pinn"] else ('<p class="miss">PINN 행을 만들지 않았습니다. 이 화면은 학습하지 않으며, 연구용으로 올려 둔 모형이 없거나 학습 도구(PyTorch)가 없습니다. '
                                     '없는 값을 채워 넣지 않았습니다.</p>')
     chart = (f'<figure>{_dev_svg(d)}<figcaption>마지막 시각(t = {d["horizon"]:g})의 해석해와의 편차 분포. '
              f'0에 가까울수록 해석해와 같습니다. 어느 쪽이 낫다고 판정하지 않고 어디서 벗어나는지만 봅니다.</figcaption></figure>') if d["final_dev"] else ""

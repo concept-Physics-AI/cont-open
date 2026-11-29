@@ -13,6 +13,7 @@ import hashlib
 import json
 import os
 import re
+import time
 import shutil
 import threading
 import time
@@ -22,7 +23,7 @@ from typing import Any, Callable, Mapping
 
 from cont.dialogue.context import ContextLimits, build_messages, configured_limits
 from cont.dialogue.studio_jobs import Cancelled, NoJob
-from cont.generation import GenerationCancelled, GenerationError, ImageRequest
+from cont.generation import GenerationCancelled, GenerationError, ImageRequest, apply_style
 from cont.dialogue.studio_flux import FluxError, FluxPoints
 from cont.objspec import ObjectSpec, ObjectSpecError, ViewState, hybrid_bonding_stack
 
@@ -199,8 +200,11 @@ class StudioSession:
 
     def __init__(self, provider: Any | None = None, *, root: str | Path | None = None, limits: ContextLimits | None = None, llm_opts: Mapping[str, Any] | None = None,
                  generator: Any | None = None, before_image: Callable[[], Any] | None = None, after_image: Callable[[], Any] | None = None,
-                 project_id: str = DEFAULT_PROJECT[0], project_name: str = DEFAULT_PROJECT[1]):
+                 project_id: str = DEFAULT_PROJECT[0], project_name: str = DEFAULT_PROJECT[1],
+                 image_style: str | None = None):
         self.provider, self.generator = provider, generator
+        self.image_style = image_style                      # None = 스타일 없이(기존 동작). ID를 주면 이미지 요청마다 그 스타일 규칙을 입힌다(식별자·최종 프롬프트 기록)
+        self.last_timings: dict[str, float] = {}            # 마지막 턴의 구간별 시간(초): context·llm·gpu_swap·infer·save
         self.before_image, self.after_image = before_image, after_image          # GPU 메모리를 나눠 쓸 때 LLM·생성기를 번갈아 내리는 연결점
         self.root = Path(root) if root is not None else None
         self.project_id, self.project_name = project_id, project_name
@@ -309,12 +313,18 @@ class StudioSession:
             return StudioTurn("", "refused", "말을 입력하세요.")                       # 기록하지 않는다
         if self.provider is None:
             return self._end(StudioTurn(text, "refused", UNCONNECTED_REPLY), job)
+        tm: dict[str, float] = {}
+        self.last_timings = tm
+        t0 = time.perf_counter()
         msgs = self._messages(text)
+        tm["context_s"] = round(time.perf_counter() - t0, 4)
         job.phase("llm")
+        t0 = time.perf_counter()
         try:
             raw = self.provider.complete(msgs, **self.llm_opts).text
         except Exception as e:                                                      # 공급자 오류는 실패로 남기고 문맥에서는 뺀다
             return self._end(StudioTurn(text, "refused", f"LLM 호출에 실패했습니다({type(e).__name__}). 다시 시도해 주세요."), job)
+        tm["llm_s"] = round(time.perf_counter() - t0, 3)
         if job.cancelled():
             raise Cancelled()
         try:
@@ -355,27 +365,39 @@ class StudioSession:
         g = self.generator
         seed = self._next_image_no()
         warn = ""
+        tm = self.last_timings
+        req = ImageRequest(prompt=prompt, seed=seed)
+        styled = None
+        if self.image_style:
+            req, styled = apply_style(req, self.image_style)
+        swap_s = 0.0
         try:
             if self.before_image:
                 job.phase("model_prep")
+                t0 = time.perf_counter()
                 try:
                     self.before_image()
                 except Exception as e:                                           # 메모리 정리 실패는 조용히 넘기지 않고 실행 기록에 남기며, 생성은 한 번만 시도한다
                     warn = f"(GPU 메모리 정리에 실패했습니다: {type(e).__name__})"
                     job.note(f"이미지 전 LLM 해제 실패: {type(e).__name__}: {str(e)[:120]}")
+                swap_s += time.perf_counter() - t0
             job.phase("generating")
+            t0 = time.perf_counter()
             try:
                 if getattr(g, "supports_cancel", False):
                     job.cancel_mode("interrupt")
-                    res = g.generate(ImageRequest(prompt=prompt, seed=seed), should_cancel=job.cancelled)
+                    res = g.generate(req, should_cancel=job.cancelled)
                 else:
-                    res = g.generate(ImageRequest(prompt=prompt, seed=seed))
+                    res = g.generate(req)
             finally:
+                tm["generate_total_s"] = round(time.perf_counter() - t0, 3)
                 if self.after_image:
+                    t0 = time.perf_counter()
                     try:
                         self.after_image()
                     except Exception as e:
                         job.note(f"이미지 모델 해제 실패: {type(e).__name__}: {str(e)[:120]}")
+                    swap_s += time.perf_counter() - t0
         except GenerationCancelled:
             raise Cancelled()
         except (GenerationError, Exception) as e:
@@ -389,7 +411,9 @@ class StudioSession:
             return self._end(StudioTurn(text, "refused", "생성기가 올바른 PNG를 주지 않아 이미지를 쓰지 않았습니다."), job)
         if not job.begin_commit():                                              # 여기부터 취소할 수 없다
             raise Cancelled()
+        tm["gpu_swap_s"] = round(swap_s, 3)
         job.phase("saving")
+        t_save = time.perf_counter()
         n = self._next_image_no()
         iid = f"img-{n:03d}-{res.sha256[:12]}"
         saved = False
@@ -403,7 +427,10 @@ class StudioSession:
                 saved = True
             except OSError as e:
                 return self._append(StudioTurn(text, "refused", f"이미지 파일을 저장하지 못했습니다({type(e).__name__}). 결과를 대화에 넣지 않았습니다."))
-        rec = {**res.record(), "id": iid, "prompt": prompt, "saved": saved, "version": 1, "parent": None, "root": iid}
+        tm["save_s"] = round(time.perf_counter() - t_save, 4)
+        rec = {**res.record(), "id": iid, "prompt": prompt, "saved": saved, "version": 1, "parent": None, "root": iid, "timings": dict(tm)}
+        if styled is not None:
+            rec["style"] = styled.record()           # 스타일은 식별자·최종 프롬프트·규칙 지문으로 남긴다(적용 규칙은 config/generation/styles.yaml)
         reply = f"이미지를 만들었습니다({res.model}, seed {res.seed}). " + IMAGE_NOTE + ("" if res.real else "\n" + FAKE_NOTE)
         return self._append(StudioTurn(text, "image", reply, {"image": rec}))
 
