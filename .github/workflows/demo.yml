@@ -23,11 +23,11 @@ jobs:
         with:
           python-version: "3.13"
       - run: pip install -e .
-      # 열 비교 화면은 PINN을 학습하지 않는다(PR #129). 올려 둔 모형이 없으면 PINN 행 대신 '만들지 않았다'는 안내가 나온다.
+      # 열 비교 화면은 PINN을 학습하지 않는다(PR #129). 확인하는 것: 해석식·유한차분 행이 있고, PINN은 (올려 둔 모형의 행 + 그 모형의 지문) 또는 (만들지 않았다는 안내) 둘 중 하나로 정직하게 표시된다.
       - run: echo "CONT_STUDIO_URL=index.html" >> "$GITHUB_ENV" && echo "CONT_PHYSICS_URL=physics.html" >> "$GITHUB_ENV" && echo "CONT_FAB_URL=fab.html" >> "$GITHUB_ENV"
       - run: mkdir -p site && python -m cont.dialogue.serve_fastening --out site/index.html
       - run: python -m cont.view.physics_page --out site/physics.html
-      - run: grep -q "PINN" site/physics.html && grep -q "해석식" site/physics.html
+      - run: grep -q "해석식" site/physics.html && grep -q "유한차분" site/physics.html && { grep -q "PINN 행을 만들지 않았습니다" site/physics.html || { grep -q "학습한 모형" site/physics.html && grep -q "지문" site/physics.html; }; }
       - run: python -m cont.fab.store --out site/fab.html
       - run: python -m cont.dialogue.serve_diagnosis --out site/diagnosis.html
       - uses: actions/upload-pages-artifact@v3
