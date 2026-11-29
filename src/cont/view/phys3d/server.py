@@ -154,7 +154,9 @@ def make_server(port: int = 8801, build: str = "", provider=None) -> ThreadingHT
                     if n > session.MAX_BYTES:
                         return self._json(413, {"error": "저장 내용이 너무 큽니다"})
                     b = json.loads(self.rfile.read(n) or b"{}")
-                    return self._json(200, session.save(b.get("state"), b.get("id")))
+                    return self._json(200, session.save(b.get("state"), b.get("id"), b.get("base_revision")))
+                except session.SessionConflict as e:
+                    return self._json(409, {"error": str(e), "current_revision": e.current})
                 except (session.SessionError, ValueError) as e:
                     return self._json(400, {"error": str(e)})
             if u.path != "/api/chat":

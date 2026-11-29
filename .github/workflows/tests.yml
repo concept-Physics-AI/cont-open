@@ -33,3 +33,18 @@ jobs:
       - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
       - run: pip install -e .[dev,learn]
       - run: pytest -q tests/learn
+  # Physics CAD 전용 작업: Gmsh가 있어야만 도는 시험을 실제로 실행한다. 위 pytest 작업에는 Gmsh가 없어 이 시험들이 건너뛰어진다.
+  physics-gmsh:
+    runs-on: ubuntu-latest
+    env:
+      CONT_REQUIRE_GMSH: "1"       # Gmsh가 없어서 건너뛰는 것을 실패로 만든다
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: sudo apt-get update && sudo apt-get install -y libglu1-mesa libxrender1 libxcursor1 libxft2 libxinerama1 libgl1
+      - run: pip install -e .[dev] gmsh
+      - run: python -c "import gmsh; print('gmsh', gmsh.__version__)"
+      - run: pytest -q -rs tests/test_phys3d_gmsh.py tests/test_phys3d_session.py tests/test_phys3d_server_http.py tests/test_phys3d_server_boot.py
+      - run: CONT_PHYS3D_CAD_ENGINE=gmsh python -m cont.view.phys3d.accept_cad --out accept_out && python -c "import json,sys; r=json.load(open('accept_out/accept_cad_result.json',encoding='utf-8')); print(len(r['steps']),'steps all_ok=',r.get('all_ok')); sys.exit(0 if r.get('all_ok') else 1)"
