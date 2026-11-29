@@ -7,7 +7,7 @@ from cont.generation import get_generator
 from cont.objspec import hybrid_bonding_stack
 from cont.service.project import open_project
 
-from tests.test_scene_chat import Canned, plan, session, step
+from test_scene_chat import Canned, plan, session, step
 
 
 def after(i, tool, deps, **args):
