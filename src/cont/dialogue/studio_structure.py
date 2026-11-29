@@ -233,6 +233,18 @@ def quantities(text: str) -> list[dict[str, Any]]:
     return out
 
 
+def stored_inputs(spec: "CupSpec | PipeSpec | BeamSpec") -> dict[str, dict[str, Any]]:
+    """계산에 다시 쓸 수 있는, 이 구조에 이미 저장된 입력. 사용자가 말한 것(user_stated)으로 기록된 보 하중 항목만 인정한다.
+    기본 가정값(출처 없음)이나 제안 수락 값은 사용자 입력으로 승격하지 않는다."""
+    if spec.kind != "beam":
+        return {}
+    src, cur, out = dict(spec.input_sources or {}), spec_params(spec), {}
+    for k in ("load_n", "load_at"):
+        if src.get(k) == "user_stated" and cur.get(k) is not None:
+            out[k] = {"item": k, "label": LABELS.get(k, k), "value": cur[k], "unit": "N" if k == "load_n" else "mm", "phrase": "", "link": "stored_input"}
+    return out
+
+
 def ground_items(values: Mapping[str, Any], text: str) -> tuple[dict[str, Any], dict[str, Any], list[dict[str, Any]]]:
     """LLM이 낸 항목별 값을, 사용자가 그 항목을 말한 구절의 숫자와 맞는 것만 남긴다.
     맞는 조건: ① 같은 항목 말 옆의 숫자 ② 단위가 그 항목의 물리량과 같음(길이·힘·압력·비율) ③ 단위 환산 뒤 값이 같음.
