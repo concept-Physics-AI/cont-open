@@ -41,6 +41,7 @@ class StudioApp:
         self.session = self.ws.get()                       # 기본 프로젝트(프로젝트를 지정하지 않은 요청이 쓴다)
         self.build = build or os.environ.get("CONT_BUILD_ID", "") or "개발 검토본(배포 이름 미지정)"
         self.jobs = jobs or StudioJobs(self.ws.root, self._execute)
+        self.identity: dict[str, Any] = {}                 # make_server가 시작할 때 한 번 채운다
 
     def _execute(self, job: dict[str, Any], ctx: Any) -> tuple[dict[str, Any], dict[str, Any]]:
         t = self.ws.get(job.get("project")).run_turn(job["text"], ctx)
@@ -152,6 +153,8 @@ def make_handler(app: StudioApp, port: int):
                 return self.end_headers()
             if path in pages:
                 return self._send(200, pages[path], "text/html; charset=utf-8")
+            if path == "/api/identity":                     # 실행본: 시작 때 고정한 기록. 소스 폴더의 현재 HEAD가 아니다
+                return self._json(200, app.identity)
             q = parse_qs(urlsplit(self.path).query)
             pid = q.get("project", [None])[0]
             if path.startswith("/api/") and not app.ws.has(pid):
@@ -340,8 +343,11 @@ def ollama_unloader(provider: Any):
     return ollama_unload_fn(provider)
 
 
-def make_server(session: "StudioSession | Workspace", port: int = 8771, build: str = "", jobs: StudioJobs | None = None, assets: "AssetRegistry | None" = None) -> ThreadingHTTPServer:
+def make_server(session: "StudioSession | Workspace", port: int = 8771, build: str = "", jobs: StudioJobs | None = None, assets: "AssetRegistry | None" = None,
+                identity_config: dict[str, Any] | None = None) -> ThreadingHTTPServer:
     app = StudioApp(session, build, jobs, assets)
+    from cont.runtime_identity import capture
+    app.identity = capture({"port": port, "build": build, **(identity_config or {})})
     srv = ThreadingHTTPServer(("127.0.0.1", port), make_handler(app, port))
     srv.studio_app = app  # type: ignore[attr-defined]
     return srv
@@ -371,7 +377,11 @@ def main(argv: list[str] | None = None) -> None:
         before = ollama_unloader(provider) if provider is not None else None
         after = getattr(gen, "release", None)
     reg = AssetRegistry(Path(a.assets) / "registry.json", Path(a.assets)).load() if a.assets else None
-    srv = make_server(StudioSession(provider, root=a.root, generator=gen, before_image=before, after_image=after, image_style=a.style), a.port, a.build, None, reg)
+    srv = make_server(StudioSession(provider, root=a.root, generator=gen, before_image=before, after_image=after, image_style=a.style), a.port, a.build, None, reg,
+                      identity_config={"llm": getattr(provider, "name", None), "generator": getattr(gen, "name", None), "generator_real": bool(getattr(gen, "real", False)),
+                                       "style": a.style, "sequential_gpu": a.sequential_gpu, "root": a.root})
+    ident = srv.studio_app.identity  # type: ignore[attr-defined]
+    print(f"실행본: SHA {ident['code_sha'][:7] or '미확인'}{' (변경 있음)' if ident['tree_dirty_at_start'] else ''}  모듈 {ident['module_path']}  시작 {ident['started_at']}")
     print(f"http://127.0.0.1:{a.port}  (끝내기: Ctrl+C)  LLM: {getattr(provider, 'name', '연결 안 됨')}  이미지: {getattr(gen, 'name', '없음')}{'' if gen is None else (' (실제)' if getattr(gen, 'real', False) else ' (가짜)')}  폴더: {a.root}")
     try:
         srv.serve_forever()
