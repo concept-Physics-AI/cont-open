@@ -95,7 +95,7 @@ def run_spec(spec: dict[str, Any], progress: Progress | None = None, cancelled: 
         lap("step_ms")
     stage("완료", 1.0)
     out["timings"] = timings
-    out["computed_on"] = {"where": "local", "host": platform.node(), "python": platform.python_version(), "kernel": "OCP(OpenCascade)"}
+    out["computed_on"] = {"where": "local", "host": platform.node(), "python": platform.python_version(), "pid": os.getpid(), "engine": cad.engine_info(), "kernel": cad.engine_info()["kernel"]}
     return out
 
 
@@ -168,17 +168,70 @@ def run_remote(spec: dict[str, Any], progress: Progress | None = None, cancelled
         time.sleep(0.1)
 
 
+def run_process(spec: dict[str, Any], progress: Progress | None = None, cancelled: Callable[[], bool] | None = None, timeout_s: float = 120.0) -> dict[str, Any]:
+    """같은 PC의 별도 프로세스(cadproc)에서 계산한다. 취소·시간 초과는 프로세스를 끝내 마지막 유효 형상을 보존한다."""
+    import queue
+    import subprocess
+    import sys
+    p = subprocess.Popen([sys.executable, "-m", "cont.view.phys3d.cadproc"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", env=dict(os.environ))
+    q: "queue.Queue[str | None]" = queue.Queue()
+    err: list[str] = []
+    threading.Thread(target=lambda: ([q.put(ln) for ln in p.stdout], q.put(None)), daemon=True).start()           # type: ignore[union-attr]
+    threading.Thread(target=lambda: err.append(p.stderr.read()[-600:]), daemon=True).start()                      # type: ignore[union-attr]
+    try:
+        p.stdin.write(json.dumps(spec))                                                                            # type: ignore[union-attr]
+        p.stdin.close()                                                                                            # type: ignore[union-attr]
+    except OSError:
+        pass
+    t0, res, error = time.time(), None, None
+    try:
+        while True:
+            if cancelled and cancelled():
+                raise Canceled()
+            if time.time() - t0 > timeout_s:
+                raise CadWorkerError(f"CAD 계산이 {int(timeout_s)}초 안에 끝나지 않아 작업 프로세스를 끝냈습니다. 마지막 유효 형상을 유지합니다.")
+            try:
+                ln = q.get(timeout=0.1)
+            except queue.Empty:
+                continue
+            if ln is None:
+                break
+            try:
+                o = json.loads(ln)
+            except ValueError:
+                continue
+            if "progress" in o and progress:
+                progress(o["progress"][0], float(o["progress"][1]))
+            elif "result" in o:
+                res = o["result"]
+            elif "error" in o:
+                error = o
+    finally:
+        if p.poll() is None:
+            p.kill()
+        p.wait()
+    if res is None and error is None:
+        raise CadWorkerError("CAD 작업 프로세스가 결과 없이 종료되었습니다(코드 %s). 마지막 유효 형상을 유지합니다. %s" % (p.returncode, (err[0] if err else "")[-200:]))
+    if error is not None:
+        raise (cad.CadError(error["error"]) if error.get("kind") == "cad" else CadWorkerError("CAD 작업 프로세스 오류: " + error["error"]))
+    res["computed_on"] = {**res.get("computed_on", {}), "where": "local-process"}
+    return res
+
+
 def run(spec: dict[str, Any], progress: Progress | None = None, cancelled: Callable[[], bool] | None = None) -> dict[str, Any]:
-    """원격이 지정되어 있으면 항상 원격, 아니면 국소. 둘 다 안 되면 이유를 밝힌다."""
+    """실행 위치: 원격 지정 시 원격, 아니면 이 PC(Gmsh는 별도 프로세스, OCP는 이 프로세스). 선택한 엔진을 쓸 수 없으면 이유를 밝히고 다른 엔진으로 바꾸지 않는다."""
     if remote_url():
         return run_remote(spec, progress, cancelled)
     if cad.available():
+        if cad.engine() == "gmsh" and os.environ.get("CONT_PHYS3D_CAD_INPROC") != "1":
+            return run_process(spec, progress, cancelled)
         return run_spec(spec, progress, cancelled)
-    raise cad.CadError("이 PC에서는 CAD 엔진(OCP)을 쓸 수 없고 CAD 계산 환경도 지정되지 않았습니다(--cad-url 또는 CONT_PHYS3D_CAD_URL).")
+    st = cad.engine_status()
+    raise cad.CadError(f"CAD 엔진({cad.engine()})을 쓸 수 없습니다: {st['label']}" + (f" — {st['detail']}" if st.get("detail") else "") + ". 설정(CONT_PHYS3D_CAD_ENGINE)을 확인하세요. 다른 엔진으로 자동 전환하지 않습니다.")
 
 
 def kernel_ready() -> bool:
-    """CAD 계산이 가능한 경로가 있는가(국소 OCP 또는 지정된 원격 환경)."""
+    """CAD 계산이 가능한 경로가 있는가(선택한 엔진이 이 PC에서 가능하거나 지정된 원격 환경이 있음)."""
     return bool(remote_url()) or cad.available()
 
 
@@ -197,6 +250,6 @@ def describe(kind: str, params: dict[str, Any], holes: list[dict[str, float]] | 
         r = run(spec)
         if len(_DESC) > 128:
             _DESC.pop(next(iter(_DESC)))
-        _DESC[key] = {"kernel": "OCP(OpenCascade)", "operations": [h["op"] for h in r["history"]], "dims_mm": r["dims"], "holes": r["holes"], "features": r["features"], **r["validate"],
+        _DESC[key] = {"kernel": r["computed_on"].get("kernel", "?"), "engine": r["computed_on"].get("engine"), "operations": [h["op"] for h in r["history"]], "dims_mm": r["dims"], "holes": r["holes"], "features": r["features"], **r["validate"],
                       "computed_on": r["computed_on"], "note": "화면의 3D 메시는 이 CAD 솔리드를 삼각분할한 것이고 계산 격자는 아닙니다."}
     return _DESC[key]

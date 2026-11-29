@@ -193,7 +193,7 @@ function applyLookSet(v){Object.assign(VIEWSET,v||{});const L=window.LOOKS;if(!L
  for(const[id,k]of[['lookSel','look'],['dmodeSel','dmode'],['lightSel','light']]){const e=$(id);if(e)e.value=VIEWSET[k]}if(V2){V2.setLook(Object.assign({id:VIEWSET.look},L.looks[VIEWSET.look]||L.looks.default));V2.setLight(L.lights[VIEWSET.light]||L.lights.studio);V2.setDisplay(VIEWSET.dmode)}}
 function initLookUi(){window.LOOKS=JSON.parse($('looks').textContent);const L=window.LOOKS;for(const[id,t,k]of[['lookSel','looks','look'],['dmodeSel','displays','dmode'],['lightSel','lights','light']]){const e=$(id);e.innerHTML=Object.entries(L[t]).map(([n,v])=>'<option value="'+n+'">'+v.label+'</option>').join('');e.onchange=()=>{applyLookSet({[k]:e.value});saveSession()}}applyLookSet()}
 const JOB={seq:0,cur:null,where:null};
-function whereTxt(w){return !w?'알 수 없음':w.where==='local'?'이 PC':'원격 CAD 계산 환경('+(w.host||'?')+')'}
+function whereTxt(w){if(!w)return '알 수 없음';const e=w.engine?(' · '+w.engine.name+(w.engine.version?' '+w.engine.version:'')):'';return (w.where==='remote'?'원격 CAD 계산 환경('+(w.host||'?')+')':w.where==='local-process'?'이 PC의 별도 작업 프로세스':'이 PC')+e}
 function jobBar(st,txt,retry){const b=$('jobbar');if(!b)return;b.hidden=false;b.dataset.state=st;b.innerHTML='';const t=document.createElement('span');t.textContent=txt;b.appendChild(t);
  if(st==='running'){const c=document.createElement('button');c.textContent='취소';c.onclick=()=>cancelJob();b.appendChild(c)}
  if(retry){const c=document.createElement('button');c.textContent='다시 시도';c.onclick=()=>loadCad();b.appendChild(c)}}

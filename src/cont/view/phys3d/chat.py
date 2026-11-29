@@ -767,7 +767,9 @@ def handle(text: str, state: Mapping[str, Any], provider: Any = None) -> dict[st
 
 def _where(r: Mapping[str, Any]) -> str:
     c = r.get("computed_on") or {}
-    return "이 PC" if c.get("where") == "local" else f"원격 CAD 계산 환경({c.get('host', '?')})"
+    e = c.get("engine") or {}
+    eng = f", {e.get('name')} {e.get('version') or ''}".rstrip() if e else ""
+    return ("이 PC" if c.get("where") == "local" else "이 PC의 별도 작업 프로세스" if c.get("where") == "local-process" else f"원격 CAD 계산 환경({c.get('host', '?')})") + eng
 
 
 def _step_check(kind: str, params: Mapping[str, Any], holes: list[dict[str, float]], feats: list[dict[str, Any]] | None = None) -> dict[str, Any]:

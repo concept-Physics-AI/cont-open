@@ -39,8 +39,50 @@ class CadError(ValueError):
     pass
 
 
+ENGINES = ("ocp", "gmsh")
+
+
+def engine() -> str:
+    """CAD 실행 구현. 설정(환경 변수 CONT_PHYS3D_CAD_ENGINE 또는 --cad-engine)으로만 정하며 조용히 바꾸지 않는다. 기본은 ocp."""
+    e = os.environ.get("CONT_PHYS3D_CAD_ENGINE", "ocp").strip().lower()
+    if e not in ENGINES:
+        raise CadError(f"CAD 엔진 설정이 올바르지 않습니다: {e!r} (허용: {', '.join(ENGINES)})")
+    return e
+
+
+def engine_status(name: str | None = None) -> dict[str, Any]:
+    """엔진 상태(설치되지 않음/설치됐으나 실행 실패/보안 정책 차단/실행 가능). 선택하지 않은 엔진은 불러오지 않는다."""
+    name = name or engine()
+    if name == "gmsh":
+        from cont.view.phys3d import cadgmsh
+        return {"engine": "gmsh", **cadgmsh.status()}
+    if os.environ.get("CONT_PHYS3D_NO_OCP") == "1":
+        return {"engine": "ocp", "state": "blocked", "label": "사용 안 함(시험용 차단 설정)"}
+    try:
+        import OCP  # noqa: F401
+    except ModuleNotFoundError as e:
+        return {"engine": "ocp", "state": "not_installed", "label": "설치되지 않음", "detail": str(e)[:200]}
+    except ImportError as e:
+        m = str(e)
+        if "정책" in m or "policy" in m.lower() or "blocked" in m.lower():
+            return {"engine": "ocp", "state": "blocked", "label": "보안 정책 차단", "detail": m[:200]}
+        return {"engine": "ocp", "state": "failed", "label": "설치됐으나 실행 실패", "detail": m[:200]}
+    return {"engine": "ocp", "state": "ready", "label": "실행 가능"}
+
+
+def engine_info() -> dict[str, Any]:
+    e = engine()
+    if e == "gmsh":
+        from cont.view.phys3d import cadgmsh
+        return {"name": "gmsh", "version": cadgmsh.version() if cadgmsh.available() else None, "kernel": "Gmsh(OpenCASCADE 커널 내장)"}
+    return {"name": "ocp", "version": None, "kernel": "OCP(OpenCascade)"}
+
+
 def available() -> bool:
-    """이 프로세스에서 OCP를 쓸 수 있는가. CONT_PHYS3D_NO_OCP=1이면 OCP가 막힌 PC를 흉내 낸다(시험·재현용)."""
+    """선택한 엔진을 이 프로세스에서 쓸 수 있는가. 선택하지 않은 엔진은 불러오지 않는다."""
+    if engine() == "gmsh":
+        from cont.view.phys3d import cadgmsh
+        return cadgmsh.available()
     if os.environ.get("CONT_PHYS3D_NO_OCP") == "1":
         return False
     return cad_ocp.available()
@@ -251,14 +293,20 @@ def _apply_features(shape, dims: dict[str, float], features: list[dict[str, Any]
 
 def build(kind: str, dims: dict[str, float], holes: list[dict[str, float]] | None = None, features: list[dict[str, Any]] | None = None) -> CadModel:
     """치수와 구멍 목록으로 이력(스케치→돌출→구멍들)을 처음부터 재생해 형상을 만든다. 솔리드와 기록이 어긋날 수 없다."""
-    if not cad_ocp.available():
-        raise CadError("CAD 엔진(OCP)이 설치되어 있지 않아 솔리드를 만들 수 없습니다")
+    if not available():
+        st = engine_status()
+        raise CadError(f"CAD 엔진({engine()})을 쓸 수 없습니다: {st['label']}" + (f" — {st['detail']}" if st.get("detail") else ""))
     holes = [{"d": float(h["d"]), "x": float(h["x"]), "y": float(h["y"])} for h in (holes or [])]
     if kind == "beam":
         if holes:
             raise CadError("구멍은 판에만 지원합니다")
         L, w, d = (_positive(k, dims[k], lo, hi) for k, lo, hi in (("length", 20, 5000), ("width", 1, 500), ("depth", 1, 500)))
-        return CadModel("beam", {"length": L, "width": w, "depth": d}, [], [{"op": "sketch_rect", "w_mm": w, "h_mm": d}, {"op": "extrude", "length_mm": L}], _box(w, d, L))
+        bd = {"length": L, "width": w, "depth": d}
+        if engine() == "gmsh":
+            from cont.view.phys3d import cadgmsh
+            key = CadModel("beam", bd).version
+            return CadModel("beam", bd, [], [{"op": "sketch_rect", "w_mm": w, "h_mm": d}, {"op": "extrude", "length_mm": L}], cadgmsh.build_shape("beam", bd, [], [], {}, key))
+        return CadModel("beam", bd, [], [{"op": "sketch_rect", "w_mm": w, "h_mm": d}, {"op": "extrude", "length_mm": L}], _box(w, d, L))
     if kind == "plate":
         lx, ly, t = (_positive(k, dims[k], lo, hi) for k, lo, hi in (("lx", 10, 1000), ("ly", 10, 1000), ("thickness", 1, 200)))
         dd = {"lx": lx, "ly": ly, "thickness": t}
@@ -269,7 +317,12 @@ def build(kind: str, dims: dict[str, float], holes: list[dict[str, float]] | Non
         hist += [{"op": "through_hole", "d_mm": h["d"], "x_mm": h["x"], "y_mm": h["y"]} for h in holes]
         hist += [{"op": f["op"], **{k: v for k, v in f.items() if k != "op"}} for f in feats]
         derived: dict[str, Any] = {}
-        shape = _apply_features(_cut_holes(_box(lx, ly, t), t, holes), dd, feats, derived)
+        if engine() == "gmsh":
+            from cont.view.phys3d import cadgmsh
+            key = CadModel("plate", dd, holes, [], None, feats).version
+            shape = cadgmsh.build_shape("plate", dd, holes, feats, derived, key)
+        else:
+            shape = _apply_features(_cut_holes(_box(lx, ly, t), t, holes), dd, feats, derived)
         return CadModel("plate", dd, holes, hist, shape, feats, derived)
     raise CadError(f"지원하지 않는 형상 종류입니다: {kind}")
 
@@ -335,6 +388,9 @@ def edit_feature(m: CadModel, index: int, **kw: float) -> CadModel:
 
 
 def validate(m: CadModel) -> dict[str, Any]:
+    if engine() == "gmsh":
+        from cont.view.phys3d import cadgmsh
+        return cadgmsh.validate(m)
     from OCP.BRepCheck import BRepCheck_Analyzer
     valid = bool(BRepCheck_Analyzer(m.shape).IsValid())
     vol = cad_ocp.solid_volume(m.shape)
@@ -402,14 +458,14 @@ def _classify_cylinder(m: CadModel, c0: tuple[float, float], axis_z: bool, cen: 
 
 
 QUALITY = {"low": (0.2, 0.35), "standard": (0.05, 0.15), "high": (0.01, 0.06)}      # (선형 허용오차 mm, 각도 허용오차 rad)
-_MESH_CACHE: dict[tuple[str, str], dict[str, Any]] = {}
+_MESH_CACHE: dict[tuple[str, str, str], dict[str, Any]] = {}
 
 
 def tessellate_cached(m: CadModel, quality: str = "standard") -> dict[str, Any]:
     """형상 버전·표시 허용오차(품질 단계)별 캐시. 표시 메시일 뿐이며 해석 격자의 수렴과는 무관하다."""
     if quality not in QUALITY:
         raise CadError(f"표시 품질은 {', '.join(QUALITY)} 중 하나여야 합니다")
-    key = (m.version, quality)
+    key = (engine(), m.version, quality)
     if key not in _MESH_CACHE:
         t0 = time.time()
         mesh = tessellate(m, *QUALITY[quality])
@@ -424,6 +480,9 @@ def tessellate_cached(m: CadModel, quality: str = "standard") -> dict[str, Any]:
 def tessellate(m: CadModel, lin_defl: float = 0.05, ang_defl: float = 0.1) -> dict[str, Any]:
     """솔리드를 삼각분할한다. 반환 좌표는 화면 좌표(`to_view`)이고 삼각형 감김은 바깥쪽에서 반시계다.
     면마다 의미 이름(top/bottom/edge.*/hole.N.wall)과 법선(면 안에서만 부드럽게)을 준다."""
+    if engine() == "gmsh":
+        from cont.view.phys3d import cadgmsh
+        return cadgmsh.tessellate(m, lin_defl, ang_defl)
     from OCP.BRep import BRep_Tool
     from OCP.BRepAdaptor import BRepAdaptor_Surface
     from OCP.BRepMesh import BRepMesh_IncrementalMesh
@@ -504,6 +563,9 @@ def mesh_volume(mesh: dict[str, Any]) -> float:
 
 # ---------------------------------------------------------------- STEP
 def export_step(m: CadModel, path: str | Path) -> Path:
+    if engine() == "gmsh":
+        from cont.view.phys3d import cadgmsh
+        return cadgmsh.export_step(m, path)
     from OCP.IFSelect import IFSelect_RetDone
     from OCP.STEPControl import STEPControl_AsIs, STEPControl_Writer
     cad_ocp._quiet()
@@ -517,6 +579,9 @@ def export_step(m: CadModel, path: str | Path) -> Path:
 def reopen_check(m: CadModel, path: str | Path, tol: float = 1e-4) -> dict[str, Any]:
     """내보낸 STEP을 다시 열어 부피뿐 아니라 외곽 치수·원점·구멍 위치·지름·축 방향까지 원래 모델과 대조한다.
     (부피가 같다는 이유만으로 같은 형상으로 판정하지 않는다.)"""
+    if engine() == "gmsh":
+        from cont.view.phys3d import cadgmsh
+        return cadgmsh.reopen_check(m, path, tol)
     from OCP.Bnd import Bnd_Box
     from OCP.BRepAdaptor import BRepAdaptor_Surface
     from OCP.BRepBndLib import BRepBndLib
@@ -591,5 +656,5 @@ def describe(kind: str, params: dict[str, Any], holes: list[dict[str, float]] | 
     dims = ({"length": params["length"], "width": params["width"], "depth": params["depth"]} if kind == "beam"
             else {"lx": params["lx"], "ly": params["ly"], "thickness": params["thickness"]})
     m = build(kind, dims, holes, features if kind == "plate" else None)
-    return {"kernel": "OCP(OpenCascade)", "operations": [h["op"] for h in m.history], "dims_mm": m.dims, "holes": m.holes, "features": m.features, **validate(m),
+    return {"kernel": engine_info()["kernel"], "engine": engine_info(), "operations": [h["op"] for h in m.history], "dims_mm": m.dims, "holes": m.holes, "features": m.features, **validate(m),
             "note": "화면의 3D 메시는 이 CAD 솔리드를 삼각분할한 것이고 계산 격자는 아닙니다."}

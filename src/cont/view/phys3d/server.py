@@ -118,7 +118,12 @@ def make_server(port: int = 8801, build: str = "", provider=None) -> ThreadingHT
                 except (ValueError, KeyError) as e:
                     return self._json(400, {"error": str(e)})
             if u.path == "/api/cad/health":
-                return self._json(200, cadjob.worker_health())
+                from cont.view.phys3d import cad
+                try:
+                    eng = {"selected": cad.engine(), "status": cad.engine_status(), "info": cad.engine_info()}
+                except cad.CadError as e:
+                    eng = {"error": str(e)}
+                return self._json(200, {**cadjob.worker_health(), "engine": eng, "where": "원격" if cadjob.remote_url() else "이 PC"})
             if u.path.startswith("/api/cadjob/"):
                 j = jobs.get(u.path.split("/")[3])
                 return self._json(200, j.view()) if j else self._json(404, {"error": "작업을 찾을 수 없습니다"})
@@ -178,8 +183,11 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--port", type=int, default=8801)
     ap.add_argument("--build", default="")
     ap.add_argument("--llm", default="", help="cont.llm 공급자 이름(비우면 규칙 해석 · 테스트 모드)")
+    ap.add_argument("--cad-engine", default="", help="CAD 실행 구현(ocp|gmsh). 비우면 환경 변수 CONT_PHYS3D_CAD_ENGINE, 그것도 없으면 ocp")
     ap.add_argument("--cad-url", default="", help="승인된 CAD 계산 환경(cadworker) 주소. 비우면 이 PC의 OCP를 쓴다")
     a = ap.parse_args(argv)
+    if a.cad_engine:
+        os.environ["CONT_PHYS3D_CAD_ENGINE"] = a.cad_engine
     cadjob.configure(a.cad_url or cadjob.remote_url(), os.environ.get("CONT_CAD_TOKEN", ""))
     prov = None
     if a.llm:
