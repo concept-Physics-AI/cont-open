@@ -156,7 +156,18 @@ def test_save_without_project_folder_fails_cleanly_and_discard_with_nothing_pend
 
 # ---- 실제 Chrome: 화면에서 눌러 고르고, 말하고, 저장한다 -------------------------------------------------------------
 def _chrome():
-    return shutil.which("google-chrome") or shutil.which("chromium") or shutil.which("chromium-browser")
+    import os
+    c = os.environ.get("CONT_CHROME")                                   # 직접 지정(없는 경로면 무시)
+    if c and os.path.exists(c):
+        return c
+    for n in ("google-chrome", "chromium", "chromium-browser"):
+        if shutil.which(n):
+            return shutil.which(n)
+    for base in (os.environ.get("ProgramFiles"), os.environ.get("ProgramFiles(x86)"), os.environ.get("LOCALAPPDATA")):   # Windows
+        p = os.path.join(base, "Google", "Chrome", "Application", "chrome.exe") if base else ""
+        if p and os.path.exists(p):
+            return p
+    return None
 
 
 def _wait(fn, what, sec=8.0):
