@@ -300,3 +300,11 @@ def test_modulus_invented_without_material_asks_for_material_or_value(tmp_path):
     s.turn("보 단면")
     t = s.turn("보에 1000N 하중이 걸리면 처짐을 계산해줘")
     assert t.kind == "chat" and "탄성계수" in t.reply and s.results()["total"] == 1
+
+
+def test_material_name_inside_conditions_is_treated_as_material(tmp_path):
+    s = sess(tmp_path, J(op="create", kind="beam", params={}),
+             J(op="calculate", kind="beam", target="latest", conditions={"load_n": 1000, "material": "steel"}))
+    s.turn("강재 보 단면")
+    t = s.turn("보 가운데에 1000N 하중이 걸리면 처짐을 계산해줘")
+    assert t.data["structure"]["calc"]["inputs"]["E"] == 200000.0 and "기본 가정값" in t.reply
