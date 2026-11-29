@@ -1,9 +1,9 @@
-updated: 2026-11-25
+updated: 2026-11-29
 items:
 - key: product_studio
   name: ConT Studio
   status: 뼈대
-  scope: 체결 대화 화면 하나. 다른 영역 질문은 알아보고 아직 대화가 없다고 알리지만 다루지는 못함 (물리 영역을 가리지 않는 Studio는 아직 없음)
+  scope: 방향은 현실 세계 대상·현상 전반(ARCHITECTURE '세계 현상 범위')이나 현재 코드는 본딩 적층 구조 장면 하나에 맞춰져 있고 본딩이 아닌 사례는 아직 돌지 않음(방향 확정·구현 전). 체결 대화 화면 하나. 다른 영역 질문은 알아보고 아직 대화가 없다고 알리지만 다루지는 못함 (물리 영역을 가리지 않는 Studio는 아직 없음)
   evidence:
   - src/cont/dialogue
   - src/cont/view/fastening_app.py
