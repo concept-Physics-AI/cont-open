@@ -724,7 +724,8 @@ class StudioSession:
         try:
             if op == "create":
                 sst.check_names(kind, req["params"], "만들 때 쓰는")
-                kept, dropped, evidence = sst.ground_items(req["params"], text)                               # 사용자가 그 항목을 말한 구절의 숫자만 쓴다
+                params = sst.fill_unique_load(kind, req["params"], text)                                      # LLM이 빠뜨린 하중을 문장에 힘 숫자가 하나뿐일 때만 문장에서 채운다
+                kept, dropped, evidence = sst.ground_items(params, text)                                      # 사용자가 그 항목을 말한 구절의 숫자만 쓴다
                 spec = sst.build_spec(kind, kept, req.get("name") or None)
                 if kept:
                     src = {k: "user_stated" for k in kept}

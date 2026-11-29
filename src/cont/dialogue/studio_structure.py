@@ -55,9 +55,11 @@ def parse_structure_request(raw: str) -> dict[str, Any] | None:
     if not t.startswith("{"):
         return None
     try:
-        obj = json.loads(t)
+        obj, end = json.JSONDecoder().raw_decode(t)            # 실제 LLM이 JSON을 두 줄 이상 내는 일이 있다(예: 생성 뒤에 요청하지 않은 계산). 첫 요청 하나만 쓴다
     except ValueError:
         return None
+    if t[end:].strip() and not t[end:].strip().startswith("{"):
+        return None                                            # JSON 뒤에 일반 문장이 붙은 것은 구조 요청으로 보지 않는다(기존 동작과 같다)
     if not isinstance(obj, Mapping) or "structure" not in obj:
         return None
     a = obj["structure"]
@@ -230,6 +232,18 @@ def quantities(text: str) -> list[dict[str, Any]]:
             key = min(cands)[2] if cands else None                      # 단위 종류가 맞는 항목 말 중 가장 가까운 것(같으면 앞의 것)
             qty, f = _UNITS[unit] if unit else (None, 1.0)
             out.append({"value": val, "unit": unit, "quantity": qty, "factor": f, "item": key, "phrase": part.strip()[:60]})
+    return out
+
+
+def fill_unique_load(kind: str | None, params: Mapping[str, Any], text: str) -> dict[str, Any]:
+    """보를 만들 때 LLM이 하중(load_n)을 빠뜨렸으면, 사용자 문장에 힘 단위 숫자가 정확히 하나일 때만 그 값을 N으로 환산해 채운다.
+    값의 근거는 이어서 ground_items가 다시 확인한다(같은 문장·단위 종류·환산값). 숫자가 둘 이상이거나 힘 단위가 없으면 채우지 않는다."""
+    out = dict(params)
+    if kind != "beam" or out.get("load_n") is not None:
+        return out
+    forces = [q for q in quantities(text) if q["quantity"] == "force"]
+    if len(forces) == 1 and forces[0]["value"] > 0:
+        out["load_n"] = forces[0]["value"] * forces[0]["factor"]
     return out
 
 
