@@ -53,3 +53,8 @@ def test_openai_compatible_uses_commentary_tool_call_when_content_is_empty(monke
     assert p.complete([Message("user", "hi")]).text == ""                         # 다른 이름의 도구 호출은 쓰지 않는다
     _fake_http(monkeypatch, {"content": None})
     assert p.complete([Message("user", "hi")]).text == ""
+    for leaked in ("assistant", "final", "assistant<|channel|>final", "commentary<|message|>"):          # gpt-oss가 채널 이름을 도구 이름으로 새게 한 경우
+        _fake_http(monkeypatch, {"content": "", "reasoning": "생각", "tool_calls": [{"function": {"name": leaked, "arguments": plan}}]})
+        assert p.complete([Message("user", "hi")]).text == plan
+    _fake_http(monkeypatch, {"content": "", "tool_calls": [{"function": {"name": "assistants_tool", "arguments": plan}}]})
+    assert p.complete([Message("user", "hi")]).text == ""                         # 비슷한 이름의 진짜 도구 호출은 쓰지 않는다

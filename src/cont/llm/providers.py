@@ -23,17 +23,21 @@ def _key(env_name: str | None) -> str | None:
     return val
 
 
-def _message_text(msg: dict[str, Any]) -> str:
-    """응답 본문. 본문이 비고 'commentary'라는 이름의 도구 호출이 있으면 그 인자를 본문으로 쓴다.
+def _is_channel_name(name: Any) -> bool:
+    return isinstance(name, str) and (name in ("commentary", "final", "assistant") or name.startswith(("assistant<|", "commentary<|", "final<|")))
 
-    gpt-oss(Ollama)는 도구를 주지 않았는데도 답을 'commentary' 채널로 보내 Ollama가 가짜 도구 호출로 분류하고
-    content를 비우는 일이 있다. 인자 문자열이 모델이 쓴 답 그대로이므로 그것을 돌려준다(다른 이름의 도구 호출은 건드리지 않는다)."""
+
+def _message_text(msg: dict[str, Any]) -> str:
+    """응답 본문. 본문이 비고 gpt-oss의 채널 이름(`commentary`, `final`, `assistant`, `assistant<|channel|>final` 등)을 도구 이름으로 가진 호출이 있으면 그 인자를 본문으로 쓴다.
+
+    gpt-oss(Ollama)는 도구를 주지 않았는데도 답을 채널 이름 붙은 가짜 도구 호출로 보내 Ollama가 content를 비우는 일이 있다
+    (JSON 한 개만 답하게 한 요청에서 자주 보인다). 인자 문자열이 모델이 쓴 답 그대로이므로 그것을 돌려준다(그 밖의 이름의 도구 호출은 건드리지 않는다)."""
     text = msg.get("content") or ""
     if text.strip():
         return text
     for tc in msg.get("tool_calls") or []:
         fn = tc.get("function") or {}
-        if fn.get("name") == "commentary" and isinstance(fn.get("arguments"), str) and fn["arguments"].strip():
+        if _is_channel_name(fn.get("name")) and isinstance(fn.get("arguments"), str) and fn["arguments"].strip():
             return fn["arguments"]
     return text
 
