@@ -1,0 +1,207 @@
+"""독립 검토 서버: 렌더러 계약 데이터를 만드는 무상태 계산 창구. 기존 Studio 서버·프로젝트·저장소를 쓰지 않는다.
+
+    python -m cont.view.phys3d.server --port 8801
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import threading
+from typing import Any
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlsplit
+
+from cont.view.phys3d import cadjob, chat, data
+from cont.view.phys3d.jobs import JobStore
+from cont.view.phys3d.page import page
+
+
+def _params(q: dict[str, list[str]]) -> dict[str, object]:
+    out: dict[str, object] = {}
+    for k, v in q.items():
+        s = v[0]
+        try:
+            out[k] = float(s)
+        except ValueError:
+            out[k] = s
+    return out
+
+
+def _features(qs: dict[str, list[str]]) -> list[dict[str, Any]]:
+    """쿼리 `features=<JSON 배열>`(필렛·모따기·포켓·단차 사양). 형식이 틀리면 ValueError."""
+    raw = (qs.get("features") or [""])[0]
+    if not raw:
+        return []
+    arr = json.loads(raw)
+    if not isinstance(arr, list) or len(arr) > 16 or any(not isinstance(f, dict) or "op" not in f for f in arr):
+        raise ValueError("features는 op가 있는 객체 목록(최대 16개)이어야 합니다")
+    return arr
+
+
+def _holes(qs: dict[str, list[str]]) -> list[dict[str, float]]:
+    """쿼리 `holes=d:x:y,d:x:y` 를 구멍 목록으로 읽는다(잘못된 값은 ValueError)."""
+    raw = (qs.get("holes") or [""])[0]
+    out = []
+    for part in [x for x in raw.split(",") if x]:
+        d, x, y = (float(v) for v in part.split(":"))
+        out.append({"d": d, "x": x, "y": y})
+    return out
+
+
+def _spec(qs: dict[str, list[str]], mesh: str | None = None, step: bool = False) -> dict[str, Any]:
+    q = _params(qs)
+    kind = "beam" if q.get("kind") == "beam" else "plate"
+    dims = ({k: q.get(k, d) for k, d in (("length", 400.0), ("width", 20.0), ("depth", 30.0))} if kind == "beam"
+            else {k: q.get(k, d) for k, d in (("lx", 100.0), ("ly", 60.0), ("thickness", 10.0))})
+    return {"kind": kind, "dims": dims, "holes": _holes(qs) if kind == "plate" else [], "features": _features(qs) if kind == "plate" else [], "mesh": mesh, "step": step}
+
+
+def make_server(port: int = 8801, build: str = "", provider=None) -> ThreadingHTTPServer:
+    from cont.runtime_identity import capture, public_view
+    ident = capture({"port": port, "build": build or "물리 검토 화면(독립 실행)", "scope": "phys3d-review"})
+    html = page().encode("utf-8")
+    jobs = JobStore(cadjob.run)
+    lock = threading.Semaphore(2)                                     # 동시 계산을 제한해 서버가 계산 폭주로 멈추지 않게 한다(화면은 서버 계산과 별개로 계속 그려진다)
+
+    class H(BaseHTTPRequestHandler):
+        def _send(self, code: int, body: bytes, ctype: str) -> None:
+            self.send_response(code)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            try:
+                self.wfile.write(body)
+            except (BrokenPipeError, ConnectionResetError):   # 화면이 오래된 요청을 취소한 경우
+                pass
+
+        def _json(self, code: int, obj: object) -> None:
+            self._send(code, json.dumps(obj, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
+
+        def do_GET(self) -> None:  # noqa: N802
+            u = urlsplit(self.path)
+            if u.path in ("/", "/index.html"):
+                return self._send(200, html, "text/html; charset=utf-8")
+            if u.path == "/favicon.ico":
+                return self._send(204, b"", "image/x-icon")
+            if u.path == "/api/info":
+                return self._json(200, {**public_view(ident), "llm_provider": getattr(provider, "name", None), "materials": data.MATERIALS,
+                                        "scope": {"beam": "양 끝 핀·롤러 단순 지지 · 집중하중 하나 · 해석해", "heat": "2차원 판 · 네 변 온도 고정 · 유한차분(크랭크-니콜슨)"}})
+            if u.path in ("/api/beam", "/api/heat"):
+                try:
+                    with lock:
+                        p = _params(parse_qs(u.query))
+                        kind = "beam" if u.path.endswith("beam") else "heat"
+                        out = data.beam_payload(p) if kind == "beam" else data.heat_payload(p)
+                        out["evidence"] = chat.evidence_card(kind, {**chat.DEFAULTS[kind], **p}, out, {})
+                        return self._json(200, out)
+                except (data.ViewerDataError, ValueError) as e:
+                    return self._json(400, {"error": str(e)})
+            if u.path == "/api/session":
+                try:
+                    from cont.view.phys3d import session
+                    return self._json(200, session.load((parse_qs(u.query).get("id") or [""])[0]))
+                except session.SessionError as e:
+                    return self._json(404, {"error": str(e)})
+            if u.path == "/api/cad/mesh":
+                try:
+                    r = cadjob.run(_spec(parse_qs(u.query), mesh=(parse_qs(u.query).get("quality") or ["standard"])[0]))
+                    return self._json(200, {**r["mesh"], "computed_on": r["computed_on"]})
+                except (ValueError, KeyError) as e:                   # CadError는 ValueError 하위
+                    return self._json(400, {"error": str(e)})
+            if u.path == "/api/cad/step":
+                try:
+                    r = cadjob.run(_spec(parse_qs(u.query), step=True))
+                    import base64
+                    return self._send(200, base64.b64decode(r["step"]["b64"]), "application/step")
+                except (ValueError, KeyError) as e:
+                    return self._json(400, {"error": str(e)})
+            if u.path == "/api/cad/health":
+                from cont.view.phys3d import cad
+                try:
+                    eng = {"selected": cad.engine(), "status": cad.engine_status(), "info": cad.engine_info()}
+                except cad.CadError as e:
+                    eng = {"error": str(e)}
+                return self._json(200, {**cadjob.worker_health(), "engine": eng, "where": "원격" if cadjob.remote_url() else "이 PC"})
+            if u.path.startswith("/api/cadjob/"):
+                j = jobs.get(u.path.split("/")[3])
+                return self._json(200, j.view()) if j else self._json(404, {"error": "작업을 찾을 수 없습니다"})
+            if u.path == "/api/heat/verify":
+                try:
+                    with lock:
+                        return self._json(200, data.heat_verification(_params(parse_qs(u.query))))
+                except (data.ViewerDataError, ValueError) as e:
+                    return self._json(400, {"error": str(e)})
+            return self._send(404, b"not found", "text/plain")
+
+        def do_POST(self) -> None:  # noqa: N802
+            u = urlsplit(self.path)
+            if u.path == "/api/cadjob":
+                try:
+                    n = int(self.headers.get("Content-Length") or 0)
+                    body = json.loads(self.rfile.read(n) or b"{}")
+                    return self._json(200, jobs.submit(body["spec"], body.get("seq")).view(False))
+                except (ValueError, KeyError) as e:
+                    return self._json(400, {"error": f"작업 요청을 읽지 못했습니다: {e}"})
+            if u.path.startswith("/api/cadjob/") and u.path.endswith("/cancel"):
+                j = jobs.cancel(u.path.split("/")[3])
+                return self._json(200, j.view(False)) if j else self._json(404, {"error": "작업을 찾을 수 없습니다"})
+            if u.path == "/api/session":
+                try:
+                    from cont.view.phys3d import session
+                    n = int(self.headers.get("Content-Length") or 0)
+                    if n > session.MAX_BYTES:
+                        return self._json(413, {"error": "저장 내용이 너무 큽니다"})
+                    b = json.loads(self.rfile.read(n) or b"{}")
+                    return self._json(200, session.save(b.get("state"), b.get("id")))
+                except (session.SessionError, ValueError) as e:
+                    return self._json(400, {"error": str(e)})
+            if u.path != "/api/chat":
+                return self._send(404, b"not found", "text/plain")
+            try:
+                n = int(self.headers.get("Content-Length") or 0)
+                if n > 20000:
+                    return self._json(413, {"error": "요청이 너무 깁니다"})
+                body = json.loads(self.rfile.read(n) or b"{}")
+                text = str(body.get("text", "")).strip()
+                if not text:
+                    return self._json(400, {"error": "말씀하실 내용을 입력해 주세요"})
+                with lock:
+                    return self._json(200, chat.handle(text[:500], body.get("state") or {}, provider))
+            except (ValueError, KeyError) as e:
+                return self._json(400, {"error": f"요청을 읽지 못했습니다: {e}"})
+
+        def log_message(self, *_: object) -> None:
+            pass
+
+    return ThreadingHTTPServer(("127.0.0.1", port), H)
+
+
+def main(argv: list[str] | None = None) -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--port", type=int, default=8801)
+    ap.add_argument("--build", default="")
+    ap.add_argument("--llm", default="", help="cont.llm 공급자 이름(비우면 규칙 해석 · 테스트 모드)")
+    ap.add_argument("--cad-engine", default="", help="CAD 실행 구현(ocp|gmsh). 비우면 환경 변수 CONT_PHYS3D_CAD_ENGINE, 그것도 없으면 ocp")
+    ap.add_argument("--cad-url", default="", help="승인된 CAD 계산 환경(cadworker) 주소. 비우면 이 PC의 OCP를 쓴다")
+    a = ap.parse_args(argv)
+    if a.cad_engine:
+        os.environ["CONT_PHYS3D_CAD_ENGINE"] = a.cad_engine
+    cadjob.configure(a.cad_url or cadjob.remote_url(), os.environ.get("CONT_CAD_TOKEN", ""))
+    prov = None
+    if a.llm:
+        from cont.llm import get_provider
+        prov = get_provider(a.llm)
+    srv = make_server(a.port, a.build, prov)
+    print(f"http://127.0.0.1:{srv.server_address[1]}  (끝내기: Ctrl+C)")
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        srv.server_close()
+
+
+if __name__ == "__main__":
+    main()
