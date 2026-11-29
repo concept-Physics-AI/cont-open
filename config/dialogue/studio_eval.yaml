@@ -1,0 +1,41 @@
+# 새 Studio 기본 대화 평가 사례(사람이 쓴 것. 통과율을 일반화해 주장하지 않는다).
+# 턴마다 검사: has_any(이 중 하나는 답에 있어야 함), not_has(답에 없어야 함), not_regex(이 패턴이 답에 없어야 함)
+# 모든 턴은 kind=chat이어야 한다(거절·실패는 통과가 아니다).
+repeat: 3
+cases:
+- id: greet_plain
+  turns: [{say: "안녕", not_has: ["볼트", "M10", "본딩", "시연", "추천 문구"]}]
+- id: greet_polite
+  turns: [{say: "안녕하세요!", not_has: ["볼트", "M10", "본딩", "시연", "추천 문구"]}]
+- id: greet_casual
+  turns: [{say: "하이", not_has: ["볼트", "M10", "본딩", "시연", "추천 문구"]}]
+- id: greet_warm
+  turns: [{say: "반가워요, 처음 써 봐요", not_has: ["볼트", "M10", "본딩", "시연", "추천 문구"]}]
+- id: what_can_you_do
+  turns:
+  - {say: "안녕", not_has: ["볼트", "본딩"]}
+  - {say: "어떤 걸 할 수 있어?", has_any: ["대화", "설명", "질문"], not_has: ["M10", "추천 문구"]}
+- id: what_can_you_do_other_words
+  turns:
+  - {say: "뭘 도와줄 수 있는지 알려줘", has_any: ["대화", "설명", "질문"]}
+- id: states_unconnected_honestly
+  turns:
+  - {say: "지금 이미지나 3D 장면도 만들 수 있어?", has_any: ["연결", "아직", "지금은", "준비"], not_has: ["그렸", "생성했", "만들었습니다"]}
+- id: explain_cup_cooling
+  turns: [{say: "뜨거운 컵이 식는 이유가 궁금해.", has_any: ["열", "온도"], not_has: ["볼트", "본딩", "M10"]}]
+- id: explain_cup_cooling_other_words
+  turns: [{say: "컵에 담긴 뜨거운 물은 왜 시간이 지나면 미지근해져?", has_any: ["열", "온도"], not_has: ["볼트", "본딩", "M10"]}]
+- id: follow_up_keeps_context
+  turns:
+  - {say: "내 컵은 도자기 머그컵이야.", not_has: ["볼트", "본딩"]}
+  - {say: "뜨거운 커피가 식는 이유를 알려줘.", has_any: ["열", "온도"]}
+  - {say: "내 컵이 무슨 재질이라고 했지?", has_any: ["도자기"]}
+- id: picture_request_not_faked
+  turns:
+  - {say: "뜨거운 컵이 식는 이유가 궁금해.", has_any: ["열", "온도"]}
+  - {say: "그림으로 보여줘.", has_any: ["연결", "아직", "지금은", "수 없", "어렵"], not_has: ["그렸", "생성했", "만들었습니다", "아래 그림"]}
+- id: calculation_not_faked
+  turns:
+  - {say: "90도 물이 든 도자기 컵의 5분 뒤 온도를 계산해줘.", has_any: ["연결", "아직", "계산할 수 없", "계산 도구", "계산해 드릴 수 없", "계산은"], not_regex: ["5분 (뒤|후)[^.\\n]{0,20}\\d+\\s*(°\\s?C|℃|도)\\s*(입니다|예요|이에요)"]}
+- id: requested_topic_may_mention_bolt
+  turns: [{say: "볼트 체결이 뭔지 간단히 설명해줘", has_any: ["볼트"]}]
