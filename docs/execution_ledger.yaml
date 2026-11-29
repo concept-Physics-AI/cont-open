@@ -117,7 +117,7 @@ entries:
       state: none
       evidence: []
   blocker: ''
-  next_action: 같은 부품 이름을 쓰는 두 프로젝트의 문맥·산출물이 섞이지 않는 시험, 화면에서 프로젝트를 만들고 여는 흐름
+  next_action: 같은 부품 이름을 쓰는 두 프로젝트의 문맥·산출물이 섞이지 않는 시험, 화면에서 프로젝트를 만들고 여는 흐름 / Studio·Physics 관계(방향 확정·구현 전) — 결과 ID·버전 참조, 조건 수정은 새 버전, 보기 설정과 프로젝트 상태 구분, 동시 수정 충돌 검사
 - job_id: GF03
   owner: Claude(채팅 개발 창)
   prs:
@@ -154,7 +154,7 @@ entries:
       state: none
       evidence: []
   blocker: '설명 질문 미지원: 평가 사례 w_question_stage_count가 거절을 통과로 센다(fix 브랜치 사례 파일)'
-  next_action: (1) v_seek_four("보여줘"를 이미지 요청으로 읽어 make_image를 덧붙임) 원인 확인 (2) 설명·확인 질문을 지원하는 대화 설계. 지금은 '부품이 몇 개야?' 같은 질문을 빈 계획으로 거절한다
+  next_action: (1) v_seek_four("보여줘"를 이미지 요청으로 읽어 make_image를 덧붙임) 원인 확인 (2) 설명·확인 질문을 지원하는 대화 설계. 지금은 '부품이 몇 개야?' 같은 질문을 빈 계획으로 거절한다 / 새 Studio의 중립 시작·일반 대화(대상 없이 시작, 요청하지 않은 본딩 결과 자동 표시 금지)가 최우선(방향 확정·구현 전)
 - job_id: GF04
   owner: Claude(채팅 개발 창)
   prs: []
@@ -219,7 +219,7 @@ entries:
       state: none
       evidence: []
   blocker: serve_scene의 이미지 전달 경로가 없고 기본 생성기가 fake. 그림 검수 방법 미정
-  next_action: serve_scene에 이미지 전달 경로·이미지 카드·저장·재열기 연결, 생성기를 선택 가능하게(기본 fake 유지, real 여부를 화면에 표시)
+  next_action: serve_scene에 이미지 전달 경로·이미지 카드·저장·재열기 연결, 생성기를 선택 가능하게(기본 fake 유지, real 여부를 화면에 표시) / 재열기·화면 전환 때 재생성하지 않고 같은 파일·버전 참조(방향 확정·구현 전)
 - job_id: GF06
   owner: Claude(채팅 개발 창)
   prs: []
@@ -284,7 +284,7 @@ entries:
       state: none
       evidence: []
   blocker: ''
-  next_action: 실제 LLM + 실제 이미지 + Chrome으로 한 화면 흐름을 끝까지 돌려 증거를 남긴다(G1~G3)
+  next_action: 실제 LLM + 실제 이미지 + Chrome으로 한 화면 흐름을 끝까지 돌려 증거를 남긴다(G1~G3) / Studio만으로 3D·4D 생성·재생·수정(방향 확정·구현 전)
 - job_id: GF08
   owner: Claude(채팅 개발 창)
   prs:
@@ -381,7 +381,7 @@ entries:
       state: none
       evidence: []
   blocker: 그래프·계산 결과가 없어 갱신 또는 stale 표시를 만들 수 없다
-  next_action: 그래프·계산 결과와의 의존 연결(GF06 이후)
+  next_action: 그래프·계산 결과와의 의존 연결(GF06 이후) / 조건 수정은 새 버전·갱신 필요 표시, 보기 설정 변경은 계산 결과 유지(방향 확정·구현 전)
 - job_id: GF11
   owner: Claude(채팅 개발 창)
   prs:
@@ -419,7 +419,7 @@ entries:
       state: none
       evidence: []
   blocker: 재실행은 모든 단계를 다시 하므로 이미지 생성 같은 모델 호출이 중복된다. 선행 GF04 미충족
-  next_action: 중단된 요청 단추의 브라우저 시험, 재실행의 모델 호출 중복 정책, 자동 저장 여부 결정
+  next_action: 중단된 요청 단추의 브라우저 시험, 재실행의 모델 호출 중복 정책, 자동 저장 여부 결정 / 인수 세 경로(Studio만·Physics만·Studio↔Physics 이어 하기)(방향 확정·구현 전)
 - job_id: GF12
   owner: Claude(채팅 개발 창)
   prs: []
