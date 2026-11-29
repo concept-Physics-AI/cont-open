@@ -56,7 +56,7 @@ with sync_playwright() as p:
         # 2) 두 번째 이미지 요청 → 생성 중 상태 줄
         pg.fill("#t", IMGQ + " 한 번 더."); pg.click("#b")
         pg.wait_for_selector("#log .st", timeout=60000)
-        pg.wait_for_function("() => /생성 중|모델 준비/.test(document.querySelector('#log .st').textContent)", timeout=600000)
+        pg.wait_for_function("() => { const e = document.querySelector('#log .st'); return !!e && /생성 중|모델 준비/.test(e.textContent) }", timeout=600000)
         st_text = pg.locator("#log .st").inner_text()
         check("status_line_shown", "취소" in st_text, st_text)
         check("status_line_single", pg.locator("#log .st").count() == 1)
