@@ -43,6 +43,9 @@ def save(state: dict[str, Any], sid: str | None = None) -> dict[str, Any]:
     if not isinstance(state, dict) or state.get("kind") not in ("beam", "heat"):
         raise SessionError("저장할 상태에 kind(beam|heat)가 필요합니다")
     sid = sid or new_id()
+    st_rec = shape_record(state)
+    if st_rec:
+        state["shape_record"] = st_rec                   # 저장 시점의 형상 버전·CAD 구현·버전·부피(복원 때 같은 버전으로 다시 만들어졌는지 대조한다)
     body = {"schema": SCHEMA, "id": sid, "saved_at": time.strftime("%Y-%m-%dT%H:%M:%S"), "state": state}
     raw = json.dumps(body, ensure_ascii=False)
     if len(raw.encode()) > MAX_BYTES:
@@ -69,6 +72,24 @@ def load(sid: str) -> dict[str, Any]:
     return body
 
 
+def _plate_dims(st: dict[str, Any]) -> dict[str, float]:
+    p = st.get("params") or {}
+    p = p.get(st["kind"], p) if isinstance(p.get(st["kind"]), dict) else p
+    return {"lx": float(p["lx"]), "ly": float(p["ly"]), "thickness": float(p["thickness"])}
+
+
+def shape_record(st: dict[str, Any]) -> dict[str, Any] | None:
+    """저장하는 형상의 버전과 만든 CAD 구현(이름·버전). 형상이 없거나 CAD를 쓸 수 없으면 None(없는 값을 지어내지 않는다)."""
+    if st.get("kind") != "heat" or not (st.get("holes") or st.get("features")):
+        return None
+    try:
+        from cont.view.phys3d import cad
+        m = cad.build("plate", _plate_dims(st), st.get("holes") or [], st.get("features") or [])
+        return {"version": m.version, "engine": cad.engine_info(), "volume_mm3": cad.validate(m)["volume_mm3"], "dims": _plate_dims(st)}
+    except Exception as e:
+        return {"version": None, "error": f"{type(e).__name__}: {str(e)[:120]}"}
+
+
 def restore_check(st: dict[str, Any]) -> dict[str, Any]:
     """저장된 형상을 다시 만들어 보고, 선택했던 면 참조가 아직 있는지 확인한다."""
     out: dict[str, Any] = {"shape": "해당 없음", "selection": "없음", "messages": []}
@@ -83,6 +104,14 @@ def restore_check(st: dict[str, Any]) -> dict[str, Any]:
         out["shape"] = "유효"
         out["version"] = m.version
         out["volume_mm3"] = cad.validate(m)["volume_mm3"]
+        rec = st.get("shape_record") or {}
+        if rec.get("version"):
+            out["version_match"] = rec["version"] == m.version
+            out["saved_version"] = rec["version"]
+            out["saved_engine"] = rec.get("engine")
+            out["engine"] = cad.engine_info()
+            if not out["version_match"]:
+                out["messages"].append(f"저장된 형상 버전({rec['version']})과 복원한 버전({m.version})이 다릅니다. 이전 버전의 결과는 지금 형상의 결과가 아닙니다.")
     except Exception as e:
         out["shape"] = "복원 실패"
         out["messages"].append(f"저장된 형상을 다시 만들지 못했습니다: {e}. 기본 형상으로 시작합니다.")

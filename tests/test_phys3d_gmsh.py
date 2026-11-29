@@ -176,3 +176,15 @@ def test_engine_status_distinguishes_states(monkeypatch):
     monkeypatch.setenv("CONT_PHYS3D_CAD_ENGINE", "bogus")
     with pytest.raises(cad.CadError):
         cad.engine()
+
+
+def test_session_records_shape_version_engine_and_detects_mismatch(tmp_path, monkeypatch):
+    from cont.view.phys3d import session
+    monkeypatch.setenv("CONT_PHYS3D_DATA", str(tmp_path))
+    st = {"kind": "heat", "params": {"heat": {"lx": 100, "ly": 60, "thickness": 10}}, "holes": [{"d": 10, "x": 30, "y": 30}, {"d": 12, "x": 70, "y": 30}], "features": [], "history": [{"op": "edit_hole"}], "view": {"sel_ref": "hole.2.wall"}}
+    sid = session.save(st)["id"]
+    got = session.load(sid)["state"]
+    rc = got["restore_check"]
+    assert got["shape_record"]["engine"]["name"] == "gmsh" and rc["version_match"] is True and rc["selection"] == "유효" and got["history"] == [{"op": "edit_hole"}]
+    got["holes"][1]["d"] = 14                                                 # 파일이 다른 형상으로 바뀌었다면 같은 버전이라고 말하지 않는다
+    assert session.restore_check(got)["version_match"] is False
