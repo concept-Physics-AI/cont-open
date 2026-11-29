@@ -276,3 +276,10 @@ def test_calculation_conditions_not_in_the_sentence_are_not_used(tmp_path):
     s.turn("보 단면")
     t = s.turn("처짐 계산해줘")
     assert t.kind == "chat" and "확인하지 못해 계산하지 않았습니다" in t.reply and s.results()["total"] == 1
+
+
+def test_capability_table_does_not_contradict_beam_deflection_support():
+    from cont.dialogue.studio_chat import CAPABILITIES
+    rows = {r[0]: r for r in CAPABILITIES}
+    assert "보 처짐" in rows["구조 단면(컵·관·보)"][2]
+    assert "예외" in rows["물리 계산·그래프"][2] and "보 처짐" in rows["물리 계산·그래프"][2]    # 실제 LLM이 이 모순 때문에 보 처짐 계산을 거절했다
