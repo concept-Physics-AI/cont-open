@@ -21,6 +21,7 @@ from typing import Any, Callable, Mapping
 from cont.dialogue.context import ContextLimits, build_messages, configured_limits
 from cont.dialogue.studio_jobs import Cancelled, NoJob
 from cont.generation import GenerationCancelled, GenerationError, ImageRequest
+from cont.objspec import ObjectSpec, ObjectSpecError, ViewState, hybrid_bonding_stack
 
 FILE = "studio_chat.json"
 SCHEMA = 1
@@ -28,6 +29,11 @@ MAX_TEXT = 600
 MAX_REPLY = 4000
 MAX_TURNS_KEPT = 400
 IMAGE_DIR = "images"
+SCENE_DIR = "scenes"
+SCENE_ID = re.compile(r"^scn-\d{3,}-[0-9a-f]{12}$")
+# 대화로 만들 수 있는 장면 템플릿. 치수는 설명용 값이다(실측·계산 아님). 새 템플릿은 여기에만 추가한다.
+SCENE_TEMPLATES: dict[str, tuple[str, Any]] = {"hybrid_bonding_stack": ("하이브리드 본딩 층 구조(설명용)", hybrid_bonding_stack)}
+SCENE_NOTE = "이 장면은 설명용 템플릿이며 치수·움직임은 계산·측정 결과가 아닙니다. 재생 시간은 물리 시간이 아닙니다."
 MAX_IMAGE_PROMPT = 600
 IMAGE_ID = re.compile(r"^img-\d{3,}-[0-9a-f]{12}$")
 IMAGE_NOTE = "이 그림은 설명을 돕는 표현이며 물리 계산·측정 결과가 아닙니다."
@@ -36,7 +42,7 @@ FAKE_NOTE = "※ 가짜 생성기가 만든 자리표시 그림입니다. 실제
 # 능력 표: (이름, 상태, 설명). 상태는 코드가 정한다. 연결되면 여기서만 고친다.
 CAPABILITIES: tuple[tuple[str, str, str], ...] = (
     ("대화·일반 설명", "연결됨", "인사, 개념·원리 설명, 후속 질문. 이 대화의 숫자는 계산·측정 결과가 아니다"),
-    ("장면(3D·4D) 만들기·수정", "연결 전", "장면 편집 대화는 별도 화면(장면 대화)에서만 되고, 이 화면에는 아직 연결되지 않았다"),
+    ("장면(3D·4D) 보기", "일부", "요청하면 설명용 층 구조 장면을 만들어 결과 카드로 보여 주고, 크게 열어 회전·확대·부품 선택·단계 재생(접근·정렬·접촉)을 할 수 있다. 장면 수정·치수 편집(CAD)·물리 계산은 이 화면에 연결되지 않았다"),
     ("이미지 만들기", "연결 전", "이 화면에는 연결되지 않았다"),                        # 생성기가 있으면 _capabilities()가 바꾼다
     ("물리 계산·그래프", "연결 전", "계산 도구가 연결되지 않아 온도·응력·변형 같은 수치를 계산해 줄 수 없다"),
     ("프로젝트 저장", "일부", "대화 기록과 만든 이미지 파일을 저장하고 다시 열면 복원한다(남기는 대화는 최근 400턴). 프로젝트 전체 저장·결과 버전 관리는 아직 없다"),
@@ -65,7 +71,7 @@ class StudioChatError(Exception):
 @dataclass
 class StudioTurn:
     text: str
-    kind: str                       # chat | image | refused
+    kind: str                       # chat | image | scene | refused
     reply: str
     data: dict[str, Any] = field(default_factory=dict)
 
@@ -77,7 +83,7 @@ class StudioTurn:
 
     @classmethod
     def from_dict(cls, d: Mapping[str, Any]) -> "StudioTurn":
-        if not isinstance(d, Mapping) or d.get("kind") not in ("chat", "refused", "image") or not isinstance(d.get("text"), str) or not isinstance(d.get("reply"), str):
+        if not isinstance(d, Mapping) or d.get("kind") not in ("chat", "refused", "image", "scene") or not isinstance(d.get("text"), str) or not isinstance(d.get("reply"), str):
             raise StudioChatError("대화 기록 항목의 모양이 맞지 않습니다")
         data = d.get("data")
         return cls(d["text"], d["kind"], d["reply"], dict(data) if isinstance(data, Mapping) else {})
@@ -106,6 +112,29 @@ IMAGE_RULE = (" 사용자가 그림·이미지를 만들어 달라고 명확히 
               "{\"make_image\":{\"prompt\":\"만들 그림을 영어 한두 문장으로 묘사\"}}만 출력한다. 요청하지 않았거나 '연결 전'이면 이 JSON을 쓰지 않는다. "
               "그림 묘사에 물리 수치(온도·응력 등)를 넣지 않는다. "
               "만든 그림의 픽셀은 볼 수 없다. 그림에 대해 물으면 만들 때 쓴 묘사(이력의 '요청 묘사')만 말하고, 거기 없는 모습은 지어내지 않으며 직접 확인할 수 없다고 밝힌다.")
+
+
+SCENE_RULE = (" 사용자가 3D·4D 장면(예: 하이브리드 본딩의 접근·정렬·접촉)을 보여 달라고 명확히 요청했을 때만, 다른 글 없이 JSON 한 개 "
+              "{\"make_scene\":{\"template\":\"hybrid_bonding_stack\"}}만 출력한다. 가능한 template은 hybrid_bonding_stack 하나뿐이며, 다른 대상은 아직 만들 수 없다고 말한다. "
+              "장면은 설명용이다. 장면의 치수·움직임을 계산·측정 결과처럼 말하지 않는다.")
+
+
+def parse_scene_request(raw: str) -> str | None:
+    """LLM 출력이 장면 요청 JSON이면 template 이름을, 아니면 None. 모르는 template은 ValueError."""
+    t = _clean_reply(raw)
+    if not t.startswith("{"):
+        return None
+    try:
+        obj = json.loads(t)
+    except ValueError:
+        return None
+    if not isinstance(obj, Mapping) or "make_scene" not in obj:
+        return None
+    a = obj["make_scene"]
+    name = a.get("template") if isinstance(a, Mapping) else None
+    if name not in SCENE_TEMPLATES:
+        raise ValueError(f"만들 수 없는 장면 template입니다(가능: {', '.join(SCENE_TEMPLATES)})")
+    return name
 
 
 def parse_image_request(raw: str) -> str | None:
@@ -181,9 +210,10 @@ class StudioSession:
     # --- 대화 ---
     def _messages(self, text: str) -> list[Any]:
         with self._lock:
-            history = [(t.text, t.reply + (f"\n(요청 묘사: {t.data['image'].get('prompt', '')})" if t.kind == "image" else ""))
-                       for t in self.turns if t.kind in ("chat", "image")]                                  # 거절된 턴은 문맥에 넣지 않는다
-        return build_messages(SYSTEM_PROMPT + (IMAGE_RULE if self.generator is not None else ""), _capability_text(self.generator), history, text, self.limits)
+            history = [(t.text, t.reply + (f"\n(요청 묘사: {t.data['image'].get('prompt', '')})" if t.kind == "image" else
+                                              f"\n(만든 장면: {t.data['scene'].get('name', '')}, 설명용)" if t.kind == "scene" else ""))
+                       for t in self.turns if t.kind in ("chat", "image", "scene")]                                  # 거절된 턴은 문맥에 넣지 않는다
+        return build_messages(SYSTEM_PROMPT + (IMAGE_RULE if self.generator is not None else "") + SCENE_RULE, _capability_text(self.generator), history, text, self.limits)
 
     def _append(self, t: StudioTurn) -> StudioTurn:
         with self._lock:
@@ -217,6 +247,12 @@ class StudioSession:
             return self._end(StudioTurn(text, "refused", f"LLM 호출에 실패했습니다({type(e).__name__}). 다시 시도해 주세요."), job)
         if job.cancelled():
             raise Cancelled()
+        try:
+            tpl = parse_scene_request(raw)
+        except ValueError as e:
+            return self._end(StudioTurn(text, "refused", f"장면 요청 형식이 맞지 않아 만들지 않았습니다: {e}"), job)
+        if tpl is not None:
+            return self._make_scene(text, tpl, job)
         if self.generator is not None:
             try:
                 prompt = parse_image_request(raw)
@@ -301,6 +337,80 @@ class StudioSession:
         reply = f"이미지를 만들었습니다({res.model}, seed {res.seed}). " + IMAGE_NOTE + ("" if res.real else "\n" + FAKE_NOTE)
         return self._append(StudioTurn(text, "image", reply, {"image": rec}))
 
+    # --- 장면 ---
+    def _next_scene_no(self) -> int:
+        with self._lock:
+            nums = [int(m.group(1)) for t in self.turns if t.kind == "scene" and (m := re.match(r"scn-(\d+)-", str(t.data.get("scene", {}).get("id", ""))))]
+        return 1 + max(nums, default=0)
+
+    def _make_scene(self, text: str, template: str, job: Any) -> StudioTurn:
+        name, factory = SCENE_TEMPLATES[template]
+        try:
+            spec = factory()
+            body = {"schema": 1, "template": template, "spec": spec.to_dict(), "view": ViewState().to_dict()}
+            canon = json.dumps(body, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+            sha = hashlib.sha256(canon.encode("utf-8")).hexdigest()
+        except (ObjectSpecError, ValueError) as e:
+            return self._end(StudioTurn(text, "refused", f"장면을 만들지 못했습니다({type(e).__name__}: {str(e)[:120]})."), job)
+        if not job.begin_commit():
+            raise Cancelled()
+        job.phase("saving")
+        iid = f"scn-{self._next_scene_no():03d}-{sha[:12]}"
+        saved = False
+        if self.root is not None:
+            d = self.root / SCENE_DIR
+            try:
+                d.mkdir(parents=True, exist_ok=True)
+                tmp = d / (iid + ".json.tmp")
+                tmp.write_text(canon, encoding="utf-8")
+                os.replace(tmp, d / (iid + ".json"))
+                saved = True
+            except OSError as e:
+                return self._append(StudioTurn(text, "refused", f"장면 파일을 저장하지 못했습니다({type(e).__name__}). 결과를 대화에 넣지 않았습니다."))
+        rec = {"id": iid, "kind": "scene", "name": name, "template": template, "spec_version": spec.version, "sha256": sha, "saved": saved,
+               "dimension_status": spec.dimension_status, "origin": "template", "real": False,
+               "capabilities": ["회전", "확대", "부품 선택", "단계 재생"], "editable": False}
+        return self._append(StudioTurn(text, "scene", f"장면을 만들었습니다({name}). " + SCENE_NOTE, {"scene": rec}))
+
+    def _scene_body(self, iid: str) -> tuple[dict[str, Any], dict[str, Any]] | None:
+        """기록에 있는 장면의 (기록, 파일 내용). 파일이 없거나 기록된 해시와 다르면 None."""
+        if self.root is None or not SCENE_ID.match(iid or ""):
+            return None
+        with self._lock:
+            rec = next((t.data["scene"] for t in self.turns if t.kind == "scene" and t.data.get("scene", {}).get("id") == iid), None)
+        p = self.root / SCENE_DIR / (iid + ".json")
+        if rec is None or not p.is_file():
+            return None
+        raw = p.read_text(encoding="utf-8")
+        if hashlib.sha256(raw.encode("utf-8")).hexdigest() != rec.get("sha256"):
+            return None
+        try:
+            return dict(rec), json.loads(raw)
+        except ValueError:
+            return None
+
+    def scene_record(self, iid: str) -> dict[str, Any] | None:
+        got = self._scene_body(iid)
+        return got[0] if got else None
+
+    def scene_spec(self, iid: str) -> tuple[ObjectSpec, ViewState] | None:
+        got = self._scene_body(iid)
+        if not got:
+            return None
+        try:
+            return ObjectSpec.from_dict(got[1]["spec"]), ViewState.from_dict(got[1]["view"])
+        except (ObjectSpecError, KeyError, ValueError):
+            return None
+
+    def results(self, offset: int = 0, limit: int = 24) -> dict[str, Any]:
+        """이미지와 장면 결과를 최신 순으로 쪽 단위로 돌려준다(공통 결과 목록)."""
+        with self._lock:
+            recs = [{**t.data["image"], "kind": "image", "turn": i} if t.kind == "image" else {**t.data["scene"], "turn": i}
+                    for i, t in enumerate(self.turns) if t.kind in ("image", "scene") and isinstance(t.data.get("image" if t.kind == "image" else "scene"), Mapping)]
+        recs.reverse()
+        offset, limit = max(0, int(offset)), min(max(1, int(limit)), 100)
+        return {"total": len(recs), "offset": offset, "results": recs[offset:offset + limit]}
+
     def image_bytes(self, iid: str) -> bytes | None:
         """기록에 있는 이미지의 파일을 돌려준다. 파일이 없거나 기록된 해시와 다르면 None(바뀐 파일을 같은 결과로 내주지 않는다)."""
         if self.root is None or not IMAGE_ID.match(iid or ""):
@@ -315,5 +425,5 @@ class StudioSession:
 
     def state_json(self) -> dict[str, Any]:
         with self._lock:
-            return {"turns": [t.to_dict() for t in self.turns[-60:]], "images_total": sum(1 for t in self.turns if t.kind == "image"), "capabilities": capability_table(self.generator),
+            return {"turns": [t.to_dict() for t in self.turns[-60:]], "images_total": sum(1 for t in self.turns if t.kind == "image"), "results_total": sum(1 for t in self.turns if t.kind in ("image", "scene")), "capabilities": capability_table(self.generator),
                     "llm": getattr(self.provider, "name", None), "saved": self.root is not None}

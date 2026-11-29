@@ -44,7 +44,7 @@ def test_state_has_no_scene_and_capabilities_are_honest(tmp_path):
     st = sc.StudioSession(None, root=tmp_path).state_json()
     caps = {c["name"]: c["state"] for c in st["capabilities"]}
     assert caps["대화·일반 설명"] == "연결됨" and caps["이미지 만들기"] == "연결 전" and caps["물리 계산·그래프"] == "연결 전"
-    assert "scene" not in json.dumps(st) and st["llm"] is None
+    assert "scene" not in json.dumps(st) and st["llm"] is None and caps["장면(3D·4D) 보기"] == "일부"
     for banned in ("볼트", "M10", "본딩"):
         assert banned not in json.dumps(st, ensure_ascii=False)                          # 능력 표 같은 화면 문구에도 시연 내용이 없다
 
