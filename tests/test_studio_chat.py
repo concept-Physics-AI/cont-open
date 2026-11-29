@@ -207,3 +207,30 @@ def test_eval_harness_checks_rules_with_a_scripted_provider():
     assert res["passed"] == 1 and res["per_case"]["ok"]["passed"] == 1 and res["per_case"]["bad_scene"]["passed"] == 0 and res["per_case"]["bad_regex"]["passed"] == 0
     assert res["meta"]["code_sha"] and "model_location" in res["meta"]
     assert ev.check_turn(sc.StudioTurn("x", "refused", "실패"), {}) != []                  # 거절은 통과가 아니다
+
+
+def test_three_workspaces_are_reachable_from_one_server_with_a_shared_switcher(tmp_path, stop):
+    srv = serve(tmp_path, Canned("x"), stop)
+    titles = {}
+    for path, key in (("/", "Studio"), ("/physics", "Physics"), ("/fab", "FAB")):
+        st, page = call(srv, "GET", path)
+        assert st == 200
+        titles[path] = page
+        assert 'aria-current="page"' in page and f'aria-current="page" href="{path}">{key}</a>' in page      # 지금 화면이 표시된다
+        for href in ('href="/"', 'href="/physics"', 'href="/fab"'):
+            assert href in page                                                                                    # 세 탭이 모두 같은 서버 안으로 이동한다
+    assert call(srv, "GET", "/index.html")[0] == 200 and call(srv, "GET", "/other")[0] == 404
+
+
+def test_mockups_say_they_are_mockups_and_never_show_numbers_or_scene_words(tmp_path, stop):
+    from cont.view.workspaces import FEATURES
+    srv = serve(tmp_path, Canned("x"), stop)
+    for path in ("/physics", "/fab"):
+        page = call(srv, "GET", path)[1]
+        assert "화면 시안입니다" in page and "동작하지 않으며" in page
+        for banned in ("볼트", "M10", "본딩", "미리 만든 대화"):
+            assert banned not in page
+        assert " MPa" not in page and "°C" not in page                                                              # 계산 전에는 수치를 보여 주지 않는다
+        assert page.count("disabled") >= 4                                                                         # 입력·버튼이 실제로 비활성
+    assert all(state == "연결 전" for feats in FEATURES.values() for _, state, _ in feats)                          # 아직 연결된 시안 기능은 없다
+    assert "결과 영역" in call(srv, "GET", "/")[1]

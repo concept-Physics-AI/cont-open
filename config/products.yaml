@@ -3,16 +3,16 @@
 products:
 - key: studio
   name: Studio
-  role: 물리를 모르는 사람이 대화로 정확한 물리 기반 AI를 쓰는 곳
+  role: 대화하며 이해하고 결과물을 만드는 곳
   url_env: CONT_STUDIO_URL
   default_url: http://127.0.0.1:8766
 - key: physics
   name: Physics
-  role: 물리·설계 전문가가 AI를 쉽게 쓰게 돕는 소프트웨어
+  role: 대상·조건·계산 방법을 직접 조절하며 물리적 변화를 탐구하는 곳
   url_env: CONT_PHYSICS_URL
   default_url: http://127.0.0.1:8769
 - key: fab
   name: FAB
-  role: 자기만의 Physical AI를 쉽게 만드는 곳
+  role: 필요한 표현과 도구를 골라 내 작업 화면을 구성하는 곳
   url_env: CONT_FAB_URL
   default_url: http://127.0.0.1:8768
