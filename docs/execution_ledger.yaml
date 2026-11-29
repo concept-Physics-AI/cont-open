@@ -670,3 +670,38 @@ merge_block_record:
     known_cause: 모름. 안내문의 사유 분류만으로 저장소 권한 부족이나 브랜치 보호가 원인이라고 단정하지 않는다
     release_path: 확인된 해제 방법 없음. 대표가 직접 병합하거나, 실행 도구의 권한 설정이 바뀐 뒤 같은 명령을 한 번 시도
     note: 같은 세션에서 #120·#122~#130(10건)·#131 병합은 같은 방식으로 성공했다. 차단은 한 명령에 두 병합을 묶은 것과 관련이 있는지도 알 수 없다
+
+# ---- 병행 트랙 A·B·C (대표 2026-11-29 21:05 지시, 병행 개발 상세 명세 적용) ----
+# 기존 작업 ID에 붙이는 하위 범위다. 새 과제 목록이 아니다. 실제 작업자는 Claude 채팅 개발 창 하나라 "병행"은 수정 경로를 나눈 번갈아 진행이며 물리적 동시 실행이 아니다.
+# 공통 서버·저장 연결(serve_studio.py, studio_chat.py, WorldSpec)은 통합 담당 한 명(Claude 채팅 개발 창)만 고친다. 다른 트랙은 새 모듈·함수·시험으로 넘긴다.
+parallel_tracks:
+  integration_owner: Claude(채팅 개발 창)
+  first_flow: 보 하나 — 대화 생성 → 검증 → 해석식 계산 → 같은 보 2D·3D·그래프 → 하중 변경 새 버전 → 이전 버전 비교 → 지점 저장·FAB → 재시작 복원 → FLUX 영향 확인
+  reference_input: 길이 400mm, 폭 20mm, 깊이 30mm, 양끝 단순 지지, 중앙 1000N, E=200000MPa(인수용 명시 입력). 독립 해석식 0.148148mm, 500N 0.074074mm (제품 실행값이 아니라 기준값)
+  tracks:
+  - id: A
+    name: UI·저장
+    job_ids: [GF02, GF06, GF08, GF11, CT01, CT06, QA04]
+    edit_paths: [src/cont/assets/, src/cont/fab/, src/cont/dialogue/serve_studio.py(통합 담당만), src/cont/runtime_identity.py]
+    depends_on: [공통 변경 API(조건 패널이 자연어와 같은 검증을 쓰는 것), PR #133 병합]
+    first_output: FAB 내 작업(추가·삭제·정렬·저장·복원·고정 revision), 조건 패널, 실행본 확인
+    status: 실행본 식별 PR #135(구현·자동시험, 노트북 확인 전). 자산 PR #133(병합 차단). FAB 내 작업·조건 패널 미구현
+  - id: B
+    name: AI 도구·공통 3D·시간
+    job_ids: [GF03, GF04, GF07, GF14, GF01, GF05, GF12, PF05]
+    edit_paths: [src/cont/structure/scene3d.py, src/cont/structure/view3d.py, src/cont/view/(새 어댑터), src/cont/llm/(이미지 입력 설계)]
+    depends_on: [구조·계산 계약(구현됨), 시간 종류 규칙]
+    first_output: 보 3D(회전·선택·변형 전후·그래프·이전 버전 겹침)
+    status: 보 3D 장면·뷰어 구현, 자동시험, 샌드박스 Chrome 확인(가짜 LLM). 노트북 실제 LLM·모바일 실기기 전. 단면·설명용 재생·영상·VLM 이미지 입력 미구현. 기존 본딩 3D·4D 증거는 보 3D의 완료 증거로 옮기지 않는다
+  - id: C
+    name: 잔차·FLUX
+    job_ids: [GF10, GF11, PF02, PF03, PF04, PF08]
+    edit_paths: [src/cont/dialogue/studio_flux.py(확장), 새 잔차 모듈·fixture]
+    depends_on: [같은 결과·조건·단위 식별(보 흐름), 변경 의존 그래프]
+    first_output: 변경 의존 관계(카메라·하중·두께·계산기별 재검토 범위), 잔차 종류·빈 상태
+    status: 미착수. 관측 자료가 필요한 검증(PF03 실제 관측)만 대기로 남기고 나머지는 합성 fixture(자동시험 전용, 관측 실적 아님)로 진행
+  corrections_recorded:
+  - '#132: 변경 파일에 로컬 demo 빌드 재현 중 만든 site/*.html 4개가 실수로 포함됐다. 제거했다(현재 workflow 파일만). demo가 확인하려던 것은 PINN 표시의 정직성(학습 모형 행은 지문과 함께, 없으면 만들지 않았다는 안내)이며 "지문" 문구를 화면에 되살리지 않았다'
+  - '#135: 시작 때 git HEAD를 고정한다. dirty 검사는 cont 모듈 하위만 본다. 외부 설정 변경·지연 import·실제 모델 ID(가중치 revision)는 아직 기록하지 않는다. 노트북 확인 전'
+  - '문서 정정: 3D·4D 뷰어는 외부 라이브러리 없는 자체 WebGL(three.js 아님). WorldSpec은 컵·관·보 구조 계약으로 구현됨(본딩 장면에는 미연결)'
+  - '이미지 공급자 기본값은 fake, VLM은 현재 문자열 메시지만 받으므로 이미지 이해는 미연결, 부분 편집 공급자 미지원'
