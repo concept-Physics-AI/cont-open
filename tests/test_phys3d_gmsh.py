@@ -188,3 +188,47 @@ def test_session_records_shape_version_engine_and_detects_mismatch(tmp_path, mon
     assert got["shape_record"]["engine"]["name"] == "gmsh" and rc["version_match"] is True and rc["selection"] == "유효" and got["history"] == [{"op": "edit_hole"}]
     got["holes"][1]["d"] = 14                                                 # 파일이 다른 형상으로 바뀌었다면 같은 버전이라고 말하지 않는다
     assert session.restore_check(got)["version_match"] is False
+
+
+def _prov(actions_json):
+    from types import SimpleNamespace
+
+    class P:
+        name, model = "stub", "stub-1"
+
+        def complete(self, messages, **o):
+            return SimpleNamespace(text=actions_json)
+    return P()
+
+
+def _plate_state(holes, feats=(), sel=None):
+    return {"kind": "heat", "params": {"lx": 100, "ly": 60, "thickness": 10}, "holes": holes, "features": list(feats), "selection": sel}
+
+
+def test_model_guess_never_overrides_screen_selection_and_ambiguous_target_is_asked():
+    from cont.view.phys3d import chat
+    holes = [{"d": 10, "x": 30, "y": 30}, {"d": 8, "x": 70, "y": 30}]
+    guess2 = _prov('{"physics":{"actions":[{"op":"edit_hole","index":2,"d":12}]}}')
+    r = chat.handle("이 구멍 지름을 12mm로 바꿔줘", _plate_state(holes), guess2)       # 선택 없음 + 구멍 둘 → 추측하지 않고 되묻는다
+    assert "선택" in r["reply"] and r["holes"][1]["d"] == 8
+    r = chat.handle("이 구멍 지름을 12mm로 바꿔줘", _plate_state(holes, sel={"type": "hole", "index": 1}), guess2)   # 선택=구멍 1이면 모델이 2를 말해도 1을 바꾼다
+    assert r["holes"][0]["d"] == 12 and r["holes"][1]["d"] == 8
+
+
+def test_plate_dimension_edit_rebuilds_cad_and_rejects_out_of_plate_without_changing_shape():
+    from cont.view.phys3d import chat
+    holes = [{"d": 10, "x": 30, "y": 30}, {"d": 8, "x": 70, "y": 30}]
+    r = chat.handle("판 길이를 120mm로 늘려줘", _plate_state(holes), _prov('{"physics":{"actions":[{"op":"set","param":"lx","value":120,"unit":"mm"}]}}'))
+    assert r["ok"] and r["ui"].get("geometry_changed") and "다시 만들었습니다" in r["reply"] and r["params"]["lx"] == 120
+    bad = chat.handle("판 길이를 52mm로 줄여줘", _plate_state(holes), _prov('{"physics":{"actions":[{"op":"set","param":"lx","value":52,"unit":"mm"}]}}'))
+    assert bad["ok"] is False and bad["kept_last_valid_shape"] and "유지" in bad["reply"]
+
+
+def test_lone_fillet_edit_gets_index_one_and_oversized_radius_is_rejected_with_reason():
+    from cont.view.phys3d import chat
+    holes = [{"d": 10, "x": 30, "y": 30}]
+    feats = [{"op": "fillet", "edges": ["vert.x0y0", "vert.x1y0", "vert.x0y1", "vert.x1y1"], "r": 6}]
+    r = chat.handle("이 필렛 반지름을 3mm로", _plate_state(holes, feats), _prov('{"physics":{"actions":[{"op":"edit_feature","r":3}]}}'))
+    assert r["ok"] and r["features"][0]["r"] == 3
+    bad = chat.handle("이 필렛 반지름을 40mm로", _plate_state(holes, feats), _prov('{"physics":{"actions":[{"op":"edit_feature","r":40}]}}'))
+    assert bad["ok"] is False and bad["kept_last_valid_shape"] and "범위" in bad["reply"]

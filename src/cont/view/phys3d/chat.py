@@ -79,7 +79,7 @@ SYSTEM_PROMPT = (
     "판(plate)은 switch heat 뒤 lx(길이)·ly(폭)·thickness(두께)로만 만든다(length·width·depth는 보 전용이다). 구멍 좌표 x,y는 판 모서리에서 잰 mm, 판은 x=길이 방향 y=폭 방향이다. 모서리참조: vert.x0y0|vert.x1y0|vert.x0y1|vert.x1y1(세로 모서리), top.x0|x1|y0|y1, bottom.x0|x1|y0|y1. 모서리를 확정할 수 없으면 need. "
     "사용자가 말한 숫자·단위만 쓰고, 말하지 않은 값은 만들거나 추측하지 말고 need로 한 번만 묻는다. 이미 state에 확정된 값은 다시 묻지 않는다. "
     "'이 하중/이 구멍' 같은 지시어는 selection을 보고 대상을 정한다(구멍이 여러 개인데 selection이 없으면 need). "
-    "숫자 계산 결과나 물리 설명은 쓰지 않는다. 응력·안전율·수명·진동·대류(공기 냉각)는 op=unsupported로 둔다. "
+    "pending은 직전에 되물은 질문이다. 사용자 말이 그 질문의 답이 아니면 pending을 무시하고 새 요청으로 처리한다. edit_feature의 index는 features 목록 번호(1부터)이며 같은 종류가 하나뿐이거나 selection이 곡면이면 되묻지 않고 그 번호를 쓴다('이 필렛'). 필렛 반지름을 바꾸는 요청은 edit_feature(r)이다. 숫자 계산 결과나 물리 설명은 쓰지 않는다. 응력·안전율·수명·진동·대류(공기 냉각)는 op=unsupported로 둔다. "
     "양 끝 단순 지지는 기본 조건이라 별도 action이 필요 없으니 나머지 값(하중·위치)만 set으로 만든다. actions를 빈 목록으로 두지 않는다. "
     "예시: " + " ".join(f"[{t} → {json.dumps({'physics': {'actions': a}}, ensure_ascii=False)}]" for t, a in _EXAMPLES)
 )
@@ -427,6 +427,32 @@ def llm_parse(text: str, state: Mapping[str, Any], provider: Any) -> tuple[list[
     return acts, raw, ms
 
 
+def _ground_actions(acts: list[dict[str, Any]], text: str, state: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """모델이 만든 명령의 대상을 화면 선택·현재 형상과 대조한다. 모델의 추측이 선택보다 앞서지 않는다.
+    - 선택한 구멍이 있으면 그 구멍 번호를 쓴다(모델이 다른 번호를 냈으면 선택을 따른다).
+    - '이 구멍'처럼 가리키는 말인데 구멍이 여럿이고 선택이 없으면 추측하지 않고 선택을 요청한다.
+    - 필렛·모따기 수정에서 번호가 빠졌고 형상 이력에 하나뿐이면 그 번호를, 화면에서 고른 곡면이 있으면 그 번호를 쓴다."""
+    sel = state.get("selection") or {}
+    holes = state.get("holes") or ([state["hole"]] if state.get("hole") else [])
+    deictic = re.search(r"(이|그|해당|선택한)\s*구멍", text) is not None
+    out: list[dict[str, Any]] = []
+    for a in acts:
+        if a.get("op") == "edit_hole":
+            if sel.get("type") == "hole" and sel.get("index"):
+                a = {**a, "index": int(sel["index"]), "grounded": f"선택한 구멍 {int(sel['index'])}"}
+            elif deictic and len(holes) > 1:
+                out.append({"op": "need", "what": "hole_index", "pending": {"op": "edit_hole", "index": None}, "text": f"구멍이 {len(holes)}개입니다. 화면에서 바꿀 구멍의 벽을 눌러 선택한 뒤 다시 말씀해 주세요."})
+                continue
+        if a.get("op") == "edit_feature" and a.get("index") in (None, ""):
+            feats = state.get("features") or []
+            if sel.get("type") == "feature" and sel.get("index"):
+                a = {**a, "index": int(sel["index"])}
+            elif len(feats) == 1:
+                a = {**a, "index": 1}
+        out.append(a)
+    return out
+
+
 # ---------------------------------------------------------------- 검증·적용
 def _convert(kind: str, param: str, value: Any, unit: str | None) -> float | str:
     if param == "material":
@@ -578,7 +604,7 @@ def handle(text: str, state: Mapping[str, Any], provider: Any = None) -> dict[st
             return {"ok": False, "reply": "AI의 출력을 실행 가능한 명령으로 읽지 못했습니다. 규칙 응답으로 대체하지 않았습니다. 다시 말씀해 주세요.", "kind": kind, "pending": state.get("pending"), "changes": [], "ui": {},
                     "engine": {"mode": "llm", "label": label, "failed": True, "call_id": len(CALL_LOG)}}
         engine = {"mode": "llm", "label": label, "provider": provider.name, "latency_ms": ms, "call_id": len(CALL_LOG)}
-    acts = acts or rules_parse(text, state)
+    acts = _ground_actions(acts, text, state) if acts and engine.get("mode") == "llm" else (acts or rules_parse(text, state))
     params = dict(DEFAULTS[kind]) | dict(state.get("params") or {})
     sources = {k: "기본 제안값" for k in params} | dict(state.get("sources") or {})
     reply: list[str] = []
@@ -732,6 +758,18 @@ def handle(text: str, state: Mapping[str, Any], provider: Any = None) -> dict[st
         except (ViewerDataError, cad.CadError) as e:
             why = f"실패한 연산: {op}. 원인: {e} 마지막 유효 형상을 그대로 유지했습니다." if isinstance(e, cad.CadError) else str(e)
             return {"ok": False, "reply": why, "engine": engine, "kind": out_kind, "pending": None, "changes": [], "ui": {}, "kept_last_valid_shape": isinstance(e, cad.CadError)}
+    if out_kind == "heat" and kind == "heat" and (holes or feats):                # 판 치수를 바꾸면 CAD 솔리드도 같은 버전 이력으로 다시 만든다(구멍·필렛은 이력 재생)
+        dim_old = {k: float((state.get("params") or {}).get(k, DEFAULTS["heat"][k])) for k in ("lx", "ly", "thickness")}
+        for name in ("lx", "ly", "thickness"):
+            if abs(float(params[name]) - dim_old[name]) > 1e-9:
+                try:
+                    r = cadjob.run({"kind": "plate", "dims": dict(dim_old), "holes": holes, "features": feats, "edit": {"op": "edit_dimension", "name": name, "value": float(params[name])}})
+                except (ViewerDataError, cad.CadError) as e:
+                    return {"ok": False, "reply": f"{LABEL[name]} 변경을 거절했습니다: {e} 마지막 유효 형상({_fmt(dim_old['lx'])}×{_fmt(dim_old['ly'])}×{_fmt(dim_old['thickness'])} mm)을 그대로 유지했습니다.", "engine": engine, "kind": out_kind, "pending": None, "changes": [], "ui": {}, "kept_last_valid_shape": True}
+                dim_old[name] = float(params[name])
+                holes, feats = [dict(h) for h in r["holes"]], [dict(f) for f in r["features"]]
+                ui["geometry_changed"] = True
+                reply.append(f"CAD 솔리드를 {LABEL[name]} {_fmt(float(params[name]))} mm로 이력 재생해 다시 만들었습니다(유효·부피 {_fmt(r['validate']['volume_mm3'])} mm³, 형상 {r['version']}, 계산 위치 {_where(r)}). 구멍·필렛은 같은 위치 기준으로 유지됩니다.")
     try:
         now = payload_for(out_kind, params)
     except ViewerDataError as e:
