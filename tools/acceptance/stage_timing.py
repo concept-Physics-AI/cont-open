@@ -87,7 +87,7 @@ def browser_runs(url, n):
             pg.wait_for_function("() => { const i = [...document.querySelectorAll('#log .rc img')].pop(); return i && i.complete && i.naturalWidth > 0 }", timeout=120000)
             t_vis = time.time()
             st = get(url, "/api/state")
-            jobs = [j for j in (st.get("jobs") or {}).get("jobs", st.get("jobs") or []) if isinstance(j, dict) and j.get("finished")] if isinstance(st.get("jobs"), (dict, list)) else []
+            jobs = [j for j in ((st.get("jobs") or {}).get("recent") or []) if isinstance(j, dict) and j.get("finished")]
             fin = max((j["finished"] for j in jobs), default=None)
             out.append({"run": i + 1, "click_to_visible_s": round(t_vis - t_click, 3), "job_finished_to_visible_s": round(t_vis - fin, 3) if fin else None})
         b.close()
@@ -100,17 +100,18 @@ def main() -> int:
     ap.add_argument("--out", required=True)
     ap.add_argument("--runs", type=int, default=3)
     ap.add_argument("--browser", action="store_true")
+    ap.add_argument("--browser-only", action="store_true", help="API 구간 측정은 건너뛰고 화면 표시만 잰다(이미 측정한 서버에 이어서)")
     a = ap.parse_args()
     out = Path(a.out); out.mkdir(parents=True, exist_ok=True)
     st = get(a.url, "/api/state")
-    rows = [stage_row(a.url, "hello_first", HELLO)]
-    rows += [stage_row(a.url, "image", IMG_Q) for _ in range(a.runs)]
+    rows = [] if a.browser_only else [stage_row(a.url, "hello_first", HELLO)]
+    rows += [] if a.browser_only else [stage_row(a.url, "image", IMG_Q) for _ in range(a.runs)]
     res = {"url": a.url, "build": st.get("build"), "rows": rows,
-           "image_summary": {k: summarize([r for r in rows if r["kind"] == "image" and r["turn_kind"] == "image"], k)
+           "image_summary": {} if a.browser_only else {k: summarize([r for r in rows if r["kind"] == "image" and r["turn_kind"] == "image"], k)
                              for k in ("client_wall_s", "queue_wait_s", "job_run_s", "context_s", "llm_s", "gpu_swap_s", "model_load_s", "infer_s", "encode_s", "save_s")}}
-    if a.browser:
+    if a.browser or a.browser_only:
         res["browser_display"] = browser_runs(a.url, a.runs)
-    (out / "stage_timing.json").write_text(json.dumps(res, ensure_ascii=False, indent=1), encoding="utf-8")
+    (out / ("stage_timing_browser.json" if a.browser_only else "stage_timing.json")).write_text(json.dumps(res, ensure_ascii=False, indent=1), encoding="utf-8")
     print(json.dumps(res, ensure_ascii=False, indent=1))
     return 0
 
