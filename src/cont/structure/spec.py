@@ -15,7 +15,8 @@ from dataclasses import asdict, dataclass, field
 from typing import Any
 
 ID_RE = re.compile(r"^[a-z][a-z0-9_]*(\.[a-z0-9_]+)*$")
-DIMENSION_STATUS = ("illustrative", "user_input", "measured", "from_data")
+DIMENSION_STATUS = ("illustrative", "partial_user_input", "user_input", "measured", "from_data")
+SOURCE_KINDS = ("user_stated", "suggestion_accepted")          # 항목별 출처. 여기 없는 항목은 설명용 기본값이다
 KINDS = ("cup", "pipe", "beam")
 UNIT = "mm"                          # 길이 단위. 하중 N, 탄성계수 MPa(N/mm²)
 SUPPORT_KINDS = ("pin", "roller", "fixed")
@@ -64,16 +65,23 @@ class _Base:
         _name(self.name)
         if self.dimension_status not in DIMENSION_STATUS:
             raise StructureError(f"dimension_status는 {DIMENSION_STATUS} 중 하나여야 합니다")
+        src = getattr(self, "input_sources", {}) or {}
+        if not isinstance(src, dict) or any(not isinstance(k, str) or v not in SOURCE_KINDS for k, v in src.items()):
+            raise StructureError(f"input_sources는 항목 이름 → {SOURCE_KINDS} 중 하나여야 합니다")
 
     def to_dict(self) -> dict[str, Any]:
         d = asdict(self)           # type: ignore[call-overload]
         d["kind"] = self.kind
         d["unit"] = UNIT
+        if not d.get("input_sources"):
+            d.pop("input_sources", None)                     # 항목별 출처가 없으면 예전 저장 모양 그대로다
         return d
 
     @property
     def version(self) -> str:
-        return hashlib.sha256(_canon(self.to_dict()).encode("utf-8")).hexdigest()
+        """형상·조건의 해시. 항목별 출처(input_sources)는 형상이 아니라 기록이라 version에 넣지 않는다(같은 형상이 출처만 달라 새 version이 되지 않게)."""
+        d = {k: v for k, v in self.to_dict().items() if k != "input_sources"}
+        return hashlib.sha256(_canon(d).encode("utf-8")).hexdigest()
 
     def regions(self) -> tuple[Region, ...]:
         raise NotImplementedError
@@ -89,6 +97,7 @@ class CupSpec(_Base):
     fill: float = 0.8                      # 물 높이 / 안쪽 높이
     name: str = "컵"
     dimension_status: str = "illustrative"
+    input_sources: dict = field(default_factory=dict, compare=False)          # 항목 → 출처(user_stated·suggestion_accepted). 없는 항목은 설명용 기본값
     kind = "cup"
 
     def __post_init__(self) -> None:
@@ -119,6 +128,7 @@ class PipeSpec(_Base):
     taper_length: float = 30.0             # 수축·확대 경사 구간 길이
     name: str = "수축부가 있는 관"
     dimension_status: str = "illustrative"
+    input_sources: dict = field(default_factory=dict, compare=False)          # 항목 → 출처(user_stated·suggestion_accepted). 없는 항목은 설명용 기본값
     kind = "pipe"
 
     def __post_init__(self) -> None:
@@ -180,6 +190,7 @@ class BeamSpec(_Base):
     loads: tuple[Load, ...] = (Load("load.center", 200.0),)
     name: str = "보"
     dimension_status: str = "illustrative"
+    input_sources: dict = field(default_factory=dict, compare=False)          # 항목 → 출처(user_stated·suggestion_accepted). 없는 항목은 설명용 기본값
     kind = "beam"
 
     def __post_init__(self) -> None:

@@ -266,8 +266,18 @@ def make_handler(app: StudioApp, port: int):
             if (pid is not None and not isinstance(pid, str)) or not app.ws.has(pid):
                 return self._json(404, {"error": "그 프로젝트가 없습니다"})
             pid = pid or app.ws.default_id
+            extra: dict[str, Any] = {}
+            seen, res = d.get("seen"), d.get("resolve")
+            if seen is not None:                                  # 요청을 낸 화면이 보고 있던 구조 version(대상 ID → version). 저장 시점의 version과 다르면 조용히 적용하지 않는다
+                if not isinstance(seen, dict) or len(seen) > 100 or any(not isinstance(k, str) or len(k) > 80 or isinstance(v, bool) or not isinstance(v, int) for k, v in seen.items()):
+                    return self._json(400, {"error": "seen 형식이 맞지 않습니다"})
+                extra["seen"] = dict(seen)
+            if res is not None:
+                if not isinstance(res, dict) or not isinstance(res.get("id"), str) or res.get("mode") not in ("latest", "branch"):
+                    return self._json(400, {"error": "resolve 형식이 맞지 않습니다"})
+                extra["resolve"] = {"id": res["id"][:40], "mode": res["mode"]}
             try:
-                job, created = app.jobs.submit(text.strip()[:MAX_TEXT], rid, pid)
+                job, created = app.jobs.submit(text.strip()[:MAX_TEXT], rid, pid, extra)
             except QueueFull as e:
                 return self._json(429, {"error": str(e)})
             except PersistFailed as e:
@@ -333,7 +343,8 @@ def main(argv: list[str] | None = None) -> None:
 
 
 PAGE_CSS = """
-.m.st{color:var(--sub,#596674);font-size:.92em}.m.st button{font:inherit;padding:2px 10px;border:1px solid var(--line,#E2E7E7);border-radius:8px;background:#fff;cursor:pointer}
+.m.st{color:var(--sub,#596674);font-size:.92em}.chs{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.chs button{font:inherit;padding:6px 14px;border:1px solid var(--sig,#0F766E);border-radius:999px;background:#fff;color:var(--sig,#0F766E);cursor:pointer;min-height:40px}.chs button:hover{background:var(--me,#E6F4F1)}
+.m.st button{font:inherit;padding:2px 10px;border:1px solid var(--line,#E2E7E7);border-radius:8px;background:#fff;cursor:pointer}
 .jl{margin-top:10px;font-size:.85em;color:var(--sub,#596674)}.jl div{overflow-wrap:anywhere}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,"Malgun Gothic","Apple SD Gothic Neo",sans-serif}
 main{display:flex;flex-direction:column;height:calc(100dvh - var(--psw,0px));max-width:880px;margin:0 auto;padding:0 16px}
@@ -409,7 +420,9 @@ function paint(s){const keep=near(),top=log.scrollTop;log.textContent="";total=s
  if(!s.turns.length&&!act.length){log.innerHTML="";log.appendChild(emptyState())}
  const imgs=s.turns.filter(t=>t.kind==="image"||t.kind==="scene"||t.kind==="structure").map(t=>Object.assign({project:pid,version:1,parent:null},t.kind==="scene"?t.data.scene:t.kind==="structure"?t.data.structure:Object.assign({kind:"image"},t.data.image)));
  if(s.turns_more)add("a","(이전 대화 "+(s.turns_total-s.turns.length)+"턴은 저장되어 있으며 이 화면에는 최근 "+s.turns.length+"턴만 보입니다.)");
- for(const t of s.turns){if(t.text)add("u",t.text);const d=add("a"+(t.kind==="refused"?" refused":""),t.reply);if(t.kind==="image")d.appendChild(card(imgs.find(x=>x.id===t.data.image.id),imgs));else if(t.kind==="scene")d.appendChild(card(imgs.find(x=>x.id===t.data.scene.id),imgs));else if(t.kind==="structure")d.appendChild(card(imgs.find(x=>x.id===t.data.structure.id),imgs))}
+ SEEN={};for(const r of imgs)if(r.kind==="structure"&&r.target_id)SEEN[r.target_id]=r.version;const lastTurn=s.turns[s.turns.length-1];
+ for(const t of s.turns){if(t.text)add("u",t.text);const d=add("a"+(t.kind==="refused"?" refused":""),t.reply);
+  if(t===lastTurn&&t.data&&Array.isArray(t.data.choices)&&!act.length){const bx=document.createElement("div");bx.className="chs";for(const c of t.data.choices){const b=document.createElement("button");b.type="button";b.textContent=c.label;b.onclick=()=>send(c.text,c.resolve?{resolve:c.resolve}:null);bx.appendChild(b)}d.appendChild(bx)}if(t.kind==="image")d.appendChild(card(imgs.find(x=>x.id===t.data.image.id),imgs));else if(t.kind==="scene")d.appendChild(card(imgs.find(x=>x.id===t.data.scene.id),imgs));else if(t.kind==="structure")d.appendChild(card(imgs.find(x=>x.id===t.data.structure.id),imgs))}
  for(const j of act){add("u",j.text);log.appendChild(jobLine(j))}
  if(keep||pending){log.scrollTop=log.scrollHeight;pending=null}else log.scrollTop=top;
  $("caps").innerHTML=s.capabilities.map(c=>'<div class="cap1"><b>'+esc(c.name)+'</b><span class="st '+(c.state==="연결됨"?"on":"")+'">'+esc(c.state)+'</span><small>'+esc(c.note)+'</small></div>').join("");
@@ -422,11 +435,12 @@ async function load(){try{paint(await (await fetch(U("/api/state"))).json())}cat
 function rid(){const a=new Uint8Array(12);crypto.getRandomValues(a);return"req-"+Array.from(a,x=>x.toString(16).padStart(2,"0")).join("")}
 async function post(body,tries){for(let i=0;i<tries;i++){try{return await fetch("/api/turn",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(Object.assign({project:PJ},body))})}catch(e){await new Promise(r=>setTimeout(r,800))}}return null}
 async function cancel(id){try{paint((await (await fetch("/api/job/"+id+"/cancel",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"})).json()))}catch(e){}}
-async function send(){if(busy)return;const v=$("t").value.trim();if(!v)return;busy=true;
+let SEEN={};
+async function send(over,extra){if(busy)return;const v=(over||$("t").value).trim();if(!v)return;busy=true;
  const id=rid();pending=true;
- try{const r=await post({text:v,request_id:id},3);                         // 응답을 잃으면 같은 요청 ID로 다시 보내므로 두 번 만들어지지 않는다
+ try{const r=await post(Object.assign({text:v,request_id:id,seen:SEEN},extra||{}),3);                         // 응답을 잃으면 같은 요청 ID로 다시 보내므로 두 번 만들어지지 않는다
   if(!r){add("a refused","서버에 연결하지 못했습니다. 작업이 등록됐는지 상태를 다시 확인합니다.");await load()}
-  else{const j=await r.json();if(!r.ok){add("a refused",j.error||"요청을 처리하지 못했습니다")}else{$("t").value="";paint(j)}}}
+  else{const j=await r.json();if(!r.ok){add("a refused",j.error||"요청을 처리하지 못했습니다")}else{if(!over)$("t").value="";paint(j)}}}
  catch(e){add("a refused","요청을 처리하지 못했습니다")}
  busy=false;$("t").focus()}
 async function galMore(reset){if(reset){galItems=[];galOff=0;$("galg").textContent=""}

@@ -66,9 +66,9 @@ def test_modify_creates_new_version_keeps_old_and_marks_it_stale(tmp_path):
 
 
 def test_world_parent_version_survives_reopen_and_structure_ref_resolves(tmp_path):
-    s = sess(tmp_path, J(op="create", kind="pipe", params={}), J(op="modify", target="latest", kind="pipe", scale={"throat_radius": 0.8}))
+    s = sess(tmp_path, J(op="create", kind="pipe", params={}), J(op="modify", target="latest", kind="pipe", scale={"throat_radius": 0.5}))
     v1 = s.turn("관").data["structure"]
-    v2 = s.turn("더 좁혀줘").data["structure"]
+    v2 = s.turn("절반으로 좁혀줘").data["structure"]
     s2 = sc.StudioSession(Canned(), root=tmp_path, generator=NoGen())                    # 재시작
     from cont.world import WorldSpec
     w1 = WorldSpec.from_dict(s2._structure_body(v1["id"])[1]["world"])
@@ -86,7 +86,7 @@ def test_two_pipes_are_distinct_targets_and_ambiguity_is_asked(tmp_path):
     b = s.turn("반지름 25mm인 관 하나 더").data["structure"]
     assert a["target_id"] != b["target_id"] and {a["target_id"], b["target_id"]} == {"target.pipe.001", "target.pipe.002"} and a["name"] != b["name"]
     amb = s.turn("관의 가운데를 5mm로 좁혀줘")
-    assert amb.kind == "chat" and "어느 관인가요" in amb.reply and a["target_id"] in amb.reply and b["target_id"] in amb.reply
+    assert amb.kind == "chat" and "중 어느 것" in amb.reply and "target." not in amb.reply
     assert s.results()["total"] == 2                                           # 되묻기는 결과를 만들지 않는다
     ok = s.turn("첫 번째 관의 가운데를 5mm로").data["structure"]
     assert ok["target_id"] == "target.pipe.001" and ok["parent"] == a["id"]
@@ -252,7 +252,7 @@ def test_values_the_user_did_not_say_are_not_used_for_create(tmp_path):
     t = s.turn("가운데가 좁은 관을 단면으로 보여줘, 반지름은 25mm")
     r = t.data["structure"]
     assert r["params"]["radius"] == 25.0 and r["params"]["length"] == 200.0 and r["params"]["wall"] == 3.0       # LLM이 지어낸 길이·벽은 버리고 기본값
-    assert "말씀하지 않은 값" in t.reply and "길이" in t.reply and "벽 두께" in t.reply and r["dimension_status"] == "user_input"
+    assert "말씀하지 않은 값" in t.reply and "길이" in t.reply and "벽 두께" in t.reply and r["dimension_status"] == "partial_user_input" and r["input_sources"] == {"radius": "user_stated"}
     s2 = sess(tmp_path / "b", J(op="create", kind="pipe", params={"length": 100}))
     r2 = s2.turn("관 단면").data["structure"]
     assert r2["dimension_status"] == "illustrative" and r2["params"]["length"] == 200.0
@@ -335,21 +335,61 @@ def test_followup_after_a_question_keeps_the_value_the_user_said_before(tmp_path
     s.turn("관 단면")
     s.turn("관 하나 더")
     ask = s.turn("관 가운데 반지름을 5mm로 바꿔줘")
-    assert ask.kind == "chat" and "어느 관" in ask.reply
+    assert ask.kind == "chat" and "중 어느 것" in ask.reply
     t = s.turn("관 1이야")                                                  # 이 문장에는 숫자가 없지만 앞서 사용자가 5mm라고 말했다
     r = t.data["structure"]
     assert r["target_id"] == "target.pipe.001" and r["version"] == 2 and r["params"]["throat_radius"] == 5.0
 
 
-def test_followup_does_not_accept_a_number_nobody_said(tmp_path):
+def test_pending_request_keeps_only_values_from_the_original_sentence(tmp_path):
     s = sess(tmp_path, J(op="create", kind="pipe", params={}), J(op="create", kind="pipe", params={}),
-             J(op="modify", kind="pipe", target=None, changes={"throat_radius": 5}),
-             J(op="modify", kind="pipe", target="target.pipe.001", changes={"throat_radius": 7}))
+             J(op="modify", kind="pipe", target=None, changes={"throat_radius": 7}))                # LLM이 말하지 않은 7을 냈다
     s.turn("관 단면")
     s.turn("관 하나 더")
     s.turn("관 가운데 반지름을 5mm로 바꿔줘")
     t = s.turn("관 1이야")
-    assert t.kind == "chat" and "어떤 값으로" in t.reply and s.results()["total"] == 2        # 7은 아무도 말하지 않았다
+    assert t.kind == "chat" and "어떤 값으로" in t.reply and s.results()["total"] == 2
+
+
+def test_pending_choice_buttons_name_the_targets_without_internal_ids(tmp_path):
+    s = sess(tmp_path, J(op="create", kind="pipe", params={}), J(op="create", kind="pipe", params={}), J(op="modify", kind="pipe", target=None, changes={"throat_radius": 5}))
+    s.turn("관 단면")
+    s.turn("관 하나 더")
+    ask = s.turn("가운데 반지름을 5mm로")
+    assert [c["label"] for c in ask.data["choices"]] == ["관 1", "관 2"] and "target." not in ask.reply
+
+
+def test_target_numbers_and_other_items_do_not_leak_into_dimensions():
+    from cont.dialogue import studio_structure as sst
+    kept, dropped, ev = sst.ground_items({"wall": 5, "load_n": 1000, "radius": 5, "height": 1}, "관 1, 벽 두께 5mm, 하중 1000N")
+    assert kept == {"wall": 5, "load_n": 1000} and set(dropped) == {"radius", "height"}
+    assert [e["item"] for e in ev] == ["wall", "load_n"] and ev[0]["phrase"].startswith("벽 두께")
+
+
+def test_unit_kind_must_match_the_item():
+    from cont.dialogue import studio_structure as sst
+    assert sst.ground_items({"wall": 5}, "벽 두께 5N")[0] == {}
+    assert sst.ground_items({"radius": 20}, "관 1 반지름 2cm")[0] == {"radius": 20}
+    assert sst.ground_items({"load_n": 2000}, "하중 2kN")[0] == {"load_n": 2000}
+
+
+def test_vague_relative_change_is_not_recorded_as_user_input_but_proposed(tmp_path):
+    s = sess(tmp_path, J(op="create", kind="pipe", params={}), J(op="modify", kind="pipe", target="latest", scale={"throat_radius": 0.8}),
+             J(op="modify", kind="pipe", target="latest", changes={"throat_radius": 8}))
+    s.turn("관")
+    t = s.turn("조금 좁혀줘")
+    assert t.kind == "chat" and s.results()["total"] == 1 and "8mm" in t.reply
+    assert t.data["choices"][0]["text"].endswith("8mm로 바꿔줘")
+    t2 = s.turn(t.data["choices"][0]["text"])                  # 선택 문장은 숫자를 직접 말한 것이다
+    assert t2.data["structure"]["params"]["throat_radius"] == 8.0
+
+
+def test_partial_input_marks_only_stated_items(tmp_path):
+    s = sess(tmp_path, J(op="create", kind="pipe", params={"radius": 25}), J(op="modify", kind="pipe", target="latest", changes={"wall": 4}))
+    r1 = s.turn("반지름 25mm 관").data["structure"]
+    assert r1["dimension_status"] == "partial_user_input" and r1["input_sources"] == {"radius": "user_stated"}
+    r2 = s.turn("벽 두께 4mm로").data["structure"]
+    assert r2["input_sources"] == {"radius": "user_stated", "wall": "user_stated"} and r2["evidence"][0]["item"] == "wall"
 
 
 def _two_pipes(tmp_path, *modify):
@@ -362,13 +402,13 @@ def _two_pipes(tmp_path, *modify):
 def test_target_picked_by_the_llm_but_not_named_by_the_user_is_asked_not_applied(tmp_path):
     s = _two_pipes(tmp_path, J(op="modify", kind="pipe", target="target.pipe.001", changes={"throat_radius": 5}))
     t = s.turn("관 가운데 반지름을 5mm로 바꿔줘")                     # 실제 LLM이 사용자가 말하지 않은 관 1을 스스로 고른 경우
-    assert t.kind == "chat" and "어느 관" in t.reply and s.results()["total"] == 2
+    assert t.kind == "chat" and "중 어느 것" in t.reply and s.results()["total"] == 2
 
 
 def test_latest_without_a_recency_word_is_asked_when_two_same_kind_exist(tmp_path):
     s = _two_pipes(tmp_path, J(op="modify", kind="pipe", target="latest", changes={"throat_radius": 5}))
     t = s.turn("관 가운데 반지름을 5mm로 바꿔줘")
-    assert t.kind == "chat" and "어느 관" in t.reply and s.results()["total"] == 2
+    assert t.kind == "chat" and "중 어느 것" in t.reply and s.results()["total"] == 2
 
 
 def test_recency_word_or_name_or_ordinal_resolves_the_target(tmp_path):
@@ -422,3 +462,71 @@ def test_result_card_shows_version_state_from_the_cards_in_the_same_conversation
     from cont.dialogue.serve_studio import PAGE
     assert "function verState" in PAGE and "이전 버전 · 더 새 version이 있음" in PAGE and "최신 version" in PAGE
     assert "x.target_id===r.target_id&&x.version>r.version" in PAGE
+
+
+def _stale_session(tmp_path):
+    return sess(tmp_path, J(op="create", kind="pipe", params={}),
+                J(op="modify", kind="pipe", target="latest", changes={"throat_radius": 8}),          # 창 A의 수정
+                J(op="modify", kind="pipe", target="latest", changes={"wall": 4}))                    # 창 B의 낡은 화면에서 낸 수정
+
+
+def test_edit_from_a_stale_view_is_not_applied_silently_and_offers_latest_or_branch(tmp_path):
+    s = _stale_session(tmp_path)
+    v1 = s.turn("관").data["structure"]
+    v2 = s.turn("가운데 반지름 8mm로", {"seen": {v1["target_id"]: 1}}).data["structure"]          # 창 A
+    assert v2["version"] == 2
+    t = s.turn("벽 두께를 4mm로", {"seen": {v1["target_id"]: 1}})                                 # 창 B는 아직 version 1을 보고 있다
+    assert t.kind == "chat" and s.results()["total"] == 2 and "version 1" in t.reply and "version 2" in t.reply and "가운데(수축부) 반지름" in t.reply
+    assert [c["resolve"]["mode"] for c in t.data["choices"]] == ["latest", "branch"] and t.data["conflict"]["current_version"] == 2
+
+
+def test_stale_choice_latest_applies_to_current_version(tmp_path):
+    s = _stale_session(tmp_path)
+    v1 = s.turn("관").data["structure"]
+    s.turn("가운데 반지름 8mm로", {"seen": {v1["target_id"]: 1}})
+    c = s.turn("벽 두께를 4mm로", {"seen": {v1["target_id"]: 1}}).data["choices"][0]
+    r = s.turn(c["text"], {"resolve": c["resolve"]}).data["structure"]
+    assert r["version"] == 3 and r["params"]["throat_radius"] == 8.0 and r["params"]["wall"] == 4.0 and r["parent"].startswith("str-002")
+
+
+def test_stale_choice_branch_applies_to_the_viewed_version_and_keeps_latest(tmp_path):
+    s = _stale_session(tmp_path)
+    v1 = s.turn("관").data["structure"]
+    v2 = s.turn("가운데 반지름 8mm로", {"seen": {v1["target_id"]: 1}}).data["structure"]
+    c = s.turn("벽 두께를 4mm로", {"seen": {v1["target_id"]: 1}}).data["choices"][1]
+    r = s.turn(c["text"], {"resolve": c["resolve"]}).data["structure"]
+    assert r["parent"] == v1["id"] and r["params"]["throat_radius"] == v1["params"]["throat_radius"] and r["params"]["wall"] == 4.0
+    assert r["branch_from"]["version"] == 1 and s.results()["total"] == 3 and any(x["id"] == v2["id"] for x in s._all_results())     # 최신 version은 지워지지 않는다
+
+
+def test_matching_seen_version_applies_normally_and_missing_seen_is_not_checked(tmp_path):
+    s = _stale_session(tmp_path)
+    v1 = s.turn("관").data["structure"]
+    assert s.turn("가운데 반지름 8mm로", {"seen": {v1["target_id"]: 1}}).data["structure"]["version"] == 2
+    assert s.turn("벽 두께를 4mm로", {"seen": {v1["target_id"]: 2}}).data["structure"]["version"] == 3
+
+
+def test_http_stale_window_gets_choices_and_branch_choice_keeps_both_versions(tmp_path):
+    srv = make_server(sc.StudioSession(ByText(), root=tmp_path, generator=NoGen()), 0)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    port = srv.server_address[1]
+    try:
+        def post(body):
+            c = http.client.HTTPConnection("127.0.0.1", port, timeout=60)
+            c.request("POST", "/api/turn", json.dumps({**body, "wait": True}), {"Content-Type": "application/json"})
+            r = c.getresponse()
+            return r.status, json.loads(r.read())
+        _, a = post({"text": "관 단면"})
+        tid = a["turn"]["data"]["structure"]["target_id"]
+        assert post({"text": "가운데 8mm", "seen": {tid: 1}})[1]["turn"]["data"]["structure"]["version"] == 2       # 창 A
+        _, b = post({"text": "가운데 6mm", "seen": {tid: 1}})                                                         # 창 B(낡은 화면)
+        ch = b["turn"]["data"]["choices"]
+        assert b["turn"]["kind"] == "chat" and b["turn"]["data"]["conflict"]["current_version"] == 2
+        _, r = post({"text": ch[1]["text"], "resolve": ch[1]["resolve"], "seen": {tid: 1}})
+        s = r["turn"]["data"]["structure"]
+        assert s["branch_from"]["version"] == 1 and s["params"]["throat_radius"] == 6.0
+        st, _, body = get(port, "/api/results?limit=50")
+        assert sorted(x["version"] for x in json.loads(body)["results"]) == [1, 2, 3]
+        assert post({"text": "x", "seen": {tid: "2"}})[0] == 400 and post({"text": "x", "resolve": {"id": "a", "mode": "zzz"}})[0] == 400
+    finally:
+        srv.shutdown()

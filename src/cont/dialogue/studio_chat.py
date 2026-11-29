@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import uuid
 import os
 import re
 import time
@@ -313,8 +314,8 @@ class StudioSession:
             raise Cancelled()
         return self._append(t)
 
-    def turn(self, text: str) -> StudioTurn:
-        return self.run_turn(text, NoJob())
+    def turn(self, text: str, extra: "dict[str, Any] | None" = None) -> StudioTurn:
+        return self.run_turn(text, NoJob(extra))
 
     def run_turn(self, text: str, job: Any) -> StudioTurn:
         text = (text or "").strip()[:MAX_TEXT]
@@ -324,6 +325,13 @@ class StudioSession:
             return self._end(StudioTurn(text, "refused", UNCONNECTED_REPLY), job)
         tm: dict[str, float] = {}
         self.last_timings = tm
+        extra = getattr(job, "extra", None) or {}
+        seen = extra.get("seen") if isinstance(extra.get("seen"), Mapping) else None
+        if isinstance(extra.get("resolve"), Mapping):
+            return self._resolve_conflict(text, extra["resolve"], seen, job, tm)
+        resumed = self._try_pending(text, job, tm, seen)
+        if resumed is not None:
+            return resumed
         t0 = time.perf_counter()
         msgs = self._messages(text)
         tm["context_s"] = round(time.perf_counter() - t0, 4)
@@ -341,7 +349,7 @@ class StudioSession:
         except sst.StructureRequestError as e:
             return self._end(StudioTurn(text, "refused", f"구조 요청 형식이 맞지 않아 만들지 않았습니다: {e}"), job)
         if sreq is not None:
-            return self._run_structure(text, sreq, job, tm)
+            return self._run_structure(text, sreq, job, tm, seen=seen)
         try:
             tpl = parse_scene_request(raw)
         except ValueError as e:
@@ -478,10 +486,70 @@ class StudioSession:
         with self._lock:
             return [t.data["structure"]["target_id"] for t in self.turns if t.kind == "structure" and isinstance(t.data.get("structure"), Mapping)]
 
-    def _grounding_text(self, text: str) -> str:
-        """숫자 근거로 쓰는 사용자 말: 이번 문장과, 이어지는 흐름에서 사용자가 직전에 한 말 두 번. 되물은 뒤 '관 1이야'처럼 짧게 답해도 앞서 말한 값은 인정한다(LLM의 말은 근거가 아니다)."""
-        prev = [t.text for t in self.chain()[-2:] if t.text]
-        return " ".join(prev + [text])
+    _pending: "dict[str, Any] | None" = None
+
+    def _targets_named(self, kind: str | None, text: str) -> list[str]:
+        """사용자가 이 문장에서 가리킨 대상 ID들(같은 종류 중). 대상 번호·이름·ID로만 판단한다."""
+        heads = self._chain_structure_heads()
+        return [tid for tid, r in heads.items() if (kind is None or r["structure_kind"] == kind) and self._user_named(r, tid, text)]
+
+    def _cf(self) -> dict[str, dict[str, Any]]:
+        return self.__dict__.setdefault("_conflicts", {})
+
+    def _forced_head(self, force: Mapping[str, Any]) -> tuple[dict[str, Any] | None, str]:
+        heads = self._chain_structure_heads()
+        cur = heads.get(force["target"])
+        if cur is None:
+            return None, "그 구조가 이 대화 흐름에서 사라져 적용하지 못했습니다."
+        if force["mode"] == "latest":
+            return cur, ""
+        old = next((r for r in self._all_results() if r["kind"] == "structure" and r["root"] == cur["root"] and r["version"] == force["version"]), None)
+        return (old, "") if old is not None else (None, f"version {force['version']}을 찾지 못해 갈래를 만들지 못했습니다.")
+
+    def _stale(self, head: Mapping[str, Any], seen: "Mapping[str, Any] | None") -> "int | None":
+        """요청을 낸 화면이 본 version이 지금 저장 시점의 version과 다르면 그 본 version(없으면 None). 화면이 이 대상을 본 적 없으면 비교하지 않는다."""
+        if not seen or head["target_id"] not in seen:
+            return None
+        try:
+            v = int(seen[head["target_id"]])
+        except (TypeError, ValueError):
+            return None
+        return v if v != head["version"] else None
+
+    def _conflict_turn(self, shown: str, text: str, req: Mapping[str, Any], head: Mapping[str, Any], seen_v: int, job: Any) -> StudioTurn:
+        """보던 version과 지금 version이 다르다. 조용히 최신에 적용하지 않고 바뀐 내용을 보여 준 뒤 고르게 한다."""
+        old = next((r for r in self._all_results() if r["kind"] == "structure" and r["root"] == head["root"] and r["version"] == seen_v), None)
+        cid = "cf-" + uuid.uuid4().hex[:10]
+        self._cf()[cid] = {"req": dict(req), "text": text, "target": head["target_id"], "seen_v": seen_v}
+        if len(self._cf()) > 50:
+            self._cf().pop(next(iter(self._cf())))
+        chg = ", ".join(f"{d['label']} {d['before']:g}→{d['after']:g}" for d in sst.diff_params(old.get("params") or {}, head.get("params") or {})) if old else ""
+        msg = (f"{head['name']}은 지금 화면에 보이는 version {seen_v}가 아니라 version {head['version']}로 바뀌어 있습니다" + (f"(바뀐 값: {chg})" if chg else "")
+               + ". 요청은 아직 적용하지 않았습니다. 어디에 적용할까요?")
+        choices = [{"label": f"최신 version {head['version']}에 적용", "text": f"최신 version {head['version']}에 적용", "resolve": {"id": cid, "mode": "latest"}}]
+        if old is not None:
+            choices.append({"label": f"version {seen_v}에서 새 갈래로", "text": f"version {seen_v}에서 새 갈래로 적용", "resolve": {"id": cid, "mode": "branch"}})
+        return self._end(StudioTurn(shown, "chat", msg, {"structure_note": req.get("op"), "choices": choices, "conflict": {"target_id": head["target_id"], "seen_version": seen_v, "current_version": head["version"]}}), job)
+
+    def _resolve_conflict(self, text: str, res: Mapping[str, Any], seen: "Mapping[str, Any] | None", job: Any, tm: dict[str, float]) -> StudioTurn:
+        c = self._cf().pop(str(res.get("id")), None)
+        if c is None or res.get("mode") not in ("latest", "branch"):
+            return self._end(StudioTurn(text, "chat", "이 선택은 이미 처리됐거나 서버가 다시 시작되어 사라졌습니다. 요청을 다시 보내 주세요."), job)
+        force = {"mode": res["mode"], "target": c["target"], "version": c["seen_v"]}
+        return self._run_structure(c["text"], {**c["req"], "target": c["target"]}, job, tm, shown_text=text, seen=None, force=force)
+
+    def _try_pending(self, text: str, job: Any, tm: dict[str, float], seen: "Mapping[str, Any] | None" = None) -> "StudioTurn | None":
+        """'어느 관인가요?'에 '관 1이야'처럼 짧게 답하면, 되묻기 전의 요청에 그 대상을 채워 실행한다. 값의 근거는 그 요청을 말한 원래 문장이다."""
+        pend = self._pending
+        if not pend:
+            return None
+        self._pending = None                                  # 한 번만 쓴다. 다른 말이면 보류는 버린다
+        rest = re.sub(r"(?:관|컵|보)\s*\d+|\d+\s*번째?|이야|입니다|요|그거|그것|으로|로|해|줘|\s", "", text)
+        named = self._targets_named(pend["req"].get("kind"), text)
+        if len(text) > 30 or len(named) != 1 or re.search(r"\d", rest) or "?" in text or "?" in text:
+            return None
+        req = {**pend["req"], "target": named[0]}
+        return self._run_structure(pend["text"], req, job, tm, shown_text=text, pending_from=pend["turn"], seen=seen)
 
     _RECENT = ("방금", "아까", "최근", "마지막", "latest")
     _ORD = {1: ("첫", "1번", "하나째"), 2: ("두번째", "두 번째", "둘째", "2번"), 3: ("세번째", "세 번째", "셋째", "3번")}
@@ -499,8 +567,8 @@ class StudioSession:
         heads = self._chain_structure_heads()
         kind, tid = req.get("kind"), req.get("target")
         pool = {k: v for k, v in heads.items() if kind is None or v["structure_kind"] == kind}
-        opts = "; ".join(f"{k}({r['name']}, version {r['version']})" for k, r in sorted(pool.items()))
-        ask_msg = f"어느 {sst.KINDS[kind] if kind else '구조'}인가요? 지금 있는 것: {opts}. 대상을 알려 주세요(예: 가장 최근 것, 또는 이름)."
+        names = "과 ".join(r["name"] for _, r in sorted(pool.items(), key=lambda kv: kv[1]["name"]))
+        ask_msg = f"{names} 중 어느 것을 바꿀까요?"
         if tid == "latest":
             if not pool:
                 return None, "고칠 구조가 아직 없습니다. 먼저 만들어 달라고 해 주세요."
@@ -566,7 +634,9 @@ class StudioSession:
                 "calc_before": par[0].get("calc"), "calc_after": got[0].get("calc")}
 
     def _store_structure(self, text: str, spec: Any, world: WorldSpec, calc: dict[str, Any] | None, parent: Mapping[str, Any] | None,
-                         target_id: str, note: str, reply: str, job: Any, tm: dict[str, float]) -> StudioTurn:
+                         target_id: str, note: str, reply: str, job: Any, tm: dict[str, float], *, evidence: "list[dict[str, Any]] | None" = None, shown: str | None = None,
+                         branch: bool = False) -> StudioTurn:
+        text = shown if shown is not None else text
         body = {"schema": 1, "project": self.project_id, "target_id": target_id, "spec": spec.to_dict(), "world": world.to_dict(), "calc": calc, "view": {"deform_scale": None}}
         canon = json.dumps(body, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
         sha = hashlib.sha256(canon.encode("utf-8")).hexdigest()
@@ -595,19 +665,39 @@ class StudioSession:
         rec = {"id": iid, "kind": "structure", "name": spec.name, "structure_kind": spec.kind, "target_id": target_id, "structure_version": spec.version, "world_version": world.version,
                "sha256": sha, "saved": saved, "dimension_status": spec.dimension_status, "origin": "structure_spec", "real": False, "capabilities": ["확대"], "editable": True,
                "renderer": "cont.structure.render@2", "generator": "none", "params": sst.spec_params(spec), "calc": cs, "change_note": note,
+               "input_sources": dict(getattr(spec, "input_sources", {}) or {}), "evidence": list(evidence or []),
                "version": ver, "parent": parent["id"] if parent is not None else None, "root": parent["root"] if parent is not None else iid, "timings": dict(tm)}
+        reply = reply.replace("{V}", str(ver))
+        if branch and parent is not None:
+            rec["branch_from"] = {"id": parent["id"], "version": parent["version"]}
+            reply = f"version {parent['version']}에서 새 갈래로 저장했습니다(최신 version은 그대로 남아 있습니다). " + reply
+            with self._lock:
+                self.head = parent["turn"]                      # 이 결과를 보던 version의 턴에서 이어 간다(다른 갈래는 지우지 않는다)
         return self._append(StudioTurn(text, "structure", reply, {"structure": rec}))
 
-    def _run_structure(self, text: str, req: Mapping[str, Any], job: Any, tm: dict[str, float]) -> StudioTurn:
+    def _run_structure(self, text: str, req: Mapping[str, Any], job: Any, tm: dict[str, float], *, shown_text: str | None = None, pending_from: int | None = None,
+                       seen: "Mapping[str, Any] | None" = None, force: "Mapping[str, Any] | None" = None) -> StudioTurn:
+        """text는 값의 근거가 되는 사용자 문장(되묻기 뒤 이어 받은 요청이면 원래 요청 문장), shown_text는 대화에 기록할 이번 문장."""
         t0 = time.perf_counter()
         op, kind = req["op"], req.get("kind")
-        chat = lambda msg: self._end(StudioTurn(text, "chat", msg, {"structure_note": op}), job)
+        shown = shown_text if shown_text is not None else text
+
+        def chat(msg: str, choices: "list[dict[str, str]] | None" = None, pending: bool = False) -> StudioTurn:
+            if pending:
+                self._pending = {"req": dict(req), "text": text, "turn": len(self.turns)}
+            data: dict[str, Any] = {"structure_note": op}
+            if choices:
+                data["choices"] = choices
+            return self._end(StudioTurn(shown, "chat", msg, data), job)
+        evidence: list[dict[str, Any]] = []
         try:
             if op == "create":
-                kept, dropped = sst.ground(req["params"], self._grounding_text(text))                         # 사용자 문장에 없는 숫자는 쓰지 않는다
+                sst.check_names(kind, req["params"], "만들 때 쓰는")
+                kept, dropped, evidence = sst.ground_items(req["params"], text)                               # 사용자가 그 항목을 말한 구절의 숫자만 쓴다
                 spec = sst.build_spec(kind, kept, req.get("name") or None)
                 if kept:
-                    spec = replace(spec, dimension_status="user_input")
+                    src = {k: "user_stated" for k in kept}
+                    spec = replace(spec, dimension_status=sst._status(kind, src), input_sources=src)
                 if not req.get("name"):
                     n = 1 + sum(1 for tid in set(self._all_target_ids()) if tid.startswith(f"target.{kind}."))
                     spec = replace(spec, name=f"{sst.KINDS[kind]} {n}")
@@ -618,9 +708,17 @@ class StudioSession:
                 note = "설명용 기본값으로" if spec.dimension_status == "illustrative" else "말씀하신 치수와 나머지는 설명용 기본값으로"
                 extra = (f" 말씀하지 않은 값 {', '.join(sst.LABELS[k] for k in dropped)}은(는) 쓰지 않고 기본값을 두었습니다." if dropped else "")
                 return self._store_structure(text, spec, world, None, None, tid, "처음 만듦",
-                                             f"{spec.name}의 구조 단면을 만들었습니다({note}).{extra} " + STRUCTURE_NOTE, job, tm)
-            head, ask = self._resolve_target(req, text)
+                                             f"{spec.name}의 구조 단면을 만들었습니다({note}).{extra} " + STRUCTURE_NOTE, job, tm, evidence=evidence, shown=shown, branch=bool(force and force.get("mode") == "branch"))
+            head, ask = (self._forced_head(force) if force else self._resolve_target(req, shown))
+            if head is not None and not force and op in ("modify", "calculate"):
+                stale = self._stale(head, seen)
+                if stale is not None:
+                    return self._conflict_turn(shown, text, req, head, stale, job)
             if head is None:
+                if "중 어느 것" in ask:
+                    heads = self._chain_structure_heads()
+                    pool = [r for r in heads.values() if kind is None or r["structure_kind"] == kind]
+                    return chat(ask, [{"label": r["name"], "text": f"{r['name']}이야"} for r in sorted(pool, key=lambda r: r["name"])], pending=True)
                 return chat(ask)
             got = self._structure_body(head["id"])
             if got is None:
@@ -628,10 +726,24 @@ class StudioSession:
             spec = structure_from_dict(got[1]["spec"])
             old_world = WorldSpec.from_dict(got[1]["world"])
             if op == "modify":
-                changes, bad = sst.ground(req["changes"], self._grounding_text(text))
+                sst.check_names(spec.kind, req["changes"], "고칠 수 있는")
+                sst.check_names(spec.kind, req["scale"], "비율로 고칠 수 있는")
+                changes, bad, evidence = sst.ground_items(req["changes"], text)
+                scale, vague = sst.ground_scale(req["scale"], text)
+                if vague:
+                    cur = sst.spec_params(spec)
+                    k, f = next(iter(vague.items()))
+                    lab = sst.LABELS.get(k, k)
+                    base = cur.get(k)
+                    if base is None or not 0 < f <= 100 or k not in cur:
+                        return chat(f"{lab}을(를) 얼마로 바꿀지 알려 주세요.")
+                    sug = round(base * f, 3)
+                    who = spec.name
+                    return chat(f"{who}의 {lab}을(를) 얼마나 바꿀까요? 지금 {base:g}mm이고, {sug:g}mm로 바꾸는 안을 드립니다. 원하는 값이 있으면 직접 알려 주세요.",
+                                [{"label": f"{sug:g}mm로 바꾸기", "text": f"{who}의 {lab}을 {sug:g}mm로 바꿔줘"}], pending=False)
                 if bad:
-                    return chat(f"{', '.join(sst.LABELS[k] for k in bad)}을(를) 어떤 값으로 바꿀지 문장에서 확인하지 못해 고치지 않았습니다. 바꿀 값을 숫자로 알려 주세요(비율로 말씀하셔도 됩니다).")
-                new = sst.apply_changes(spec, changes, req["scale"])
+                    return chat(f"{', '.join(sst.LABELS[k] for k in bad)}을(를) 어떤 값으로 바꿀지 문장에서 확인하지 못해 고치지 않았습니다. 바꿀 값을 숫자로 알려 주세요(비율로 말씀하셔도 됩니다).", pending=True)
+                new = sst.apply_changes(spec, changes, scale)
                 diffs = sst.diff_params(sst.spec_params(spec), sst.spec_params(new))
                 if not diffs:                                                              # 값이 같으면(치수 출처 표시만 달라도) 새 version을 만들지 않는다
                     return chat(f"{spec.name}의 값이 이미 같아서 새 version을 만들지 않았습니다.")
@@ -640,8 +752,8 @@ class StudioSession:
                 render_structure(new)
                 chg = ", ".join(f"{d['label']} {d['before']:g}→{d['after']:g}" for d in diffs)
                 return self._store_structure(text, new, world, None, head, head["target_id"], f"수정: {chg}",
-                                             f"{spec.name}을 고쳐 version {head['version'] + 1}로 저장했습니다. 바뀐 값: {chg}. 이전 version {head['version']}은 그대로 있고 '이전 버전'으로 표시됩니다. "
-                                             "계산 결과가 있었다면 이 구조에는 다시 계산하기 전까지 붙지 않습니다.", job, tm)
+                                             f"{spec.name}을 고쳐 version {{V}}로 저장했습니다. 바뀐 값: {chg}. 이전 version {head['version']}은 그대로 있고 '이전 버전'으로 표시됩니다. "
+                                             "계산 결과가 있었다면 이 구조에는 다시 계산하기 전까지 붙지 않습니다.", job, tm, evidence=evidence, shown=shown, branch=bool(force and force.get("mode") == "branch"))
             # calculate
             if spec.kind != "beam":
                 return chat(f"{sst.KINDS[spec.kind]}의 수치 계산(압력·냉각 등)은 아직 지원하지 않습니다. 지금 계산할 수 있는 것은 보 처짐(양 끝 단순 지지·집중하중 하나)뿐입니다. "
@@ -651,7 +763,7 @@ class StudioSession:
                 if not req.get("material"):
                     req = {**req, "material": raw["material"]}
                 raw.pop("material")
-            cond, bad = sst.ground(raw, self._grounding_text(text))
+            cond, bad, evidence = sst.ground_items(raw, text)
             bad.pop("youngs_modulus_mpa", None)                          # 탄성계수 숫자를 LLM이 채운 것은 쓰지 않는다. 재질 이름(material)이나 사용자가 말한 값만 쓴다
             if bad:
                 return chat(f"조건 {', '.join(bad)}의 값을 문장에서 확인하지 못해 계산하지 않았습니다. 값을 직접 알려 주세요.")
@@ -687,10 +799,10 @@ class StudioSession:
                 return chat("같은 조건으로 이미 계산해 두었습니다. 새 version을 만들지 않았습니다.")
             tm["structure_s"] = round(time.perf_counter() - t0, 4)
             render_structure(new, calc)
-            reply = (f"{spec.name}의 처짐을 계산했습니다(version {head['version'] + 1}). 최대 처짐 {calc['max_deflection_mm']:.4g} mm(위치 {calc['max_at_x_mm']:.4g} mm), "
+            reply = (f"{spec.name}의 처짐을 계산했습니다(version {{V}}). 최대 처짐 {calc['max_deflection_mm']:.4g} mm(위치 {calc['max_at_x_mm']:.4g} mm), "
                      f"하중 {load:g} N, 탄성계수 {E:g} MPa. 계산기는 양 끝 단순 지지·집중하중 하나·선형 탄성(오일러-베르누이 해석해)이며 단면 치수는 입력값입니다. "
                      + ("".join(a + ". " for a in assumptions)) + "그림의 변형은 보기 좋게 확대해 그렸고 배율이 그림에 적혀 있습니다.")
-            return self._store_structure(text, new, world, calc, head, head["target_id"], "처짐 계산", reply, job, tm)
+            return self._store_structure(text, new, world, calc, head, head["target_id"], "처짐 계산", reply, job, tm, evidence=evidence, shown=shown, branch=bool(force and force.get("mode") == "branch"))
         except (sst.StructureRequestError, StructureError, ValueError) as e:
             return self._end(StudioTurn(text, "refused", f"구조 요청을 처리하지 못했습니다: {str(e)[:200]}"), job)
 
