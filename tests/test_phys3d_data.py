@@ -51,3 +51,17 @@ def test_underresolved_case_is_flagged():
 def test_out_of_range_input_rejected():
     with pytest.raises(data.ViewerDataError):
         data.beam_payload({"load_n": -5})
+
+
+def test_verification_reports_unrounded_errors_and_convergence():
+    v = data.heat_verification({"material": "steel"})
+    assert all(isinstance(r["max_abs_err_C"], float) for r in v["vs_reference"])
+    late = v["vs_reference"][-1]["max_abs_err_C"]
+    early = v["vs_reference"][0]["max_abs_err_C"]
+    assert 0 < late < early  # 반올림해서 0이 되지 않고, 초기 구간 오차가 더 크다
+    assert v["grid_convergence"][-1]["max_abs_diff_vs_2x_grid_C"] < v["grid_convergence"][0]["max_abs_diff_vs_2x_grid_C"]
+
+
+def test_glass_default_grid_is_not_converged():
+    v = data.heat_verification({"material": "glass"})
+    assert v["grid_convergence"][-1]["max_abs_diff_vs_2x_grid_C"] > 0.5

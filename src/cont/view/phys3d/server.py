@@ -59,6 +59,12 @@ def make_server(port: int = 8801, build: str = "") -> ThreadingHTTPServer:
                         return self._json(200, data.beam_payload(p) if u.path.endswith("beam") else data.heat_payload(p))
                 except (data.ViewerDataError, ValueError) as e:
                     return self._json(400, {"error": str(e)})
+            if u.path == "/api/heat/verify":
+                try:
+                    with lock:
+                        return self._json(200, data.heat_verification(_params(parse_qs(u.query))))
+                except (data.ViewerDataError, ValueError) as e:
+                    return self._json(400, {"error": str(e)})
             return self._send(404, b"not found", "text/plain")
 
         def log_message(self, *_: object) -> None:

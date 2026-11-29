@@ -72,7 +72,7 @@ def beam_payload(params: dict[str, Any]) -> dict[str, Any]:
 
 
 # --- 열전달(2차원 판, 네 변 온도 고정) ---
-def heat_payload(params: dict[str, Any]) -> dict[str, Any]:
+def heat_payload(params: dict[str, Any], _nx_cap: int = 0) -> dict[str, Any]:
     """2차원 판의 냉각. 입력: lx·ly·thickness(mm), material 또는 alpha(m²/s), t_init·t_edge(°C), duration(s), nx, steps."""
     lx = _num(params, "lx", 100.0, 5.0, 2000.0)
     ly = _num(params, "ly", 60.0, 5.0, 2000.0)
@@ -87,7 +87,7 @@ def heat_payload(params: dict[str, Any]) -> dict[str, Any]:
     t0 = _num(params, "t_init", 200.0, -50.0, 1500.0)
     te = _num(params, "t_edge", 20.0, -50.0, 1500.0)
     dur = _num(params, "duration", 60.0, 0.1, 1e6)
-    nx = int(_num(params, "nx", 31, *LIMITS["nx"]))
+    nx = int(_num(params, "nx", 31, LIMITS["nx"][0], _nx_cap or LIMITS["nx"][1]))
     steps = int(_num(params, "steps", 60, *LIMITS["steps"]))
     ny = max(LIMITS["nx"][0], min(LIMITS["nx"][1], int(round(nx * ly / lx))))
     plate = fd.Plate2D(lx / 1000.0, ly / 1000.0, alpha, te + K0, lambda X, Y: np.full_like(X, t0 + K0), dur)
@@ -96,7 +96,7 @@ def heat_payload(params: dict[str, Any]) -> dict[str, Any]:
     hx, hy = lx / 1000.0 / (nx - 1), ly / 1000.0 / (ny - 1)
     dt_max = 1.0 / (2.0 * alpha * (1.0 / hx ** 2 + 1.0 / hy ** 2))
     sub = max(1, int(math.ceil(dur / steps / dt_max)))
-    if steps * sub > MAX_INTERNAL_STEPS:
+    if not _nx_cap and steps * sub > MAX_INTERNAL_STEPS:
         raise ViewerDataError(f"이 조건은 안정한 계산에 내부 {steps * sub}단계가 필요해 한도({MAX_INTERNAL_STEPS})를 넘습니다. 계산 시간·격자·재질을 조정하세요")
     sol = fd.solve_2d(plate, nx, ny, steps * sub)
     T = sol.temperature[::sub] - K0
@@ -132,3 +132,28 @@ def heat_reference(params: dict[str, Any], frame: int) -> np.ndarray:
         for n in range(1, 80, 2):
             s += 16.0 / (math.pi ** 2 * m * n) * np.sin(m * math.pi * X / lx) * np.sin(n * math.pi * Y / ly) * math.exp(-a * math.pi ** 2 * (m * m / lx ** 2 + n * n / ly ** 2) * t)
     return inp["t_edge_C"] + (inp["t_init_C"] - inp["t_edge_C"]) * s
+
+
+def heat_verification(params: dict, frames: tuple[int, ...] | None = None) -> dict:
+    """열 결과의 정확도 검증(반올림 전 값). ① 이중 푸리에 급수 기준해와의 차이(초기·중간·후반 프레임)
+    ② 격자 2배 세분화·내부 시간 간격 절반과의 차이(수렴). 화면 표시는 이 값을 반올림 없이 기록한다."""
+    base = heat_payload(params)
+    Tb = base["results"]["temperature"]
+    nx, ny = Tb["nx"], Tb["ny"]
+    n = len(base["time"]["times"]) - 1
+    frames = frames or tuple(sorted({max(1, n // 20), n // 4, n // 2, n}))
+    ref = []
+    for fr in frames:
+        r = heat_reference(params, fr)
+        g = np.array(Tb["frames"][fr], dtype=float).reshape(r.shape)
+        d = g - r
+        ref.append({"frame": fr, "t_s": base["time"]["times"][fr], "max_abs_err_C": float(np.abs(d).max()), "rms_err_C": float(np.sqrt((d ** 2).mean()))})
+    fine = heat_payload({**params, "nx": 2 * nx - 1}, _nx_cap=2 * nx - 1)
+    Tf = fine["results"]["temperature"]
+    conv = []
+    for fr in frames:
+        a = np.array(Tb["frames"][fr], dtype=float).reshape(ny, nx)
+        b = np.array(Tf["frames"][fr], dtype=float).reshape(Tf["ny"], Tf["nx"])[::2, ::2]
+        if a.shape == b.shape:
+            conv.append({"frame": fr, "max_abs_diff_vs_2x_grid_C": float(np.abs(a - b).max())})
+    return {"vs_reference": ref, "grid_convergence": conv, "grid": [nx, ny], "internal_steps": Tb["quality"]["internal_steps"]}

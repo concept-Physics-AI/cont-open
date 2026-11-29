@@ -3,14 +3,19 @@
 APP_JS = r"""
 (function(){
 const $=id=>document.getElementById(id),V=window.PhysVec,esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const S={kind:'beam',tab:'struct',data:null,prev:null,dataB:null,sel:-1,probe:null,frame:0,playing:false,speed:1,auto:true,scale:1,explode:0,clip:{on:false,axis:2,pos:0,flip:false},shadow:true,edges:true,t01:1,busy:0,B:{material:'aluminum'}};
+const S={kind:'beam',tab:'struct',data:null,prev:null,dataB:null,sel:-1,probe:null,frame:0,playing:false,speed:'fit',auto:true,scale:1,explode:0,clip:{on:false,axis:2,pos:0,flip:false},shadow:true,edges:true,t01:1,busy:0,B:{material:'aluminum'}};
 const P={beam:{load_n:1000,length:400,width:20,depth:30,load_at:200,e_mpa:200000},heat:{material:'steel',t_init:200,t_edge:20,duration:60,lx:100,ly:60,thickness:10,nx:31,steps:60}};
 let V1=null,V2=null,lastSolveMs=0,timer=null;
 const fmt=(v,n)=>{let t=Number(v).toPrecision(n||4);if(/e/.test(t))return t.replace(/e\+?(-?)0*(\d+)/,'e$1$2');return t.indexOf('.')>=0?t.replace(/0+$/,'').replace(/\.$/,''):t};
 function setStatus(t,kind){const e=$('status');e.textContent=t;e.className='status '+(kind||'')}
-async function solve(kind,params){const q=new URLSearchParams();for(const k in params)q.set(k,params[k]);const t0=performance.now();
- S.busy++;setStatus('계산 중… (화면은 계속 조작할 수 있습니다)','busy');
- try{const r=await fetch('/api/'+kind+'?'+q.toString());const j=await r.json();lastSolveMs=performance.now()-t0;if(!r.ok)throw new Error(j.error||'계산하지 못했습니다');return j}
+const SEQ={},ABT={};
+async function solve(kind,params,chan){chan=chan||'main';const my=(SEQ[chan]||0)+1;SEQ[chan]=my;if(ABT[chan])ABT[chan].abort();const ac=new AbortController();ABT[chan]=ac;
+ const q=new URLSearchParams();for(const k in params)q.set(k,params[k]);const t0=performance.now();
+ S.busy++;setStatus('계산 중… 이전 결과는 그대로 보입니다(화면은 계속 조작할 수 있습니다)','busy');
+ try{const r=await fetch('/api/'+kind+'?'+q.toString(),{signal:ac.signal});const j=await r.json();lastSolveMs=performance.now()-t0;
+  if(my!==SEQ[chan]){const e=new Error('오래된 응답');e.stale=true;throw e}
+  if(!r.ok)throw new Error(j.error||'계산하지 못했습니다');if(j.kind!==kind){const e=new Error('다른 대상의 응답');e.stale=true;throw e}return j}
+ catch(e){if(e.name==='AbortError'){e.stale=true}throw e}
  finally{S.busy--;if(!S.busy)setStatus('')}}
 // ---------- 메시 ----------
 function interp(xs,ys,x){if(x<=xs[0])return ys[0];if(x>=xs[xs.length-1])return ys[ys.length-1];let lo=0,hi=xs.length-1;while(hi-lo>1){const m=(lo+hi)>>1;if(xs[m]<=x)lo=m;else hi=m}
@@ -61,10 +66,10 @@ function applyBviewer(){const b=S.dataB;if(!b||S.tab!=='compare'){return}const m
  const sv=S.data;applyField(V2,b,S.frame);V2.dirty=true}
 function syncClip(){const v=V1,bb=v.bb||[0,0,0,1,1,1];S.clip.on=S.clip.on||false;const lo=bb[S.clip.axis],hi=bb[3+S.clip.axis];v.clip.on=S.clip.on;v.clip.axis=S.clip.axis;v.clip.flip=S.clip.flip;v.clip.pos=lo+(hi-lo)*S.clip.pos;if(V2){V2.clip=v.clip;V2.dirty=true}v.dirty=true;
  $('clipinfo').textContent=S.clip.on?('단면 '+'xyz'[S.clip.axis]+' = '+fmt(v.clip.pos,4)+' mm'):'단면 끔'}
-function paintInfo(){const d=S.data,pv=d.provenance;$('target').textContent=d.target_id+' · version '+d.version;$('chipA').textContent=(S.kind==='beam'?'보 · ':'판 A · ')+d.target_id;
+function paintInfo(){const d=S.data,pv=d.provenance;paintRate();$('target').textContent=d.target_id+' · version '+d.version;$('chipA').textContent=(S.kind==='beam'?'보 · ':'판 A · ')+d.target_id;
  $('prov').innerHTML='<div><b>계산 방식</b> '+esc(pv.method)+'</div><div><b>출처</b> '+esc(pv.source)+'</div><div><b>지원 범위</b> '+esc(pv.support_scope)+'</div><div><b>메시</b> '+esc(pv.mesh)+'</div>';
  if(S.kind==='beam'){const r=d.results.deflection;$('numbers').innerHTML='<div>최대 처짐 <b>'+fmt(r.max_mm,5)+' mm</b> (x = '+fmt(r.max_at_x_mm,4)+' mm)</div><div>하중 '+d.geometry.parts[d.geometry.parts.length-1].magnitude_N+' N · 지지 핀/롤러 · E '+fmt(r.inputs.E,6)+' MPa</div>'+(S.prev?'<div>이전 최대 처짐 '+fmt(S.prev.results.deflection.max_mm,5)+' mm → 현재 '+fmt(r.max_mm,5)+' mm</div>':'')}
- else{const t=d.results.temperature,tm=d.time.times[S.frame];$('numbers').innerHTML='<div>시각 <b>'+fmt(tm,5)+' s</b> (프레임 '+S.frame+' / '+(d.time.times.length-1)+') · 보간 '+(d.time.interpolation==='none'?'없음(가장 가까운 계산 프레임)':d.time.interpolation)+'</div><div>범위 '+fmt(t.min,5)+' ~ '+fmt(t.max,5)+' °C · 격자 '+t.nx+'×'+t.ny+' · 재질 '+esc(d.geometry.material_label)+'</div>'+(t.quality&&!t.quality.resolution_ok?'<div style="color:#b45309">⚠ 이 격자·재질에서는 열이 스며든 폭이 격자 간격의 2배 미만인 구간이 있어 오차가 큽니다(해상 시각 '+fmt(t.quality.resolved_from_s,3)+' s 이후만 신뢰). 격자 수를 늘리세요.</div>':'')}}
+ else{const t=d.results.temperature,tm=d.time.times[S.frame];$('numbers').innerHTML='<div>시각 <b>'+fmt(tm,5)+' s</b> (프레임 '+S.frame+' / '+(d.time.times.length-1)+') · 보간 '+(d.time.interpolation==='none'?'없음(가장 가까운 계산 프레임)':d.time.interpolation)+'</div><div>범위 '+fmt(t.min,5)+' ~ '+fmt(t.max,5)+' °C · 격자 '+t.nx+'×'+t.ny+' · 재질 '+esc(d.geometry.material_label)+'</div>'+(t.quality&&!t.quality.resolution_ok?'<div style="color:#b45309">⚠ 이 격자·재질에서는 열이 스며든 폭이 격자 간격의 2배 미만인 구간이 있어 오차가 큽니다(약 '+fmt(t.quality.resolved_from_s,3)+' s 이전 구간은 오차가 큼). 격자 수를 늘려 수렴을 확인하세요.</div>':'')}}
 // ---------- 그래프(SVG) ----------
 function svgChart(o){const W=o.w||560,H=o.h||190,m={l:48,r:12,t:16,b:30},iw=W-m.l-m.r,ih=H-m.t-m.b;const X=x=>m.l+(x-o.x0)/(o.x1-o.x0)*iw,Y=y=>m.t+(1-(y-o.y0)/(o.y1-o.y0))*ih;let s='<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="'+esc(o.title)+'">';
  for(let i=0;i<=4;i++){const yy=o.y0+(o.y1-o.y0)*i/4,xx=o.x0+(o.x1-o.x0)*i/4;s+='<line x1="'+m.l+'" x2="'+(W-m.r)+'" y1="'+Y(yy)+'" y2="'+Y(yy)+'" class="gl"/><text x="'+(m.l-6)+'" y="'+(Y(yy)+4)+'" class="ax" text-anchor="end">'+fmt(yy,3)+'</text><text x="'+X(xx)+'" y="'+(H-12)+'" class="ax" text-anchor="middle">'+fmt(xx,3)+'</text>'}
@@ -97,11 +102,13 @@ function setTab(t){S.tab=t;for(const b of document.querySelectorAll('#tabs butto
  layout();if(S.kind==='heat'&&t==='compare'&&!S.dataB)loadB();rebuild(true);requestAnimationFrame(()=>{V1.fit(V1.bb);if(V2){V2.cam=Object.assign({},V1.cam);V2.dirty=true}})}
 function layout(){const two=S.kind==='heat'&&S.tab==='compare';$('vp').classList.toggle('two',two);$('cv2wrap').hidden=!two;if(two&&!V2){V2=new window.PhysViewer($('cv2'),{onCamera:()=>{}})}
  if(V1)V1.o.onCamera=()=>{if(V2&&two){V2.cam=Object.assign({},V1.cam);V2.dirty=true}};requestAnimationFrame(()=>{V1&&(V1.dirty=true);V2&&(V2.dirty=true)})}
-async function loadB(){try{const p=Object.assign({},P.heat,{material:S.B.material});S.dataB=await solve('heat',p);rebuild(true)}catch(e){setStatus(e.message,'err')}}
+async function loadB(){try{const p=Object.assign({},P.heat,{material:S.B.material});const d=await solve('heat',p,'B');S.dataB=d;rebuild(true)}catch(e){if(!e.stale)setStatus(e.message,'err')}}
 function setFrame(f,fromPlay){const n=S.data.time.times.length-1;S.frame=Math.max(0,Math.min(n,f));$('seek').value=S.frame;$('tread').textContent='t = '+fmt(S.data.time.times[S.frame],5)+' s · 프레임 '+S.frame+' / '+n;
  applyField(V1,S.data,S.frame);V1.dirty=true;if(V2&&S.dataB&&S.tab==='compare'){applyField(V2,S.dataB,Math.min(S.frame,S.dataB.time.times.length-1));V2.dirty=true}paintInfo();paintGraphs()}
-function play(on){S.playing=on;$('play').textContent=on?'정지':'재생';$('play').setAttribute('aria-pressed',String(on));if(timer)cancelAnimationFrame(timer);if(!on)return;let last=performance.now(),acc=0;
- const step=now=>{const n=S.data.time.times.length-1;acc+=(now-last)/1000*S.speed*(n/8);last=now;const adv=Math.floor(acc);if(adv>0){acc-=adv;let f=S.frame+adv;if(f>n)f=0;setFrame(f,true)}if(S.playing)timer=requestAnimationFrame(step)};timer=requestAnimationFrame(step)}
+function rateNow(){const T=S.data.time.times,tEnd=T[T.length-1];return S.speed==='fit'?tEnd/8:+S.speed}
+function paintRate(){if(S.kind!=='heat'||!S.data)return;const T=S.data.time.times,tEnd=T[T.length-1],r=rateNow();$('rate').textContent=S.speed==='fit'?'전체 '+fmt(tEnd,4)+' s 구간을 8초에 재생 = 실제 시간의 '+fmt(r,3)+'배':'실제 시간의 '+fmt(r,3)+'배 재생(전체 '+fmt(tEnd/r,3)+' s 소요)'}
+function play(on){S.playing=on;$('play').textContent=on?'정지':'재생';$('play').setAttribute('aria-pressed',String(on));if(timer)cancelAnimationFrame(timer);if(!on)return;let last=performance.now();const T0=S.data.time.times;let tp=T0[S.frame];
+ const step=now=>{const T=S.data.time.times,tEnd=T[T.length-1];tp+=(now-last)/1000*rateNow();last=now;if(tp>tEnd)tp=0;let f=S.frame;while(f<T.length-1&&T[f+1]<=tp)f++;while(f>0&&T[f]>tp)f--;if(f!==S.frame)setFrame(f,true);if(S.playing)timer=requestAnimationFrame(step)};timer=requestAnimationFrame(step)}
 function playBeam(){if(!S.prev){setStatus('이전 계산이 없습니다. 하중을 바꿔 한 번 더 계산하면 전환을 볼 수 있습니다.','err');return}S.t01=0;let t0=performance.now();const step=now=>{S.t01=Math.min(1,(now-t0)/2500);$('t01').value=S.t01;rebuild(true);if(S.t01<1)requestAnimationFrame(step)};requestAnimationFrame(step)}
 function fillConditions(){const c=S.kind==='beam'?[['load_n','하중 (N)',100,5000,50],['length','길이 (mm)',100,1000,10],['width','폭 (mm)',5,100,1],['depth','높이 (mm)',5,100,1],['load_at','하중 위치 (mm)',0,1000,10],['e_mpa','탄성계수 E (MPa)',1000,400000,1000]]:
   [['t_init','초기 온도 (°C)',20,800,5],['t_edge','가장자리 온도 (°C)',-20,400,5],['duration','계산 시간 (s)',5,600,5],['lx','판 길이 (mm)',20,300,5],['ly','판 폭 (mm)',20,300,5],['thickness','두께 (mm, 표시용)',2,60,1],['nx','격자 수(길이 방향)',11,41,2]];
@@ -110,19 +117,20 @@ function fillConditions(){const c=S.kind==='beam'?[['load_n','하중 (N)',100,50
  $('cond').innerHTML=h;for(const[k]of c){const r=$('r_'+k),n=$('c_'+k);r.oninput=()=>{n.value=r.value;chg(k,+r.value)};n.onchange=()=>{r.value=n.value;chg(k,+n.value)}}
  const m=$('c_material');if(m)m.onchange=()=>chg('material',m.value)}
 function chg(k,v){P[S.kind][k]=v;if(S.kind==='beam'&&k==='length'&&P.beam.load_at>v)P.beam.load_at=v/2;clearTimeout(chg.t);chg.t=setTimeout(recalc,200)}
-async function recalc(){try{const nd=await solve(S.kind,P[S.kind]);if(S.kind==='beam'){S.prev=S.data&&S.data.kind==='beam'?S.data:null;S.t01=1}S.data=nd;if(S.kind==='heat'){S.frame=Math.min(S.frame,nd.time.times.length-1);$('seek').max=nd.time.times.length-1;S.dataB=null;if(S.tab==='compare')await loadB()}S.probe=S.kind==='heat'?null:S.probe;rebuild(true);if(S.kind==='heat')setFrame(S.frame);setStatus('')}catch(e){setStatus(e.message,'err')}}
-async function setKind(k){S.kind=k;for(const b of document.querySelectorAll('#cases button'))b.setAttribute('aria-pressed',String(b.dataset.kind===k));play(false);S.prev=null;S.probe=null;S.sel=-1;S.dataB=null;S.t01=1;$('sel').textContent='없음';if(V1){V1.selPart=-1}
+async function recalc(){const k0=S.kind;try{const nd=await solve(k0,P[k0]);if(k0!==S.kind)return;if(S.kind==='beam'){S.prev=S.data&&S.data.kind==='beam'?S.data:null;S.t01=1}S.data=nd;if(S.kind==='heat'){S.frame=Math.min(S.frame,nd.time.times.length-1);$('seek').max=nd.time.times.length-1;S.dataB=null;if(S.tab==='compare')await loadB()}S.probe=S.kind==='heat'?null:S.probe;rebuild(true);if(S.kind==='heat')setFrame(S.frame);setStatus('')}catch(e){if(!e.stale)setStatus(e.message,'err')}}
+async function setKind(k){S.kind=k;showReady('prep');for(const b of document.querySelectorAll('#cases button'))b.setAttribute('aria-pressed',String(b.dataset.kind===k));play(false);S.prev=null;S.probe=null;S.sel=-1;S.dataB=null;S.t01=1;$('sel').textContent='없음';if(V1){V1.selPart=-1}
  $('tabs').innerHTML=k==='beam'?'<button data-tab="struct">구조</button><button data-tab="field">물리량</button><button data-tab="section">단면</button><button data-tab="compare">변형 전후</button>':'<button data-tab="struct">구조</button><button data-tab="field">온도</button><button data-tab="section">단면</button><button data-tab="compare">비교 A/B</button>';
  for(const b of document.querySelectorAll('#tabs button'))b.onclick=()=>setTab(b.dataset.tab);
  $('timebar').hidden=k!=='heat';$('beamplay').hidden=k!=='beam';$('exprow').hidden=k!=='beam';$('scalerow').hidden=k!=='beam';
- fillAxis();fillConditions();S.tab='field';S.data=await solve(k,P[k]);if(k==='heat'){$('seek').max=S.data.time.times.length-1;S.frame=Math.min(S.frame,S.data.time.times.length-1)}
- S.clip={on:false,axis:k==='beam'?2:0,pos:0.5,flip:false};$('clipon').checked=false;$('axis').value=String(S.clip.axis);$('cpos').value=0.5;layout();setTab('field');V1.fit(V1.bb);V1.preset('iso');if(k==='heat')setFrame(S.frame);setStatus('')}
+ fillAxis();fillConditions();S.tab='field';try{S.data=await solve(k,P[k])}catch(e){if(e.stale)return;showReady('err',e.message);return}if(k!==S.kind)return;if(k==='heat'){$('seek').max=S.data.time.times.length-1;S.frame=Math.min(S.frame,S.data.time.times.length-1)}
+ S.clip={on:false,axis:k==='beam'?2:0,pos:0.5,flip:false};$('clipon').checked=false;$('axis').value=String(S.clip.axis);$('cpos').value=0.5;layout();setTab('field');V1.fit(V1.bb);V1.preset('iso');if(k==='heat')setFrame(S.frame);setStatus('');showReady('ok')}
+function showReady(st,msg){const e=$('ready');window.__phys&&(window.__phys.ready=st==='ok');if(st==='ok'){e.hidden=true;return}e.hidden=false;e.innerHTML=st==='prep'?'<div>장면을 준비하는 중입니다…</div>':'<div>장면을 만들지 못했습니다.<br><small>'+esc(msg||'')+'</small></div><button id="retry">다시 시도</button>';const b=$('retry');if(b)b.onclick=()=>setKind(S.kind)}
 function fillAxis(){const a=S.kind==='beam'?['길이 방향 (x)','높이 방향 (y)','폭 방향 (z)']:['길이 방향 (x)','두께 방향 (y)','폭 방향 (z)'];$('axis').innerHTML=a.map((t,i)=>'<option value="'+i+'">'+t+'</option>').join('')}
 function boot(){window.MATS=JSON.parse($('mats').textContent);V1=new window.PhysViewer($('cv'),{onPick,onHover,measure:true});window.__phys={S,get V1(){return V1},get V2(){return V2},solveMs:()=>lastSolveMs};
  if(!V1.ok){$('nogl').hidden=false;return}$('glinfo').textContent=V1.glInfo();
  for(const b of document.querySelectorAll('#cases button'))b.onclick=()=>setKind(b.dataset.kind);
  for(const b of document.querySelectorAll('[data-cam]'))b.onclick=()=>{V1.preset(b.dataset.cam)};
- $('play').onclick=()=>play(!S.playing);$('seek').oninput=()=>{play(false);setFrame(+$('seek').value)};$('speed').onchange=()=>{S.speed=+$('speed').value};
+ $('play').onclick=()=>play(!S.playing);$('seek').oninput=()=>{play(false);setFrame(+$('seek').value)};$('speed').onchange=()=>{S.speed=$('speed').value==='fit'?'fit':+$('speed').value;paintRate()};
  $('clipon').onchange=()=>{S.clip.on=$('clipon').checked;syncClip()};$('axis').onchange=()=>{S.clip.axis=+$('axis').value;syncClip()};$('cpos').oninput=()=>{S.clip.pos=+$('cpos').value;syncClip()};$('cflip').onchange=()=>{S.clip.flip=$('cflip').checked;syncClip()};
  $('shadow').onchange=()=>{S.shadow=$('shadow').checked;V1.shadow=S.shadow;V1.dirty=true;if(V2){V2.shadow=S.shadow;V2.dirty=true}};$('edges').onchange=()=>{S.edges=$('edges').checked;V1.edges=S.edges;V1.dirty=true;if(V2){V2.edges=S.edges;V2.dirty=true}};
  $('scale').oninput=()=>{S.auto=false;S.scale=Math.round(Math.exp(+$('scale').value));rebuild(true)};$('scaleauto').onclick=()=>{S.auto=true;rebuild(true)};$('scale1').onclick=()=>{S.auto=false;S.scale=1;$('scale').value=0;rebuild(true)};
