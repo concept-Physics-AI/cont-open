@@ -626,6 +626,7 @@ class StudioSession:
                 return chat(f"{sst.KINDS[spec.kind]}의 수치 계산(압력·냉각 등)은 아직 지원하지 않습니다. 지금 계산할 수 있는 것은 보 처짐(양 끝 단순 지지·집중하중 하나)뿐입니다. "
                             f"{spec.name}의 구조 단면은 이미 보여 드릴 수 있고, 치수를 말씀해 주시면 고칠 수 있습니다.")
             cond, bad = sst.ground(req["conditions"], text)
+            bad.pop("youngs_modulus_mpa", None)                          # 탄성계수 숫자를 LLM이 채운 것은 쓰지 않는다. 재질 이름(material)이나 사용자가 말한 값만 쓴다
             if bad:
                 return chat(f"조건 {', '.join(bad)}의 값을 문장에서 확인하지 못해 계산하지 않았습니다. 값을 직접 알려 주세요.")
             allowed = {"load_n", "youngs_modulus_mpa", "load_at"}

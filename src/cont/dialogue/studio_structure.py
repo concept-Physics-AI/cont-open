@@ -37,7 +37,7 @@ STRUCT_RULE = (
     " 사용자가 컵·관·보의 구조를 단면으로 보여 달라고 하거나(만들기), 만든 구조를 고쳐 달라고 하거나(수정), 보의 처짐을 계산해 달라고 할 때만, 다른 글 없이 JSON 한 개만 출력한다. "
     "만들기: {\"structure\":{\"op\":\"create\",\"kind\":\"pipe\",\"params\":{\"throat_radius\":10}}}. "
     "수정: {\"structure\":{\"op\":\"modify\",\"kind\":\"pipe\",\"target\":\"target.pipe.001\",\"changes\":{\"throat_radius\":8}}} — 상대적으로 말하면(더 좁혀줘 등) 'scale':{\"throat_radius\":0.8}처럼 곱할 비율을 쓴다. "
-    "계산: {\"structure\":{\"op\":\"calculate\",\"kind\":\"beam\",\"target\":\"target.beam.001\",\"conditions\":{\"load_n\":1000,\"youngs_modulus_mpa\":200000}}} — 재질 이름만 말하면 'material':'steel'을 쓴다. "
+    "계산: {\"structure\":{\"op\":\"calculate\",\"kind\":\"beam\",\"target\":\"target.beam.001\",\"conditions\":{\"load_n\":1000,\"youngs_modulus_mpa\":200000}}} — 재질 이름만 말하면(대화 앞부분에서 말한 재질 포함, 예: 강재) conditions에 탄성계수 숫자를 쓰지 말고 'material':'steel'(steel·aluminum·copper)만 쓴다. 하중은 사용자가 말한 N 값만 쓴다. "
     "kind는 cup·pipe·beam, 길이는 mm다. target에는 능력 표 아래 '현재 구조 대상'의 ID를 쓰고, '아까 만든 것'은 'latest'를 쓴다. 사용자가 대상을 말하지 않았고 같은 종류가 둘 이상이면 target을 비운다. "
     "허용 매개변수: cup(height,outer_d,wall,base,fill) pipe(length,radius,wall,throat_radius,throat_center,throat_length,taper_length) beam(length,width,depth,load_at,load_n). "
     "사용자가 문장에서 말한 수치만 params·changes·conditions에 넣고, 말하지 않은 치수는 넣지 않는다(기본값은 코드가 정한다). 예: 치수를 말하지 않은 관 만들기는 \"params\":{}. 인사·일반 설명·'왜 그래' 같은 질문, 그림(이미지)을 만들어 달라는 요청, 관 압력·컵 냉각 수치 계산 요청에는 이 JSON을 쓰지 않는다(지원하지 않는 계산은 지원하지 않는다고 답한다). ")

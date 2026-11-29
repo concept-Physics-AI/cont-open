@@ -283,3 +283,20 @@ def test_capability_table_does_not_contradict_beam_deflection_support():
     rows = {r[0]: r for r in CAPABILITIES}
     assert "보 처짐" in rows["구조 단면(컵·관·보)"][2]
     assert "예외" in rows["물리 계산·그래프"][2] and "보 처짐" in rows["물리 계산·그래프"][2]    # 실제 LLM이 이 모순 때문에 보 처짐 계산을 거절했다
+
+
+def test_modulus_number_invented_by_llm_is_ignored_and_material_name_is_used(tmp_path):
+    s = sess(tmp_path, J(op="create", kind="beam", params={}),
+             J(op="calculate", kind="beam", target="latest", conditions={"load_n": 1000, "youngs_modulus_mpa": 123456}, material="steel"))
+    s.turn("강재 보 단면")
+    t = s.turn("보 가운데에 1000N 하중이 걸리면 처짐을 계산해줘")
+    r = t.data["structure"]
+    assert r["calc"]["inputs"]["E"] == 200000.0 and "기본 가정값" in t.reply       # 지어낸 123456이 아니라 재질 표의 값
+
+
+def test_modulus_invented_without_material_asks_for_material_or_value(tmp_path):
+    s = sess(tmp_path, J(op="create", kind="beam", params={}),
+             J(op="calculate", kind="beam", target="latest", conditions={"load_n": 1000, "youngs_modulus_mpa": 123456}))
+    s.turn("보 단면")
+    t = s.turn("보에 1000N 하중이 걸리면 처짐을 계산해줘")
+    assert t.kind == "chat" and "탄성계수" in t.reply and s.results()["total"] == 1
