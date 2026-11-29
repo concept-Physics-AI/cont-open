@@ -523,7 +523,7 @@ class StudioSession:
         self._cf()[cid] = {"req": dict(req), "text": text, "target": head["target_id"], "seen_v": seen_v}
         if len(self._cf()) > 50:
             self._cf().pop(next(iter(self._cf())))
-        chg = ", ".join(f"{d['label']} {d['before']:g}→{d['after']:g}" for d in sst.diff_params(old.get("params") or {}, head.get("params") or {})) if old else ""
+        chg = ", ".join(f"{d['label']} {sst.fmt_value(d['before'])}→{sst.fmt_value(d['after'])}" for d in sst.diff_params(old.get("params") or {}, head.get("params") or {})) if old else ""
         msg = (f"{head['name']}은 지금 화면에 보이는 version {seen_v}가 아니라 version {head['version']}로 바뀌어 있습니다" + (f"(바뀐 값: {chg})" if chg else "")
                + ". 요청은 아직 적용하지 않았습니다. 어디에 적용할까요?")
         choices = [{"label": f"최신 version {head['version']}에 적용", "text": f"최신 version {head['version']}에 적용", "resolve": {"id": cid, "mode": "latest"}}]
@@ -620,6 +620,37 @@ class StudioSession:
         except (StructureError, ValueError, KeyError, TypeError):
             return None
         return sc.svg, sc.provenance
+
+    def structure_scene3d(self, iid: str) -> dict[str, Any] | None:
+        """보의 3D 장면 데이터(회전·선택용 메시 + 그 version의 계산 곡선). 보가 아니면 None. 이전 version이 있으면 비교용으로 함께 돌려준다."""
+        from cont.structure.scene3d import beam_scene
+        got = self._structure_body(iid)
+        if got is None:
+            return None
+        try:
+            spec = structure_from_dict(got[1]["spec"])
+        except (StructureError, ValueError, KeyError, TypeError):
+            return None
+        if getattr(spec, "kind", "") != "beam":
+            return None
+        out: dict[str, Any] = {"id": iid, "version": got[0]["version"], "scene": beam_scene(spec, got[1].get("calc")), "before": None, "changes": []}
+        cur, hops = got, 0                                   # 비교 대상: 조상 중 이 구조 version으로 계산된 결과가 있는 가장 가까운 version
+        while cur[0].get("parent") and hops < 30 and out["before"] is None:
+            hops += 1
+            par = self._structure_body(cur[0]["parent"])
+            if par is None:
+                break
+            try:
+                pspec = structure_from_dict(par[1]["spec"])
+                if getattr(pspec, "kind", "") == "beam":
+                    ps = beam_scene(pspec, par[1].get("calc"))
+                    if ps["deformed"]:
+                        out["before"] = {"id": par[0]["id"], "version": par[0]["version"], "scene": ps}
+                        out["changes"] = sst.diff_params(par[0].get("params") or {}, got[0].get("params") or {})
+            except (StructureError, ValueError, KeyError, TypeError):
+                break
+            cur = par
+        return out
 
     def structure_compare(self, iid: str) -> dict[str, Any] | None:
         """이 version과 부모 version의 값 차이. 부모가 없으면 None."""
@@ -750,7 +781,7 @@ class StudioSession:
                 world = replace(old_world, parent_version=old_world.version, targets=(replace(old_world.targets[0], name=new.name, structure=replace(old_world.targets[0].structure, version=new.version)),))
                 tm["structure_s"] = round(time.perf_counter() - t0, 4)
                 render_structure(new)
-                chg = ", ".join(f"{d['label']} {d['before']:g}→{d['after']:g}" for d in diffs)
+                chg = ", ".join(f"{d['label']} {sst.fmt_value(d['before'])}→{sst.fmt_value(d['after'])}" for d in diffs)
                 return self._store_structure(text, new, world, None, head, head["target_id"], f"수정: {chg}",
                                              f"{spec.name}을 고쳐 version {{V}}로 저장했습니다. 바뀐 값: {chg}. 이전 version {head['version']}은 그대로 있고 '이전 버전'으로 표시됩니다. "
                                              "계산 결과가 있었다면 이 구조에는 다시 계산하기 전까지 붙지 않습니다.", job, tm, evidence=evidence, shown=shown, branch=bool(force and force.get("mode") == "branch"))
