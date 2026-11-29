@@ -103,12 +103,39 @@ def _tet_quality(p: np.ndarray, t: np.ndarray) -> dict[str, float]:
     return {"min_volume_mm3": float(np.abs(vol).min()), "total_volume_mm3": float(np.abs(vol).sum()), "inverted": int((vol < 0).sum())}
 
 
+def _validate_request(req: SolveRequest) -> None:
+    mt = req.material
+    if not (np.isfinite(mt.e_mpa) and mt.e_mpa > 0):
+        raise FemError(f"재료 탄성계수 E={mt.e_mpa!r} MPa는 0보다 큰 유한한 값이어야 합니다")
+    if not (np.isfinite(mt.nu) and -1.0 < mt.nu < 0.5):
+        raise FemError(f"푸아송비 ν={mt.nu!r}는 -1과 0.5 사이(0.5 제외)여야 합니다")
+    if not (np.isfinite(req.mesh_size_mm) and req.mesh_size_mm > 0):
+        raise FemError(f"격자 크기 {req.mesh_size_mm!r} mm가 올바르지 않습니다")
+    if req.order not in (1, 2):
+        raise FemError("요소 차수는 1 또는 2만 지원합니다")
+    if not req.loads or all(not np.any(np.asarray(l["force_n"], dtype=float)) for l in req.loads):
+        raise FemError("하중이 없거나 모두 0입니다")
+    if not req.supports:
+        raise FemError("지지(구속)가 없습니다")
+
+
+def _moment(vec: np.ndarray, basis: Any) -> np.ndarray:
+    """절점 힘 벡터 vec(자유도 배열)의 원점 기준 모멘트 합."""
+    M = np.zeros(3)
+    for arr in (basis.nodal_dofs, getattr(basis, "edge_dofs", np.zeros((3, 0), dtype=int))):
+        if arr.size:
+            pos = basis.doflocs[:, arr[0]].T
+            M += np.cross(pos, vec[arr].T).sum(axis=0)
+    return M
+
+
 def solve(req: SolveRequest, run: RunState | None = None) -> dict[str, Any]:
     """선형 탄성 정적 문제를 푼다. 실패하면 사유를 담은 FemError. 결과에 반력·힘 평형·가정을 같이 기록한다."""
     from skfem import Basis, ElementTetP1, ElementTetP2, ElementVector, DiscreteField, FacetBasis, Functional, LinearForm, MeshTet, asm
     from skfem.models.elasticity import lame_parameters, linear_elasticity
     run = run or RunState()
     t_all = time.time()
+    _validate_request(req)
     try:
         run.set("meshing", size_mm=req.mesh_size_mm)
         t0 = time.time()
@@ -116,6 +143,8 @@ def solve(req: SolveRequest, run: RunState | None = None) -> dict[str, Any]:
         mesh = MeshTet(m["p"].T.copy(), m["t"].T.copy())
         q = _tet_quality(m["p"], m["t"])
         t_mesh = time.time() - t0
+        if q["inverted"] or q["min_volume_mm3"] < 1e-9 * req.mesh_size_mm ** 3:
+            raise FemError(f"퇴화 또는 뒤집힌 요소가 있습니다(뒤집힘 {q['inverted']}개, 최소 부피 {q['min_volume_mm3']:.3g} mm³)")
         run.set("solving", nodes=m["n_nodes"], tets=m["n_tets"], order=req.order)
         t0 = time.time()
         el = ElementVector(ElementTetP2() if req.order == 2 else ElementTetP1())
@@ -170,6 +199,10 @@ def solve(req: SolveRequest, run: RunState | None = None) -> dict[str, Any]:
         t_solve = time.time() - t0
         if not np.all(np.isfinite(u)):
             raise FemError("풀이 결과에 유한하지 않은 값이 있습니다(구속 부족 가능)")
+        free_res = float(np.linalg.norm((K @ u - f)[free]) / (np.linalg.norm(f[free]) or 1.0))
+        extent = float(np.ptp(m["p"], axis=0).max())
+        if free_res > 1e-6 or np.abs(u).max() > 1e3 * extent:
+            raise FemError(f"구속이 부족하거나 풀이가 불안정합니다(자유 자유도 잔차 {free_res:.2e}, 최대 변위 {np.abs(u).max():.3g} mm)")
         rsum = np.array([react[D][comp[D] == c].sum() for c in range(3)])
         fsum = np.array([f[comp == c].sum() for c in range(3)])
         # 절점별 변위 벡터(변위는 자유도 위치 순서; 점 위치 locs는 성분마다 같다)
@@ -184,11 +217,18 @@ def solve(req: SolveRequest, run: RunState | None = None) -> dict[str, Any]:
             "loads": applied, "supports": sup_info,
             "equilibrium": {"applied_N": [float(c) for c in fsum], "reaction_N": [float(c) for c in rsum],
                             "residual_N": [float(a + b) for a, b in zip(fsum, rsum)],
-                            "residual_rel": float(np.linalg.norm(fsum + rsum) / (np.linalg.norm(fsum) or 1.0))},
+                            "residual_rel": float(np.linalg.norm(fsum + rsum) / (np.linalg.norm(fsum) or 1.0)),
+                            "moment_applied_Nmm": [float(c) for c in _moment(f, basis)],
+                            "moment_reaction_Nmm": [float(c) for c in _moment(-react * fixed, basis) * -1],
+                            "moment_residual_rel": None,
+                            "free_dof_residual_rel": free_res},
             "timing_s": {"mesh": round(t_mesh, 3), "solve": round(t_solve, 3), "total": round(time.time() - t_all, 3)},
             "step_sha256": hashlib.sha256(Path(req.step_path).read_bytes()).hexdigest(),
-            "notes": req.notes, "_disp": disp, "_locs": locs,
+            "notes": req.notes, "_disp": disp, "_locs": locs, "_basis": basis, "_u": u,
         }
+        eq = res["equilibrium"]
+        ma, mr = np.array(eq["moment_applied_Nmm"]), np.array(eq["moment_reaction_Nmm"])
+        eq["moment_residual_rel"] = float(np.linalg.norm(ma + mr) / (np.linalg.norm(ma) or 1.0))
         run.set("done", seconds=res["timing_s"]["total"])
         res["run_log"] = run.log
         return res
@@ -207,3 +247,20 @@ def displacement_at(res: dict[str, Any], comp: int, x: float, y: float, z: float
     if not sel.any():
         raise FemError(f"({x:g},{y:g},{z:g}) 근처 {tol:g} mm 안에 절점이 없습니다")
     return float(u[sel].mean())
+
+
+def displacement_probe(res: dict[str, Any], comp: int, point: tuple[float, float, float]) -> float:
+    """지정한 물리 위치(mm)에서 요소 보간으로 구한 변위 성분. 격자가 바뀌어도 같은 위치·같은 정의로 비교할 수 있다.
+    (`displacement_at`의 '반경 안 절점 평균'과 다른 정의이다.) 점이 격자 밖이면 FemError."""
+    basis, u = res["_basis"], res["_u"]
+    try:
+        P = basis.probes(np.asarray(point, dtype=float).reshape(3, 1))
+        v = P @ u
+    except Exception as e:
+        raise FemError(f"점 {point}에서 변위를 구하지 못했습니다: {e}") from e
+    if v.shape[0] != 3:
+        v = np.asarray(v).reshape(-1)[:3]
+    out = float(np.asarray(v).reshape(-1)[comp])
+    if not np.isfinite(out):
+        raise FemError(f"점 {point}가 격자 밖입니다")
+    return out
