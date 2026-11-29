@@ -1,0 +1,26 @@
+# ConT UI 이미지 42종(v02 패키지) 가져오기 설정. 값은 코드에 박지 않고 여기에 둔다.
+package: ConT_UI_42
+package_version: v02
+dest: ConT_UI_42/v02            # 자산 폴더(CONT_ASSETS_DIR) 안의 보관 위치
+origin: gpt_made                # 이 패키지는 GPT가 만든 참조 이미지다(ConT 생성 결과가 아니다)
+note: GPT가 만든 UI 참조 이미지(v02 패키지). ConT가 생성한 결과가 아니며 스타일 cont-vivid@1과 같은 것이 아니다.
+kinds:
+  A: explore_field
+  B: phenomenon
+  C: project
+  D: guide
+# 분야 이름. 항목 ID → 분야
+fields:
+  열전달: [A01, B01, B02, B03, B04]
+  유동·압력: [A02, B05, B06, B07, B08]
+  힘·변형: [A03, B09, B10, B11, B12]
+  진동: [A04, B13, B14, B15, B16]
+  운동·접촉: [A05, B17, B18, B19, B20]
+  파동: [A06, B21, B22, B23, B24]
+  프로젝트: [C01, C02, C03, C04, C05, C06, C07, C08]
+  안내: [D01, D02, D03, D04]
+# 이미지와 따로 있는 도구와의 연결(연결된 도구가 실제로 있을 때만 켜진다). 외팔보(A03)는 지금 계산기가 지원하지 않아 연결하지 않는다.
+tool_links:
+  A02: [structure.pipe]
+  B01: [structure.cup]
+  B10: [structure.beam, calc.beam_deflection]
