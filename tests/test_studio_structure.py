@@ -319,3 +319,10 @@ def test_viewer_has_visible_calc_strip_that_states_assumptions():
 def test_prompt_states_term_mapping_that_real_llm_got_wrong():
     from cont.dialogue.studio_structure import STRUCT_RULE
     assert "throat_radius" in STRUCT_RULE and "가운데·좁은 곳·수축부 반지름" in STRUCT_RULE and "하나 더" in STRUCT_RULE
+
+
+def test_default_studio_screen_offers_example_chips_that_only_fill_the_input():
+    from cont.dialogue.serve_studio import PAGE
+    assert "function emptyState" in PAGE and "무엇을 만들어 볼까요?" in PAGE and "보내기를 눌러야 실행" in PAGE
+    assert "i.value=t;i.focus()" in PAGE and ".click()" not in PAGE[PAGE.index("function emptyState"):PAGE.index("function card(")]   # 예시를 눌러도 자동 전송하지 않는다
+    assert "3D 회전·재생은 이 결과에 연결되어 있지 않습니다" in PAGE
