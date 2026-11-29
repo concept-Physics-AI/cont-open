@@ -1,6 +1,8 @@
 # Physics 검토 화면 (고급 3D·4D 물리 시각화)
 
-> 상태: 구현 중. 독립 실행 화면이며 Studio·FAB·프로젝트 저장에 연결하지 않았다. 기존 서버·활성 프로젝트를 건드리지 않는다.
+> 상태: 참고
+
+> 구현 중. 독립 실행 화면이며 Studio·FAB·프로젝트 저장에 연결하지 않았다. 기존 서버·활성 프로젝트를 건드리지 않는다.
 
 ## 범위(첫 두 사례)
 - **보**: 기존 구조 명세(`structure.spec.BeamSpec`)와 해석식(`structure.calc.beam_deflection`, 양 끝 단순 지지·집중하중 하나·오일러-베르누이)을 그대로 쓴다. 메시는 `structure.scene3d.beam_scene`을 재사용한다.
