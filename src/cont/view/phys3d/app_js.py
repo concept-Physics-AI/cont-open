@@ -176,7 +176,7 @@ async function send(text){text=(text||'').trim();if(!text)return;addMsg('u',text
   if(!r.ok){addMsg('e',j.error||'요청을 처리하지 못했습니다');return}await applyChat(j)}
  catch(e){addMsg('e','대화 서버에 연결하지 못했습니다: '+e.message)}finally{if(my===CH.seq)$('chatsend').disabled=false}}
 async function saveSession(){try{const st={kind:S.kind,params:P,sources:CH.src,holes:CH.holes,features:CH.features,prev_holes:CH.prev,prev_features:CH.prevF,pending:CH.pending,history:CH.hist,messages:CH.log,
- view:{look:Object.assign({},VIEWSET),tab:S.tab,sel_ref:(S.partRef&&S.partRef[S.sel])||null,cam:V1&&V1.cam,frame:S.frame}};
+ view:{look:Object.assign({},VIEWSET),tab:S.tab,sel_ref:(S.partRef&&S.partRef[S.sel])||(S.sel>=20&&S.sel<100?'hole.'+(S.sel-20)+'.wall':null),cam:V1&&V1.cam,frame:S.frame}};
  const r=await fetch('/api/session',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:CH.sid,state:st})});const j=await r.json();if(r.ok){CH.sid=j.id;history.replaceState(null,'','?session='+j.id);$('sessid').textContent='세션 '+j.id.slice(0,8)}}catch(e){}}
 async function restoreSession(id){try{const r=await fetch('/api/session?id='+encodeURIComponent(id));const j=await r.json();if(!r.ok)throw new Error(j.error);const st=j.state;
  CH.sid=id;CH.log=[];$('msgs').innerHTML='';for(const m of st.messages||[])addMsg(m.cls,m.text,m.small,false);
@@ -185,7 +185,7 @@ async function restoreSession(id){try{const r=await fetch('/api/session?id='+enc
  if(st.view&&st.view.look)applyLookSet(st.view.look);if(st.view&&st.view.tab)setTab(st.view.tab);if(st.view&&st.view.cam&&V1){Object.assign(V1.cam,st.view.cam);V1.dirty=true}
  const rc=st.restore_check||{};for(const m of rc.messages||[])addMsg('a',m);
  addMsg('a','저장된 세션('+id.slice(0,8)+')을 복원했습니다. 형상 '+(rc.shape||'해당 없음')+' · 선택 '+(rc.selection||'없음')+(rc.version?' · 형상 버전 '+rc.version+(rc.version_match===true?'(저장 때와 같음)':rc.version_match===false?'(저장 때와 다름)':''):'')+(rc.engine?' · CAD '+rc.engine.name+' '+(rc.engine.version||''):'')+'. 계산 결과 수치는 저장하지 않고 입력 조건으로 다시 계산했습니다.');
- const ref=st.view&&st.view.sel_ref;if(ref&&rc.selection==='유효'&&S.partRef){const nid=Object.keys(S.partRef).find(k=>S.partRef[k]===ref);if(nid){S.sel=+nid;V1.selPart=+nid;V1.dirty=true;paintSel()}}}catch(e){addMsg('e','세션을 복원하지 못했습니다: '+e.message)}}
+ const ref=st.view&&st.view.sel_ref;if(ref&&rc.selection==='유효'&&S.partRef){const hm=/^hole\.(\d+)\.wall$/.exec(ref);const nid=hm?String(20+(+hm[1])):Object.keys(S.partRef).find(k=>S.partRef[k]===ref);if(nid){S.sel=+nid;V1.selPart=+nid;V1.dirty=true;paintSel()}}}catch(e){addMsg('e','세션을 복원하지 못했습니다: '+e.message)}}
 function holesQ(h){return h.map(x=>x.d+':'+x.x+':'+x.y).join(',')}
 function geomQS(h,f){const q=P.heat;return new URLSearchParams({kind:'plate',lx:q.lx,ly:q.ly,thickness:q.thickness,holes:holesQ(h),features:JSON.stringify(f||[])})}
 const VIEWSET={look:'default',dmode:'analysis',light:'studio'};

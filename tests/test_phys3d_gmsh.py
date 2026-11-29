@@ -232,3 +232,25 @@ def test_lone_fillet_edit_gets_index_one_and_oversized_radius_is_rejected_with_r
     assert r["ok"] and r["features"][0]["r"] == 3
     bad = chat.handle("이 필렛 반지름을 40mm로", _plate_state(holes, feats), _prov('{"physics":{"actions":[{"op":"edit_feature","r":40}]}}'))
     assert bad["ok"] is False and bad["kept_last_valid_shape"] and "범위" in bad["reply"]
+
+
+def test_gmsh_works_in_a_non_main_thread_like_the_server_request_thread():
+    """세션 저장·복원 확인은 서버 요청 스레드에서 CAD를 쓴다. 주 스레드가 아니어도 시작되어야 한다."""
+    import threading
+    out = {}
+
+    def work():
+        try:
+            m = cad.add_hole(cad.build("plate", DIMS), 10, 30, 30)
+            out["v"] = cad.validate(m)["volume_ok"]
+        except Exception as e:                       # noqa: BLE001
+            out["e"] = f"{type(e).__name__}: {e}"
+    cadgmsh_mod = __import__("cont.view.phys3d.cadgmsh", fromlist=["x"])
+    try:
+        cadgmsh_mod._gmsh().finalize()               # 새로 시작하는 경로를 재현
+    except Exception:
+        pass
+    t = threading.Thread(target=work)
+    t.start()
+    t.join(60)
+    assert out.get("v") is True, out

@@ -52,7 +52,7 @@ class GShape:
 def _gmsh():
     import gmsh
     if not gmsh.isInitialized():
-        gmsh.initialize()
+        gmsh.initialize(interruptible=False)          # 서버 스레드에서도 쓸 수 있게 한다(신호 처리기는 주 스레드에서만 등록 가능)
         gmsh.option.setNumber("General.Terminal", 0)
     return gmsh
 
