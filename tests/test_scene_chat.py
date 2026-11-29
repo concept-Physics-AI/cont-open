@@ -119,7 +119,7 @@ def test_empty_plan_means_not_understood_and_no_provider_means_refusal(tmp_path)
 def test_fake_image_is_reported_as_not_real_and_saved_with_the_project(tmp_path):
     ss = session(tmp_path, plan(step("a", "make_image", stage="접촉"), step("b", "save_project")))
     t = ss.turn("접촉 단계 그림을 만들고 저장해줘")
-    assert "가짜 생성기, 실제 생성 아님" in t.reply and t.kind == "done"
+    assert "테스트 모드, 실제 생성 아님" in t.reply and t.kind == "done"
     o = open_project(tmp_path / "proj")
     assert len(o.state.images) == 1 and o.state.images[0].record["real"] is False and o.state.images[0].stage == "contact"
 

@@ -59,7 +59,7 @@ window.ConT=window.ConT||{};
  C.esc=esc;
  // 결과 기록(/api/results의 한 항목) → 확대 보기 항목. Studio·Physics가 같은 결과 ID·version을 같은 방식으로 연다.
  const num=id=>String(parseInt((String(id).match(/^(?:img|scn|str)-([0-9]+)-/)||[0,0])[1],10));
- const badge=r=>r.real?'<span class="badge real">실제 생성</span>':'<span class="badge fake">가짜 자리표시 그림(실제 이미지 아님)</span>';
+ const badge=r=>r.real?'<span class="badge real">실제 생성</span>':'<span class="badge fake">테스트 모드 · 자리표시 그림(실제 이미지 아님)</span>';
  const sbadge=()=>'<span class="badge fake">설명용 장면(계산·측정 결과 아님)</span>';
  const pj=(r,sep)=>r.project?sep+"project="+encodeURIComponent(r.project):"";
  const ver=r=>(r.version>1?"version "+r.version+" (부모 "+r.parent+")":"version 1(원본)")+(r.recovered?" · 복구됨(기록 없이 파일만 남아 되살림)":"");
@@ -75,7 +75,7 @@ window.ConT=window.ConT||{};
   if(r.kind==="scene")return{kind:"scene",latest:r.latest,rid:r.id,project:r.project,src:"/api/scene/"+r.id+"/view?embed=1"+pj(r,"&"),title:"장면 "+num(r.id),badge:sbadge(r),alt:r.name+" 3D·4D 장면",
   info:[["결과 ID",r.id],["프로젝트",r.project||""],["version",ver(r)],["파일 상태",r.status||"확인 전"],["구분","설명용 3D·4D 장면 (CAD 편집 아님)"],["이름",r.name],["명세 version",r.spec_version],["치수",r.dimension_status==="illustrative"?"설명용 값":r.dimension_status],["할 수 있는 조작",(r.capabilities||[]).join(", ")],["파일 해시(sha256)",r.sha256]]};
   return{kind:"image",rid:r.id,project:r.project,src:"/api/image/"+r.id+pj(r,"?"),title:"이미지 "+num(r.id),badge:badge(r),alt:r.prompt,filename:r.id+".png",
-  info:[["결과 ID",r.id],["프로젝트",r.project||""],["version",ver(r)],["파일 상태",r.status||"확인 전"],["구분",r.real?"실제 생성":"가짜 자리표시 그림(실제 이미지 아님)"],["모델",r.model],["seed",r.seed],["크기",r.width+"×"+r.height],["해시(sha256)",r.sha256],["요청 묘사",r.prompt]]}}
+  info:[["결과 ID",r.id],["프로젝트",r.project||""],["version",ver(r)],["파일 상태",r.status||"확인 전"],["구분",r.real?"실제 생성":"테스트 모드 · 고정 응답 사용 · AI 모델 미호출(실제 이미지 아님)"],["모델",r.real?r.model:"테스트 모드"],["seed",r.seed],["크기",r.width+"×"+r.height],["해시(sha256)",r.sha256],["요청 묘사",r.prompt]]}}
  const thumb=r=>r.kind==="scene"?"/api/scene/"+r.id+"/thumb.svg"+pj(r,"?"):r.kind==="structure"?"/api/structure/"+r.id+"/thumb.svg"+pj(r,"?"):"/api/image/"+r.id+pj(r,"?");
  C.result={num,badge,sbadge,item,thumb,pj,stbadge};
  const stack=[];                                   // 열린 창 순서. Esc는 맨 위 창만 닫고, 닫으면 연 단추로 포커스를 돌려준다

@@ -249,7 +249,7 @@ def test_image_request_makes_a_saved_traceable_image_and_labels_the_fake(tmp_pat
     assert t.kind == "image"
     r = t.data["image"]
     assert r["real"] is False and r["prompt"].startswith("a hot ceramic cup") and r["saved"] and r["id"].startswith("img-001-") and r["id"].endswith(r["sha256"][:12])
-    assert sc.FAKE_NOTE in t.reply and sc.IMAGE_NOTE in t.reply                           # 가짜 그림이라고 코드가 표시한다
+    assert sc.FAKE_NOTE in t.reply and sc.IMAGE_NOTE in t.reply                           # 테스트 모드의 그림이라고 코드가 표시한다
     assert (tmp_path / "images" / (r["id"] + ".png")).read_bytes()[:4] == b"\x89PNG"
     assert s.image_bytes(r["id"]).startswith(b"\x89PNG")
 
@@ -258,7 +258,7 @@ def test_image_rule_and_capability_are_given_to_the_model_only_when_a_generator_
     with_g = Canned("x")
     sc.StudioSession(with_g, root=tmp_path / "a", generator=get_generator("fake")).turn("안녕")
     sent = texts(with_g.seen[0])
-    assert "make_image" in sent[0][1] and "이미지 만들기: 가짜" in sent[1][1]
+    assert "make_image" in sent[0][1] and "이미지 만들기: 테스트 모드" in sent[1][1]
     without = Canned("x")
     sc.StudioSession(without, root=tmp_path / "b").turn("안녕")
     assert "make_image" not in texts(without.seen[0])[0][1] and "이미지 만들기: 연결 전" in texts(without.seen[0])[1][1]
@@ -349,7 +349,7 @@ def test_image_endpoint_serves_the_recorded_file_and_rejects_everything_else(tmp
     body = resp.read()
     assert resp.status == 200 and resp.getheader("Content-Type") == "image/png" and body[:4] == b"\x89PNG"
     assert call(srv, "GET", "/api/image/img-009-aaaaaaaaaaaa")[0] == 404 and call(srv, "GET", "/api/image/..%2f..%2fx")[0] == 404
-    assert {c["name"]: c["state"] for c in call(srv, "GET", "/api/state")[1]["capabilities"]}["이미지 만들기"] == "가짜"
+    assert {c["name"]: c["state"] for c in call(srv, "GET", "/api/state")[1]["capabilities"]}["이미지 만들기"] == "테스트 모드"
 
 
 def test_ollama_unloader_posts_keep_alive_zero_to_the_server_root():
@@ -448,3 +448,17 @@ def test_favicon_request_is_answered_without_an_error(tmp_path, stop):
     r = c.getresponse()
     r.read()
     assert r.status == 204
+
+
+def test_user_visible_text_has_no_fake_or_dummy_wording(tmp_path):
+    """테스트 모드는 화면에서 '테스트 모드'로만 부른다('가짜'·fake·dummy를 노출하지 않는다). 내부 식별자·설정값은 그대로다."""
+    from cont.generation import get_generator
+    from cont import terms
+    g = get_generator("fake")
+    rows = sc._capabilities(g)
+    row = next(r for r in rows if r[0] == "이미지 만들기")
+    visible = " ".join([sc.FAKE_NOTE, row[1], row[2], terms.TEST_MODE_DETAIL, terms.model_display("fake", False)])
+    for w in ("가짜", "fake", "dummy", "Fake"):
+        assert w not in visible, (w, visible)
+    assert row[1] == "테스트 모드" and "미호출" in sc.FAKE_NOTE and terms.model_display("sdxl", True) == "sdxl"
+    assert g.real is False and getattr(g, "name", "") == "fake"          # 내부 식별자·real=False는 그대로(저장 형식 호환)

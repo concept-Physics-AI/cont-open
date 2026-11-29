@@ -212,7 +212,7 @@ class SceneSession:
                                  seed=seed, width=size, height=size)
             S.new_images.append(img)
             real = img.record["real"]
-            return {"summary": f"설명 이미지 생성({'실제 모델' if real else '가짜 생성기, 실제 생성 아님'}: {img.record['model']})", "real": real,
+            return {"summary": f"설명 이미지 생성({'실제 모델' if real else '테스트 모드, 실제 생성 아님'}: {img.record['model'] if real else '테스트 모드'})", "real": real,
                     "sha256": img.record["sha256"], "rep_id": img.representation.id}
 
         def compare() -> Mapping[str, Any]:

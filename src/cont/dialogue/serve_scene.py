@@ -157,7 +157,7 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--root", required=True, help="프로젝트 폴더(저장·다시 열기). 저장소 밖에 두세요")
     ap.add_argument("--port", type=int, default=8770)
     ap.add_argument("--llm", nargs="?", const="", default=None, metavar="공급자", help="말을 계획으로 푸는 LLM (이름을 비우면 기본 공급자)")
-    ap.add_argument("--generator", default="fake", help="이미지 생성기 이름(기본: fake — 가짜 그림이며 화면에도 그렇게 표시된다)")
+    ap.add_argument("--generator", default="fake", help="이미지 생성기 이름(기본: fake = 테스트 모드: 고정 응답 사용 · AI 모델 미호출, 자리표시 그림이며 화면에도 그렇게 표시된다)")
     a = ap.parse_args(argv)
     provider = None
     if a.llm is not None:

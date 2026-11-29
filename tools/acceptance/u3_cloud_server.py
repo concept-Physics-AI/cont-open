@@ -16,9 +16,9 @@ class Scripted:
             return LLMResponse(json.dumps({"make_scene": {"template": "hybrid_bonding_stack"}}), self.name, self.model)
         if "그림" in last:
             return LLMResponse(json.dumps({"make_image": {"prompt": "a steaming hot cup"}}), self.name, self.model)
-        return LLMResponse("가짜 공급자의 규칙 답변입니다.", self.name, self.model)
+        return LLMResponse("테스트용 응답입니다(규칙 답변 · AI 모델 미호출).", self.name, self.model)
 
 
-srv = make_server(StudioSession(Scripted(), root=sys.argv[1], generator=get_generator("fake")), int(sys.argv[2]), "U3 화면 시험(가짜)")
+srv = make_server(StudioSession(Scripted(), root=sys.argv[1], generator=get_generator("fake")), int(sys.argv[2]), "U3 화면 시험(테스트 모드)")
 print("up", flush=True)
 srv.serve_forever()

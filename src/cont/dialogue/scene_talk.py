@@ -60,7 +60,7 @@ def answer(topic: str, ref: str, spec: ObjectSpec, view: ViewState, selection: t
         if not last_image:
             return "아직 만든 설명 이미지가 없습니다."
         real = last_image.get("real")
-        return (f"마지막 이미지: 단계 {last_image.get('stage') or '-'}, " + ("실제 모델이 만든 그림입니다." if real else "가짜 생성기의 그림이며 실제 생성이 아닙니다."))
+        return (f"마지막 이미지: 단계 {last_image.get('stage') or '-'}, " + ("실제 모델이 만든 그림입니다." if real else "테스트 모드의 자리표시 그림이며 실제 생성이 아닙니다(AI 이미지 모델 미호출)."))
     raise ValueError(f"지원하지 않는 질문 종류: {topic}")
 
 

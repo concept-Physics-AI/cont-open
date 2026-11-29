@@ -456,7 +456,7 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--root", required=True, help="대화 기록 폴더(저장소 밖에 두세요)")
     ap.add_argument("--port", type=int, default=8771)
     ap.add_argument("--llm", nargs="?", const="", default=None, metavar="공급자", help="대화에 쓸 LLM (이름을 비우면 기본 공급자)")
-    ap.add_argument("--generator", default="fake", help="이미지 생성기 이름(기본 fake — 가짜 자리표시 그림이며 화면에도 그렇게 표시된다). 이미지를 끄려면 none")
+    ap.add_argument("--generator", default="fake", help="이미지 생성기 이름(기본 fake = 테스트 모드: 고정 응답 사용 · AI 모델 미호출, 자리표시 그림이며 화면에도 그렇게 표시된다). 이미지를 끄려면 none")
     ap.add_argument("--sequential-gpu", action="store_true", help="이미지를 만들기 전에 LLM을 GPU에서 내리고, 만든 뒤 이미지 모델을 내린다(GPU 메모리가 둘을 함께 담지 못할 때)")
     ap.add_argument("--style", default=None, metavar="스타일ID", help="이미지 요청마다 입힐 ConT 스타일(config/generation/styles.yaml). 비우면 스타일 없이 만든다")
     ap.add_argument("--assets", default=os.environ.get("CONT_ASSETS_DIR") or None, help="이미지 자산 폴더(저장소 밖). registry.json이 있으면 FAB 물리 둘러보기에 쓴다. 기본: 환경 변수 CONT_ASSETS_DIR")
@@ -476,11 +476,11 @@ def main(argv: list[str] | None = None) -> None:
         after = getattr(gen, "release", None)
     reg = AssetRegistry(Path(a.assets) / "registry.json", Path(a.assets)).load() if a.assets else None
     srv = make_server(StudioSession(provider, root=a.root, generator=gen, before_image=before, after_image=after, image_style=a.style), a.port, a.build, None, reg,
-                      identity_config={"llm": getattr(provider, "name", None), "generator": getattr(gen, "name", None), "generator_real": bool(getattr(gen, "real", False)),
+                      identity_config={"llm": getattr(provider, "name", None), "generator": getattr(gen, "name", None), "generator_real": bool(getattr(gen, "real", False)), "generator_mode": ("" if gen is None else ("실제 AI 이미지 모델" if getattr(gen, "real", False) else "테스트 모드 · 고정 응답 사용 · AI 모델 미호출")),
                                        "style": a.style, "sequential_gpu": a.sequential_gpu, "root": a.root})
     ident = srv.studio_app.identity  # type: ignore[attr-defined]
     print(f"실행본: SHA {ident['code_sha'][:7] or '미확인'}{' (변경 있음)' if ident['tree_dirty_at_start'] else ''}  모듈 {ident['module_path']}  시작 {ident['started_at']}")
-    print(f"http://127.0.0.1:{a.port}  (끝내기: Ctrl+C)  LLM: {getattr(provider, 'name', '연결 안 됨')}  이미지: {getattr(gen, 'name', '없음')}{'' if gen is None else (' (실제)' if getattr(gen, 'real', False) else ' (가짜)')}  폴더: {a.root}")
+    print(f"http://127.0.0.1:{a.port}  (끝내기: Ctrl+C)  LLM: {getattr(provider, 'name', '연결 안 됨')}  이미지: {getattr(gen, 'name', '없음')}{'' if gen is None else (' (실제)' if getattr(gen, 'real', False) else ' (테스트 모드)')}  폴더: {a.root}")
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
@@ -563,7 +563,7 @@ function verState(r,list){if(!r.target_id)return"";const newer=list.some(x=>x.ki
  if(newer)return'<span class="vs old">이전 버전 · 더 새 version이 있음</span>';return r.version>1?'<span class="vs">최신 version</span>':""}
 function card(r,list){const sc=r.kind==="scene",st=r.kind==="structure",b=document.createElement("button");b.type="button";b.className="rc";b.setAttribute("aria-label",(st?"구조 단면 ":sc?"장면 ":"이미지 ")+num(r.id)+" 크게 보기");
  const src=R.thumb(r);
- b.innerHTML='<img loading="lazy" decoding="async" alt="" src="'+src+'"><span class="cap">'+(st?R.stbadge(r):sc?sbadge(r):badge(r))+'<span>'+(st?esc(r.name)+(r.version>1?" · v"+r.version:""):sc?"장면 "+esc(num(r.id))+" · "+esc(r.name):"이미지 "+esc(num(r.id))+" · "+esc(r.model))+'</span>'+(st?verState(r,list):"")+'<span class="go">'+(st?"크게 보기":sc?"크게 보기 · 돌려보기·4D 재생":"크게 보기")+'</span></span>';
+ b.innerHTML='<img loading="lazy" decoding="async" alt="" src="'+src+'"><span class="cap">'+(st?R.stbadge(r):sc?sbadge(r):badge(r))+'<span>'+(st?esc(r.name)+(r.version>1?" · v"+r.version:""):sc?"장면 "+esc(num(r.id))+" · "+esc(r.name):"이미지 "+esc(num(r.id))+" · "+esc(r.real?r.model:"테스트 모드"))+'</span>'+(st?verState(r,list):"")+'<span class="go">'+(st?"크게 보기":sc?"크게 보기 · 돌려보기·4D 재생":"크게 보기")+'</span></span>';
  b.onclick=()=>ConT.viewer.open(list.map(item),list.indexOf(r),b);return b}
 const PH={llm:"요청을 이해하고 답하는 중입니다.",model_prep:"이미지 모델을 준비하고 있습니다.",generating:"이미지를 만들고 있습니다.",saving:"결과를 저장하고 있습니다."};
 const SEENJ=new Set();let poll=null,lastJobs=[],pending=null,lost=false,SNAP={now:0,est:{},gen:null,at:Date.now()};

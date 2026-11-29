@@ -14,7 +14,7 @@ class Scripted:
         last = messages[-1].content
         if "그림" in last:
             return LLMResponse(json.dumps({"make_image": {"prompt": "a steaming hot cup"}}), self.name, self.model)
-        return LLMResponse("가짜 공급자의 규칙 답변입니다.", self.name, self.model)
+        return LLMResponse("테스트용 응답입니다(규칙 답변 · AI 모델 미호출).", self.name, self.model)
 
 
 class SlowGen:
@@ -35,6 +35,6 @@ class SlowGen:
 
 
 root, port, secs = sys.argv[1], int(sys.argv[2]), float(sys.argv[3]) if len(sys.argv) > 3 else 6
-srv = make_server(StudioSession(Scripted(), root=root, generator=SlowGen(secs)), port, "U2 화면 시험(가짜)")
+srv = make_server(StudioSession(Scripted(), root=root, generator=SlowGen(secs)), port, "U2 화면 시험(테스트 모드)")
 print("up", flush=True)
 srv.serve_forever()

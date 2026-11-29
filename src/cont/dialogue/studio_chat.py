@@ -28,6 +28,7 @@ from cont.generation import GenerationCancelled, GenerationError, ImageRequest, 
 from cont.dialogue.studio_flux import FluxError, FluxPoints
 from cont.objspec import ObjectSpec, ObjectSpecError, ViewState, hybrid_bonding_stack
 from cont.dialogue import studio_structure as sst
+from cont.terms import TEST_MODE, TEST_MODE_DETAIL, TEST_MODE_IMAGE_NOTE, model_display
 from cont.dialogue import change_service as cs
 from cont.structure import StructureError, View as StructView, beam_deflection, render_scene as render_structure, from_dict as structure_from_dict
 from cont.world import Condition, WorldSpec, next_target_id, world_from_structure
@@ -52,7 +53,7 @@ LABEL_NOTE = 60
 IMAGE_ID = re.compile(r"^img-\d{3,}-[0-9a-f]{12}$")
 STRUCTURE_NOTE = "이 그림은 구조 명세에서 코드가 그린 2D 단면이며 생성 모델이 그린 이미지가 아닙니다. 계산·측정 결과가 아닙니다."
 IMAGE_NOTE = "이 그림은 설명을 돕는 표현이며 물리 계산·측정 결과가 아닙니다."
-FAKE_NOTE = "※ 가짜 생성기가 만든 자리표시 그림입니다. 실제 이미지 생성이 아닙니다."
+FAKE_NOTE = TEST_MODE_IMAGE_NOTE                      # 내부 이름은 호환을 위해 유지. 화면에는 '테스트 모드'로 표시한다
 
 # 능력 표: (이름, 상태, 설명). 상태는 코드가 정한다. 연결되면 여기서만 고친다.
 CAPABILITIES: tuple[tuple[str, str, str], ...] = (
@@ -121,13 +122,13 @@ class StudioTurn:
 
 
 def _capabilities(generator: Any | None = None) -> tuple[tuple[str, str, str], ...]:
-    """능력 표. 이미지 행은 생성기가 있을 때만 바뀐다: 실제 생성기=연결됨, 가짜 생성기=가짜(자리표시 그림이며 실제 이미지 아님)."""
+    """능력 표. 이미지 행은 생성기가 있을 때만 바뀐다: 실제 생성기=연결됨, 테스트 모드 생성기=테스트 모드(자리표시 그림이며 실제 이미지 아님)."""
     if generator is None:
         return CAPABILITIES
     real = bool(getattr(generator, "real", False))
-    row = ("이미지 만들기", "연결됨" if real else "가짜",
+    row = ("이미지 만들기", "연결됨" if real else TEST_MODE,
            f"{getattr(generator, 'name', '생성기')}로 요청하면 만들어 대화 속 결과 카드로 보여 주고 크게 열어 볼 수 있다. 설명용 표현이며 물리 계산·측정 결과가 아니다" if real
-           else "가짜 생성기가 자리표시 그림을 만든다. 실제 이미지 생성이 아니다")
+           else f"테스트 모드: 자리표시 그림을 만든다({TEST_MODE_DETAIL}). 실제 이미지 생성이 아니다")
     return tuple(row if n == "이미지 만들기" else (n, st, d) for n, st, d in CAPABILITIES)
 
 
@@ -139,7 +140,7 @@ def _capability_text(generator: Any | None = None) -> str:
     return "능력 표(코드가 정한 현재 상태):\n" + "\n".join(f"- {n}: {s} — {d}" for n, s, d in _capabilities(generator))
 
 
-IMAGE_RULE = (" 사용자가 그림·이미지를 만들어 달라고 명확히 요청했고 능력 표에서 '이미지 만들기'가 '연결됨'이나 '가짜'일 때만, 다른 글 없이 JSON 한 개 "
+IMAGE_RULE = (" 사용자가 그림·이미지를 만들어 달라고 명확히 요청했고 능력 표에서 '이미지 만들기'가 '연결됨'이나 '테스트 모드'일 때만, 다른 글 없이 JSON 한 개 "
               "{\"make_image\":{\"prompt\":\"만들 그림을 영어 한두 문장으로 묘사\"}}만 출력한다. 요청하지 않았거나 '연결 전'이면 이 JSON을 쓰지 않는다. "
               "그림 묘사에 물리 수치(온도·응력 등)를 넣지 않는다. "
               "만든 그림의 픽셀은 볼 수 없다. 그림에 대해 물으면 만들 때 쓴 묘사(이력의 '요청 묘사')만 말하고, 거기 없는 모습은 지어내지 않으며 직접 확인할 수 없다고 밝힌다.")
@@ -455,7 +456,7 @@ class StudioSession:
         rec = {**res.record(), "id": iid, "prompt": prompt, "saved": saved, "version": 1, "parent": None, "root": iid, "timings": dict(tm)}
         if styled is not None:
             rec["style"] = styled.record()           # 스타일은 식별자·최종 프롬프트·규칙 지문으로 남긴다(적용 규칙은 config/generation/styles.yaml)
-        reply = f"이미지를 만들었습니다({res.model}, seed {res.seed}). " + IMAGE_NOTE + ("" if res.real else "\n" + FAKE_NOTE)
+        reply = f"이미지를 만들었습니다({model_display(res.model, res.real)}, seed {res.seed}). " + IMAGE_NOTE + ("" if res.real else "\n" + FAKE_NOTE)
         return self._append(StudioTurn(text, "image", reply, {"image": rec}))
 
 
