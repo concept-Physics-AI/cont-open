@@ -83,7 +83,7 @@ entries:
     user_acceptance:
       state: none
       evidence: []
-  blocker: 로컬 모델 실행은 대표 PC가 켜져 있고 Desktop Commander가 실행 중이어야 한다. 클라우드 공급자는 키·승인 필요
+  blocker: 로컬 모델 실행은 검증 환경(대표 노트북)이 켜져 있고 Desktop Commander가 실행 중이어야 한다. 클라우드 공급자는 키·승인 필요
   next_action: 설정의 비전 모델 이름(qwen3-vl:8b)과 설치된 이름(qwen3-vl:8b-instruct)을 맞추고 실제 응답으로 확인. 측정 결과에 코드 SHA·환경을 남기도록 측정기 보강
 - job_id: GF02
   owner: Claude(채팅 개발 창)
@@ -125,18 +125,21 @@ entries:
   - 110
   - 111
   branches:
-  - fix/scene-chat-camera-groups (카메라·묶음 이름 지시, 이 브랜치의 PR로 병합)
+  - fix/scene-chat-camera-groups (카메라·묶음 이름 지시, PR #118로 병합)
+  - feat/gf03-explain-clarify (설명·확인 질문·미지원 알림, 병합 전)
   changed_paths: []
   levels:
     code:
       state: partial
       evidence:
       - src/cont/dialogue/scene_chat.py
-      note: '말→계획(JSON)→검증→도구 실행, 실패하면 요청 전체 되돌림(PR #108, #111)'
+      - src/cont/dialogue/scene_talk.py
+      note: '말→계획(JSON)→검증→도구 실행, 실패하면 요청 전체 되돌림(PR #108, #111). 상태 질문 답변·확인 질문·미지원 알림(문장은 코드가 상태에서 생성, 병합 전 브랜치)'
     unit_test:
       state: partial
       evidence:
       - tests/test_scene_chat.py
+      - tests/test_scene_talk.py
       - tests/test_dialogue_plan.py
     real_model:
       state: partial
