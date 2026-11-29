@@ -11,7 +11,7 @@ function setStatus(t,kind){const e=$('status');e.textContent=t;e.className='stat
 const SEQ={},ABT={};
 async function solve(kind,params,chan){chan=chan||'main';const my=(SEQ[chan]||0)+1;SEQ[chan]=my;if(ABT[chan])ABT[chan].abort();const ac=new AbortController();ABT[chan]=ac;
  const q=new URLSearchParams();for(const k in params)q.set(k,params[k]);const t0=performance.now();
- S.busy++;setStatus('계산 중… 이전 결과는 그대로 보입니다(화면은 계속 조작할 수 있습니다)','busy');
+ S.busy++;setStatus('계산 중… 이전 결과는 그대로 보입니다(화면은 계속 조작할 수 있습니다)','busy');if(chan==='main'&&S.data)$('evidfor').textContent='· 재계산 중 — 아래는 이전 조건의 결과';
  try{const r=await fetch('/api/'+kind+'?'+q.toString(),{signal:ac.signal});const j=await r.json();lastSolveMs=performance.now()-t0;
   if(my!==SEQ[chan]){const e=new Error('오래된 응답');e.stale=true;throw e}
   if(!r.ok)throw new Error(j.error||'계산하지 못했습니다');if(j.kind!==kind){const e=new Error('다른 대상의 응답');e.stale=true;throw e}return j}
@@ -41,8 +41,15 @@ function buildBeam(scale,undeformed){const g=S.data.geometry,L=g.size_mm.length,
  for(let t=0;t<gm.face_part.length;t++){const pid=gm.face_part[t];if(pid===0)continue;const pk=parts[pid].kind,off=undeformed?0:1;
   const ps=[0,1,2].map(k=>{const v=gm.indices[3*t+k];const yy=gm.positions[3*v+1]+(pk==='load'?gm.dy_mm[v]*scale*off:0)+(pk==='support'?-S.explode*d*0.9:pk==='load'?S.explode*d*0.9:0);return[gm.positions[3*v],yy,gm.positions[3*v+2]]});
   const n=V.norm(V.cross(V.sub(ps[1],ps[0]),V.sub(ps[2],ps[0])));T(ps[0],ps[1],ps[2],n,n,n,pid,pk==='support'?1:2)}
+ if(S.marker){const x=S.data.results.deflection.max_at_x_mm,yy=undeformed?0:-interp(cv.xs,cv.ys,x)*scale;m.box(x-1.2,x+1.2,yy-d/2-2.5,yy+d/2+2.5,-w/2-2.5,w/2+2.5,90,2)}
  m.finish();return m}
-function buildPlate(){const g=S.data.geometry.size_mm,m=new window.PhysMesh();m.box(0,g.lx,0,g.thickness,0,g.ly,0,0);return m.finish()}
+const EDGE={1:'긴 변 A (z=0)',2:'짧은 변 B (x=길이)',3:'긴 변 C (z=폭)',4:'짧은 변 D (x=0)'};
+function buildPlate(dat){const g=(dat||S.data).geometry.size_mm,m=new window.PhysMesh(),w=Math.max(3,Math.min(g.lx,g.ly)*0.045),th=g.thickness;
+ m.box(0,g.lx,0,th,0,g.ly,0,0);
+ // 고정 온도 경계: 네 변에 붙은 청록 띠(표시용 막대, 계산 영역이 아님). 선택하면 경계 조건 근거와 연결된다
+ m.box(-w,g.lx+w,0,th,-w,0,1,2);m.box(g.lx,g.lx+w,0,th,0,g.ly,2,2);m.box(-w,g.lx+w,0,th,g.ly,g.ly+w,3,2);m.box(-w,0,0,th,0,g.ly,4,2);
+ if(S.marker)m.box(g.lx/2-1.2,g.lx/2+1.2,th,th+14,g.ly/2-1.2,g.ly/2+1.2,90,2);
+ return m.finish()}
 function bboxOf(m){const b=[1e9,1e9,1e9,-1e9,-1e9,-1e9];for(let i=0;i<m.pos.length;i+=3)for(let k=0;k<3;k++){b[k]=Math.min(b[k],m.pos[i+k]);b[3+k]=Math.max(b[3+k],m.pos[i+k])}return b}
 // ---------- 필드 텍스처·범례 ----------
 function u8(vals,lo,hi){const o=new Uint8Array(vals.length),r=(hi-lo)||1;for(let i=0;i<vals.length;i++)o[i]=Math.max(0,Math.min(255,Math.round((vals[i]-lo)/r*255)));return o}
@@ -62,7 +69,7 @@ function rebuild(keepCam){if(!S.data)return;const v=V1;let m,m0=null;
  v.shadow=S.shadow;v.edges=S.edges;v.selPart=S.sel;syncClip();applyField(v,S.data,S.frame);
  if(S.kind==='heat'){V2&&applyBviewer()}
  paintLegend();paintGraphs();paintInfo()}
-function applyBviewer(){const b=S.dataB;if(!b||S.tab!=='compare'){return}const m=new window.PhysMesh(),g=b.geometry.size_mm;m.box(0,g.lx,0,g.thickness,0,g.ly,0,0);m.finish();V2.setMeshes([m]);V2.bb=bboxOf(m);V2.floorY=V1.floorY;V2.cam=Object.assign({},V1.cam);V2.shadow=S.shadow;V2.edges=S.edges;V2.clip=V1.clip;V2.selPart=S.sel;
+function applyBviewer(){const b=S.dataB;if(!b||S.tab!=='compare'){return}const m=buildPlate(b);V2.setMeshes([m]);V2.bb=bboxOf(m);V2.floorY=V1.floorY;V2.cam=Object.assign({},V1.cam);V2.shadow=S.shadow;V2.edges=S.edges;V2.clip=V1.clip;V2.selPart=S.sel;
  const sv=S.data;applyField(V2,b,S.frame);V2.dirty=true}
 function syncClip(){const v=V1,bb=v.bb||[0,0,0,1,1,1];S.clip.on=S.clip.on||false;const lo=bb[S.clip.axis],hi=bb[3+S.clip.axis];v.clip.on=S.clip.on;v.clip.axis=S.clip.axis;v.clip.flip=S.clip.flip;v.clip.pos=lo+(hi-lo)*S.clip.pos;if(V2){V2.clip=v.clip;V2.dirty=true}v.dirty=true;
  $('clipinfo').textContent=S.clip.on?('단면 '+'xyz'[S.clip.axis]+' = '+fmt(v.clip.pos,4)+' mm'):'단면 끔'}
@@ -89,10 +96,10 @@ function paintGraphs(){const d=S.data;if(S.kind==='beam'){const r=d.results.defl
   const xs=t.x_mm,pf=xs.map((_,ix)=>idx(S.frame,ix,pr.iy)),sr2=[{xs,ys:pf,color:'#d9822b',w:2.5}];if(S.dataB&&S.tab==='compare'){const tb=S.dataB.results.temperature;sr2.push({xs:tb.x_mm,ys:tb.x_mm.map((_,ix)=>tb.frames[S.frame][pr.iy*tb.nx+ix]),color:'#14a3a3',dash:1,w:2.5})}
   $('g2').innerHTML=svgChart({title:'온도 분포',w:620,h:200,x0:0,x1:xs[xs.length-1],y0:t.min-(t.max-t.min)*0.04,y1:t.max+(t.max-t.min)*0.04,xl:'x (mm)',yl:'온도 (°C)',series:sr2});$('g2t').textContent='같은 시각(t='+fmt(times[S.frame],4)+' s)의 y='+fmt(t.y_mm[pr.iy],3)+' mm 선 위 온도 분포'}}
 // ---------- 상호작용 ----------
-function onPick(hit){if(!hit){S.sel=-1;S.probe=null;V1.selPart=-1;V1.dirty=true;paintGraphs();$('tip').hidden=true;return}S.sel=hit.part;V1.selPart=hit.part;V1.dirty=true;
+function onPick(hit){if(hit&&hit.part===90)return;if(!hit){S.sel=-1;S.probe=null;V1.selPart=-1;V1.dirty=true;paintGraphs();$('tip').hidden=true;paintSel();return}if(S.kind==='heat'&&hit.part>=1&&hit.part<=4){S.sel=hit.part;S.probe=null;V1.selPart=hit.part;V1.dirty=true;paintGraphs();$('sel').textContent=EDGE[hit.part]+' · 고정 온도';paintSel();return}if(false){S.sel=-1;S.probe=null;V1.selPart=-1;V1.dirty=true;paintGraphs();$('tip').hidden=true;return}S.sel=hit.part;V1.selPart=hit.part;V1.dirty=true;
  if(S.kind==='beam'){if(hit.part===0)S.probe=Math.max(0,Math.min(S.data.geometry.size_mm.length,hit.p[0]))}else{const t=S.data.results.temperature,g=S.data.geometry.size_mm;S.probe={ix:Math.max(0,Math.min(t.nx-1,Math.round(hit.p[0]/g.lx*(t.nx-1)))),iy:Math.max(0,Math.min(t.ny-1,Math.round(hit.p[2]/g.ly*(t.ny-1))))}}
- paintGraphs();$('sel').textContent=S.kind==='beam'?(S.data.geometry.parts[hit.part]||{}).label||'':'판 전체(단일 재질)'}
-function onHover(hit,e){const tip=$('tip');if(!hit){tip.hidden=true;return}let t='';
+ paintGraphs();$('sel').textContent=S.kind==='beam'?(S.data.geometry.parts[hit.part]||{}).label||'':'판 전체(단일 재질)';paintSel()}
+function onHover(hit,e){const tip=$('tip');if(!hit||hit.part===90){tip.hidden=true;return}let t='';if(S.kind==='heat'&&hit.part>=1&&hit.part<=4)t=EDGE[hit.part]+' · '+P.heat.t_edge+' °C로 고정(계산의 경계 조건)';else
  if(S.kind==='beam'){const p=S.data.geometry.parts[hit.part];t=(p&&p.label)||'';if(hit.part===0){const r=S.data.results.deflection;t+=' · x='+fmt(hit.p[0],4)+' mm · 처짐 '+fmt(interp(r.x_mm,r.y_mm,hit.p[0]),4)+' mm(해석해, 표본 사이는 보간)'}}
  else{const d=S.data,tr=d.results.temperature,g=d.geometry.size_mm,ix=Math.max(0,Math.min(tr.nx-1,Math.round(hit.p[0]/g.lx*(tr.nx-1)))),iy=Math.max(0,Math.min(tr.ny-1,Math.round(hit.p[2]/g.ly*(tr.ny-1))));t='온도 '+fmt(tr.frames[S.frame][iy*tr.nx+ix],5)+' °C · ('+fmt(tr.x_mm[ix],3)+', '+fmt(tr.y_mm[iy],3)+') mm · t='+fmt(d.time.times[S.frame],4)+' s(가장 가까운 계산 절점)'}
  const r=$('vp').getBoundingClientRect();tip.textContent=t;tip.style.left=Math.min(r.width-260,e.clientX-r.left+14)+'px';tip.style.top=(e.clientY-r.top+14)+'px';tip.hidden=false}
@@ -117,15 +124,57 @@ function fillConditions(){const c=S.kind==='beam'?[['load_n','하중 (N)',100,50
  $('cond').innerHTML=h;for(const[k]of c){const r=$('r_'+k),n=$('c_'+k);r.oninput=()=>{n.value=r.value;chg(k,+r.value)};n.onchange=()=>{r.value=n.value;chg(k,+n.value)}}
  const m=$('c_material');if(m)m.onchange=()=>chg('material',m.value)}
 function chg(k,v){P[S.kind][k]=v;if(S.kind==='beam'&&k==='length'&&P.beam.load_at>v)P.beam.load_at=v/2;clearTimeout(chg.t);chg.t=setTimeout(recalc,200)}
-async function recalc(){const k0=S.kind;try{const nd=await solve(k0,P[k0]);if(k0!==S.kind)return;if(S.kind==='beam'){S.prev=S.data&&S.data.kind==='beam'?S.data:null;S.t01=1}S.data=nd;if(S.kind==='heat'){S.frame=Math.min(S.frame,nd.time.times.length-1);$('seek').max=nd.time.times.length-1;S.dataB=null;if(S.tab==='compare')await loadB()}S.probe=S.kind==='heat'?null:S.probe;rebuild(true);if(S.kind==='heat')setFrame(S.frame);setStatus('')}catch(e){if(!e.stale)setStatus(e.message,'err')}}
-async function setKind(k){S.kind=k;showReady('prep');for(const b of document.querySelectorAll('#cases button'))b.setAttribute('aria-pressed',String(b.dataset.kind===k));play(false);S.prev=null;S.probe=null;S.sel=-1;S.dataB=null;S.t01=1;$('sel').textContent='없음';if(V1){V1.selPart=-1}
+function applyData(nd){const k0=nd.kind;$('tip').hidden=true;if(k0==='beam'){S.prev=S.data&&S.data.kind==='beam'?S.data:null;S.t01=1}S.data=nd;
+ if(k0==='heat'){S.frame=Math.min(S.frame,nd.time.times.length-1);$('seek').max=nd.time.times.length-1;S.dataB=null;if(S.tab==='compare')loadB()}
+ S.probe=k0==='heat'?null:S.probe;rebuild(true);if(k0==='heat')setFrame(S.frame);paintEvidence();paintSel();setStatus('')}
+async function recalc(){const k0=S.kind;try{const nd=await solve(k0,P[k0]);if(k0!==S.kind)return;applyData(nd)}catch(e){if(!e.stale)setStatus(e.message,'err')}}
+async function setKind(k){S.kind=k;showReady('prep');for(const b of document.querySelectorAll('#cases button'))b.setAttribute('aria-pressed',String(b.dataset.kind===k));play(false);S.prev=null;S.probe=null;S.sel=-1;S.marker=false;S.dataB=null;S.t01=1;$('tip').hidden=true;$('sel').textContent='없음';if(V1){V1.selPart=-1}
  $('tabs').innerHTML=k==='beam'?'<button data-tab="struct">구조</button><button data-tab="field">물리량</button><button data-tab="section">단면</button><button data-tab="compare">변형 전후</button>':'<button data-tab="struct">구조</button><button data-tab="field">온도</button><button data-tab="section">단면</button><button data-tab="compare">비교 A/B</button>';
  for(const b of document.querySelectorAll('#tabs button'))b.onclick=()=>setTab(b.dataset.tab);
  $('timebar').hidden=k!=='heat';$('beamplay').hidden=k!=='beam';$('exprow').hidden=k!=='beam';$('scalerow').hidden=k!=='beam';
  fillAxis();fillConditions();S.tab='field';try{S.data=await solve(k,P[k])}catch(e){if(e.stale)return;showReady('err',e.message);return}if(k!==S.kind)return;if(k==='heat'){$('seek').max=S.data.time.times.length-1;S.frame=Math.min(S.frame,S.data.time.times.length-1)}
- S.clip={on:false,axis:k==='beam'?2:0,pos:0.5,flip:false};$('clipon').checked=false;$('axis').value=String(S.clip.axis);$('cpos').value=0.5;layout();setTab('field');V1.fit(V1.bb);V1.preset('iso');if(k==='heat')setFrame(S.frame);setStatus('');showReady('ok')}
+ S.clip={on:false,axis:k==='beam'?2:0,pos:0.5,flip:false};$('clipon').checked=false;$('axis').value=String(S.clip.axis);$('cpos').value=0.5;layout();setTab('field');V1.fit(V1.bb);V1.preset('iso');if(k==='heat')setFrame(S.frame);setStatus('');paintEvidence();paintSel();paintSugg();showReady('ok')}
 function showReady(st,msg){const e=$('ready');window.__phys&&(window.__phys.ready=st==='ok');if(st==='ok'){e.hidden=true;return}e.hidden=false;e.innerHTML=st==='prep'?'<div>장면을 준비하는 중입니다…</div>':'<div>장면을 만들지 못했습니다.<br><small>'+esc(msg||'')+'</small></div><button id="retry">다시 시도</button>';const b=$('retry');if(b)b.onclick=()=>setKind(S.kind)}
 function fillAxis(){const a=S.kind==='beam'?['길이 방향 (x)','높이 방향 (y)','폭 방향 (z)']:['길이 방향 (x)','두께 방향 (y)','폭 방향 (z)'];$('axis').innerHTML=a.map((t,i)=>'<option value="'+i+'">'+t+'</option>').join('')}
+
+// ---------- 대화·선택·근거 ----------
+const CH={msgs:0,pending:null,seq:0,src:{beam:{},heat:{}}};
+const SUGG={beam:['길이 400mm인 강재 보를 만들어줘','양 끝을 받치고 가운데에 1000N을 걸어줘','어디가 가장 많이 휘나요?','높이를 늘리면 얼마나 좋아지나요?','내부를 잘라서 보여줘'],heat:['가장자리를 20도로 유지해줘','왜 가운데가 늦게 식나요?','알루미늄과 비교해줘','주변 공기로 식혀줘']};
+function addMsg(cls,text,small){const d=document.createElement('div');d.className='m '+cls;d.textContent=text;if(small){const sm=document.createElement('small');sm.textContent=small;d.appendChild(sm)}$('msgs').appendChild(d);$('msgs').scrollTop=1e9;return d}
+function paintSugg(){$('sugg').innerHTML='';for(const t of SUGG[S.kind]){const b=document.createElement('button');b.type='button';b.textContent=t;b.onclick=()=>send(t);$('sugg').appendChild(b)}}
+function selRef(){if(S.sel<0||!S.data)return S.kind==='heat'&&S.probe?{type:'point',label:'선택한 위치'}:null;
+ if(S.kind==='beam'){const p=S.data.geometry.parts[S.sel];if(!p)return null;const ty=p.kind==='load'?'load':p.kind==='support'?'support':'body';return{type:ty,id:p.id||'',label:p.label||''}}
+ if(S.sel>=1&&S.sel<=4)return{type:'edge',id:'edge.'+S.sel,label:EDGE[S.sel]};return S.probe?{type:'point',label:'선택한 위치'}:{type:'plate',label:'판 전체'}}
+function paintSel(){const r=selRef(),e=$('selbar');if(!r){e.innerHTML='<span>3D 화면에서 부품·하중·변을 클릭한 뒤 “이 하중을 반으로 줄여줘”처럼 말할 수 있습니다.</span>';markEv();return}
+ const b=(lab,say,fill)=>'<button type=\"button\" data-'+(say?'say':'fill')+'=\"'+esc(say||fill)+'\">'+lab+'</button>';let h='',pb=P.beam,ph=P.heat;
+ if(r.type==='load')h='선택: <b>하중</b> · 아래 방향 '+pb.load_n+' N · 위치 '+pb.load_at+' mm '+b('크기 변경','','이 하중을 ')+b('위치 이동','','하중 위치를 ');
+ else if(r.type==='support')h='선택: <b>지지</b> · 양 끝 핀/롤러(단순지지만 지원)';
+ else if(r.type==='body')h='선택: <b>보 본체</b> · 길이 '+pb.length+' mm · 단면 '+pb.width+'×'+pb.depth+' mm '+b('치수 변경','','높이를 ')+b('재료 변경','','재질을 ')+b('단면 보기','내부를 잘라서 보여줘');
+ else if(r.type==='edge')h='선택: <b>'+esc(r.label)+'</b> · '+ph.t_edge+' °C 고정 '+b('온도 변경','','가장자리를 ');
+ else if(r.type==='point')h='선택: <b>위치 값</b> '+b('왜 늦게 식나요?','왜 이 위치가 늦게 식나요?');
+ else h='선택: <b>판 전체</b> · '+(window.MATS[ph.material]||{}).label+' '+b('재질 변경','','재질을 ')+b('크기 변경','','판 크기를 ');
+ e.innerHTML=h;for(const x of e.querySelectorAll('button')){x.onclick=()=>{if(x.dataset.say)send(x.dataset.say);else{const i=$('chatin');i.value=x.dataset.fill;i.focus()}}}markEv()}
+function markEv(){const r=selRef();for(const e of document.querySelectorAll('#evidbody .hl[data-hl=cond]'))e.classList.toggle('on',!!r&&(r.type==='load'||r.type==='support'||r.type==='edge'))}
+function paintEvidence(){const d=S.data;if(!d||!d.evidence)return;const e=d.evidence,src=CH.src[S.kind]||{};
+ $('evidfor').textContent='· '+d.target_id+' · 현재 조건의 결과';
+ $('evidbody').innerHTML='<div class=\"ev\"><div class=\"hl\" data-hl=\"result\" title=\"눌러 장면에서 위치 보기\"><b>계산 결과</b>'+esc(e.result)+'</div><div class=\"hl\" data-hl=\"cond\" title=\"눌러 장면의 하중·경계 선택\"><b>적용 조건</b>'+esc(e.conditions)+'</div><div><b>계산 근거</b>'+esc(e.method)+'</div><div><b>확인할 점</b>'+esc(e.check)+'</div></div>';
+ const inp=(e.detail||{}).inputs||{},rows=Object.keys(inp).map(k=>'<div>'+esc(k)+' = <b>'+esc(inp[k])+'</b>'+(src[k]?' <span class=\"note\">· '+esc(src[k])+'</span>':'')+'</div>').join('');
+ $('evidmore').innerHTML='<div class=\"note\">입력값(단위는 이름에 표시)</div>'+rows+'<div class=\"note\">지원 범위: '+esc((e.detail||{}).scope||(d.provenance&&d.provenance.support_scope)||'')+'</div>'+(e.detail&&e.detail.quality?'<div class=\"note\">내부 단계 '+e.detail.quality.internal_steps+' · 해상 판단: '+(e.detail.quality.resolution_ok?'격자 충분(수렴 값은 /api/heat/verify)':'격자 거침')+'</div>':'');
+ for(const x of document.querySelectorAll('#evidbody .hl'))x.onclick=()=>{if(x.dataset.hl==='result'){S.marker=true;rebuild(true)}else{const i=S.kind==='beam'?S.data.geometry.parts.findIndex(p=>p&&p.kind==='load'):1;if(i>=0){S.sel=i;V1.selPart=i;V1.dirty=true;paintSel();$('sel').textContent=S.kind==='beam'?S.data.geometry.parts[i].label:EDGE[1]}}};markEv()}
+async function send(text){text=(text||'').trim();if(!text)return;addMsg('u',text);$('chatin').value='';const k0=S.kind,my=++CH.seq;$('chatsend').disabled=true;
+ const state={kind:k0,params:Object.assign({},P[k0]),sources:CH.src[k0]||{},selection:selRef(),pending:CH.pending};
+ try{const r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,state})});const j=await r.json();if(my!==CH.seq)return;
+  if(!r.ok){addMsg('e',j.error||'요청을 처리하지 못했습니다');return}await applyChat(j)}
+ catch(e){addMsg('e','대화 서버에 연결하지 못했습니다: '+e.message)}finally{if(my===CH.seq)$('chatsend').disabled=false}}
+async function applyChat(j){addMsg(j.ok?'a':'e',j.reply,(j.engine.label||'')+(j.engine.fallback?' · '+j.engine.fallback:''));$('engine').textContent=j.engine.mode==='llm'?'실제 AI 해석':'테스트 모드 · AI 모델 미호출';CH.pending=j.pending||null;if(!j.ok)return;
+ if(j.kind!==S.kind){P[j.kind]=Object.assign({},P[j.kind],j.params);CH.src[j.kind]=j.sources;await setKind(j.kind)}
+ else if(j.payload){P[S.kind]=Object.assign(P[S.kind],j.params);CH.src[S.kind]=j.sources;fillConditions();applyData(j.payload)}
+ else{CH.src[S.kind]=j.sources||CH.src[S.kind];if(j.evidence){S.data.evidence=j.evidence;paintEvidence()}}
+ const u=j.ui||{};if(u.graphs)$('graphsBox').open=true;
+ if(u.b_material){S.B.material=u.b_material;$('bmat').value=u.b_material}
+ if(u.view){if(S.kind==='heat'&&u.view==='compare'&&!S.dataB){setTab('compare');await loadB()}else setTab(u.view)}
+ if((u.asks||[]).length){S.marker=true;rebuild(true);if(S.kind==='beam'&&S.data.results.deflection)S.probe=S.data.results.deflection.max_at_x_mm;paintGraphs()}
+ $('msgs').scrollTop=1e9}
 function boot(){window.MATS=JSON.parse($('mats').textContent);V1=new window.PhysViewer($('cv'),{onPick,onHover,measure:true});window.__phys={S,get V1(){return V1},get V2(){return V2},solveMs:()=>lastSolveMs};
  if(!V1.ok){$('nogl').hidden=false;return}$('glinfo').textContent=V1.glInfo();
  for(const b of document.querySelectorAll('#cases button'))b.onclick=()=>setKind(b.dataset.kind);
@@ -138,6 +187,8 @@ function boot(){window.MATS=JSON.parse($('mats').textContent);V1=new window.Phys
  $('bmat').onchange=()=>{S.B.material=$('bmat').value;loadB()};$('bmat').innerHTML=Object.entries(window.MATS).map(([k,v])=>'<option value="'+k+'"'+(k==='aluminum'?' selected':'')+'>'+v.label+'</option>').join('');
  $('shot').onclick=()=>{const a=document.createElement('a');a.href=V1.shot();a.download='physics_view.png';a.click()};
  addEventListener('resize',()=>{V1.dirty=true;V2&&(V2.dirty=true)});
+ $('chatform').onsubmit=ev=>{ev.preventDefault();send($('chatin').value)};$('engine').textContent='테스트 모드 · AI 모델 미호출';fetch('/api/info').then(r=>r.json()).then(j=>{if(j.llm_provider){$('engine').textContent='실제 AI: '+j.llm_provider}}).catch(()=>{});
+ addMsg('a','보나 판 열전달에 대해 말로 조건을 바꾸거나 질문하세요. 숫자와 조건은 계산 결과에서 가져옵니다. 3D 화면에서 하중·변을 클릭한 뒤 “이 하중을 반으로 줄여줘”처럼 말할 수도 있습니다.');
  setKind('beam')}
 addEventListener('DOMContentLoaded',boot);
 })();

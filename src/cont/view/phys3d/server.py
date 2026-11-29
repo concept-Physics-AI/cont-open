@@ -10,7 +10,7 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
-from cont.view.phys3d import data
+from cont.view.phys3d import chat, data
 from cont.view.phys3d.page import page
 
 
@@ -25,7 +25,7 @@ def _params(q: dict[str, list[str]]) -> dict[str, object]:
     return out
 
 
-def make_server(port: int = 8801, build: str = "") -> ThreadingHTTPServer:
+def make_server(port: int = 8801, build: str = "", provider=None) -> ThreadingHTTPServer:
     from cont.runtime_identity import capture, public_view
     ident = capture({"port": port, "build": build or "물리 검토 화면(독립 실행)", "scope": "phys3d-review"})
     html = page().encode("utf-8")
@@ -38,7 +38,10 @@ def make_server(port: int = 8801, build: str = "") -> ThreadingHTTPServer:
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
-            self.wfile.write(body)
+            try:
+                self.wfile.write(body)
+            except (BrokenPipeError, ConnectionResetError):   # 화면이 오래된 요청을 취소한 경우
+                pass
 
         def _json(self, code: int, obj: object) -> None:
             self._send(code, json.dumps(obj, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
@@ -50,13 +53,16 @@ def make_server(port: int = 8801, build: str = "") -> ThreadingHTTPServer:
             if u.path == "/favicon.ico":
                 return self._send(204, b"", "image/x-icon")
             if u.path == "/api/info":
-                return self._json(200, {**public_view(ident), "materials": data.MATERIALS,
+                return self._json(200, {**public_view(ident), "llm_provider": getattr(provider, "name", None), "materials": data.MATERIALS,
                                         "scope": {"beam": "양 끝 핀·롤러 단순 지지 · 집중하중 하나 · 해석해", "heat": "2차원 판 · 네 변 온도 고정 · 유한차분(크랭크-니콜슨)"}})
             if u.path in ("/api/beam", "/api/heat"):
                 try:
                     with lock:
                         p = _params(parse_qs(u.query))
-                        return self._json(200, data.beam_payload(p) if u.path.endswith("beam") else data.heat_payload(p))
+                        kind = "beam" if u.path.endswith("beam") else "heat"
+                        out = data.beam_payload(p) if kind == "beam" else data.heat_payload(p)
+                        out["evidence"] = chat.evidence_card(kind, {**chat.DEFAULTS[kind], **p}, out, {})
+                        return self._json(200, out)
                 except (data.ViewerDataError, ValueError) as e:
                     return self._json(400, {"error": str(e)})
             if u.path == "/api/heat/verify":
@@ -66,6 +72,23 @@ def make_server(port: int = 8801, build: str = "") -> ThreadingHTTPServer:
                 except (data.ViewerDataError, ValueError) as e:
                     return self._json(400, {"error": str(e)})
             return self._send(404, b"not found", "text/plain")
+
+        def do_POST(self) -> None:  # noqa: N802
+            u = urlsplit(self.path)
+            if u.path != "/api/chat":
+                return self._send(404, b"not found", "text/plain")
+            try:
+                n = int(self.headers.get("Content-Length") or 0)
+                if n > 20000:
+                    return self._json(413, {"error": "요청이 너무 깁니다"})
+                body = json.loads(self.rfile.read(n) or b"{}")
+                text = str(body.get("text", "")).strip()
+                if not text:
+                    return self._json(400, {"error": "말씀하실 내용을 입력해 주세요"})
+                with lock:
+                    return self._json(200, chat.handle(text[:500], body.get("state") or {}, provider))
+            except (ValueError, KeyError) as e:
+                return self._json(400, {"error": f"요청을 읽지 못했습니다: {e}"})
 
         def log_message(self, *_: object) -> None:
             pass
@@ -77,8 +100,13 @@ def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--port", type=int, default=8801)
     ap.add_argument("--build", default="")
+    ap.add_argument("--llm", default="", help="cont.llm 공급자 이름(비우면 규칙 해석 · 테스트 모드)")
     a = ap.parse_args(argv)
-    srv = make_server(a.port, a.build)
+    prov = None
+    if a.llm:
+        from cont.llm import get_provider
+        prov = get_provider(a.llm)
+    srv = make_server(a.port, a.build, prov)
     print(f"http://127.0.0.1:{srv.server_address[1]}  (끝내기: Ctrl+C)")
     try:
         srv.serve_forever()
