@@ -105,3 +105,72 @@ def test_beam_step_roundtrip(tmp_path):
 def test_rejects_nonfinite_dimension():
     with pytest.raises(cad.CadError):
         cad.build("beam", {"length": float("nan"), "width": 20, "depth": 30})
+
+
+# ---------------------------------------------------------------- 필렛·모따기·포켓·단차 (실제 CAD 연산)
+CORNERS = ["vert.x0y0", "vert.x1y0", "vert.x0y1", "vert.x1y1"]
+
+
+def test_fillet_is_real_cylindrical_surface_in_step_and_radius_editable(tmp_path):
+    m = cad.add_feature(cad.build("plate", PLATE), {"op": "fillet", "edges": CORNERS, "r": 5})
+    r = cad.reopen_check(m, cad.export_step(m, tmp_path / "f.step"))
+    assert r["matches_model"] and r["fillet_ok"] and sum(1 for f in r["holes_found"] if abs(f["d"] / 2 - 5) < 1e-6) == 4     # STEP에 R5 원통면 4개
+    assert cad.validate(m)["volume_mm3"] == pytest.approx((6000 - (1 - math.pi / 4) * 25 * 4) * 10, rel=1e-9)
+    n = cad.edit_feature(m, 1, r=8)
+    assert cad.reopen_check(n, cad.export_step(n, tmp_path / "f8.step"))["matches_model"]
+    assert any(abs(f["d"] / 2 - 8) < 1e-6 for f in cad.reopen_check(n, tmp_path / "f8.step")["holes_found"])
+    walls = [f["ref"] for f in cad.tessellate(n)["faces"] if f["ref"].startswith("fillet.")]
+    assert sorted(walls) == sorted(f"fillet.1.{e}" for e in CORNERS)                  # 면 번호가 아니라 이력·모서리 이름으로 식별
+
+
+def test_chamfer_matches_dimension_and_step(tmp_path):
+    m = cad.add_feature(cad.build("plate", PLATE), {"op": "chamfer", "edges": ["top.x0", "top.x1"], "d": 1.5})
+    v = cad.validate(m)
+    assert v["valid_solid"] and v["volume_mm3"] == pytest.approx(6000 * 10 - 1.5 ** 2 / 2 * 60 * 2, rel=1e-9)
+    assert cad.reopen_check(m, cad.export_step(m, tmp_path / "c.step"))["matches_model"]
+    assert sorted(f["ref"] for f in cad.tessellate(m)["faces"] if f["ref"].startswith("chamfer.")) == ["chamfer.1.top.x0", "chamfer.1.top.x1"]
+
+
+def test_pocket_vs_through_hole_and_step_floor(tmp_path):
+    m = cad.add_feature(cad.add_hole(cad.build("plate", PLATE), 8, 25, 30), {"op": "pocket", "d": 12, "x": 70, "y": 30, "depth": 4})
+    assert cad.validate(m)["volume_mm3"] == pytest.approx((6000 - math.pi * 16) * 10 - math.pi * 36 * 4, rel=1e-6)
+    refs = [f["ref"] for f in cad.tessellate(m)["faces"]]
+    assert {"hole.1.wall", "pocket.1.wall", "pocket.1.floor"} <= set(refs)
+    assert cad.reopen_check(m, cad.export_step(m, tmp_path / "p.step"))["matches_model"]
+    with pytest.raises(cad.CadError):
+        cad.add_feature(m, {"op": "pocket", "d": 5, "x": 50, "y": 10, "depth": 10})   # 깊이=두께는 포켓이 아님(관통 구멍으로 구분)
+
+
+def test_step_feature_history_regenerates_after_dimension_change(tmp_path):
+    m = cad.add_feature(cad.build("plate", PLATE), {"op": "step", "side": "x0", "width": 20, "height": 3})
+    assert cad.validate(m)["volume_mm3"] == pytest.approx((6000 * 10) - 20 * 60 * 3, rel=1e-9)
+    n = cad.edit_dimension(m, "thickness", 12)
+    assert cad.validate(n)["volume_mm3"] == pytest.approx(6000 * 12 - 20 * 60 * 3, rel=1e-9) and cad.validate(n)["volume_ok"]
+    assert cad.reopen_check(n, cad.export_step(n, tmp_path / "s.step"))["matches_model"]
+    assert {"step.floor", "step.wall"} <= {f["ref"] for f in cad.tessellate(n)["faces"]}
+    h = cad.edit_feature(n, 1, height=5)
+    assert cad.validate(h)["volume_mm3"] == pytest.approx(6000 * 12 - 20 * 60 * 5, rel=1e-9)
+
+
+def test_failed_feature_keeps_last_valid_shape_and_reports_cause():
+    m = cad.add_feature(cad.build("plate", PLATE), {"op": "fillet", "edges": CORNERS, "r": 5})
+    before = (m.version, cad.validate(m)["volume_mm3"])
+    for bad in ({"op": "fillet", "edges": ["top.x0"], "r": 40}, {"op": "chamfer", "edges": ["vert.x9y0"], "d": 1}, {"op": "fillet", "edges": [], "r": 1}):
+        with pytest.raises(cad.CadError):
+            cad.add_feature(m, bad)
+    assert (m.version, cad.validate(m)["volume_mm3"]) == before                      # 원래 모델은 그대로
+
+
+def test_edge_reference_must_be_unambiguous_after_geometry_change():
+    m = cad.add_feature(cad.build("plate", PLATE), {"op": "step", "side": "x0", "width": 20, "height": 10 - 0.5})
+    # 높이가 두께에 가까워 윗면 x0 모서리가 사라진 형상에서 해당 모서리에 필렛을 걸면 대상 확정 불가로 거절한다
+    with pytest.raises(cad.CadError, match="모서리"):
+        cad.add_feature(m, {"op": "fillet", "edges": ["top.x0"], "r": 1})
+
+
+def test_circular_features_overlap_and_step_conflict_rejected():
+    m = cad.add_feature(cad.build("plate", PLATE), {"op": "pocket", "d": 12, "x": 50, "y": 30, "depth": 4})
+    with pytest.raises(cad.CadError):
+        cad.add_hole(m, 10, 55, 30)
+    with pytest.raises(cad.CadError):
+        cad.add_feature(m, {"op": "step", "side": "x0", "width": 60, "height": 3})
