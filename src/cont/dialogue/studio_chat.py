@@ -483,27 +483,43 @@ class StudioSession:
         prev = [t.text for t in self.chain()[-2:] if t.text]
         return " ".join(prev + [text])
 
-    def _resolve_target(self, req: Mapping[str, Any]) -> tuple[dict[str, Any] | None, str]:
+    _RECENT = ("방금", "아까", "최근", "마지막", "latest")
+    _ORD = {1: ("첫", "1번", "하나째"), 2: ("두번째", "두 번째", "둘째", "2번"), 3: ("세번째", "세 번째", "셋째", "3번")}
+
+    def _user_named(self, rec: Mapping[str, Any], tid: str, text: str) -> bool:
+        """사용자가 이 대상을 말로 가리켰는지: ID, 이름(공백 무시), 번호·순서 표현. LLM이 고른 대상은 근거가 아니다."""
+        flat = text.replace(" ", "")
+        if tid in text or str(rec.get("name", "")).replace(" ", "") in flat:
+            return True
+        m = re.search(r"(\d+)$", str(rec.get("name", "")))
+        return bool(m) and any(w.replace(" ", "") in flat for w in self._ORD.get(int(m.group(1)), (f"{m.group(1)}번",)))
+
+    def _resolve_target(self, req: Mapping[str, Any], text: str = "") -> tuple[dict[str, Any] | None, str]:
         """요청의 대상을 현재 흐름의 대상 하나로 정한다. (기록, "") 또는 (None, 되묻는/거절하는 문장)."""
         heads = self._chain_structure_heads()
         kind, tid = req.get("kind"), req.get("target")
         pool = {k: v for k, v in heads.items() if kind is None or v["structure_kind"] == kind}
+        opts = "; ".join(f"{k}({r['name']}, version {r['version']})" for k, r in sorted(pool.items()))
+        ask_msg = f"어느 {sst.KINDS[kind] if kind else '구조'}인가요? 지금 있는 것: {opts}. 대상을 알려 주세요(예: 가장 최근 것, 또는 이름)."
         if tid == "latest":
             if not pool:
                 return None, "고칠 구조가 아직 없습니다. 먼저 만들어 달라고 해 주세요."
+            if len(pool) > 1 and not any(w in text for w in self._RECENT):
+                return None, ask_msg                                    # 같은 종류가 둘 이상인데 사용자가 '방금·최근' 같은 말을 하지 않았다
             return max(pool.values(), key=lambda r: r["turn"]), ""
         if tid:
             if tid not in heads:
                 return None, f"'{tid}'라는 대상이 이 대화에 없습니다(있는 것: {', '.join(sorted(heads)) or '없음'})."
             if kind is not None and heads[tid]["structure_kind"] != kind:
                 return None, f"{tid}는 {sst.KINDS[heads[tid]['structure_kind']]}이라 {sst.KINDS[kind]} 요청을 적용하지 않았습니다."
+            if len(pool) > 1 and heads[tid]["structure_kind"] == kind and not self._user_named(heads[tid], tid, text):
+                return None, ask_msg                                    # LLM이 고른 대상을 사용자가 말하지 않았다
             return heads[tid], ""
         if not pool:
             return None, ("이 대화에는 만든 " + (sst.KINDS[kind] if kind else "구조") + "가 없습니다. 먼저 만들어 달라고 해 주세요.")
         if len(pool) == 1:
             return next(iter(pool.values())), ""
-        opts = "; ".join(f"{k}({r['name']}, version {r['version']})" for k, r in sorted(pool.items()))
-        return None, f"어느 {sst.KINDS[kind] if kind else '구조'}인가요? 지금 있는 것: {opts}. 대상을 알려 주세요(예: 가장 최근 것, 또는 이름)."
+        return None, ask_msg
 
     def _structure_body(self, iid: str) -> tuple[dict[str, Any], dict[str, Any]] | None:
         """기록에 있는 구조의 (기록, 파일 내용). 파일이 없거나 기록된 해시와 다르면 None(다른 결과로 대체하지 않는다)."""
@@ -603,7 +619,7 @@ class StudioSession:
                 extra = (f" 말씀하지 않은 값 {', '.join(sst.LABELS[k] for k in dropped)}은(는) 쓰지 않고 기본값을 두었습니다." if dropped else "")
                 return self._store_structure(text, spec, world, None, None, tid, "처음 만듦",
                                              f"{spec.name}의 구조 단면을 만들었습니다({note}).{extra} " + STRUCTURE_NOTE, job, tm)
-            head, ask = self._resolve_target(req)
+            head, ask = self._resolve_target(req, text)
             if head is None:
                 return chat(ask)
             got = self._structure_body(head["id"])

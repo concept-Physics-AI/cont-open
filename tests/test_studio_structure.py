@@ -350,3 +350,31 @@ def test_followup_does_not_accept_a_number_nobody_said(tmp_path):
     s.turn("관 가운데 반지름을 5mm로 바꿔줘")
     t = s.turn("관 1이야")
     assert t.kind == "chat" and "어떤 값으로" in t.reply and s.results()["total"] == 2        # 7은 아무도 말하지 않았다
+
+
+def _two_pipes(tmp_path, *modify):
+    s = sess(tmp_path, J(op="create", kind="pipe", params={}), J(op="create", kind="pipe", params={}), *modify)
+    s.turn("관 단면")
+    s.turn("관 하나 더")
+    return s
+
+
+def test_target_picked_by_the_llm_but_not_named_by_the_user_is_asked_not_applied(tmp_path):
+    s = _two_pipes(tmp_path, J(op="modify", kind="pipe", target="target.pipe.001", changes={"throat_radius": 5}))
+    t = s.turn("관 가운데 반지름을 5mm로 바꿔줘")                     # 실제 LLM이 사용자가 말하지 않은 관 1을 스스로 고른 경우
+    assert t.kind == "chat" and "어느 관" in t.reply and s.results()["total"] == 2
+
+
+def test_latest_without_a_recency_word_is_asked_when_two_same_kind_exist(tmp_path):
+    s = _two_pipes(tmp_path, J(op="modify", kind="pipe", target="latest", changes={"throat_radius": 5}))
+    t = s.turn("관 가운데 반지름을 5mm로 바꿔줘")
+    assert t.kind == "chat" and "어느 관" in t.reply and s.results()["total"] == 2
+
+
+def test_recency_word_or_name_or_ordinal_resolves_the_target(tmp_path):
+    s = _two_pipes(tmp_path, J(op="modify", kind="pipe", target="latest", changes={"throat_radius": 5}),
+                   J(op="modify", kind="pipe", target="target.pipe.001", changes={"throat_radius": 6}),
+                   J(op="modify", kind="pipe", target="target.pipe.001", changes={"throat_radius": 7}))
+    assert s.turn("방금 만든 관 가운데 반지름을 5mm로").data["structure"]["target_id"] == "target.pipe.002"
+    assert s.turn("관 1 가운데 반지름을 6mm로").data["structure"]["target_id"] == "target.pipe.001"
+    assert s.turn("첫 번째 관 가운데 반지름을 7mm로").data["structure"]["target_id"] == "target.pipe.001"
