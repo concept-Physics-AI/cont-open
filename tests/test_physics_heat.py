@@ -20,6 +20,9 @@ def test_finite_difference_rows_converge_second_order_and_reference_row_has_no_d
 
 @pytest.mark.skipif(not available(), reason="PyTorch가 없으면 PINN 행을 만들지 않는다")
 def test_pinn_row_present_with_torch_and_is_labeled_e0():
+    from cont.learn import pack
+    pack.clear_loaded()
+    pack.research_train(ph._profile())                   # 화면은 학습하지 않는다: 연구용으로 먼저 올려 둔다
     row = next(r for r in ph.compare_data()["rows"] if r["method"] == "PINN")
     assert row["evidence"] == "E0" and row["rms"] > 0 and "지문" in row["setting"]
     assert ph.compare_data()["final_dev"]["pinn"] and "PINN" in ph.render_heat_compare()
@@ -42,3 +45,12 @@ def test_page_shows_table_chart_and_no_judgment():
     assert "열 작업대: 식, 수치해석, PINN 비교" in page and "<svg" in page and 'stroke-dasharray="6 3"' in page or not available()
     assert "판정하지 않습니다" in page and "합성 기준 문제" in page
     assert "허용" not in ph.render_heat_compare().replace("허용되는지는 판정하지 않습니다", "").replace("허용 오차를 정하지 않았습니다", "")
+
+
+def test_page_render_never_trains(monkeypatch):
+    from cont.learn import pack
+    pack.clear_loaded()
+    monkeypatch.setattr(ph.heat1d, "train", lambda *a, **k: (_ for _ in ()).throw(AssertionError("trained while rendering")))
+    page = render_physics()
+    assert "PINN 행을 만들지 않았습니다" in page or not available()
+    assert ph.compare_data()["pinn"] is None

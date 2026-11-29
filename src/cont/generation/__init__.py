@@ -5,8 +5,10 @@ Model list and purpose mapping live in config/generation/models.yaml (+ models.l
 Pick a model with CONT_GEN_MODEL=<name>. Weights stay outside the repository.
 A result with real=False is a stand-in and never counts as a real generation.
 """
-from .base import GenerationCancelled, GenerationError, Generator, ImageRequest, ImageResult
+from .base import (GenerationCancelled, GenerationError, Generator, ImageMask, ImageRef, ImageRequest, ImageResult, UnsupportedRequest,
+                   ensure_supported, request_record)
 from .registry import get_generator, list_models, list_purposes, register_type
 
-__all__ = ["GenerationCancelled", "GenerationError", "Generator", "ImageRequest", "ImageResult",
+__all__ = ["GenerationCancelled", "GenerationError", "Generator", "ImageMask", "ImageRef", "ImageRequest", "ImageResult", "UnsupportedRequest",
+           "ensure_supported", "request_record",
            "get_generator", "list_models", "list_purposes", "register_type"]

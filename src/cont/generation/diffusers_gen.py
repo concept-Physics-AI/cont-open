@@ -17,7 +17,7 @@ from __future__ import annotations
 import io
 from typing import Any, Callable
 
-from .base import GenerationCancelled, GenerationError, ImageRequest, ImageResult
+from .base import GenerationCancelled, GenerationError, ImageRequest, ImageResult, ensure_supported, request_record
 
 
 def _default_loader(model: str, dtype: str, offload: bool, pipeline: str | None, variant: str | None = None) -> Any:
@@ -48,6 +48,7 @@ def _default_generator(seed: int) -> Any:
 
 class Diffusers:
     real = True
+    capabilities = frozenset({"create"})     # SDXL base 텍스트→이미지만 연결했다. 참조·편집 파이프라인은 아직 없다
     supports_cancel = True        # generate(request, should_cancel=...)가 단계 사이에서 멈출 수 있다
 
     def __init__(self, name: str, model: str, dtype: str = "float16", steps: int = 30, guidance: float = 5.0,
@@ -77,6 +78,7 @@ class Diffusers:
             pass
 
     def generate(self, request: ImageRequest, should_cancel: Callable[[], bool] | None = None) -> ImageResult:
+        ensure_supported(self, request)
         pipe = self._get()
         steps = request.steps or self.steps
         gen = self._gen(request.seed)
@@ -100,4 +102,5 @@ class Diffusers:
         return ImageResult(png=buf.getvalue(), width=img.width, height=img.height, model=self.name,
                            weights=self.model, seed=request.seed, real=True,
                            params={"steps": steps, "guidance": self.guidance, "dtype": self.dtype,
-                                   "offload": self.offload})
+                                   "offload": self.offload,
+                                   **({"request": request_record(request)} if request.target or request.style else {})})
