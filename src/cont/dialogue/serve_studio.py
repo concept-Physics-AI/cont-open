@@ -41,6 +41,7 @@ class StudioApp:
         self.session = self.ws.get()                       # 기본 프로젝트(프로젝트를 지정하지 않은 요청이 쓴다)
         self.build = build or os.environ.get("CONT_BUILD_ID", "") or "개발 검토본(배포 이름 미지정)"
         self.jobs = jobs or StudioJobs(self.ws.root, self._execute)
+        self._est_cache: dict[str, Any] = {}
         self.identity: dict[str, Any] = {}                 # make_server가 시작할 때 한 번 채운다
 
     def _execute(self, job: dict[str, Any], ctx: Any) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -58,8 +59,20 @@ class StudioApp:
             res["structure_id"] = t.data["structure"]["id"]
         return res, d
 
+    def _estimates(self, sess: StudioSession) -> dict[str, Any]:
+        """예상 시간: 이 프로젝트의 실제 이미지 실행 기록에서만(기록이 모자라면 범위 없음). 이미지 수가 같으면 다시 계산하지 않는다."""
+        from cont.dialogue.job_estimate import estimates
+        recs = [t.data["image"] for t in sess.turns if t.kind == "image" and isinstance(t.data.get("image"), dict)]
+        key = (id(sess), len(recs))
+        if self._est_cache.get("key") != key:
+            self._est_cache = {"key": key, "val": estimates(recs)}
+        return self._est_cache["val"]
+
     def snapshot(self, session: StudioSession | None = None) -> dict[str, Any]:
-        return {**(session or self.session).state_json(), "jobs": self.jobs.snapshot(), "build": self.build,
+        sess = session or self.session
+        gen = getattr(sess, "generator", None)
+        return {**sess.state_json(), "jobs": self.jobs.snapshot(), "build": self.build,
+                "estimates": self._estimates(sess), "generator": ({"name": getattr(gen, "name", None), "real": bool(getattr(gen, "real", False))} if gen is not None else None),
                 "projects": [{"id": p["id"], "name": p["name"]} for p in self.ws.projects]}
 
 
@@ -470,6 +483,12 @@ def main(argv: list[str] | None = None) -> None:
 PAGE_CSS = """
 .m.st{color:var(--sub,#596674);font-size:.92em}.chs{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.chs button{font:inherit;padding:6px 14px;border:1px solid var(--sig,#0F766E);border-radius:999px;background:#fff;color:var(--sig,#0F766E);cursor:pointer;min-height:40px}.chs button:hover{background:var(--me,#E6F4F1)}
 .m.st button{font:inherit;padding:2px 10px;border:1px solid var(--line,#E2E7E7);border-radius:8px;background:#fff;cursor:pointer}
+.jc{display:flex;flex-direction:column;align-items:flex-start;gap:6px;max-width:min(520px,100%);animation:jin .15s ease-out}.jc .jt{font-weight:600}.jel,.jest,.jnote{font-size:.88em}
+.jph{width:100%;min-height:72px;border:1px dashed var(--line,#E2E7E7);border-radius:10px;background:linear-gradient(90deg,#f3f6f6,#e9eeee,#f3f6f6);background-size:200% 100%;animation:jsh 1.6s linear infinite}.jph.big{min-height:220px}
+.conn{padding:8px 12px;border-radius:8px;background:#FFF7E6;border:1px solid #F0C36D;color:#6B4A00;margin:6px 0}
+.jc button{font:inherit;padding:2px 10px;border:1px solid var(--line,#E2E7E7);border-radius:8px;background:#fff;cursor:pointer;min-height:34px}.jc button:focus-visible{outline:3px solid #2a6df4;outline-offset:2px}.jdone{color:var(--sub,#596674)}
+@keyframes jsh{from{background-position:200% 0}to{background-position:-200% 0}}@keyframes jin{from{opacity:0}to{opacity:1}}
+@media (prefers-reduced-motion:reduce){.jph,.jc{animation:none}}
 .jl{margin-top:10px;font-size:.85em;color:var(--sub,#596674)}.jl div{overflow-wrap:anywhere}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,"Malgun Gothic","Apple SD Gothic Neo",sans-serif}
 .shell{display:flex;height:calc(100dvh - var(--psw,0px))}
@@ -537,16 +556,38 @@ function card(r,list){const sc=r.kind==="scene",st=r.kind==="structure",b=docume
  const src=R.thumb(r);
  b.innerHTML='<img loading="lazy" decoding="async" alt="" src="'+src+'"><span class="cap">'+(st?R.stbadge(r):sc?sbadge(r):badge(r))+'<span>'+(st?esc(r.name)+(r.version>1?" · v"+r.version:""):sc?"장면 "+esc(num(r.id))+" · "+esc(r.name):"이미지 "+esc(num(r.id))+" · "+esc(r.model))+'</span>'+(st?verState(r,list):"")+'<span class="go">'+(st?"크게 보기":sc?"크게 보기 · 돌려보기·4D 재생":"크게 보기")+'</span></span>';
  b.onclick=()=>ConT.viewer.open(list.map(item),list.indexOf(r),b);return b}
-const PH={llm:"답하는 중",model_prep:"모델 준비 중",generating:"이미지 생성 중",saving:"결과 저장 중"};
-let poll=null,lastJobs=[],pending=null;
-function statusText(j){if(j.status==="queued")return"순서를 기다리는 중"+(j.ahead?"(앞에 "+j.ahead+"건)":"");
- if(j.status==="cancel_requested")return j.cancel_mode==="interrupt"?"취소 요청됨 · 생성을 멈추는 중":"취소 요청됨 · 현재 계산 종료 대기";
- return(PH[j.phase]||"처리 중")+(j.phase==="generating"?" · 다른 결과를 보면서 기다릴 수 있어요.":"")}
-function jobLine(j){const d=document.createElement("div");d.className="m a st";d.dataset.job=j.job_id;d.setAttribute("role","status");
- d.appendChild(document.createTextNode(statusText(j)+"　"));
- if(j.status!=="cancel_requested"){const c=document.createElement("button");c.type="button";c.textContent="취소";c.onclick=()=>cancel(j.job_id);d.appendChild(c)}return d}
+const PH={llm:"요청을 이해하고 답하는 중입니다.",model_prep:"이미지 모델을 준비하고 있습니다.",generating:"이미지를 만들고 있습니다.",saving:"결과를 저장하고 있습니다."};
+let poll=null,lastJobs=[],pending=null,lost=false,SNAP={now:0,est:{},gen:null,at:Date.now()};
+function fmtS(x){x=Math.max(0,Math.round(x));return x>=60?Math.floor(x/60)+"분 "+(x%60)+"초":x+"초"}
+function elapsedOf(j){return SNAP.now?(SNAP.now-(j.created||SNAP.now))+(Date.now()-SNAP.at)/1000:0}
+function estOf(){const c=Object.values(SNAP.est||{}).filter(e=>SNAP.gen&&e.model===SNAP.gen.name);if(c.length!==1)return null;const e=c[0],r=[];
+ if(e.cold)r.push("처음 불러올 때 "+e.cold.low_s+"~"+e.cold.high_s+"초(기록 "+e.cold.n+"건)");if(e.warm)r.push("모델이 준비된 뒤 "+e.warm.low_s+"~"+e.warm.high_s+"초(기록 "+e.warm.n+"건)");
+ return r.length?{text:r.join(" · "),high:Math.max(e.cold?e.cold.high_s:0,e.warm?e.warm.high_s:0)}:null}
+function statusText(j){if(j.status==="queued")return"요청을 받았습니다. "+(j.ahead?"앞선 작업 "+j.ahead+"건이 끝나기를 기다리고 있습니다.":"곧 시작합니다.");
+ if(j.status==="cancel_requested")return j.cancel_mode==="interrupt"?"취소 요청됨 · 생성을 멈추는 중입니다. 아직 취소가 끝나지 않았습니다.":"취소 요청됨 · 지금 하던 계산이 끝나기를 기다립니다. 끝나도 그 결과는 대화에 넣지 않습니다.";
+ return PH[j.phase]||"처리 중입니다."}
+function jobLine(j){const d=document.createElement("div");d.className="m a st jc";d.dataset.job=j.job_id;d.dataset.created=j.created||"";d.setAttribute("role","status");d.setAttribute("aria-live","polite");
+ const t=document.createElement("div");t.className="jt";t.textContent=statusText(j);d.appendChild(t);
+ const img=j.phase==="model_prep"||j.phase==="generating"||j.phase==="saving",ph=document.createElement("div");ph.className="jph"+(img?" big":"");ph.setAttribute("aria-hidden","true");d.appendChild(ph);
+ const el=document.createElement("div");el.className="jel";el.dataset.el="1";el.textContent="경과 "+fmtS(elapsedOf(j));d.appendChild(el);
+ if(img&&j.status==="running"){const e=estOf(),x=document.createElement("div");x.className="jest";
+  x.textContent=e?("예상 시간(같은 모델·해상도·단계 수의 실제 실행 기록): "+e.text):"예상 시간: 같은 설정의 실행 기록이 부족해 표시하지 않습니다.";
+  if(e&&elapsedOf(j)>e.high)x.textContent+=" · 예상보다 오래 걸리고 있습니다. 서버 작업은 계속 진행 중입니다.";d.appendChild(x)}
+ if(j.phase==="generating"&&j.status==="running"){const n=document.createElement("div");n.className="jnote";n.textContent="기다리는 동안 기존 결과를 열어 보거나 입력할 수 있습니다. 진행률은 측정할 수 없어 표시하지 않습니다.";d.appendChild(n)}
+ if(j.status!=="cancel_requested"){const c=document.createElement("button");c.type="button";c.textContent="취소 요청";c.setAttribute("aria-label","이 작업 취소 요청");c.onclick=()=>cancel(j.job_id);d.appendChild(c)}return d}
+function dismissed(){try{return JSON.parse(sessionStorage.getItem("cont.dj")||"[]")}catch(e){return[]}}
+function doneLine(j){const d=document.createElement("div");d.className="m a jc jdone";d.dataset.job=j.job_id;d.setAttribute("role","status");
+ const msg={cancelled:"취소 완료. 이 작업의 결과는 대화에 넣지 않았고 기존 결과는 그대로입니다.",failed:"작업이 실패했습니다"+(j.error?": "+j.error:"")+". 입력한 내용과 기존 결과는 그대로입니다.",interrupted:"서버가 다시 시작되어 이 작업은 중단됐습니다. 자동으로 다시 실행하지 않았습니다. 필요하면 다시 요청해 주세요."}[j.status];
+ const t=document.createElement("div");t.className="jt";t.textContent=msg;d.appendChild(t);
+ const c=document.createElement("button");c.type="button";c.textContent="닫기";c.onclick=()=>{try{sessionStorage.setItem("cont.dj",JSON.stringify(dismissed().concat(j.job_id)))}catch(e){}d.remove()};d.appendChild(c);
+ const r=document.createElement("button");r.type="button";r.textContent="같은 내용 다시 요청";r.onclick=()=>{$("t").value=j.text.slice(0,400);$("t").focus()};d.appendChild(r);return d}
+function setConn(ok){let b=$("conn");if(!b){b=document.createElement("div");b.id="conn";b.setAttribute("role","status");b.className="conn";log.parentNode.insertBefore(b,log)}
+ if(ok&&lost){lost=false;b.textContent="다시 연결됐습니다. 작업 상태를 불러왔습니다.";setTimeout(()=>{if(!lost)b.hidden=true},3000);b.hidden=false}
+ else if(!ok){lost=true;b.hidden=false;b.textContent="서버와 연결이 끊겼습니다. 서버에서 진행 중인 작업은 계속될 수 있어 실패로 보지 않습니다. 다시 연결하는 중입니다(같은 작업 ID로 상태를 복구합니다)."}}
+setInterval(()=>{for(const e of document.querySelectorAll("[data-el]")){const c=+e.closest("[data-created]").dataset.created;if(c&&SNAP.now)e.textContent="경과 "+fmtS((SNAP.now-c)+(Date.now()-SNAP.at)/1000)}},1000);
 function paint(s){const keep=near(),top=log.scrollTop;log.textContent="";total=s.results_total||s.images_total||0;$("gn").textContent=total?"("+total+")":"";
  const pid=s.project.id;
+ SNAP={now:(s.jobs||{}).server_time||0,est:s.estimates||{},gen:s.generator||null,at:Date.now()};
  const act=((s.jobs&&s.jobs.active)||[]).filter(j=>(j.project||s.projects[0].id)===pid);lastJobs=act;PJ=pid;try{sessionStorage.setItem("cont.project",pid)}catch(e){}
  $("pn").textContent=s.points_total?"("+s.points_total+")":"";const br=$("brn");br.hidden=!s.branched;br.textContent=s.branched?"이 대화 흐름 밖에 다른 갈래 "+s.other_turns+"턴이 저장되어 있습니다. '검토 지점'에서 이어 하기로 오갈 수 있고, 어느 쪽도 지워지지 않습니다.":"";
  const sel=$("pj");if(sel.dataset.n!==String(s.projects.length)||sel.value!==pid){sel.textContent="";for(const p of s.projects){const o=document.createElement("option");o.value=p.id;o.textContent=p.name+" ("+p.id+")";sel.appendChild(o)}sel.value=pid;sel.dataset.n=String(s.projects.length)}
@@ -557,15 +598,16 @@ function paint(s){const keep=near(),top=log.scrollTop;log.textContent="";total=s
  for(const t of s.turns){if(t.text)add("u",t.text);const d=add("a"+(t.kind==="refused"?" refused":""),t.reply);
   if(t===lastTurn&&t.data&&Array.isArray(t.data.choices)&&!act.length){const bx=document.createElement("div");bx.className="chs";for(const c of t.data.choices){const b=document.createElement("button");b.type="button";b.textContent=c.label;b.onclick=()=>send(c.text,c.resolve?{resolve:c.resolve}:null);bx.appendChild(b)}d.appendChild(bx)}if(t.kind==="image")d.appendChild(card(imgs.find(x=>x.id===t.data.image.id),imgs));else if(t.kind==="scene")d.appendChild(card(imgs.find(x=>x.id===t.data.scene.id),imgs));else if(t.kind==="structure")d.appendChild(card(imgs.find(x=>x.id===t.data.structure.id),imgs))}
  for(const j of act){add("u",j.text);log.appendChild(jobLine(j))}
+ {const ds=dismissed();for(const j of((s.jobs&&s.jobs.recent)||[]).filter(j=>(j.project||s.projects[0].id)===pid&&["cancelled","failed","interrupted"].includes(j.status)&&!ds.includes(j.job_id)))log.appendChild(doneLine(j))}
  if(keep||pending){log.scrollTop=log.scrollHeight;pending=null}else log.scrollTop=top;
  $("caps").innerHTML=s.capabilities.map(c=>'<div class="cap1"><b>'+esc(c.name)+'</b><span class="st '+(c.state==="연결됨"?"on":"")+'">'+esc(c.state)+'</span><small>'+esc(c.note)+'</small></div>').join("");
  const rec=((s.jobs&&s.jobs.recent)||[]).slice().reverse();
  $("env").innerHTML=esc("배포: "+s.build+" · LLM: "+(s.llm||"연결 안 됨")+(s.saved?" · 대화 기록 저장됨":" · 저장 안 함")+" · 대기열 최대 "+((s.jobs||{}).queue_max||"-")+"건 · 같은 요청 ID 중복 방지는 최근 "+((s.jobs||{}).keep_jobs||"-")+"건 기록 안에서만")
   +(rec.length?'<div class="jl"><b>최근 작업</b>'+rec.map(j=>'<div>'+esc(j.job_id+" · "+j.status+(j.error?" · "+j.error:"")+(j.notes&&j.notes.length?" · "+j.notes.join(" / "):""))+'</div>').join("")+'</div>':"")
   +((s.jobs||{}).persist_error?'<div class="jl">작업 기록 저장 실패: '+esc(s.jobs.persist_error)+'</div>':"");
- if(act.length&&!poll)poll=setInterval(load,1000);if(!act.length&&poll){clearInterval(poll);poll=null}}
+ if(act.length&&!poll)poll=setInterval(load,1000);if(!act.length&&poll&&!lost){clearInterval(poll);poll=null}}
 try{const sy=new URLSearchParams(location.search).get("say");if(sy){$("t").value=sy.slice(0,400)}}catch(e){}
-async function load(){try{paint(await (await fetch(U("/api/state"))).json())}catch(e){}}
+async function load(){try{const r=await fetch(U("/api/state"));if(!r.ok)throw new Error("state");const j=await r.json();setConn(true);paint(j)}catch(e){setConn(false);if(!poll)poll=setInterval(load,2000)}}
 function rid(){const a=new Uint8Array(12);crypto.getRandomValues(a);return"req-"+Array.from(a,x=>x.toString(16).padStart(2,"0")).join("")}
 async function post(body,tries){for(let i=0;i<tries;i++){try{return await fetch("/api/turn",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(Object.assign({project:PJ},body))})}catch(e){await new Promise(r=>setTimeout(r,800))}}return null}
 async function cancel(id){try{paint((await (await fetch("/api/job/"+id+"/cancel",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"})).json()))}catch(e){}}
@@ -575,7 +617,7 @@ let SEEN={};
 async function send(over,extra){if(busy)return;const v=(over||$("t").value).trim();if(!v)return;busy=true;
  const id=rid();pending=true;
  try{const r=await post(Object.assign({text:v,request_id:id,seen:SEEN},extra||{}),3);                         // 응답을 잃으면 같은 요청 ID로 다시 보내므로 두 번 만들어지지 않는다
-  if(!r){add("a refused","서버에 연결하지 못했습니다. 작업이 등록됐는지 상태를 다시 확인합니다.");await load()}
+  if(!r){add("a refused","서버에 연결하지 못했습니다. 요청이 등록됐는지 같은 요청 ID로 상태를 다시 확인합니다(다시 보내도 두 번 만들어지지 않습니다).");setConn(false);if(!poll)poll=setInterval(load,2000);await load()}
   else{const j=await r.json();if(!r.ok){add("a refused",j.error||"요청을 처리하지 못했습니다")}else{if(!over)$("t").value="";paint(j)}}}
  catch(e){add("a refused","요청을 처리하지 못했습니다")}
  busy=false;$("t").focus()}
