@@ -42,3 +42,14 @@ def capture(config: dict[str, Any] | None = None) -> dict[str, Any]:
         "pid": os.getpid(),
         "python": sys.version.split()[0],
     }
+
+
+PRIVATE_KEYS = ("module_path", "pid")
+PRIVATE_CONFIG_KEYS = ("root",)                      # 로컬 경로·프로세스 정보. 비밀값은 애초에 기록에 넣지 않는다(공급자 이름·선택값만)
+
+
+def public_view(rec: dict[str, Any]) -> dict[str, Any]:
+    """화면·API에 내는 공개 정보: 코드 SHA·빌드·시작 시각·설정 지문·공급자 이름. 실행 경로·프로세스·로컬 폴더는 뺀다."""
+    out = {k: v for k, v in rec.items() if k not in PRIVATE_KEYS}
+    out["config"] = {k: v for k, v in (rec.get("config") or {}).items() if k not in PRIVATE_CONFIG_KEYS}
+    return out
