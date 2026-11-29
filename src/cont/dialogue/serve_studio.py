@@ -24,7 +24,10 @@ from cont.view.switcher import with_switcher
 from cont.view.iso_svg import iso_svg
 from cont.view.scene4d import scene4d_page
 from cont.view.viewer3d import viewer_data
-from cont.view.workspaces import fab_page, physics_page
+from cont.assets import AssetError, AssetRegistry
+from cont.assets.files import asset_card, asset_file
+from cont.fab.explore import explore_page
+from cont.view.workspaces import physics_page
 
 MAX_BODY = 4000
 
@@ -32,11 +35,13 @@ MAX_BODY = 4000
 class StudioApp:
     """화면 상태·작업 관리. 모델 실행은 작업 관리자의 실행기 하나가 하고, 요청 처리 스레드는 모델 실행을 기다리지 않는다(wait 요청 제외)."""
 
-    def __init__(self, session: "StudioSession | Workspace", build: str = "", jobs: StudioJobs | None = None):
+    def __init__(self, session: "StudioSession | Workspace", build: str = "", jobs: StudioJobs | None = None, assets: "AssetRegistry | None" = None):
+        self.assets = assets
         self.ws = session if isinstance(session, Workspace) else Workspace.from_session(session)
         self.session = self.ws.get()                       # 기본 프로젝트(프로젝트를 지정하지 않은 요청이 쓴다)
         self.build = build or os.environ.get("CONT_BUILD_ID", "") or "개발 검토본(배포 이름 미지정)"
         self.jobs = jobs or StudioJobs(self.ws.root, self._execute)
+        self.identity: dict[str, Any] = {}                 # make_server가 시작할 때 한 번 채운다
 
     def _execute(self, job: dict[str, Any], ctx: Any) -> tuple[dict[str, Any], dict[str, Any]]:
         t = self.ws.get(job.get("project")).run_turn(job["text"], ctx)
@@ -58,6 +63,7 @@ class StudioApp:
                 "projects": [{"id": p["id"], "name": p["name"]} for p in self.ws.projects]}
 
 
+CONNECTED_TOOLS = frozenset({"structure.pipe", "structure.cup", "structure.beam", "calc.beam_deflection"})      # 이 서버에서 실제로 연결된 도구(Studio 구조 단면·보 처짐 계산)
 NAV = {"studio": "/", "physics": "/physics", "fab": "/fab"}     # 세 작업 공간은 한 서버 안의 주소로 오간다
 
 
@@ -94,7 +100,7 @@ def _with_results(page: str) -> str:
 def make_handler(app: StudioApp, port: int):
     pages = {"/": with_switcher(PAGE, "studio", NAV).encode("utf-8"),
              "/physics": _with_results(with_switcher(physics_page(), "physics", NAV)).encode("utf-8"),
-             "/fab": with_switcher(fab_page(), "fab", NAV).encode("utf-8")}
+             "/fab": with_switcher(explore_page(), "fab", NAV).encode("utf-8")}
 
     class Handler(BaseHTTPRequestHandler):
         def _send(self, code: int, body: bytes, ctype: str) -> None:
@@ -108,6 +114,36 @@ def make_handler(app: StudioApp, port: int):
         def _json(self, code: int, obj: Any) -> None:
             self._send(code, json.dumps(obj, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
 
+        def _assets(self, path: str) -> None:
+            reg = app.assets
+            if path == "/api/assets":
+                if reg is None:
+                    return self._json(200, {"assets": [], "connected": sorted(CONNECTED_TOOLS), "summary": {"total": 0}})
+                out = []
+                for a in sorted(reg.assets.values(), key=lambda x: x.asset_id):
+                    d = asset_card(a, CONNECTED_TOOLS)
+                    try:
+                        asset_file(reg, a.asset_id, "card" if a.card_path else "original")
+                        d["file"] = "ok"
+                    except AssetError as e:
+                        d["file"] = "missing" if str(e).startswith("missing") else "changed"
+                    out.append(d)
+                return self._json(200, {"assets": out, "connected": sorted(CONNECTED_TOOLS), "summary": reg.summary()})
+            parts = path.split("/")                                   # /api/asset/<id>/<변형>
+            if reg is None or len(parts) != 5:
+                return self._send(404, b"not found", "text/plain")
+            try:
+                f, ctype = asset_file(reg, parts[3], parts[4])
+                body = f.read_bytes()
+            except (AssetError, OSError) as e:
+                return self._send(404 if not str(e).startswith("changed") else 409, str(e).encode("utf-8"), "text/plain; charset=utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "private, max-age=3600")       # 같은 이미지를 다시 받지 않게 한다(파일이 바뀌면 해시 대조가 먼저 막는다)
+            self.end_headers()
+            self.wfile.write(body)
+
         def do_GET(self) -> None:  # noqa: N802
             path = urlsplit(self.path).path
             path = "/" if path == "/index.html" else path
@@ -120,11 +156,15 @@ def make_handler(app: StudioApp, port: int):
             if path == "/fab/board":
                 from cont.fab import board_view as fv
                 return self._send(200, fv.page().encode("utf-8"), "text/html; charset=utf-8")
+            if path == "/api/identity":                     # 실행본: 시작 때 고정한 기록. 소스 폴더의 현재 HEAD가 아니다
+                return self._json(200, app.identity)
             q = parse_qs(urlsplit(self.path).query)
             pid = q.get("project", [None])[0]
             if path.startswith("/api/") and not app.ws.has(pid):
                 return self._json(404, {"error": "그 프로젝트가 없습니다"})
             sess = app.ws.get(pid) if path.startswith("/api/") else app.session
+            if path == "/api/assets" or path.startswith("/api/asset/"):
+                return self._assets(path)
             if path == "/api/projects":
                 return self._json(200, {"projects": app.ws.listing(), "default": app.ws.default_id})
             if path == "/api/fab/board":
@@ -363,8 +403,11 @@ def ollama_unloader(provider: Any):
     return ollama_unload_fn(provider)
 
 
-def make_server(session: "StudioSession | Workspace", port: int = 8771, build: str = "", jobs: StudioJobs | None = None) -> ThreadingHTTPServer:
-    app = StudioApp(session, build, jobs)
+def make_server(session: "StudioSession | Workspace", port: int = 8771, build: str = "", jobs: StudioJobs | None = None, assets: "AssetRegistry | None" = None,
+                identity_config: dict[str, Any] | None = None) -> ThreadingHTTPServer:
+    app = StudioApp(session, build, jobs, assets)
+    from cont.runtime_identity import capture
+    app.identity = capture({"port": port, "build": build, **(identity_config or {})})
     srv = ThreadingHTTPServer(("127.0.0.1", port), make_handler(app, port))
     srv.studio_app = app  # type: ignore[attr-defined]
     return srv
@@ -378,6 +421,7 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--generator", default="fake", help="이미지 생성기 이름(기본 fake — 가짜 자리표시 그림이며 화면에도 그렇게 표시된다). 이미지를 끄려면 none")
     ap.add_argument("--sequential-gpu", action="store_true", help="이미지를 만들기 전에 LLM을 GPU에서 내리고, 만든 뒤 이미지 모델을 내린다(GPU 메모리가 둘을 함께 담지 못할 때)")
     ap.add_argument("--style", default=None, metavar="스타일ID", help="이미지 요청마다 입힐 ConT 스타일(config/generation/styles.yaml). 비우면 스타일 없이 만든다")
+    ap.add_argument("--assets", default=os.environ.get("CONT_ASSETS_DIR") or None, help="이미지 자산 폴더(저장소 밖). registry.json이 있으면 FAB 물리 둘러보기에 쓴다. 기본: 환경 변수 CONT_ASSETS_DIR")
     ap.add_argument("--build", default="", help="화면에 표시할 배포 이름(없으면 환경 변수 CONT_BUILD_ID)")
     a = ap.parse_args(argv)
     provider = None
@@ -392,7 +436,12 @@ def main(argv: list[str] | None = None) -> None:
     if a.sequential_gpu and gen is not None:
         before = ollama_unloader(provider) if provider is not None else None
         after = getattr(gen, "release", None)
-    srv = make_server(StudioSession(provider, root=a.root, generator=gen, before_image=before, after_image=after, image_style=a.style), a.port, a.build)
+    reg = AssetRegistry(Path(a.assets) / "registry.json", Path(a.assets)).load() if a.assets else None
+    srv = make_server(StudioSession(provider, root=a.root, generator=gen, before_image=before, after_image=after, image_style=a.style), a.port, a.build, None, reg,
+                      identity_config={"llm": getattr(provider, "name", None), "generator": getattr(gen, "name", None), "generator_real": bool(getattr(gen, "real", False)),
+                                       "style": a.style, "sequential_gpu": a.sequential_gpu, "root": a.root})
+    ident = srv.studio_app.identity  # type: ignore[attr-defined]
+    print(f"실행본: SHA {ident['code_sha'][:7] or '미확인'}{' (변경 있음)' if ident['tree_dirty_at_start'] else ''}  모듈 {ident['module_path']}  시작 {ident['started_at']}")
     print(f"http://127.0.0.1:{a.port}  (끝내기: Ctrl+C)  LLM: {getattr(provider, 'name', '연결 안 됨')}  이미지: {getattr(gen, 'name', '없음')}{'' if gen is None else (' (실제)' if getattr(gen, 'real', False) else ' (가짜)')}  폴더: {a.root}")
     try:
         srv.serve_forever()
@@ -407,7 +456,12 @@ PAGE_CSS = """
 .m.st button{font:inherit;padding:2px 10px;border:1px solid var(--line,#E2E7E7);border-radius:8px;background:#fff;cursor:pointer}
 .jl{margin-top:10px;font-size:.85em;color:var(--sub,#596674)}.jl div{overflow-wrap:anywhere}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,"Malgun Gothic","Apple SD Gothic Neo",sans-serif}
-main{display:flex;flex-direction:column;height:calc(100dvh - var(--psw,0px));max-width:880px;margin:0 auto;padding:0 16px}
+.shell{display:flex;height:calc(100dvh - var(--psw,0px))}
+#side{width:230px;flex:none;border-right:1px solid var(--line);background:var(--panel);padding:12px;overflow:auto;display:flex;flex-direction:column;gap:8px}#side h2{font-size:13px;color:var(--sub);margin:10px 0 0;font-weight:600}#side select,#side button{width:100%;text-align:left;max-width:none}
+#side button{font:inherit;font-size:14px;min-height:40px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:#fff;cursor:pointer}.shell.closed #side{display:none}
+#sb{font:inherit;width:40px;height:40px;border:1px solid var(--line);border-radius:10px;background:#fff;cursor:pointer;padding:0}
+@media(max-width:760px){#side{position:fixed;z-index:30;top:var(--psw,0px);bottom:0;left:0;width:min(280px,86vw);box-shadow:4px 0 24px rgba(0,0,0,.2)}}
+main{display:flex;flex-direction:column;flex:1;min-width:0;height:100%;max-width:880px;margin:0 auto;padding:0 16px}
 .bar{display:flex;align-items:center;gap:8px;padding:12px 0 8px}.bar h1{font-size:18px;margin:0;flex:1}
 #log{flex:1;overflow:auto;padding:8px 2px 16px;display:flex;flex-direction:column;gap:12px;min-height:200px}
 .empty{margin:auto;text-align:center;color:var(--sub);max-width:46ch}.empty b{display:block;font-size:22px;color:var(--ink);margin-bottom:6px}.empty p{margin:0 0 12px}.empty small{display:block;margin-top:12px;font-size:13px}
@@ -431,12 +485,15 @@ form button{min-width:84px}
 
 PAGE = """<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ConT Studio</title><style>""" + VIEWER_CSS + PAGE_CSS + """</style></head><body>
+<div class="shell"><aside id="side" aria-label="목록"><h2>프로젝트</h2><select id="pj" aria-label="프로젝트"></select><button type="button" id="np">새 프로젝트</button>
+<h2>검토 지점</h2><button type="button" id="pb">FLUX 검토 지점 <span id="pn"></span></button>
+<h2>결과</h2><button type="button" id="gb">결과 모음 <span id="gn"></span></button><button type="button" id="ib">실행 정보</button></aside>
 <main>
-<div class="bar"><h1>대화</h1><select id="pj" aria-label="프로젝트"></select><button type="button" id="np">새 프로젝트</button><button type="button" id="pb">검토 지점 <span id="pn"></span></button><button type="button" id="gb">결과 모음 <span id="gn"></span></button><button type="button" id="ib">실행 정보</button></div>
+<div class="bar"><button type="button" id="sb" aria-controls="side" aria-expanded="true" aria-label="왼쪽 목록 접기·펼치기">☰</button><h1>대화</h1></div>
 <div id="brn" class="m a st" hidden></div>
 <div id="log" role="log" aria-live="polite"></div>
 <form id="f"><textarea id="t" rows="1" maxlength="600" placeholder="무엇이든 말씀해 보세요" aria-label="말 입력"></textarea><button id="b" class="pri" type="submit">보내기</button></form>
-</main>
+</main></div>
 <div class="ov" id="gal" role="dialog" aria-modal="true" aria-labelledby="galt" hidden><div class="box"><header><h2 id="galt">결과 모음</h2><button type="button" id="galx" aria-label="닫기">닫기</button></header>
  <div class="gal" id="galg"></div><div class="vtools"><span id="galn" class="badge"></span><span class="sp"></span><button type="button" id="galm">더 보기</button></div></div></div>
 <div class="ov" id="pts" role="dialog" aria-modal="true" aria-labelledby="ptst" hidden><div class="box" style="width:min(640px,100%)"><header><h2 id="ptst">검토 지점</h2><button type="button" id="ptsx" aria-label="닫기">닫기</button></header>
@@ -453,11 +510,11 @@ const R=ConT.result,num=R.num,badge=R.badge,sbadge=R.sbadge;
 const item=r=>Object.assign(R.item(r),{open:r.kind==="scene"||r.kind==="structure"?"/physics?result="+encodeURIComponent(r.id)+(r.project?"&project="+encodeURIComponent(r.project):""):null});     // 같은 결과 ID를 Physics에서 연다
 function near(){return log.scrollHeight-log.scrollTop-log.clientHeight<80}
 function add(cls,txt){const d=document.createElement("div");d.className="m "+cls;d.textContent=txt;log.appendChild(d);return d}
-const EXAMPLES=[["관 단면","가운데가 좁은 관을 단면으로 보여줘."],["컵 단면","컵을 단면으로 보여줘. 높이 90mm, 지름 80mm."],["보 단면","양 끝이 받쳐진 강재 보를 단면으로 보여줘."]];
-function emptyState(){const d=document.createElement("div");d.className="empty";const h=document.createElement("b");h.textContent="무엇을 만들어 볼까요?";d.appendChild(h);
- const p=document.createElement("p");p.textContent="말로 구조를 만들고 고치면, 결과가 카드로 쌓이고 저장됩니다. 아래 예시를 누르면 입력칸에 채워지고, 보내기를 눌러야 실행됩니다.";d.appendChild(p);
+const EXAMPLES=[["열 전달 설명","뜨거운 컵이 식는 이유를 쉽게 설명해줘."],["관 단면","가운데가 좁은 관을 단면으로 보여줘."],["컵 단면","컵을 단면으로 보여줘. 높이 90mm, 지름 80mm."],["보 단면","양 끝이 받쳐진 강재 보를 단면으로 보여줘."]];
+function emptyState(){const d=document.createElement("div");d.className="empty";const h=document.createElement("b");h.textContent="무엇을 함께 살펴볼까요?";d.appendChild(h);
+ const p=document.createElement("p");p.textContent="궁금한 것을 말하거나, 보고 싶은 그림·구조를 요청해 보세요. 예시를 누르면 입력칸에 채워지고, 보내기를 눌러야 실행됩니다.";d.appendChild(p);
  const w=document.createElement("div");w.className="ex";for(const [k,t] of EXAMPLES){const b=document.createElement("button");b.type="button";b.textContent=k;b.title=t;b.onclick=()=>{const i=$("t");i.value=t;i.focus()};w.appendChild(b)}d.appendChild(w);
- const n=document.createElement("small");n.textContent="지금은 컵·관·보의 2D 단면과 보 처짐 계산만 됩니다. 3D 회전·재생은 이 결과에 연결되어 있지 않습니다.";d.appendChild(n);return d}
+ return d}
 function verState(r,list){if(!r.target_id)return"";const newer=list.some(x=>x.kind==="structure"&&x.target_id===r.target_id&&x.version>r.version);
  if(newer)return'<span class="vs old">이전 버전 · 더 새 version이 있음</span>';return r.version>1?'<span class="vs">최신 version</span>':""}
 function card(r,list){const sc=r.kind==="scene",st=r.kind==="structure",b=document.createElement("button");b.type="button";b.className="rc";b.setAttribute("aria-label",(st?"구조 단면 ":sc?"장면 ":"이미지 ")+num(r.id)+" 크게 보기");
@@ -491,11 +548,14 @@ function paint(s){const keep=near(),top=log.scrollTop;log.textContent="";total=s
   +(rec.length?'<div class="jl"><b>최근 작업</b>'+rec.map(j=>'<div>'+esc(j.job_id+" · "+j.status+(j.error?" · "+j.error:"")+(j.notes&&j.notes.length?" · "+j.notes.join(" / "):""))+'</div>').join("")+'</div>':"")
   +((s.jobs||{}).persist_error?'<div class="jl">작업 기록 저장 실패: '+esc(s.jobs.persist_error)+'</div>':"");
  if(act.length&&!poll)poll=setInterval(load,1000);if(!act.length&&poll){clearInterval(poll);poll=null}}
+try{const sy=new URLSearchParams(location.search).get("say");if(sy){$("t").value=sy.slice(0,400)}}catch(e){}
 async function load(){try{paint(await (await fetch(U("/api/state"))).json())}catch(e){}}
 function rid(){const a=new Uint8Array(12);crypto.getRandomValues(a);return"req-"+Array.from(a,x=>x.toString(16).padStart(2,"0")).join("")}
 async function post(body,tries){for(let i=0;i<tries;i++){try{return await fetch("/api/turn",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(Object.assign({project:PJ},body))})}catch(e){await new Promise(r=>setTimeout(r,800))}}return null}
 async function cancel(id){try{paint((await (await fetch("/api/job/"+id+"/cancel",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"})).json()))}catch(e){}}
 let SEEN={};
+(function(){const sh=document.querySelector(".shell"),sb=$("sb");let closed=innerWidth<=760;try{const v=localStorage.getItem("cont.side");if(v!==null)closed=v==="0"}catch(e){}
+ function set(c){closed=c;sh.classList.toggle("closed",c);sb.setAttribute("aria-expanded",String(!c));try{localStorage.setItem("cont.side",c?"0":"1")}catch(e){}}set(closed);sb.onclick=()=>set(!closed)})();
 async function send(over,extra){if(busy)return;const v=(over||$("t").value).trim();if(!v)return;busy=true;
  const id=rid();pending=true;
  try{const r=await post(Object.assign({text:v,request_id:id,seen:SEEN},extra||{}),3);                         // 응답을 잃으면 같은 요청 ID로 다시 보내므로 두 번 만들어지지 않는다

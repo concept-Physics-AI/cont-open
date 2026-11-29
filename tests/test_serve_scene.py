@@ -249,3 +249,11 @@ def test_question_answer_clarify_and_unsupported_are_served_and_clarification_is
     st, j = call(srv, "POST", "/api/turn", {"text": "위쪽"})
     assert j["turn"]["kind"] == "done" and j["state"]["clarification"] is None and ss.spec.part("die.dielectric").part.z1 == 1.5
     assert [t["kind"] for t in call(srv, "GET", "/api/state")[1]["turns"]] == ["answered", "unsupported", "clarify", "done"]
+
+
+def test_back_to_back_requests_are_never_refused_as_busy(tmp_path, stop):
+    """응답을 받자마자 다음 요청을 보내도 '이전 요청 처리 중'(409)으로 거절되지 않는다. 응답은 잠금을 푼 뒤에 나간다."""
+    ss, srv = serve(tmp_path, None)
+    stop(srv)
+    codes = [call(srv, "POST", "/api/turn", {"text": "  "})[0] for _ in range(60)]
+    assert codes == [400] * 60

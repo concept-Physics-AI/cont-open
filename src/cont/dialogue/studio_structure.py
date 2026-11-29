@@ -39,7 +39,7 @@ STRUCT_RULE = (
     "수정: {\"structure\":{\"op\":\"modify\",\"kind\":\"pipe\",\"target\":\"target.pipe.001\",\"changes\":{\"throat_radius\":8}}} — 상대적으로 말하면(더 좁혀줘 등) 'scale':{\"throat_radius\":0.8}처럼 곱할 비율을 쓴다. "
     "계산: {\"structure\":{\"op\":\"calculate\",\"kind\":\"beam\",\"target\":\"target.beam.001\",\"conditions\":{\"load_n\":1000,\"youngs_modulus_mpa\":200000}}} — 재질 이름만 말하면(대화 앞부분에서 말한 재질 포함, 예: 강재) conditions에 탄성계수 숫자를 쓰지 말고 'material':'steel'(steel·aluminum·copper)만 쓴다. 하중은 사용자가 말한 N 값만 쓴다. "
     "kind는 cup·pipe·beam, 길이는 mm다. target에는 능력 표 아래 '현재 구조 대상'의 ID를 쓰고, '아까 만든 것'은 'latest'를 쓴다. 사용자가 대상을 말하지 않았고 같은 종류가 둘 이상이면 target을 비운다. "
-    "말 매핑: 관의 radius는 관 전체(바깥쪽 몸체) 반지름이고, '가운데·좁은 곳·수축부 반지름'은 throat_radius다. '관 하나 더·또 만들어줘'는 새 대상을 만드는 create다(기존 관을 고치는 modify가 아니다). 허용 매개변수: cup(height,outer_d,wall,base,fill) pipe(length,radius,wall,throat_radius,throat_center,throat_length,taper_length) beam(length,width,depth,load_at,load_n). "
+    "말 매핑: 관의 radius는 수축부 밖 몸체 부분의 안쪽 반지름(내경의 절반, PipeSpec.radius)이고, '가운데·좁은 곳·수축부 반지름'은 throat_radius다. '관 하나 더·또 만들어줘'는 새 대상을 만드는 create다(기존 관을 고치는 modify가 아니다). 허용 매개변수: cup(height,outer_d,wall,base,fill) pipe(length,radius,wall,throat_radius,throat_center,throat_length,taper_length) beam(length,width,depth,load_at,load_n). "
     "사용자가 문장에서 말한 수치만 params·changes·conditions에 넣고, 말하지 않은 치수는 넣지 않는다(기본값은 코드가 정한다). 예: 치수를 말하지 않은 관 만들기는 \"params\":{}. 인사·일반 설명·'왜 그래' 같은 질문, 그림(이미지)을 만들어 달라는 요청, 관 압력·컵 냉각 수치 계산 요청에는 이 JSON을 쓰지 않는다(지원하지 않는 계산은 지원하지 않는다고 답한다). ")
 
 
@@ -183,7 +183,7 @@ def material_modulus(name: str, config_dir: Path | None = None) -> tuple[float, 
 
 
 # --- 숫자 근거: 사용자가 한 말에서 (항목·값·단위·구절)을 뽑아 LLM이 낸 값과 항목별로 맞춘다 ---------------------------------
-_QTY = re.compile(r"(\d[\d,]*(?:\.\d+)?)\s*(mm|cm|kN|MPa|GPa|N|m(?![a-zA-Z])|%|퍼센트)?")
+_QTY = re.compile(r"(?<![\w.])([-−]?\d[\d,]*(?:\.\d+)?)\s*(mm|cm|kN|MPa|GPa|N|m(?![a-zA-Z])|%|퍼센트)?")
 _TARGET_REF = re.compile(r"(?:관|컵|보)\s*\d+|\d+\s*(?:번째|번|개|호)")          # '관 1', '2번'은 대상 번호이지 치수가 아니다
 _CLAUSE = re.compile(r"[,，;·\n]|그리고|하고|이고|이며|이랑|인데|고\s")
 # 단위 → (물리량, SI에 가까운 기준 단위로의 환산: 길이 mm, 힘 N, 압력 MPa, 비율 1)
@@ -220,7 +220,7 @@ def quantities(text: str) -> list[dict[str, Any]]:
                     taken.append((m.start(), m.end(), k))
         for m in _QTY.finditer(part):
             try:
-                val = float(m.group(1).replace(",", ""))
+                val = float(m.group(1).replace(",", "").replace("−", "-"))
             except ValueError:
                 continue
             unit = m.group(2)
@@ -230,6 +230,18 @@ def quantities(text: str) -> list[dict[str, Any]]:
             key = min(cands)[2] if cands else None                      # 단위 종류가 맞는 항목 말 중 가장 가까운 것(같으면 앞의 것)
             qty, f = _UNITS[unit] if unit else (None, 1.0)
             out.append({"value": val, "unit": unit, "quantity": qty, "factor": f, "item": key, "phrase": part.strip()[:60]})
+    return out
+
+
+def stored_inputs(spec: "CupSpec | PipeSpec | BeamSpec") -> dict[str, dict[str, Any]]:
+    """계산에 다시 쓸 수 있는, 이 구조에 이미 저장된 입력. 사용자가 말한 것(user_stated)으로 기록된 보 하중 항목만 인정한다.
+    기본 가정값(출처 없음)이나 제안 수락 값은 사용자 입력으로 승격하지 않는다."""
+    if spec.kind != "beam":
+        return {}
+    src, cur, out = dict(spec.input_sources or {}), spec_params(spec), {}
+    for k in ("load_n", "load_at"):
+        if src.get(k) == "user_stated" and cur.get(k) is not None:
+            out[k] = {"item": k, "label": LABELS.get(k, k), "value": cur[k], "unit": "N" if k == "load_n" else "mm", "phrase": "", "link": "stored_input"}
     return out
 
 
