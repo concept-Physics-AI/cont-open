@@ -102,7 +102,8 @@ def _capability_text(generator: Any | None = None) -> str:
 
 IMAGE_RULE = (" 사용자가 그림·이미지를 만들어 달라고 명확히 요청했고 능력 표에서 '이미지 만들기'가 '연결됨'이나 '가짜'일 때만, 다른 글 없이 JSON 한 개 "
               "{\"make_image\":{\"prompt\":\"만들 그림을 영어 한두 문장으로 묘사\"}}만 출력한다. 요청하지 않았거나 '연결 전'이면 이 JSON을 쓰지 않는다. "
-              "그림 묘사에 물리 수치(온도·응력 등)를 넣지 않는다.")
+              "그림 묘사에 물리 수치(온도·응력 등)를 넣지 않는다. "
+              "만든 그림의 픽셀은 볼 수 없다. 그림에 대해 물으면 만들 때 쓴 묘사(이력의 '요청 묘사')만 말하고, 거기 없는 모습은 지어내지 않으며 직접 확인할 수 없다고 밝힌다.")
 
 
 def parse_image_request(raw: str) -> str | None:
@@ -172,7 +173,8 @@ class StudioSession:
 
     # --- 대화 ---
     def _messages(self, text: str) -> list[Any]:
-        history = [(t.text, t.reply) for t in self.turns if t.kind in ("chat", "image")]          # 거절된 턴은 문맥에 넣지 않는다
+        history = [(t.text, t.reply + (f"\n(요청 묘사: {t.data['image'].get('prompt', '')})" if t.kind == "image" else ""))
+                   for t in self.turns if t.kind in ("chat", "image")]                                      # 거절된 턴은 문맥에 넣지 않는다
         return build_messages(SYSTEM_PROMPT + (IMAGE_RULE if self.generator is not None else ""), _capability_text(self.generator), history, text, self.limits)
 
     def _end(self, t: StudioTurn) -> StudioTurn:

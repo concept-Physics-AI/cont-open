@@ -331,7 +331,9 @@ def test_second_image_gets_the_next_number_and_image_reply_is_in_the_following_c
     s = sc.StudioSession(p, root=tmp_path, generator=get_generator("fake"))
     s.turn("그려줘")
     s.turn("방금 그림 설명해줘")
-    assert ("assistant", s.turns[0].reply) in texts(p.seen[1])                                 # 이미지 턴의 코드 답이 문맥에 들어간다
+    ctx = texts(p.seen[1])
+    assert any(r == "assistant" and c.startswith(s.turns[0].reply) and "요청 묘사:" in c for r, c in ctx)   # 이미지 턴의 코드 답과 만들 때 쓴 묘사가 문맥에 들어간다
+    assert "픽셀은 볼 수 없다" in ctx[0][1]                                                      # 그림 내용을 지어내지 않게 하는 규칙
     p.replies.append(IMG)
     assert s.turn("또 그려줘").data["image"]["id"].startswith("img-002-")
 
