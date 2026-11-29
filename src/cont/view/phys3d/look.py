@@ -9,10 +9,10 @@ LOOKS: dict[str, dict[str, object]] = {
     "brushed_metal": {"label": "브러시드 금속", "base": [0.62, 0.64, 0.67], "metal": 0.9, "rough": 0.38, "pattern": 1, "words": ("브러시", "브러쉬", "헤어라인", "결 있는 금속")},
     "machined_metal": {"label": "가공면 금속", "base": [0.70, 0.72, 0.75], "metal": 0.92, "rough": 0.26, "pattern": 2, "words": ("가공면", "절삭", "가공한 금속", "밀링")},
     "painted_metal": {"label": "도장 금속", "base": [0.76, 0.20, 0.16], "metal": 0.25, "rough": 0.16, "pattern": 3, "words": ("도장", "페인트", "칠한", "코팅")},
-    "plastic": {"label": "플라스틱", "base": [0.88, 0.88, 0.84], "metal": 0.0, "rough": 0.5, "pattern": 0, "words": ("플라스틱", "수지")},
+    "plastic": {"label": "플라스틱", "base": [0.58, 0.58, 0.55], "metal": 0.0, "rough": 0.5, "pattern": 0, "words": ("플라스틱", "수지")},
     "rubber": {"label": "고무", "base": [0.10, 0.10, 0.11], "metal": 0.0, "rough": 0.95, "pattern": 3, "words": ("고무",)},
-    "glass": {"label": "유리(반사 표현)", "base": [0.72, 0.84, 0.88], "metal": 0.05, "rough": 0.04, "pattern": 0, "words": ("유리",)},
-    "ceramic": {"label": "세라믹", "base": [0.94, 0.94, 0.91], "metal": 0.0, "rough": 0.2, "pattern": 0, "words": ("세라믹", "도자기")},
+    "glass": {"label": "유리(반사 표현)", "base": [0.45, 0.60, 0.66], "metal": 0.05, "rough": 0.04, "pattern": 0, "words": ("유리",)},
+    "ceramic": {"label": "세라믹", "base": [0.68, 0.68, 0.65], "metal": 0.0, "rough": 0.2, "pattern": 0, "words": ("세라믹", "도자기")},
 }
 LIGHTS: dict[str, dict[str, object]] = {
     "studio": {"label": "스튜디오", "dir": [-0.5, 0.85, 0.55], "tint": [1.0, 1.0, 1.0], "exposure": 1.0, "words": ("스튜디오", "기본 조명")},

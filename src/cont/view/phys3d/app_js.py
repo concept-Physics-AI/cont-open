@@ -189,8 +189,8 @@ async function restoreSession(id){try{const r=await fetch('/api/session?id='+enc
 function holesQ(h){return h.map(x=>x.d+':'+x.x+':'+x.y).join(',')}
 function geomQS(h,f){const q=P.heat;return new URLSearchParams({kind:'plate',lx:q.lx,ly:q.ly,thickness:q.thickness,holes:holesQ(h),features:JSON.stringify(f||[])})}
 const VIEWSET={look:'default',dmode:'analysis',light:'studio'};
-function applyLookSet(v){Object.assign(VIEWSET,v||{});const L=window.LOOKS;if(!L||!V1)return;V1.setLook(L.looks[VIEWSET.look]||L.looks.default);V1.setLight(L.lights[VIEWSET.light]||L.lights.studio);V1.setDisplay(VIEWSET.dmode);
- for(const[id,k]of[['lookSel','look'],['dmodeSel','dmode'],['lightSel','light']]){const e=$(id);if(e)e.value=VIEWSET[k]}if(V2){V2.setLook(L.looks[VIEWSET.look]||L.looks.default);V2.setLight(L.lights[VIEWSET.light]||L.lights.studio);V2.setDisplay(VIEWSET.dmode)}}
+function applyLookSet(v){Object.assign(VIEWSET,v||{});const L=window.LOOKS;if(!L||!V1)return;V1.setLook(Object.assign({id:VIEWSET.look},L.looks[VIEWSET.look]||L.looks.default));V1.setLight(L.lights[VIEWSET.light]||L.lights.studio);V1.setDisplay(VIEWSET.dmode);
+ for(const[id,k]of[['lookSel','look'],['dmodeSel','dmode'],['lightSel','light']]){const e=$(id);if(e)e.value=VIEWSET[k]}if(V2){V2.setLook(Object.assign({id:VIEWSET.look},L.looks[VIEWSET.look]||L.looks.default));V2.setLight(L.lights[VIEWSET.light]||L.lights.studio);V2.setDisplay(VIEWSET.dmode)}}
 function initLookUi(){window.LOOKS=JSON.parse($('looks').textContent);const L=window.LOOKS;for(const[id,t,k]of[['lookSel','looks','look'],['dmodeSel','displays','dmode'],['lightSel','lights','light']]){const e=$(id);e.innerHTML=Object.entries(L[t]).map(([n,v])=>'<option value="'+n+'">'+v.label+'</option>').join('');e.onchange=()=>{applyLookSet({[k]:e.value});saveSession()}}applyLookSet()}
 const JOB={seq:0,cur:null,where:null};
 function whereTxt(w){return !w?'알 수 없음':w.where==='local'?'이 PC':'원격 CAD 계산 환경('+(w.host||'?')+')'}

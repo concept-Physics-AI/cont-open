@@ -48,7 +48,7 @@ void main(){
   float h=step(0.5,fract((q.x+q.y+q.z)/6.0));c*=0.94+0.06*h;
   vec3 Nc=normalize(u_clip.xyz);float nl=max(dot(Nc,normalize(u_light)),0.0)*0.12+0.9;gl_FragColor=vec4(c*nl,1.0);return;}
  vec3 b=base(m);float metal=m<0.5?0.85:(m<1.5?0.6:0.15);float rough=m<0.5?0.32:0.45;
- if(m<0.5){b=u_lbase;metal=u_look.x;rough=u_look.y;float pt=u_look.z;
+ if(m<0.5||(m>2.5&&u_look.w<0.5)){b=u_lbase;metal=u_look.x;rough=u_look.y;float pt=u_look.z;
   if(pt>0.5&&pt<1.5){float s=fract(sin(floor(v_wp.z*6.0)*12.9898)*43758.5453);b*=0.93+0.14*s;rough=clamp(rough+0.12*s,0.0,1.0);}
   else if(pt>1.5&&pt<2.5){b*=0.96+0.04*sin(length(v_wp.xz)*9.0);}
   else if(pt>2.5){float n=fract(sin(dot(floor(v_wp.xz*3.0),vec2(12.9898,78.233)))*43758.5453);b*=0.985+0.03*n;}}
@@ -92,7 +92,7 @@ class Viewer{
   this.U={};for(const n of['u_vp','u_pass','u_outline','u_light','u_floor','u_jit','u_cmap','u_fld','u_fmode','u_fdom','u_cam','u_clip','u_clipon','u_selpart','u_selcol','u_alpha','u_ghost','u_target','u_lbase','u_look','u_dmode','u_exp','u_ltint'])this.U[n]=gl.getUniformLocation(this.prog,n);
   this.cmapTex=gl.createTexture();this.fldTex=gl.createTexture();this.setRamp('viridis');this.setField(new Uint8Array([0]),1,1,false);
   this.meshes=[];this.ghost=null;this.cam={az:-0.62,el:0.42,dist:900,t:[200,0,0],fov:0.62};this.light=norm([-0.5,0.85,0.55]);
-  this.look={base:[0.16,0.27,0.43],metal:0.85,rough:0.32,pattern:0};this.dmode=1;this.exposure=1;this.tint=[1,1,1];this.floorY=0;this.fmode=0;this.fdom=[0,0,1,1];this.clip={on:false,axis:0,pos:0,flip:false};this.selPart=-1;this.shadow=true;this.edges=true;this.hov=null;
+  this.look={base:[0.16,0.27,0.43],metal:0.85,rough:0.32,pattern:0,def:1};this.dmode=1;this.exposure=1;this.tint=[1,1,1];this.floorY=0;this.fmode=0;this.fdom=[0,0,1,1];this.clip={on:false,axis:0,pos:0,flip:false};this.selPart=-1;this.shadow=true;this.edges=true;this.hov=null;
   this.frames=0;this.dirty=true;this.ft=[];this.bind();this.loop()}
  link(vs,fs){const gl=this.gl,mk=(t,s)=>{const sh=gl.createShader(t);gl.shaderSource(sh,s);gl.compileShader(sh);if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(sh));return sh};
   const p=gl.createProgram();gl.attachShader(p,mk(gl.VERTEX_SHADER,vs));gl.attachShader(p,mk(gl.FRAGMENT_SHADER,fs));gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(p));return p}
@@ -105,7 +105,7 @@ class Viewer{
    edge:m.edges.length?{n:m.edges.length/4,pos:mk(this.edgeArr(m.edges,0)),misc:mk(this.edgeArr(m.edges,1))}:null}}
  edgeArr(e,which){const n=e.length/8,o=[];for(let i=0;i<n;i++){const p=e.subarray(8*i,8*i+8);if(which===0)o.push(p[0],p[1],p[2],p[4],p[5],p[6]);else o.push(p[3],0,0,0,p[7],0,0,0)}return new Float32Array(o)}
  setMeshes(list){this.meshes=list.map(m=>this.upload(m));this.pickList=list;this.dirty=true}
- setLook(l){this.look={base:l.base,metal:l.metal,rough:l.rough,pattern:l.pattern};this.dirty=true}
+ setLook(l){this.look={base:l.base,metal:l.metal,rough:l.rough,pattern:l.pattern,def:l.id==='default'?1:0};this.dirty=true}
  setLight(l){this.light=norm(l.dir);this.tint=l.tint;this.exposure=l.exposure;this.dirty=true}
  setDisplay(d){this.dmode=d==='real'?0:(d==='overlay'?2:1);this.dirty=true}
  setGhost(m,color,alpha){this.ghost=m?{g:this.upload(m),color,alpha}:null;this.dirty=true}
@@ -119,7 +119,7 @@ class Viewer{
   gl.useProgram(this.prog);const VP=this.vp(),e=this.eye(),U=this.U;gl.uniformMatrix4fv(U.u_vp,false,VP);gl.uniform3fv(U.u_cam,e);gl.uniform3fv(U.u_light,this.light);gl.uniform1f(U.u_floor,this.floorY);
   const cp=this.clipPlane();gl.uniform4fv(U.u_clip,cp);gl.uniform1f(U.u_clipon,this.clip.on?1:0);gl.uniform1f(U.u_fmode,this.fmode);gl.uniform4fv(U.u_fdom,this.fdom);
   gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,this.cmapTex);gl.uniform1i(U.u_cmap,0);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,this.fldTex);gl.uniform1i(U.u_fld,1);
-  gl.uniform3fv(U.u_lbase,this.look.base);gl.uniform4fv(U.u_look,[this.look.metal,this.look.rough,this.look.pattern,0]);gl.uniform1f(U.u_dmode,this.dmode);gl.uniform1f(U.u_exp,this.exposure);gl.uniform3fv(U.u_ltint,this.tint);gl.uniform1f(U.u_selpart,this.selPart);gl.uniform3fv(U.u_selcol,[1.0,0.55,0.1]);gl.uniform1f(U.u_alpha,1);
+  gl.uniform3fv(U.u_lbase,this.look.base);gl.uniform4fv(U.u_look,[this.look.metal,this.look.rough,this.look.pattern,this.look.def]);gl.uniform1f(U.u_dmode,this.dmode);gl.uniform1f(U.u_exp,this.exposure);gl.uniform3fv(U.u_ltint,this.tint);gl.uniform1f(U.u_selpart,this.selPart);gl.uniform3fv(U.u_selcol,[1.0,0.55,0.1]);gl.uniform1f(U.u_alpha,1);
   gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.disable(gl.CULL_FACE);gl.disable(gl.BLEND);
   const bb=this.bb||[0,0,0,1,1,1],span=Math.max(bb[3]-bb[0],bb[5]-bb[2],bb[4]-bb[1]);
   // 바닥(옅은 원형 페이드)
