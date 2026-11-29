@@ -25,6 +25,16 @@ def _params(q: dict[str, list[str]]) -> dict[str, object]:
     return out
 
 
+def _holes(qs: dict[str, list[str]]) -> list[dict[str, float]]:
+    """쿼리 `holes=d:x:y,d:x:y` 를 구멍 목록으로 읽는다(잘못된 값은 ValueError)."""
+    raw = (qs.get("holes") or [""])[0]
+    out = []
+    for part in [x for x in raw.split(",") if x]:
+        d, x, y = (float(v) for v in part.split(":"))
+        out.append({"d": d, "x": x, "y": y})
+    return out
+
+
 def make_server(port: int = 8801, build: str = "", provider=None) -> ThreadingHTTPServer:
     from cont.runtime_identity import capture, public_view
     ident = capture({"port": port, "build": build or "물리 검토 화면(독립 실행)", "scope": "phys3d-review"})
@@ -65,6 +75,17 @@ def make_server(port: int = 8801, build: str = "", provider=None) -> ThreadingHT
                         return self._json(200, out)
                 except (data.ViewerDataError, ValueError) as e:
                     return self._json(400, {"error": str(e)})
+            if u.path == "/api/cad/mesh":
+                try:
+                    from cont.view.phys3d import cad
+                    q = _params(parse_qs(u.query))
+                    kind = "beam" if q.get("kind") == "beam" else "plate"
+                    dims = ({k: q.get(k, d) for k, d in (("length", 400.0), ("width", 20.0), ("depth", 30.0))} if kind == "beam"
+                            else {k: q.get(k, d) for k, d in (("lx", 100.0), ("ly", 60.0), ("thickness", 10.0))})
+                    m = cad.build(kind, dims, _holes(parse_qs(u.query)) if kind == "plate" else None)
+                    return self._json(200, cad.tessellate(m))
+                except (cad.CadError, ValueError, KeyError) as e:
+                    return self._json(400, {"error": str(e)})
             if u.path == "/api/cad/step":
                 try:
                     import tempfile
@@ -73,8 +94,8 @@ def make_server(port: int = 8801, build: str = "", provider=None) -> ThreadingHT
                     kind = "beam" if q.get("kind") == "beam" else "plate"
                     dims = ({k: q.get(k, d) for k, d in (("length", 400.0), ("width", 20.0), ("depth", 30.0))} if kind == "beam"
                             else {k: q.get(k, d) for k, d in (("lx", 100.0), ("ly", 60.0), ("thickness", 10.0))})
-                    hole = {"d": q["hole_d"], "x": q.get("hole_x", dims.get("lx", 0) / 2), "z": q.get("hole_z", dims.get("ly", 0) / 2)} if "hole_d" in q else None
-                    m = cad.build(kind, dims, hole)
+                    holes = _holes(parse_qs(u.query))
+                    m = cad.build(kind, dims, holes if kind == "plate" else None)
                     with tempfile.TemporaryDirectory() as td:
                         pth = cad.export_step(m, td + "/part.step")
                         body = pth.read_bytes()

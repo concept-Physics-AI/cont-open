@@ -53,7 +53,7 @@ def test_units_converted_and_range_checked():
     r = chat.handle("하중을 2kN으로", BEAM)
     assert r["params"]["load_n"] == 2000
     huge = chat.handle("하중을 999999N으로", BEAM)
-    assert huge["ok"] and "작은 변형 가정" in huge["reply"] and "신뢰할 수 없습니다" in huge["evidence"]["check"]
+    assert huge["ok"] and "작은 변형 가정" in huge["reply"] and "임시 경고 기준" in huge["evidence"]["check"]
     bad = chat.handle("하중을 -5N으로", BEAM)
     assert bad["ok"] is False and "범위" in bad["reply"]
     bad = chat.handle("길이를 10m로", BEAM)
@@ -92,27 +92,63 @@ def test_llm_garbage_falls_back_to_rules():
         def complete(self, messages, **o):
             return SimpleNamespace(text="네 알겠습니다")
     r = chat.handle("하중을 100N으로", BEAM, G())
-    assert r["engine"]["mode"] == "rules" and r["params"]["load_n"] == 100 and "fallback" in r["engine"]
+    assert r["ok"] is False and r["engine"]["failed"] and "대체하지 않았" in r["reply"]
 
 
-def test_hole_is_cad_only_and_not_marked_analyzable():
+def test_hole_is_cad_and_not_marked_analyzable():
     pytest = __import__("pytest")
     if not chat.cad.available():
         pytest.skip("CAD 엔진(OCP) 없음")
     r = chat.handle("판 가운데에 지름 10mm 구멍을 뚫어줘", HEAT)
-    assert r["ok"] and r["hole"]["d"] == 10 and "해석 가능으로 표시하지 않습니다" in r["reply"]
+    assert r["ok"] and r["holes"] == [{"d": 10.0, "x": 50.0, "y": 30.0}] and r["ui"]["geometry_changed"]
     st = r["evidence"]["status"]
     assert st["해석 지원"].startswith("미지원") and st["계산 성공"].startswith("해당 없음") and "CAD 솔리드 유효" in st["형상 생성"]
-    assert "구멍 없는 판 기준" in r["evidence"]["check"]
+    assert "이전 형상" in r["evidence"]["check"]
 
 
 def test_hole_needs_diameter_and_bad_position_rejected():
     r = chat.handle("판에 구멍을 뚫어줘", HEAT)
-    assert r["pending"] == {"op": "hole"} and r["changes"] == []
+    assert r["pending"]["op"] == "hole" and r["changes"] == []
     r2 = chat.handle("12", {**HEAT, "pending": r["pending"]})
-    assert r2["hole"]["d"] == 12
+    assert r2["holes"][0]["d"] == 12
     bad = chat.handle("판에 지름 80mm 구멍", HEAT)
     assert bad["ok"] is False
+
+
+def test_second_hole_asks_position_then_edit_selected_hole_without_reasking():
+    pytest = __import__("pytest")
+    if not chat.cad.available():
+        pytest.skip("CAD 엔진(OCP) 없음")
+    r1 = chat.handle("지름 10mm 구멍 하나 뚫어줘 x 30 y 30", HEAT)
+    assert r1["holes"] == [{"d": 10.0, "x": 30.0, "y": 30.0}]
+    st = {**HEAT, "holes": r1["holes"]}
+    r2 = chat.handle("구멍 하나 더 지름 8mm", st)
+    assert r2["pending"]["need"] == "pos" and r2["pending"]["d"] == 8        # 지름은 다시 묻지 않는다
+    r3 = chat.handle("x 70 y 30", {**st, "pending": r2["pending"]})
+    assert len(r3["holes"]) == 2
+    r4 = chat.handle("1번 구멍 지름을 14mm로", {**HEAT, "holes": r3["holes"]})
+    assert r4["holes"][0]["d"] == 14 and r4["holes"][1]["d"] == 8
+    r5 = chat.handle("지름을 6mm로 바꿔줘", {**HEAT, "holes": r3["holes"]})          # 구멍 2개·선택 없음 → 어느 구멍인지만 묻는다
+    assert r5["pending"]["op"] == "edit_hole" and r5["holes"] == r3["holes"]
+
+
+def test_step_request_returns_matching_reopen_check():
+    pytest = __import__("pytest")
+    if not chat.cad.available():
+        pytest.skip("CAD 엔진(OCP) 없음")
+    r = chat.handle("STEP 파일로 저장해줘", {**HEAT, "holes": [{"d": 10.0, "x": 30.0, "y": 30.0}]})
+    assert r["step"]["ok"] and r["step"]["reopen"]["holes_ok"] and len(r["step"]["sha256"]) == 64
+
+
+def test_real_provider_failure_is_not_replaced_by_rules():
+    class Boom:
+        name, model = "real", "m"
+
+        def complete(self, messages, **o):
+            raise TimeoutError("시간 초과")
+    r = chat.handle("하중을 100N으로", BEAM, Boom())
+    assert r["ok"] is False and r["engine"]["failed"] and "대체하지 않았" in r["reply"] and "params" not in r
+    assert chat.CALL_LOG[-1]["ok"] is False
 
 
 def test_status_separates_shape_support_calc_accuracy_reality():
