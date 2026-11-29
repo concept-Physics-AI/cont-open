@@ -181,9 +181,37 @@ def cup(out: Path) -> dict:
     return res
 
 
+ASK_SAY = ["가운데가 좁은 관을 단면으로 보여줘.", "관 하나 더 보여줘.", "컵을 단면으로 보여줘.", "관 가운데 반지름을 5mm로 바꿔줘."]
+
+
+def ask(out: Path) -> dict:
+    """같은 종류(관)가 둘이고 마지막에 다른 종류(컵)를 만든 뒤, 대상을 말하지 않은 수정 요청을 하면 되묻는지 본다. 관찰한 값만 적는다."""
+    res: dict = {"phase": "ask", "url": URL, "steps": []}
+    with sync_playwright() as p:
+        br = p.chromium.launch()
+        ctx = br.new_context(viewport={"width": 1280, "height": 800})
+        pg = ctx.new_page()
+        pg.goto(URL)
+        pg.wait_for_selector("#t")
+        n = pg.locator("#log .m.a:not(.st)").count()
+        for i, text in enumerate(ASK_SAY):
+            n += 1
+            res["steps"].append({"say": text, "seconds": send(pg, text, n, out / f"a{i + 1}.png")})
+        ctx.close()
+        br.close()
+    st = api("/api/state")
+    res["turn_kinds"] = [t["kind"] for t in st["turns"]]
+    res["replies"] = [t["reply"] for t in st["turns"]]
+    rs = api("/api/results?limit=50")["results"]
+    res["results"] = [{k: r.get(k) for k in ("id", "target_id", "version", "latest", "params")} for r in rs]
+    res["results_total"] = len(rs)
+    (out / "ask.json").write_text(json.dumps(res, ensure_ascii=False, indent=1), encoding="utf-8")
+    return res
+
+
 if __name__ == "__main__":
     ph, out = sys.argv[1], Path(sys.argv[2])
     if len(sys.argv) > 3:
         URL = sys.argv[3]
     out.mkdir(parents=True, exist_ok=True)
-    print(json.dumps({"phase1": phase1, "phase2": phase2, "beam": beam, "cup": cup}[ph](out), ensure_ascii=False, indent=1))
+    print(json.dumps({"phase1": phase1, "phase2": phase2, "beam": beam, "cup": cup, "ask": ask}[ph](out), ensure_ascii=False, indent=1))
