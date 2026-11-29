@@ -10,6 +10,8 @@ import hashlib
 import json
 import os
 import re
+import tempfile
+import threading
 import time
 from pathlib import Path
 from typing import Any
@@ -21,6 +23,34 @@ _ID = re.compile(r"^[a-z0-9-]{8,40}$")
 
 class SessionError(ValueError):
     pass
+
+
+class SessionConflict(SessionError):
+    """다른 창이 먼저 저장해 revision이 달라진 경우. 덮어쓰지 않고 현재 revision을 알려 준다."""
+
+    def __init__(self, current: int, given: int | None):
+        super().__init__(f"다른 창에서 이 세션을 먼저 저장했습니다(저장된 revision {current}, 이 창 {given}). 덮어쓰지 않았습니다. 최신 세션을 다시 불러온 뒤 이어서 작업해 주세요.")
+        self.current = current
+        self.given = given
+
+
+_LOCKS: dict[str, threading.Lock] = {}
+_LOCKS_GUARD = threading.Lock()
+
+
+def _lock(sid: str) -> threading.Lock:
+    with _LOCKS_GUARD:
+        return _LOCKS.setdefault(sid, threading.Lock())
+
+
+def _current_revision(p: Path) -> int | None:
+    """저장된 파일의 revision. 파일이 없으면 None, revision 기록이 없는 이전 형식은 0."""
+    if not p.exists():
+        return None
+    try:
+        return int(json.loads(p.read_text(encoding="utf-8")).get("revision") or 0)
+    except (json.JSONDecodeError, ValueError, OSError):
+        raise SessionError("저장 파일이 손상되어 덮어쓰지 않습니다")
 
 
 def data_dir() -> Path:
@@ -39,22 +69,38 @@ def new_id(seed: str = "") -> str:
     return hashlib.sha256(f"{time.time_ns()}{seed}{os.getpid()}".encode()).hexdigest()[:16]
 
 
-def save(state: dict[str, Any], sid: str | None = None) -> dict[str, Any]:
+def save(state: dict[str, Any], sid: str | None = None, base_revision: int | None = None) -> dict[str, Any]:
+    """세션을 저장한다. 이미 있는 세션은 base_revision이 저장된 revision과 같을 때만 갱신한다(창마다 임시 파일을 따로 쓴다)."""
     if not isinstance(state, dict) or state.get("kind") not in ("beam", "heat"):
         raise SessionError("저장할 상태에 kind(beam|heat)가 필요합니다")
     sid = sid or new_id()
     st_rec = shape_record(state)
     if st_rec:
         state["shape_record"] = st_rec                   # 저장 시점의 형상 버전·CAD 구현·버전·부피(복원 때 같은 버전으로 다시 만들어졌는지 대조한다)
-    body = {"schema": SCHEMA, "id": sid, "saved_at": time.strftime("%Y-%m-%dT%H:%M:%S"), "state": state}
-    raw = json.dumps(body, ensure_ascii=False)
-    if len(raw.encode()) > MAX_BYTES:
-        raise SessionError("저장 내용이 너무 큽니다")
     p = _path(sid)
-    tmp = p.with_suffix(".tmp")
-    tmp.write_text(raw, encoding="utf-8")
-    tmp.replace(p)                                      # 쓰는 도중 중단돼도 이전 저장을 깨지 않는다
-    return {"id": sid, "bytes": len(raw.encode()), "sha256": hashlib.sha256(raw.encode()).hexdigest()}
+    with _lock(sid):                                    # 같은 프로세스 안 동시 저장: 확인과 쓰기를 한 덩어리로
+        cur = _current_revision(p)
+        if cur is not None and base_revision != cur:
+            raise SessionConflict(cur, base_revision)
+        rev = (cur or 0) + 1
+        body = {"schema": SCHEMA, "id": sid, "revision": rev, "saved_at": time.strftime("%Y-%m-%dT%H:%M:%S"), "state": state}
+        raw = json.dumps(body, ensure_ascii=False)
+        if len(raw.encode()) > MAX_BYTES:
+            raise SessionError("저장 내용이 너무 큽니다")
+        fd, tmp = tempfile.mkstemp(prefix=f".{sid}.", suffix=".tmp", dir=str(p.parent))   # 저장마다 고유한 임시 파일
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                f.write(raw)
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(tmp, p)                          # 쓰는 도중 중단돼도 이전 저장을 깨지 않는다
+        except BaseException:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+            raise
+    return {"id": sid, "revision": rev, "bytes": len(raw.encode()), "sha256": hashlib.sha256(raw.encode()).hexdigest()}
 
 
 def load(sid: str) -> dict[str, Any]:
