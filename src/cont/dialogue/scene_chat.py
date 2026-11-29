@@ -297,7 +297,7 @@ class SceneSession:
                 topic, ref = str(a.get("topic", "")), a.get("ref", "") or ""
                 if isinstance(ref, Mapping):                              # 모델이 상태의 부품 항목을 통째로 넣는 경우: 그 id(없으면 name)를 쓴다. 값 검증은 select가 한다
                     ref = ref.get("id") or ref.get("name") or ""
-                ref = str(ref)
+                ref = str(ref).split(",")[0].strip()                    # "id, 이름, 층"처럼 이어 붙여 넣는 경우 첫 항목(id)만. 값 검증은 select가 한다
                 last = self.state_json()["last_image"]
                 reply = scene_talk.answer(topic, ref, self.spec, self.view, self.selection, self.duration(), last)
                 return self._end(Turn(text, "answered", reply, data={"topic": topic}))

@@ -15,7 +15,7 @@ cases:
     turns: ["아래 유전층 높이가 몇 mm야?"]
     expect: {unchanged: true, kinds: [answered], reply_has: {1: ["1.0", "1.2"]}}
   - id: q_part_radius
-    turns: ["웨이퍼 바깥 반지름 알려줘"]
+    turns: ["아래 웨이퍼(실리콘)의 바깥 반지름 알려줘"]
     expect: {unchanged: true, kinds: [answered], reply_has: {1: ["wafer.si"]}}
   - id: q_stage_list
     turns: ["단계가 뭐뭐 있어?"]

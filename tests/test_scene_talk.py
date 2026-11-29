@@ -235,3 +235,11 @@ def test_part_info_accepts_a_part_record_as_ref_but_still_refuses_unknown_ones(t
     t = s.turn("웨이퍼 바깥 반지름 알려줘")
     assert t.kind == "answered" and "wafer.si" in t.reply and "20.0" in t.reply
     assert s.turn("없는 부품").kind == "refused" and s.turn("대상 없음").kind == "refused"
+
+
+def test_part_info_accepts_comma_joined_ref_but_unknown_ids_still_refused(tmp_path):
+    s = session(tmp_path, {"answer": {"topic": "part_info", "ref": "die.si, 위 다이(실리콘), die"}},
+                {"answer": {"topic": "part_info", "ref": "없는.부품, 이름, 층"}})
+    t = s.turn("위 다이 두께")
+    assert t.kind == "answered" and "die.si" in t.reply and "0.6" in t.reply
+    assert s.turn("없는 부품").kind == "refused"
