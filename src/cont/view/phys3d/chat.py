@@ -49,20 +49,35 @@ UNSUPPORTED = (
     (("진동", "고유", "공진", "충격"), "진동·동적 응답은 검증된 동역학 계산이 연결되지 않아 지원하지 않습니다. 정적 처짐만 계산합니다."),
     (("공기", "대류", "냉각수", "열전달계수", "복사"), "주변 공기·대류 냉각은 지원하지 않습니다. 지원하는 경계는 '가장자리 온도를 일정하게 고정'뿐입니다. 고정할 온도를 말씀해 주시면 적용합니다."),
 )
+def _unit_table() -> str:
+    return "; ".join(f"{k}={v[0]}({v[1]})" for kind, d in PARAMS.items() for k, v in d.items())
+
+
+_EXAMPLES = (
+    ("길이 400mm 강재 보를 만들어줘", [{"op": "switch", "kind": "beam"}, {"op": "set", "param": "length", "value": 400, "unit": "mm"}]),
+    ("양 끝을 받치고 가운데에 1000N 하중을 걸어줘(보 길이 400)", [{"op": "set", "param": "load_n", "value": 1000, "unit": "N"}, {"op": "set", "param": "load_at", "value": 200, "unit": "mm"}]),
+    ("이 하중을 반으로 줄여줘", [{"op": "scale", "param": "load_n", "factor": 0.5}]),
+    ("계산해줘 / 최대 처짐은?", [{"op": "ask", "topic": "result"}]),
+    ("하중이 바뀐 이유와 결과 변화를 설명해줘", [{"op": "ask", "topic": "change"}]),
+    ("판 가운데에 지름 10mm 구멍을 뚫어줘", [{"op": "switch", "kind": "heat"}, {"op": "hole", "d": 10}]),
+)
 SYSTEM_PROMPT = (
     "너는 Physics 화면의 명령 해석기다. 사용자 말을 JSON 하나로만 답한다(설명 문장 금지): "
     '{"physics":{"actions":[...]}} . 허용 action: '
     '{"op":"set","param":P,"value":숫자,"unit":단위} · {"op":"scale","param":P,"factor":숫자} · '
     '{"op":"hole","d":지름mm,"x":mm,"y":mm} (x,y 생략하면 판 가운데) · {"op":"edit_hole","index":구멍번호,"d":mm,"x":mm,"y":mm} · '
-    '{"op":"ask","topic":"max_location|why_slow|evidence|result"} · {"op":"show","view":"section|compare|graph|struct|field"} · '
+    '{"op":"ask","topic":"max_location|why_slow|evidence|result|change"} (result=계산 결과·최대 처짐, change=직전 조건 변경의 이유와 결과 변화) · {"op":"show","view":"section|compare|graph|struct|field"} · '
     '{"op":"fillet","edges":[모서리참조],"r":mm} · {"op":"chamfer","edges":[모서리참조],"d":mm} · {"op":"pocket","d":mm,"x":mm,"y":mm,"depth":mm} (막힌 원형 포켓) · {"op":"step","side":"x0|x1","width":mm,"height":mm} (윗면 한쪽 끝 단차) · {"op":"edit_feature","index":연산번호,"r|d|depth|width|height":mm} · '
     '{"op":"compare_geometry"} (이전 형상과 비교) · {"op":"export_step"} · {"op":"compare_material","material":M} · {"op":"switch","kind":"beam|heat"} · '
     '{"op":"need","text":"되물을 한국어 한 문장"} · {"op":"unsupported","reason":"한국어 한 문장"}. '
-    "허용 P: beam(load_n,length,width,depth,load_at,e_mpa) heat(t_init,t_edge,duration,lx,ly,thickness,nx,material). "
+    "허용 P(표준 단위): " + _unit_table() + "; heat의 material=steel|aluminum|copper|glass. "
+    "단위를 말하지 않은 값은 표준 단위로 읽고 단위를 되묻지 않는다(unit은 생략 가능). '가운데'는 현재 params.length의 절반(mm)이다. '반으로 줄여줘'는 scale factor 0.5, '두 배'는 2다. "
+    "need는 위 목록으로 표현할 수 없고 값을 추측할 수도 없을 때만 쓰며, need 문장에 파라미터 영문 이름을 나열하지 않는다. 계산 결과·최대 처짐·'계산해줘'는 ask result, 변화의 이유·설명 요청은 ask change다(unsupported로 두지 않는다). "
     "구멍 좌표 x,y는 판 모서리에서 잰 mm, 판은 x=길이 방향 y=폭 방향이다. 모서리참조: vert.x0y0|vert.x1y0|vert.x0y1|vert.x1y1(세로 모서리), top.x0|x1|y0|y1, bottom.x0|x1|y0|y1. 모서리를 확정할 수 없으면 need. "
     "사용자가 말한 숫자·단위만 쓰고, 말하지 않은 값은 만들거나 추측하지 말고 need로 한 번만 묻는다. 이미 state에 확정된 값은 다시 묻지 않는다. "
     "'이 하중/이 구멍' 같은 지시어는 selection을 보고 대상을 정한다(구멍이 여러 개인데 selection이 없으면 need). "
-    "숫자 계산 결과나 물리 설명은 쓰지 않는다. 응력·안전율·수명·진동·대류(공기 냉각)는 op=unsupported로 둔다."
+    "숫자 계산 결과나 물리 설명은 쓰지 않는다. 응력·안전율·수명·진동·대류(공기 냉각)는 op=unsupported로 둔다. "
+    "예시: " + " ".join(f"[{t} → {json.dumps({'physics': {'actions': a}}, ensure_ascii=False)}]" for t, a in _EXAMPLES)
 )
 _NUM = r"(-?\d+(?:\.\d+)?)"
 _UNIT = r"(mm|cm|kN|MPa|GPa|min|°C|℃|도|N|m|s|초|분|K)"
@@ -95,6 +110,8 @@ def rules_parse(text: str, state: Mapping[str, Any]) -> list[dict[str, Any]]:
     for kws, why in UNSUPPORTED:
         if any(k in t for k in kws):
             return [{"op": "unsupported", "reason": why}]
+    if re.search(r"(바뀐|변경|달라진|줄인|늘린).{0,8}(이유|원인|결과)|결과.{0,3}변화|변화.{0,6}설명", t):
+        return [{"op": "ask", "topic": "change"}]
     if re.search(r"STEP|스텝|step", t) and re.search(r"저장|내보|만들|파일|뽑", t):
         return [{"op": "export_step"}]
     if re.search(r"이전\s*(형상|모양|도면|CAD)|전\s*형상|형상.{0,6}비교", t):
@@ -384,7 +401,7 @@ def llm_parse(text: str, state: Mapping[str, Any], provider: Any) -> tuple[list[
     """실제 모델에 현재 형상·선택·최근 대화를 주고 명령 JSON을 받는다. (명령 목록 또는 None, 원문, 지연 ms)."""
     from cont.llm.base import Message
     ctx = {"kind": state.get("kind"), "params": state.get("params"), "holes": state.get("holes") or ([state["hole"]] if state.get("hole") else []),
-           "features": state.get("features") or [], "selection": state.get("selection"), "pending": state.get("pending"), "recent": (state.get("recent") or [])[-6:]}
+           "features": state.get("features") or [], "selection": state.get("selection"), "pending": state.get("pending"), "recent": (state.get("recent") or [])[-6:], "last_change": (state.get("history") or [None])[-1]}
     t0 = time.time()
     r = provider.complete([Message("system", SYSTEM_PROMPT), Message("user", json.dumps(ctx, ensure_ascii=False) + "\n사용자 말: " + text)])
     ms = int((time.time() - t0) * 1000)
@@ -712,8 +729,13 @@ def handle(text: str, state: Mapping[str, Any], provider: Any = None) -> dict[st
             reply.append(f"최대 처짐 {_fmt(a0)} → {_fmt(a1)} mm (이전 대비 {a1 / a0 * 100:.0f}%).")
         elif out_kind == "heat":
             reply.append("계산을 다시 해서 시간 변화를 갱신했습니다.")
+    rec = None
+    if changes:
+        rec = {"kind": out_kind, "changes": [{k: c[k] for k in ("label", "old", "new", "unit", "param") if k in c} for c in changes],
+               "before_max_mm": before["results"]["deflection"]["max_mm"] if before and before["kind"] == "beam" else None,
+               "after_max_mm": now["results"]["deflection"]["max_mm"] if out_kind == "beam" else None}
     for topic in ui.get("asks", []):
-        reply.append(_answer(topic, out_kind, params, now, state.get("selection") or {}))
+        reply.append(_explain_change(rec or (state.get("history") or [None])[-1]) if topic == "change" else _answer(topic, out_kind, params, now, state.get("selection") or {}))
     card = evidence_card(out_kind, params, now, sources, holes if out_kind == "heat" else None, feats if out_kind == "heat" else None)
     step = None
     if step_req:
@@ -723,7 +745,7 @@ def handle(text: str, state: Mapping[str, Any], provider: Any = None) -> dict[st
         now["evidence"] = card
     return {"ok": True, "reply": "\n".join(reply) if reply else "변경 사항이 없습니다.", "kind": out_kind, "params": params, "sources": sources, "changes": changes,
             "payload": now if (changes or out_kind != kind) else None, "ui": ui, "evidence": card, "pending": pending, "engine": engine,
-            "holes": holes if out_kind == "heat" else [], "features": feats if out_kind == "heat" else [], "prev_features": prev_feats, "prev_holes": prev_holes if holes != prev_holes else state.get("prev_holes"), "step": step, "previous_max_mm": (before["results"]["deflection"]["max_mm"] if before and before["kind"] == "beam" else None)}
+            "change_record": rec, "holes": holes if out_kind == "heat" else [], "features": feats if out_kind == "heat" else [], "prev_features": prev_feats, "prev_holes": prev_holes if holes != prev_holes else state.get("prev_holes"), "step": step, "previous_max_mm": (before["results"]["deflection"]["max_mm"] if before and before["kind"] == "beam" else None)}
 
 
 def _where(r: Mapping[str, Any]) -> str:
@@ -741,6 +763,26 @@ def _step_check(kind: str, params: Mapping[str, Any], holes: list[dict[str, floa
     ok = r["matches_model"]
     return {"ok": ok, "version": res["version"], "sha256": sha, "reopen": r, "url": f"/api/cad/step?v={res['version']}", "computed_on": res["computed_on"],
             "summary": ("STEP 대조 통과: " if ok else "⚠ STEP 대조 불일치: ") + f"솔리드 {r['solids']}개, 부피 {_fmt(r['volume_mm3'])} mm³, 외곽 {' × '.join(_fmt(c) for c in r['extent_mm'])} mm, 구멍 {len(r['holes_found'])}개 위치·지름 {'일치' if r['holes_ok'] else '불일치'} (sha256 {sha[:12]}, 계산 위치 {_where(res)})."}
+
+
+_SENS = {"load_n": "하중에 비례", "e_mpa": "탄성계수에 반비례", "width": "폭에 반비례", "depth": "높이의 3제곱에 반비례", "length": "길이의 3제곱에 비례(가운데 하중 기준)"}
+
+
+def _explain_change(rec: Mapping[str, Any] | None) -> str:
+    """직전 조건 변경의 이유와 결과 변화. 값은 계산 결과(기록)에서 읽고, 관계식 설명은 해석식의 비례 관계만 쓴다."""
+    if not rec or not rec.get("changes"):
+        return "아직 설명할 조건 변경이 없습니다. 조건을 바꾼 뒤 물어봐 주세요."
+    parts = " · ".join(f"{c['label']} {_fmt(float(c['old'])) if not isinstance(c['old'], str) else c['old']}→{_fmt(float(c['new'])) if not isinstance(c['new'], str) else c['new']}{(' ' + c['unit']) if c.get('unit') else ''}" for c in rec["changes"])
+    out = f"직전에 바뀐 조건: {parts}."
+    b, a = rec.get("before_max_mm"), rec.get("after_max_mm")
+    if rec.get("kind") == "beam" and b and a:
+        why = [_SENS[c["param"]] for c in rec["changes"] if c.get("param") in _SENS]
+        out += f" 최대 처짐은 {_fmt(b)} → {_fmt(a)} mm(이전 대비 {a / b * 100:.0f}%)로 바뀌었습니다."
+        if why:
+            out += " 보 해석식에서 처짐은 " + ", ".join(why) + "하므로 방향이 맞습니다."
+    else:
+        out += " 이 변경으로 계산을 다시 했고 결과 그래프가 갱신되었습니다."
+    return out
 
 
 def _answer(topic: str, kind: str, params: Mapping[str, Any], p: dict[str, Any], sel: Mapping[str, Any]) -> str:

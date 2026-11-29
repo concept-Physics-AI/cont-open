@@ -201,3 +201,17 @@ def test_unknown_edge_phrase_asks_instead_of_guessing():
     _need_cad()
     r = chat.handle("모따기 2mm 해줘", HEAT)
     assert r["pending"]["op"] == "chamfer" and "어느 모서리" in r["reply"]
+
+
+def test_change_explanation_uses_recorded_numbers():
+    r1 = chat.handle("하중을 반으로 줄여줘", {"kind": "beam"}, None)
+    rec = r1["change_record"]
+    assert rec and rec["before_max_mm"] and abs(rec["after_max_mm"] / rec["before_max_mm"] - 0.5) < 1e-9
+    r2 = chat.handle("하중이 바뀐 이유와 결과 변화를 설명해줘", {"kind": "beam", "params": r1["params"], "history": [rec]}, None)
+    assert "하중 1000→500 N" in r2["reply"] and "50%" in r2["reply"] and "비례" in r2["reply"]
+    r3 = chat.handle("결과 변화를 설명해줘", {"kind": "beam"}, None)
+    assert "아직 설명할 조건 변경이 없습니다" in r3["reply"]
+
+
+def test_prompt_lists_standard_units_and_examples():
+    assert "load_n=하중(N)" in chat.SYSTEM_PROMPT and "ask change" in chat.SYSTEM_PROMPT and "scale" in chat.SYSTEM_PROMPT.split("예시:")[1]
