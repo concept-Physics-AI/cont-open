@@ -15,9 +15,10 @@ Nothing heavy is imported until generate() is called, so a PC without diffusers 
 from __future__ import annotations
 
 import io
+import time
 from typing import Any, Callable
 
-from .base import GenerationError, ImageRequest, ImageResult
+from .base import GenerationCancelled, GenerationError, ImageRequest, ImageResult, ensure_supported, request_record
 
 
 def _default_loader(model: str, dtype: str, offload: bool, pipeline: str | None, variant: str | None = None) -> Any:
@@ -48,6 +49,8 @@ def _default_generator(seed: int) -> Any:
 
 class Diffusers:
     real = True
+    capabilities = frozenset({"create"})     # SDXL base 텍스트→이미지만 연결했다. 참조·편집 파이프라인은 아직 없다
+    supports_cancel = True        # generate(request, should_cancel=...)가 단계 사이에서 멈출 수 있다
 
     def __init__(self, name: str, model: str, dtype: str = "float16", steps: int = 30, guidance: float = 5.0,
                  offload: bool = False, pipeline: str | None = None, variant: str | None = None,
@@ -63,22 +66,50 @@ class Diffusers:
             self._pipe = self._loader(self.model, self.dtype, self.offload, self.pipeline, self.variant)
         return self._pipe
 
-    def generate(self, request: ImageRequest) -> ImageResult:
+    def release(self) -> None:
+        """불러 둔 모델을 내리고 GPU 메모리를 돌려준다(LLM과 GPU를 번갈아 쓸 때). 다음 generate()가 다시 불러온다."""
+        self._pipe = None
+        try:
+            import gc
+            gc.collect()
+            import torch
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
+        except ImportError:                                                   # torch가 없는 PC(시험 등)에서는 내릴 것이 없다
+            pass
+
+    def generate(self, request: ImageRequest, should_cancel: Callable[[], bool] | None = None) -> ImageResult:
+        ensure_supported(self, request)
+        cold = self._pipe is None
+        t0 = time.perf_counter()
         pipe = self._get()
+        load_s = time.perf_counter() - t0
+        t1 = time.perf_counter()
         steps = request.steps or self.steps
         gen = self._gen(request.seed)
         kw: dict[str, Any] = dict(prompt=request.prompt, width=request.width, height=request.height,
                                   num_inference_steps=steps, guidance_scale=self.guidance, generator=gen)
         if request.negative_prompt:
             kw["negative_prompt"] = request.negative_prompt
+        if should_cancel is not None:
+            def _stop_if_asked(_pipe: Any, _step: int, _timestep: Any, callback_kwargs: dict[str, Any]) -> dict[str, Any]:
+                if should_cancel():
+                    raise GenerationCancelled("cancelled between steps")
+                return callback_kwargs
+            kw["callback_on_step_end"] = _stop_if_asked
         out = pipe(**kw)
         images = getattr(out, "images", None)
         if not images:
             raise GenerationError(f"{self.name}: the model returned no image")
+        infer_s = time.perf_counter() - t1
+        t2 = time.perf_counter()
         img = images[0]
         buf = io.BytesIO()
         img.save(buf, format="PNG")
+        encode_s = time.perf_counter() - t2
         return ImageResult(png=buf.getvalue(), width=img.width, height=img.height, model=self.name,
                            weights=self.model, seed=request.seed, real=True,
                            params={"steps": steps, "guidance": self.guidance, "dtype": self.dtype,
-                                   "offload": self.offload})
+                                   "offload": self.offload,
+                                   "timing": {"cold": cold, "load_s": round(load_s, 3), "infer_s": round(infer_s, 3), "encode_s": round(encode_s, 3)},
+                                   **({"request": request_record(request)} if request.target or request.style else {})})

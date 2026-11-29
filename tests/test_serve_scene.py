@@ -156,13 +156,29 @@ def test_save_without_project_folder_fails_cleanly_and_discard_with_nothing_pend
 
 # ---- 실제 Chrome: 화면에서 눌러 고르고, 말하고, 저장한다 -------------------------------------------------------------
 def _chrome():
-    return shutil.which("google-chrome") or shutil.which("chromium") or shutil.which("chromium-browser")
+    import os
+    c = os.environ.get("CONT_CHROME")                                   # 직접 지정(없는 경로면 무시)
+    if c and os.path.exists(c):
+        return c
+    for n in ("google-chrome", "chromium", "chromium-browser"):
+        if shutil.which(n):
+            return shutil.which(n)
+    for base in (os.environ.get("ProgramFiles"), os.environ.get("ProgramFiles(x86)"), os.environ.get("LOCALAPPDATA")):   # Windows
+        p = os.path.join(base, "Google", "Chrome", "Application", "chrome.exe") if base else ""
+        if p and os.path.exists(p):
+            return p
+    return None
 
 
 def _wait(fn, what, sec=8.0):
     end = time.time() + sec
     while time.time() < end:
-        v = fn()
+        try:
+            v = fn()
+        except Exception as e:                      # 장면 틀이 다시 불러와지는 순간의 일시 오류만 다시 시도한다(그 밖의 오류는 그대로 낸다)
+            if "Execution context was destroyed" not in str(e) and "navigation" not in str(e):
+                raise
+            v = None
         if v:
             return v
         time.sleep(0.05)
@@ -202,10 +218,42 @@ def test_real_browser_click_in_the_scene_selects_then_speech_edits_that_part_the
         _wait(lambda: "v=" in pg.get_attribute("#scene", "src"), "장면이 다시 불러와지지 않았다")
         _wait(lambda: fr().query_selector("canvas[data-ready='1']"), "다시 불러온 장면이 그려지지 않았다")
         assert fr().evaluate("document.querySelector('.s4d').dataset.selected") == "die.si"       # 다시 그려도 선택이 유지된다
+        src0 = pg.get_attribute("#scene", "src")
         pg.click("#savebtn")
         _wait(lambda: "저장함: 개정 1" in pg.inner_text("#save"), "저장 상태가 보이지 않는다")
         assert open_project(tmp_path / "proj").state.selection == ("die.si",)
+        _wait(lambda: pg.get_attribute("#scene", "src") != src0, "저장 뒤 장면이 다시 불러와지지 않았다")         # 저장도 장면을 다시 불러온다. 다 그려진 뒤에 눌러야 한다(느린 환경에서 클릭이 새로고침과 겹쳐 사라졌다)
+        _wait(lambda: fr().query_selector("canvas[data-ready='1']"), "저장 뒤 장면이 다시 그려지지 않았다")
+        box = fr().locator("canvas").bounding_box()
         pg.mouse.click(box["x"] + 6, box["y"] + 6)                                                 # 빈 곳: 선택 해제도 세션에 들어간다
         _wait(lambda: ss.selection == (), "선택 해제가 세션에 들어오지 않았다")
         b.close()
     assert errors == []
+
+
+def test_question_answer_clarify_and_unsupported_are_served_and_clarification_is_in_state(tmp_path, stop):
+    ask = {"clarify": {"candidates": ["wafer.dielectric", "die.dielectric"]}}
+    pick = {"steps": [{"id": "a", "tool": "select_part", "args": {"ref": "die.dielectric"}},
+                      {"id": "b", "tool": "edit_part", "args": {"changes": {"z1": 1.5}}, "depends_on": ["a"]}]}
+    ss, srv = serve(tmp_path, Canned({"answer": {"topic": "parts"}}, {"unsupported": {"reason": "no_physics_value"}}, ask, pick))
+    stop(srv)
+    v0 = ss.spec.version
+    st, j = call(srv, "POST", "/api/turn", {"text": "부품이 몇 개야?"})
+    assert st == 200 and j["turn"]["kind"] == "answered" and "4개" in j["turn"]["reply"] and ss.spec.version == v0
+    st, j = call(srv, "POST", "/api/turn", {"text": "온도가 몇 도야?"})
+    assert j["turn"]["kind"] == "unsupported" and ss.spec.version == v0
+    st, j = call(srv, "POST", "/api/turn", {"text": "유전층 두께를 키워줘"})
+    assert j["turn"]["kind"] == "clarify" and ss.spec.version == v0
+    assert j["state"]["clarification"]["original_text"] == "유전층 두께를 키워줘" and len(j["state"]["clarification"]["candidates"]) == 2
+    assert call(srv, "GET", "/api/state")[1]["state"]["clarification"] is not None
+    st, j = call(srv, "POST", "/api/turn", {"text": "위쪽"})
+    assert j["turn"]["kind"] == "done" and j["state"]["clarification"] is None and ss.spec.part("die.dielectric").part.z1 == 1.5
+    assert [t["kind"] for t in call(srv, "GET", "/api/state")[1]["turns"]] == ["answered", "unsupported", "clarify", "done"]
+
+
+def test_back_to_back_requests_are_never_refused_as_busy(tmp_path, stop):
+    """응답을 받자마자 다음 요청을 보내도 '이전 요청 처리 중'(409)으로 거절되지 않는다. 응답은 잠금을 푼 뒤에 나간다."""
+    ss, srv = serve(tmp_path, None)
+    stop(srv)
+    codes = [call(srv, "POST", "/api/turn", {"text": "  "})[0] for _ in range(60)]
+    assert codes == [400] * 60

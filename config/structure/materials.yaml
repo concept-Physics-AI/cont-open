@@ -1,0 +1,6 @@
+# 계산에서 사용자가 재질 이름만 말했을 때 쓰는 기본 가정(탄성계수, MPa). 값은 대표값이며 실제 재질 시험값이 아니다.
+# 이 값으로 계산하면 결과 기록에 '기본 가정(재질 이름)'으로 남고 조건 출처는 illustrative가 된다. 사용자가 E를 직접 말하면 그 값이 우선한다.
+materials:
+  steel: {label: 강재, youngs_modulus_mpa: 200000}
+  aluminum: {label: 알루미늄, youngs_modulus_mpa: 69000}
+  copper: {label: 구리, youngs_modulus_mpa: 117000}

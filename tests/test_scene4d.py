@@ -113,7 +113,18 @@ def test_js_has_valid_syntax_and_matches_python_poses():
 
 
 def _chrome():
-    return shutil.which("google-chrome") or shutil.which("chromium") or shutil.which("chromium-browser")
+    import os
+    c = os.environ.get("CONT_CHROME")                                   # 직접 지정(없는 경로면 무시)
+    if c and os.path.exists(c):
+        return c
+    for n in ("google-chrome", "chromium", "chromium-browser"):
+        if shutil.which(n):
+            return shutil.which(n)
+    for base in (os.environ.get("ProgramFiles"), os.environ.get("ProgramFiles(x86)"), os.environ.get("LOCALAPPDATA")):   # Windows
+        p = os.path.join(base, "Google", "Chrome", "Application", "chrome.exe") if base else ""
+        if p and os.path.exists(p):
+            return p
+    return None
 
 
 @pytest.mark.skipif(_chrome() is None, reason="Chrome이 없으면 브라우저 점검을 건너뛴다")

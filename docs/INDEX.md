@@ -36,6 +36,8 @@
 | [docs/physics_models.md](physics_models.md) | 보조 |
 | [docs/roadmap.md](roadmap.md) | 정본 |
 | [docs/product_switcher.md](product_switcher.md) | 보조 |
+| [docs/ui_handoff_u1_u7.md](ui_handoff_u1_u7.md) | 보조 |
+| [docs/ui_feature_spec.md](ui_feature_spec.md) | 보조 |
 | [docs/shape.md](shape.md) | 보조 |
 | [docs/validation_intake.md](validation_intake.md) | 보조 |
 | [docs/signal_analysis.md](signal_analysis.md) | 보조 |
@@ -44,6 +46,10 @@
 | [docs/differentiation.md](differentiation.md) | 참고 |
 | [docs/integration_control_plan.md](integration_control_plan.md) | 정본 |
 | [docs/model_development.md](model_development.md) | 보조 |
+| [docs/model_function_map.md](model_function_map.md) | 보조 |
+| [docs/style_timing_20261129.md](style_timing_20261129.md) | 보조 |
+| [docs/structure_world_min.md](structure_world_min.md) | 보조 |
+| [docs/asset_registry.md](asset_registry.md) | 보조 |
 | docs/INDEX.md (이 문서) | 보조 |
 
 제품 통합 작업의 기계 판독용 정의: [integration_jobs.yaml](integration_jobs.yaml). 현재 제품 상태 파일과 구분하며 자동 실행기는 아직 없다.

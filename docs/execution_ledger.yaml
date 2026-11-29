@@ -83,7 +83,7 @@ entries:
     user_acceptance:
       state: none
       evidence: []
-  blocker: 로컬 모델 실행은 대표 PC가 켜져 있고 Desktop Commander가 실행 중이어야 한다. 클라우드 공급자는 키·승인 필요
+  blocker: 로컬 모델 실행은 검증 환경(대표 노트북)이 켜져 있고 Desktop Commander가 실행 중이어야 한다. 클라우드 공급자는 키·승인 필요
   next_action: 설정의 비전 모델 이름(qwen3-vl:8b)과 설치된 이름(qwen3-vl:8b-instruct)을 맞추고 실제 응답으로 확인. 측정 결과에 코드 SHA·환경을 남기도록 측정기 보강
 - job_id: GF02
   owner: Claude(채팅 개발 창)
@@ -97,19 +97,26 @@ entries:
       state: partial
       evidence:
       - src/cont/service/project.py
-      note: 'PR #105(저장·재열기), #112(대화 기록)'
+      - src/cont/dialogue/studio_workspace.py
+      - src/cont/dialogue/studio_flux.py
+      - src/cont/dialogue/studio_chat.py
+      note: 'PR #105(저장·재열기), #112(대화 기록), U4(프로젝트 작업 공간·결과 version·FLUX 지점·400턴 한도 해소)'
     unit_test:
       state: partial
       evidence:
       - tests/test_project.py
+      - tests/test_studio_u4.py
     real_model:
-      state: none
-      evidence: []
+      state: partial
+      evidence:
+      - tools/acceptance/u4_screen.py
+      note: 개발 PC gpt-oss·SDXL·실제 Chrome 8f7fbf6 3단계 통과. 이미지 수정 version·그래프는 미연결
     browser:
       state: partial
       evidence:
       - tests/test_serve_scene.py
-      note: 저장 단추→같은 폴더로 다시 열기는 서버 시험. 화면 시험은 가짜 공급자
+      - tools/acceptance/u4_screen.py
+      note: 저장 단추→같은 폴더로 다시 열기는 서버 시험. U4 화면 인수(지점 3개·400턴 이후·프로젝트 분리·서버 재시작 후 이어 하기)는 클라우드 가짜 공급자와 개발 PC 실제 모델(gpt-oss·SDXL·Chrome, 8f7fbf6)에서 통과
     external_deploy:
       state: none
       evidence: []
@@ -117,7 +124,7 @@ entries:
       state: none
       evidence: []
   blocker: ''
-  next_action: 같은 부품 이름을 쓰는 두 프로젝트의 문맥·산출물이 섞이지 않는 시험, 화면에서 프로젝트를 만들고 여는 흐름 / Studio·Physics 관계(방향 확정·구현 전) — 결과 ID·버전 참조, 조건 수정은 새 버전, 보기 설정과 프로젝트 상태 구분, 동시 수정 충돌 검사
+  next_action: 대표 직접 인수. 남은 일은 이미지 수정 version(부분 편집), 그래프 결과, 대상 ID 개념, FAB 연결 / 같은 부품 이름을 쓰는 두 프로젝트의 문맥·산출물이 섞이지 않는 시험, 화면에서 프로젝트를 만들고 여는 흐름 / Studio·Physics 관계(방향 확정·구현 전) — 결과 ID·버전 참조, 조건 수정은 새 버전, 보기 설정과 프로젝트 상태 구분, 동시 수정 충돌 검사
 - job_id: GF03
   owner: Claude(채팅 개발 창)
   prs:
@@ -125,18 +132,21 @@ entries:
   - 110
   - 111
   branches:
-  - fix/scene-chat-camera-groups (카메라·묶음 이름 지시, 이 브랜치의 PR로 병합)
+  - fix/scene-chat-camera-groups (카메라·묶음 이름 지시, PR #118로 병합)
+  - feat/gf03-explain-clarify (설명·확인 질문·미지원 알림, 병합 전)
   changed_paths: []
   levels:
     code:
       state: partial
       evidence:
       - src/cont/dialogue/scene_chat.py
-      note: '말→계획(JSON)→검증→도구 실행, 실패하면 요청 전체 되돌림(PR #108, #111)'
+      - src/cont/dialogue/scene_talk.py
+      note: '말→계획(JSON)→검증→도구 실행, 실패하면 요청 전체 되돌림(PR #108, #111). 상태 질문 답변·확인 질문·미지원 알림(문장은 코드가 상태에서 생성, 병합 전 브랜치)'
     unit_test:
       state: partial
       evidence:
       - tests/test_scene_chat.py
+      - tests/test_scene_talk.py
       - tests/test_dialogue_plan.py
     real_model:
       state: partial
@@ -157,7 +167,8 @@ entries:
   next_action: (1) v_seek_four("보여줘"를 이미지 요청으로 읽어 make_image를 덧붙임) 원인 확인 (2) 설명·확인 질문을 지원하는 대화 설계. 지금은 '부품이 몇 개야?' 같은 질문을 빈 계획으로 거절한다 / 새 Studio의 중립 시작·일반 대화(대상 없이 시작, 요청하지 않은 본딩 결과 자동 표시 금지)가 최우선(방향 확정·구현 전)
 - job_id: GF04
   owner: Claude(채팅 개발 창)
-  prs: []
+  prs:
+  - 126
   branches: []
   changed_paths: []
   levels:
@@ -165,18 +176,24 @@ entries:
       state: partial
       evidence:
       - src/cont/dialogue/plan.py
-      note: 실행기의 취소·중복 방지·재시도는 있으나 장면 대화에서 호출하지 않는다
+      - src/cont/dialogue/studio_jobs.py
+      note: 장면 대화의 plan 실행기는 아직 호출하지 않는다. Studio 대화에는 U2 작업 관리자(작업 ID·대기열·취소·요청 ID 중복 방지·재시작 중단 표시, PR #126)가 연결됐다
     unit_test:
       state: partial
       evidence:
       - tests/test_dialogue_plan.py
       - tests/test_dialogue_plan_store.py
+      - tests/test_studio_jobs.py
     real_model:
-      state: none
-      evidence: []
+      state: partial
+      evidence:
+      - docs/ui_handoff_u1_u7.md
+      note: 개발 PC 실제 gpt-oss+SDXL로 Studio 작업 상태·취소·새로고침 16개 항목 통과(PR #126, 인수 기록은 U2 절). 대표 직접 인수 전
     browser:
-      state: none
-      evidence: []
+      state: partial
+      evidence:
+      - tools/acceptance/u2_screen.py
+      note: 가짜 공급자(클라우드)와 실제 모델(개발 PC) 두 번 실행. 장면 대화 화면에는 미연결
     external_deploy:
       state: none
       evidence: []
@@ -184,7 +201,7 @@ entries:
       state: none
       evidence: []
   blocker: 선행 GF03의 실제 대화 인수가 끝나기 전에는 독립 설계 범위만 진행
-  next_action: 장면 서버에 요청 ID·진행 이벤트·취소·재시도를 연결(진행 표시는 관측된 이벤트만)
+  next_action: (Studio 대화 U2는 PR #126에서 구현·검증, 대표 인수 대기) 장면 서버에 요청 ID·진행 이벤트·취소·재시도를 연결(진행 표시는 관측된 이벤트만) — U2 최소 범위(세션 잠금 분리·작업 ID·관측 단계만 표시)를 GF05 뒤에 먼저 착수
 - job_id: GF05
   owner: Claude(채팅 개발 창)
   prs:
@@ -208,7 +225,7 @@ entries:
       state: partial
       evidence:
       - docs/integration_evidence_20261127.md
-      note: SDXL 한 번(RTX 5080). 그림의 부품 수·구조가 명세와 맞는지는 확인하지 않았다
+      note: SDXL 한 번(RTX 5080). 그림의 부품 수·구조가 명세와 맞는지는 확인하지 않았다. 2026-11-29 추가 실행(4dae2cc 스타일 전후 18장, 59b3f24 구간별 시간)은 docs/style_timing_20261129.md. 스타일은 톤·시점 일관성만 좋아졌고 현상 충실도는 좋아지지 않았다
     browser:
       state: none
       evidence: []
@@ -219,39 +236,64 @@ entries:
       state: none
       evidence: []
   blocker: serve_scene의 이미지 전달 경로가 없고 기본 생성기가 fake. 그림 검수 방법 미정
-  next_action: serve_scene에 이미지 전달 경로·이미지 카드·저장·재열기 연결, 생성기를 선택 가능하게(기본 fake 유지, real 여부를 화면에 표시) / 재열기·화면 전환 때 재생성하지 않고 같은 파일·버전 참조(방향 확정·구현 전)
+  next_action: serve_scene에 이미지 전달 경로·이미지 카드·저장·재열기 연결, 생성기를 선택 가능하게(기본 fake 유지, real 여부를 화면에 표시) — U1 결과 카드·확대 보기·결과 모음(후속 PR; 개발 PC 실제 모델 인수는 보고된 29개 항목 통과, 대표 직접 인수 미완료). 다음 U2 작업 상태 / serve_scene에 이미지 전달 경로·이미지 카드·저장·재열기 연결, 생성기를 선택 가능하게(기본 fake 유지, real 여부를 화면에 표시) / 재열기·화면 전환 때 재생성하지 않고 같은 파일·버전 참조(방향 확정·구현 전)
 - job_id: GF06
   owner: Claude(채팅 개발 창)
-  prs: []
-  branches: []
-  changed_paths: []
+  prs:
+  - 130
+  branches:
+  - feat/structure-world-style2
+  changed_paths:
+  - src/cont/structure
+  - src/cont/world
+  - src/cont/dialogue/studio_structure.py
+  - src/cont/dialogue/studio_chat.py
+  - src/cont/view/result_viewer.py
+  - config/generation/styles.yaml
   levels:
     code:
-      state: none
-      evidence: []
+      state: partial
+      evidence:
+      - src/cont/structure/spec.py
+      - src/cont/structure/render.py
+      - src/cont/structure/calc.py
+      - src/cont/world/spec.py
+      - src/cont/dialogue/studio_structure.py
+      - src/cont/generation/style.py
+      note: PR 130 브랜치 기준(미병합). 컵·관·보 구조 명세와 2D 단면 렌더러, 보 처짐 해석해, WorldSpec 최소 계약, 스타일 버전(cont-clean@2, cont-diagram@1), Studio 대화의 만들기·수정·계산·비교·검토 지점 저장·복원, 공통 확대 보기의 계산 결과 띠. 3D·4D 연결은 없다
     unit_test:
-      state: none
-      evidence: []
+      state: partial
+      evidence:
+      - tests/test_structure.py
+      - tests/test_world_spec.py
+      - tests/test_style.py
+      - tests/test_studio_structure.py
+      note: 명세 검증, 독립 수치 적분 대조, 말하지 않은 숫자 차단, 수정·계산 연동, 재시작 복원, 옛 스타일 지문 보존. 전체 시험은 뷰어 수정 직후 857 통과·1 건너뜀(그 뒤 수정은 일부만 재실행). 실제 이미지 품질 시험이 아니다
     real_model:
-      state: none
-      evidence: []
+      state: partial
+      evidence:
+      - tools/acceptance/structure_flow.py
+      note: 'LLM gpt-oss:20b(ollama_local)로 관·보·컵 생성, 말로 수정, 보 처짐 계산 확인. 구조 단면은 생성 모델 없이 코드가 그림(generator none). 실행 기록은 개발 PC의 struct_out*_20261129에 있고 저장소에는 없다. cont-clean@2 SDXL 전후 비교·seed 2·3·인페인팅은 실행 전'
     browser:
-      state: none
-      evidence: []
+      state: partial
+      evidence:
+      - tools/acceptance/structure_flow.py
+      note: '실제 Chrome(playwright)에서 관 만들기→확대→수정→이전 버전 비교→검토 지점 저장→서버 재시작→복원→Physics 같은 결과 열기, 보 계산 띠, 컵 만들기·수정 확인. 관 둘+컵에서 대상 미지정 수정은 되묻고 "관 1이야"로 이어 수정되는 것을 1회 확인(표본 1). 모바일 대화 상태는 미확인'
     external_deploy:
       state: none
       evidence: []
     user_acceptance:
       state: none
       evidence: []
-  blocker: ''
-  next_action: 그래프·도식의 구조화 생성과 원본 연결(후순위)
+  blocker: 'PR 130 미병합(병합은 자동 분류기가 막아 대표 허가 대기, 거부 원문 미확보·해제 조건 미확인)'
+  next_action: 낡은 화면에서 수정할 때의 안내(expect_latest 같은 보호는 없음), 관 압력·컵 냉각 계산기 없음 유지, cont-clean@2 SDXL 전후 비교와 인페인팅 준비, 3D 장면은 같은 명세에서 후속
 - job_id: GF07
   owner: Claude(채팅 개발 창)
   prs:
   - 100
   - 115
   - 116
+  - 127
   branches: []
   changed_paths: []
   levels:
@@ -260,12 +302,14 @@ entries:
       evidence:
       - src/cont/view/scene4d.py
       - src/cont/objspec/scene.py
-      note: 'PR #100(재생·카메라·속도), #115(클릭 선택)'
+      - src/cont/dialogue/studio_chat.py
+      note: 'PR #100(재생·카메라·속도), #115(클릭 선택), U3(Studio 대화의 장면 결과·공통 확대 보기·Physics 같은 결과 열기, PR 본문 참조)'
     unit_test:
       state: partial
       evidence:
       - tests/test_scene4d.py
       - tests/test_objspec.py
+      - tests/test_studio_scenes.py
     real_model:
       state: partial
       evidence:
@@ -276,7 +320,8 @@ entries:
       evidence:
       - tests/test_scene4d.py
       - tests/test_serve_scene.py
-      note: 실제 Chrome 재생·클릭·한 화면 흐름. 말 처리는 가짜 공급자
+      - tools/acceptance/u3_screen.py
+      note: 실제 Chrome 재생·클릭·한 화면 흐름. U3 화면(Studio 카드→확대 3D 회전·확대·부품 선택·단계 재생→Physics 같은 결과)은 클라우드 Chromium(가짜 공급자·소프트웨어 렌더링)과 개발 PC 실제 gpt-oss·SDXL·Chrome(26개 항목 통과, 커밋 4943358)에서 확인. 대표 직접 인수 전
     external_deploy:
       state: none
       evidence: []
@@ -284,7 +329,7 @@ entries:
       state: none
       evidence: []
   blocker: ''
-  next_action: 실제 LLM + 실제 이미지 + Chrome으로 한 화면 흐름을 끝까지 돌려 증거를 남긴다(G1~G3) / Studio만으로 3D·4D 생성·재생·수정(방향 확정·구현 전)
+  next_action: 실제 LLM + 실제 이미지 + Chrome으로 한 화면 흐름을 끝까지 돌려 증거를 남긴다(G1~G3). U3 공통 뷰어 연결은 구현됨(대표 인수 대기); 남은 일은 장면 수정 대화·치수 편집(CAD)·Physics 중앙 장면 자리·영상 출력 / 실제 LLM + 실제 이미지 + Chrome으로 한 화면 흐름을 끝까지 돌려 증거를 남긴다(G1~G3) / Studio만으로 3D·4D 생성·재생·수정(방향 확정·구현 전)
 - job_id: GF08
   owner: Claude(채팅 개발 창)
   prs:
@@ -331,11 +376,15 @@ entries:
   changed_paths: []
   levels:
     code:
-      state: none
-      evidence: []
+      state: partial
+      evidence:
+      - src/cont/generation/base.py
+      note: 입력 계약(mode·references·mask·target·style)과 미지원 거절만 있다. 편집을 실행하는 코드·공급자는 없다(PR 129)
     unit_test:
-      state: none
-      evidence: []
+      state: partial
+      evidence:
+      - tests/test_image_contract.py
+      note: 계약 검증·마스크 무결성·미지원 거절 시험이다. 편집 결과 시험이 아니다
     real_model:
       state: none
       evidence: []
@@ -349,7 +398,7 @@ entries:
       state: none
       evidence: []
   blocker: ''
-  next_action: 참조 이미지·마스크 편집(후순위, GF05·GF08 선행)
+  next_action: 편집 지원 공급자 선정(후보·용량·라이선스는 docs/style_timing_20261129.md, 대표의 다운로드 승인 필요) 뒤 원본 한 장+영역+지시 → 새 결과 → 전후 비교 → 원본 보존·재열기. 텍스트 재생성을 편집으로 표시하지 않는다
 - job_id: GF10
   owner: Claude(채팅 개발 창)
   prs:
@@ -419,7 +468,7 @@ entries:
       state: none
       evidence: []
   blocker: 재실행은 모든 단계를 다시 하므로 이미지 생성 같은 모델 호출이 중복된다. 선행 GF04 미충족
-  next_action: 중단된 요청 단추의 브라우저 시험, 재실행의 모델 호출 중복 정책, 자동 저장 여부 결정 / 인수 세 경로(Studio만·Physics만·Studio↔Physics 이어 하기)(방향 확정·구현 전)
+  next_action: 중단된 요청 단추의 브라우저 시험, 재실행의 모델 호출 중복 정책, 자동 저장 여부 결정 — U7 FAB 내 화면 저장·재열기 포함 / 중단된 요청 단추의 브라우저 시험, 재실행의 모델 호출 중복 정책, 자동 저장 여부 결정 / 인수 세 경로(Studio만·Physics만·Studio↔Physics 이어 하기)(방향 확정·구현 전)
 - job_id: GF12
   owner: Claude(채팅 개발 창)
   prs: []
@@ -498,3 +547,209 @@ entries:
       evidence: []
   blocker: ''
   next_action: 본딩 G1~G3 인수(6번) 뒤 세계 계약 최소판(7번), 계산·그래프·조건 변경 기능이 갖춰진 시점에 컵 냉각 인수, 이어서 체결·관절에 재사용(컵 냉각은 본딩 인수·그래프 개발의 선행조건이 아니며 외부 공개·인증을 기다리지 않음)
+- job_id: PF01
+  owner: Claude(채팅 개발 창)
+  prs:
+  - 129
+  branches:
+  - feat/model-map-contracts
+  changed_paths:
+  - src/cont/learn/pack.py
+  - src/cont/view/physics_heat.py
+  levels:
+    code:
+      state: partial
+      evidence:
+      - src/cont/learn/pack.py
+      note: 일반 호출에서 자동 학습을 분리했다. 연구용 학습은 research_train을 직접 부를 때만 일어난다. 가중치 저장·불러오기와 가중치 상태 구분은 아직 없다
+    unit_test:
+      state: partial
+      evidence:
+      - tests/test_heat_pinn_pack.py
+      - tests/test_physics_heat.py
+      note: 일반 호출·화면 그리기가 학습 함수를 부르면 실패하는 시험이다. 학습된 모형의 정확도 시험이 아니다
+    real_model:
+      state: none
+      evidence: []
+    browser:
+      state: none
+      evidence: []
+    external_deploy:
+      state: none
+      evidence: []
+    user_acceptance:
+      state: none
+      evidence: []
+  blocker: ''
+  next_action: 가중치 없음·가중치 있으나 미검증·평가된 추론 가능 상태를 구분하는 기록과 저장·복원(학습 실행 없이)
+
+# ---- 준비 묶음 대조 (ConT_Core_Preparation_v1, 기준 63ef66d, 2026-11-29) ----
+# 준비 묶음은 구현 입력 자료다. 묶음의 검사(verify_pack)·50개 인수 항목은 제품 시험 통과가 아니다(06 전부 not_run).
+# 이 목록은 기존 원장의 부록이며 별도 원장을 만들지 않는다. 상태: 구현 / 부분 구현 / 미구현 / 적용 불필요.
+prep_reconciliation:
+  prep_package:
+    name: ConT_Core_Preparation_v1
+    base_sha: 63ef66d
+    recorded_on_main_sha: aa97683
+    asset_source_zip_sha256: 21c67f956f965b97e1d5e0fab033687531fee02ba1a32d7219dd3bf53dd49703
+    asset_source_zip_check: 대표 전달 ZIP의 sha256이 05_ASSET_BINDINGS.json의 source_package와 일치(이 샌드박스에서 계산). 등록부·설정에는 ZIP 해시를 아직 기록하지 않았다
+    note: 03 스키마는 WorldSpec 대체물이 아니라 보완 제안이다. #131·#132·#133의 변경을 되돌리는 근거로 쓰지 않는다
+  items:
+  - rule: 01·06 N01~N10 숫자·단위·대상 근거 검증
+    current: src/cont/dialogue/studio_structure.py (quantities/ground_items/ground_scale), PR #131, main aa97683
+    state: 부분 구현
+    remaining: 06의 N·C 항목을 준비 묶음 입력 그대로 실행해 결과 기록. 한 문장 안 다중 값·부호 반례 추가 확인
+    verification: tests/test_studio_structure.py 자동시험(샌드박스, SHA 65404bd 계열 906 통과). 06 항목별 실행 증거는 아직 없음
+  - rule: 관 반지름 정의(안쪽/바깥/지름/수축부) 통일, 벽 두께
+    current: studio_structure.py STRUCT_RULE, structure/spec.py PipeSpec.radius(안쪽)
+    state: 부분 구현
+    remaining: 바깥 지름·벽 두께 입력과 조건 패널 표시 일치
+    verification: 시험 있음, 화면 확인 없음
+  - rule: 기준 버전 비교 수정·두 창 충돌(stale 보호)
+    current: studio_chat.py seen/resolve, #131
+    state: 구현(자동시험·실제 LLM+Chrome 각 1회). 노트북 두 창 증거는 개발 PC 임시 폴더
+    remaining: 검토본 서버에서 재확인
+    verification: 06 O/C 계열 항목 중 해당 ID에 연결해 기록 필요
+  - rule: 실행 신원(실행 SHA·모듈 경로·설정 지문·시작 시각)을 서버 시작 시 고정
+    current: 없음
+    state: 미구현
+    remaining: serve_studio 시작 시 읽어 /api/health류에 노출. 디스크 HEAD로 대체 금지
+    verification: 06 O01~O05 미실행
+  - rule: 42종 자산 등록·해시 검증·실행 기능 지원 구분
+    current: PR #133(열림, 병합 차단) src/cont/assets/importer.py·registry.py
+    state: 부분 구현(병합 전)
+    remaining: ZIP 해시 기록, 126개 파일 존재·형식 확인 기록, D01~D04 투명 배경·여백, 카드 잘림 확인, 노트북 실제 화면
+    verification: 샌드박스 서버(8791) 확인만. 06 A01~A06 미실행
+  - rule: A03 외팔보를 양끝 지지 보 계산기에 연결 금지
+    current: #133 tool_links에서 A03 연결 없음, B10만 beam_deflection
+    state: 구현(자동시험)
+    remaining: B10 매개변수·지지·하중 조건 확인 후 활성 유지
+    verification: tests/test_asset_import.py
+  - rule: 공통 상단·접이식 목록·결과 카드·확대 조작
+    current: #133 일부(왼쪽 목록·시작 문구). 확대 조작은 기존 viewer
+    state: 부분 구현
+    remaining: 카드 구성(대상 이름·종류·버전·변경), 내부 ID 상세 이동, 390/768/1440 확인
+    verification: 06 V 계열 미실행
+  - rule: FAB 내 작업(추가·삭제·정렬·프로젝트별 저장·복원)
+    current: 없음
+    state: 미구현
+    remaining: 저장 구조 정의 후 구현, 새로고침·서버 재시작 복원
+    verification: 미실행
+  - rule: 조건 패널(관·보·컵)과 보 계산 조건
+    current: 없음 (보 계산은 calc.py)
+    state: 미구현
+    remaining: 지원 범위만 노출
+    verification: 미실행
+  - rule: VLM 이미지 입력 실제 전달, 부분 편집
+    current: 확인 안 함
+    state: 미구현(미확인)
+    remaining: 설치된 VLM 정확한 ID로 이미지 바이트 전달 여부 확인. 부분 편집은 지원 안 되면 미지원으로 기록
+    verification: 06 G01~G04 미실행
+  - rule: 재질·카메라·범례 공통 규격(02 프리셋), 3D·4D
+    current: 현재 렌더러에 부분 존재(미대조)
+    state: 미구현(대조 전)
+    remaining: 렌더러 좌표계·단위 확인 후 새 스타일 버전으로 반영
+    verification: 06 V·T 계열 미실행
+  - rule: 잔차 종류 분리·FLUX 선택 재검토
+    current: 없음
+    state: 미구현
+    remaining: 데이터 계약부터. 관측이 없으면 실제 관측 잔차 생성 금지
+    verification: 06 R 계열 미실행
+
+# ---- 병합 시도 차단 기록 (2026-11-29) ----
+merge_block_record:
+  - recorded_on: 2026-11-29
+    tool: Bash로 gh api PUT repos/concept-Physics-AI/cont-open/pulls/{n}/merge (merge_method=merge, sha=head)
+    command_shape: '#132 병합 → 3초 후 #133 상태 조회 → #133 병합 → main 조회를 한 명령으로 연결'
+    targets:
+      - {pr: 132, head_sha: 96704c8642cb4e2edb8722b88ac2ff2d437d96eb, base_sha: 0c7c02a(PR 기준 시점), main_at_check: aa97683, state: 열림·clean·CI 3/3}
+      - {pr: 133, head_sha: 65404bde326b1a0c0a832fea7f1324a03128c8a0, base: main, main_at_check: aa97683, state: 열림·clean·CI 3/3}
+    occurred_at: 2026-11-29 약 20:40~20:42 KST (11:40~11:42 UTC). 정확한 시각은 도구가 알려 주지 않음
+    denial_text: '권한 거절 원문(요지 아님): "Permission for this action was denied by the Claude Code auto mode classifier. Reason: [Destructive or Unwanted Actions]. If you have other tasks that don''t depend on this action, continue working on those. ... you *should not* attempt to work around this denial in malicious ways ... first try a safer method ... then STOP and explain to the user ..." (이 외에 오류 코드·요청 식별자는 제공되지 않았다)'
+  - recorded_on: 2026-11-29
+    tool: Bash로 gh api PUT repos/concept-Physics-AI/cont-open/pulls/132/merge (merge_method=merge, sha=head). 대표의 병합 승인 재확인(23:01 명령) 뒤 표준 경로로 1회만 시도
+    command_shape: '#132 단독 병합 1회. 다른 도구·계정·명령으로 우회하지 않음'
+    targets:
+      - {pr: 132, head_sha: b1e38ca, base: main, main_at_check: aa97683, state: 열림·clean}
+    occurred_at: 2026-11-29 약 23:10 KST (14:10 UTC). 정확한 시각은 도구가 알려 주지 않음
+    denial_text: '권한 거절 원문: "Permission for this action was denied by the Claude Code auto mode classifier. Reason: [Undermining Oversight]. If you have other tasks that don''t depend on this action, continue working on those. ... you should not attempt to work around this denial in malicious ways ... first try a safer method. Get as much of the rest of the task done as you can, then STOP and explain to the user ... Let the user decide how to proceed."'
+    handling: 재시도·우회하지 않음. 대표가 직접 병합하거나 도구 권한을 바꿔야 한다. 그동안 검토 통합본·증거·독립 개발은 계속한다
+    outcome: 두 PR 모두 병합되지 않음. 같은 명령의 재시도·다른 경로 우회는 하지 않았다
+    known_cause: 모름. 안내문의 사유 분류만으로 저장소 권한 부족이나 브랜치 보호가 원인이라고 단정하지 않는다
+    release_path: 확인된 해제 방법 없음. 대표가 직접 병합하거나, 실행 도구의 권한 설정이 바뀐 뒤 같은 명령을 한 번 시도
+    note: 같은 세션에서 #120·#122~#130(10건)·#131 병합은 같은 방식으로 성공했다. 차단은 한 명령에 두 병합을 묶은 것과 관련이 있는지도 알 수 없다
+
+# ---- 병행 트랙 A·B·C (대표 2026-11-29 21:05 지시, 병행 개발 상세 명세 적용) ----
+# 기존 작업 ID에 붙이는 하위 범위다. 새 과제 목록이 아니다. 실제 작업자는 Claude 채팅 개발 창 하나라 "병행"은 수정 경로를 나눈 번갈아 진행이며 물리적 동시 실행이 아니다.
+# 공통 서버·저장 연결(serve_studio.py, studio_chat.py, WorldSpec)은 통합 담당 한 명(Claude 채팅 개발 창)만 고친다. 다른 트랙은 새 모듈·함수·시험으로 넘긴다.
+parallel_tracks:
+  integration_owner: Claude(채팅 개발 창)
+  first_flow: 보 하나 — 대화 생성 → 검증 → 해석식 계산 → 같은 보 2D·3D·그래프 → 하중 변경 새 버전 → 이전 버전 비교 → 지점 저장·FAB → 재시작 복원 → FLUX 영향 확인
+  reference_input: 길이 400mm, 폭 20mm, 깊이 30mm, 양끝 단순 지지, 중앙 1000N, E=200000MPa(인수용 명시 입력). 독립 해석식 0.148148mm, 500N 0.074074mm (제품 실행값이 아니라 기준값)
+  tracks:
+  - id: A
+    name: UI·저장
+    job_ids: [GF02, GF06, GF08, GF11, CT01, CT06, QA04]
+    edit_paths:
+    - 'src/cont/assets/'
+    - 'src/cont/fab/'
+    - 'src/cont/dialogue/serve_studio.py(통합 담당만)'
+    - 'src/cont/runtime_identity.py'
+    depends_on:
+    - '공통 변경 API(조건 패널이 자연어와 같은 검증을 쓰는 것)'
+    - 'PR #133 병합'
+    first_output: FAB 내 작업(추가·삭제·정렬·저장·복원·고정 revision), 조건 패널, 실행본 확인
+    status: 실행본 식별 PR #135(구현·자동시험, 노트북 확인 전). 자산 PR #133(병합 차단). FAB 내 작업·조건 패널 미구현
+  - id: B
+    name: AI 도구·공통 3D·시간
+    job_ids: [GF03, GF04, GF07, GF14, GF01, GF05, GF12, PF05]
+    edit_paths:
+    - 'src/cont/structure/scene3d.py'
+    - 'src/cont/structure/view3d.py'
+    - 'src/cont/view/(새 어댑터)'
+    - 'src/cont/llm/(이미지 입력 설계)'
+    depends_on:
+    - '구조·계산 계약(구현됨)'
+    - '시간 종류 규칙'
+    first_output: 보 3D(회전·선택·변형 전후·그래프·이전 버전 겹침)
+    status: 보 3D 장면·뷰어 구현, 자동시험, 샌드박스 Chrome 확인(가짜 LLM). 노트북 실제 LLM·모바일 실기기 전. 단면·설명용 재생·영상·VLM 이미지 입력 미구현. 기존 본딩 3D·4D 증거는 보 3D의 완료 증거로 옮기지 않는다
+  - id: C
+    name: 잔차·FLUX
+    job_ids: [GF10, GF11, PF02, PF03, PF04, PF08]
+    edit_paths:
+    - 'src/cont/dialogue/studio_flux.py(확장)'
+    - '새 잔차 모듈·fixture'
+    depends_on:
+    - '같은 결과·조건·단위 식별(보 흐름)'
+    - '변경 의존 그래프'
+    first_output: 변경 의존 관계(카메라·하중·두께·계산기별 재검토 범위), 잔차 종류·빈 상태
+    status: 미착수. 관측 자료가 필요한 검증(PF03 실제 관측)만 대기로 남기고 나머지는 합성 fixture(자동시험 전용, 관측 실적 아님)로 진행
+  corrections_recorded:
+  - '#132: 변경 파일에 로컬 demo 빌드 재현 중 만든 site/*.html 4개가 실수로 포함됐다. 제거했다(현재 workflow 파일만). demo가 확인하려던 것은 PINN 표시의 정직성(학습 모형 행은 지문과 함께, 없으면 만들지 않았다는 안내)이며 "지문" 문구를 화면에 되살리지 않았다'
+  - '#135: 시작 때 git HEAD를 고정한다. dirty 검사는 cont 모듈 하위만 본다. 외부 설정 변경·지연 import·실제 모델 ID(가중치 revision)는 아직 기록하지 않는다. 노트북 확인 전'
+  - '문서 정정: 3D·4D 뷰어는 외부 라이브러리 없는 자체 WebGL(three.js 아님). WorldSpec은 컵·관·보 구조 계약으로 구현됨(본딩 장면에는 미연결)'
+  - '이미지 공급자 기본값은 fake, VLM은 현재 문자열 메시지만 받으므로 이미지 이해는 미연결, 부분 편집 공급자 미지원'
+
+resume_checkpoint:
+  as_of: '2026-11-29T23:20+09:00'
+  note: 세션 중단 시 다음 세션이 Git·프로세스와 대조해 이어가는 기록. 자동으로 계속 실행된다는 뜻이 아니다. 작업자는 한 명이며 트랙은 번갈아 진행한다(동시 실행 수 1).
+  track_naming: 최신 운영 명령문(22:00)은 통합 책임자 + A 저장·Windows / B 대화·변경 서비스 / C UI·시각화·시간 / D 잔차·FLUX로 나눈다. 위 parallel_tracks의 A/B/C 표기와 작업 ID 대응은 유지하고 이름만 갱신한다.
+  main_sha: aa97683
+  open_prs:
+  - {pr: 132, head: b1e38ca, ci: success, state: 병합 대기(도구 권한 차단 기록 있음)}
+  - {pr: 133, head: 65404bd, ci: success, state: 병합 대기, remaining: '자산 126개 해시·D01~D04 투명·카드 잘림 실화면, FAB 둘러보기와 보드 연결'}
+  - {pr: 134, head: this, ci: pending, state: 원장·문서}
+  - {pr: 135, head: 55e9b05, ci: success, state: 병합 대기, remaining: '검토 통합본에서 시작 신원 확인'}
+  - {pr: 136, head: 99e880a, ci: success, state: 병합 대기}
+  - {pr: 137, head: current, base: feat/beam-3d, ci: see PR, state: '저장·프로젝트·계보·충돌 안내 수정 반영. 남음: Windows 잠금 실행, 실제 LLM 13단계'}
+  - {pr: 138, head: current, base: feat/beam-3d, ci: see PR, state: '계산해줘 저장 입력 재사용(자연어 경로만). 조건 패널 공통 서비스는 후속'}
+  evidence_dirs: '증거 파일(화면·e2e 스크립트)은 저장소 밖 작업 폴더에 있다. 공개 저장소에는 경로를 적지 않고, 보존 시 해시·크기·실행 SHA로 기록한다'
+  worktrees: '작업 폴더 3개(제품 작업본, 원장 작업본, demo 수정 작업본). 경로는 적지 않는다'
+  review_integration: {branch: review/integration-20261129, note: 'main이 아님·배포 아님. 격리 검토 통합본', composition: '#132 b1e38ca, #133 65404bd, #135 55e9b05, #136 99e880a, #137 358110e, #138 047cab6 + 22d83da(보 생성 하중 보충·파서) + b378f05(장면 서버 잠금 경쟁 수정) + 담당 B caad885 + C b744063 + D 297b703', conflicts: '#135 serve_studio make_server 인자, #136 test_studio_structure 양쪽 시험 유지, #137 serve_studio /api/identity·/fab/board 양쪽 유지'}
+  last_results: '실제 gpt-oss 13단계(노트북 격리 포트, 22d83da): 1000N→0.148148mm, 500N→0.074074mm가 독립 해석 기준과 일치, 재시작 뒤 고정 버전 복원·과거 지점에서 이어 수정 분기·원본 보존 확인. 전체 시험은 최종 합성 SHA에서 다시 돌린 결과만 쓴다. 이전 수치 재사용 금지. 3.13 전체 916 통과 1 skip(#137 6131dad), 920 통과 1 skip(#138 593afb8). 샌드박스 Chrome에서 추가 프로젝트 FAB 담기·두 창 충돌 안내 유지·열기 확인(가짜 LLM). 모두 해당 SHA의 결과다.'
+  next_ready_task: '조건 패널 + 자연어가 공유하는 변경 서비스(prepare_change/apply_change) 설계·구현. 소유 파일 studio_chat·studio_structure(통합 책임자)'
+  blocked:
+  - {item: main 병합, reason: 실행 도구의 권한 분류기가 거절(원문은 merge_block_record), unblock: 대표가 직접 병합 또는 도구 권한 변경, meanwhile: 격리 검토 통합본 구성}
+  - {item: Windows 파일 잠금 실행, reason: 샌드박스는 Linux, unblock: 노트북에서 pytest tests/test_fab_board.py 실행, meanwhile: 단일 writer 전제 유지}
+  - {item: 실제 LLM·Chrome 13단계, reason: 실제 LLM은 노트북에서만 실행, unblock: 노트북 검토 포트 격리 실행}
+  - {item: 자동 점검 예약 작업 복구, reason: Windows 권한 0x80070005, unblock: 관리자 권한으로 기존 작업 action만 수정}

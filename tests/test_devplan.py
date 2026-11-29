@@ -100,14 +100,14 @@ def test_repository_ledger_is_valid_and_matches_the_plan(docs, ledger):
     (lambda l: l.update(as_of_sha="main"), "as_of_sha"),
     (lambda l: l.update(kind="other"), "kind"),
     (lambda l: _entry(l, "GF03")["levels"].pop("browser"), "여섯 개가 모두 필요"),
-    (lambda l: _entry(l, "GF06")["levels"]["code"].update(state="partial"), "증거가 없습니다"),
-    (lambda l: _entry(l, "GF06")["levels"]["code"].update(evidence=["tests/test_devplan.py"]), "none인데 증거가"),
+    (lambda l: _entry(l, "GF14")["levels"]["code"].update(state="partial"), "증거가 없습니다"),
+    (lambda l: _entry(l, "GF14")["levels"]["code"].update(evidence=["tests/test_devplan.py"]), "none인데 증거가"),
     (lambda l: _entry(l, "GF03")["levels"]["code"].update(state="bogus"), "none/partial/done"),
     (lambda l: _entry(l, "GF03")["levels"]["unit_test"]["evidence"].append("tests/없는시험.py"), "증거 경로 없음"),
     (lambda l: _entry(l, "GF03").update(changed_paths=["src/없는파일.py"]), "changed_paths 경로 없음"),
     (lambda l: _entry(l, "GF03").update(next_action=" "), "next_action이 비어"),
     (lambda l: _entry(l, "GF03").update(owner=""), "owner는 문자열 또는 null"),
-    (lambda l: (_entry(l, "GF06")["levels"]["unit_test"].update(state="partial", evidence=["tests/test_devplan.py"])), "code가 none인데 unit_test"),
+    (lambda l: (_entry(l, "GF14")["levels"]["unit_test"].update(state="partial", evidence=["tests/test_devplan.py"])), "code가 none인데 unit_test"),
     (lambda l: _entry(l, "GF03")["levels"]["user_acceptance"].update(state="done", evidence=["docs/objspec.md"]), "앞 단계가 모두 done"),
 ])
 def test_ledger_rejects_invalid_entries(docs, ledger, mutation, message):

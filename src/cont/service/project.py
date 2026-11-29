@@ -35,7 +35,7 @@ class ProjectError(ValueError):
     pass
 
 
-_TURN_KINDS = ("done", "failed", "refused")
+_TURN_KINDS = ("done", "failed", "refused", "answered", "clarify", "unsupported")
 
 
 @dataclass
@@ -94,6 +94,30 @@ def _conv_limits(config_dir: Path | None = None) -> tuple[int, int]:
     return out[0], out[1]
 
 
+_DATA_STR = ("topic", "reason", "original", "spec_version", "resolved")
+
+
+def _clean_turn_data(d: Any, cut: Any) -> dict[str, Any]:
+    """턴에 붙는 부가 정보(질문 종류, 확인 질문의 원래 요청·후보·명세 version·횟수). 모르는 항목은 저장하지 않는다."""
+    if d is None:
+        return {}
+    if not isinstance(d, dict):
+        raise ProjectError("대화 기록의 부가 정보 형식이 맞지 않습니다")
+    out: dict[str, Any] = {}
+    for k in _DATA_STR:
+        if k in d:
+            out[k] = cut(d[k], k)
+    if "candidates" in d:
+        if not isinstance(d["candidates"], list):
+            raise ProjectError("대화 기록의 후보 형식이 맞지 않습니다")
+        out["candidates"] = [cut(c, "후보") for c in d["candidates"]]
+    if "round" in d:
+        if type(d["round"]) is not int or d["round"] < 0:
+            raise ProjectError("대화 기록의 확인 횟수 형식이 맞지 않습니다")
+        out["round"] = d["round"]
+    return out
+
+
 def _clean_conversation(conv: list[dict[str, Any]] | tuple[dict[str, Any], ...], config_dir: Path | None = None) -> list[dict[str, Any]]:
     """대화 턴을 저장 형식으로 검사·정리한다. 모르는 항목은 저장하지 않고, 너무 긴 글은 잘라 표시한다."""
     max_turns, max_chars = _conv_limits(config_dir)
@@ -113,8 +137,12 @@ def _clean_conversation(conv: list[dict[str, Any]] | tuple[dict[str, Any], ...],
                 raise ProjectError("대화 기록의 단계 형식이 맞지 않습니다")
             steps.append({"id": cut(st.get("id", ""), "단계 id"), "tool": st["tool"], "state": st["state"], "error": cut(st.get("error") or "", "오류")})
         changes = [cut(c, "변경 내용") for c in t.get("changes", [])]
-        out.append({"text": cut(t.get("text", ""), "발화"), "kind": t["kind"], "reply": cut(t.get("reply", ""), "답"), "steps": steps,
-                    "changes": changes, "request_id": cut(t.get("request_id", ""), "요청 id")})
+        row = {"text": cut(t.get("text", ""), "발화"), "kind": t["kind"], "reply": cut(t.get("reply", ""), "답"), "steps": steps,
+               "changes": changes, "request_id": cut(t.get("request_id", ""), "요청 id")}
+        data = _clean_turn_data(t.get("data"), cut)
+        if data:
+            row["data"] = data
+        out.append(row)
     return out[-max_turns:]
 
 
