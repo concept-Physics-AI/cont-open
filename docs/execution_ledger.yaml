@@ -735,10 +735,8 @@ resume_checkpoint:
   - {pr: 136, head: 99e880a, ci: success, state: 병합 대기}
   - {pr: 137, head: current, base: feat/beam-3d, ci: see PR, state: '저장·프로젝트·계보·충돌 안내 수정 반영. 남음: Windows 잠금 실행, 실제 LLM 13단계'}
   - {pr: 138, head: current, base: feat/beam-3d, ci: see PR, state: '계산해줘 저장 입력 재사용(자연어 경로만). 조건 패널 공통 서비스는 후속'}
-  evidence_dirs:
-  - /home/claude/evidence/beam3d_20261129/
-  - /home/claude/evidence/fab_project_20261129/
-  worktrees: {main_clone: /home/claude/cont-open, ledger: /tmp/ledgerwt, demo_fix: /tmp/mainwt}
+  evidence_dirs: '증거 파일(화면·e2e 스크립트)은 저장소 밖 작업 폴더에 있다. 공개 저장소에는 경로를 적지 않고, 보존 시 해시·크기·실행 SHA로 기록한다'
+  worktrees: '작업 폴더 3개(제품 작업본, 원장 작업본, demo 수정 작업본). 경로는 적지 않는다'
   last_results: '3.13 전체 916 통과 1 skip(#137 6131dad), 920 통과 1 skip(#138 593afb8). 샌드박스 Chrome에서 추가 프로젝트 FAB 담기·두 창 충돌 안내 유지·열기 확인(가짜 LLM). 모두 해당 SHA의 결과다.'
   next_ready_task: '조건 패널 + 자연어가 공유하는 변경 서비스(prepare_change/apply_change) 설계·구현. 소유 파일 studio_chat·studio_structure(통합 책임자)'
   blocked:
