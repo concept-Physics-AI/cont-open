@@ -265,7 +265,7 @@ def make_handler(app: StudioApp, port: int):
                         rec = sess.result(str(d.get("ref_id", "")))
                         if rec is None:
                             return self._json(404, {"error": "그 결과가 이 프로젝트에 없습니다"})
-                        bd.repin(str(d.get("item_id", "")), str(d.get("ref_id")), rec.get("version", 1), exp)
+                        bd.repin(str(d.get("item_id", "")), str(d.get("ref_id")), rec.get("version", 1), exp, lineage=fv.check_lineage(sess))
                     else:
                         return self._json(400, {"error": "op는 add·remove·move·repin 중 하나여야 합니다"})
                     return self._json(200, fv.view(bd, sess))

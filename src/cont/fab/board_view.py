@@ -21,8 +21,8 @@ JS = r"""
 const PJ=new URLSearchParams(location.search).get('project')||'';const $=id=>document.getElementById(id);let REV=0;
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const U=p=>p+(p.includes('?')?'&':'?')+'project='+encodeURIComponent(PJ);
-async function load(){const r=await fetch(U('/api/fab/board'));const j=await r.json();if(!r.ok){$('list').innerHTML='';$('msg').textContent=j.error||'보드를 불러오지 못했습니다';return}
- REV=j.revision;$('msg').textContent='';const L=j.items;
+async function load(keep){const r=await fetch(U('/api/fab/board'));const j=await r.json();if(!r.ok){$('list').innerHTML='';$('msg').textContent=j.error||'보드를 불러오지 못했습니다';return}
+ REV=j.revision;if(!keep)$('msg').textContent='';const L=j.items;
  if(!L.length){$('list').innerHTML='<div class="empty">담긴 항목이 없습니다. 결과 화면의 “FAB 내 작업에 추가”로 담을 수 있습니다.</div>';return}
  $('list').innerHTML=L.map((it,i)=>{const tags=[];
   tags.push(`<span class="tag">${it.kind==='asset'?'자산':'결과'}</span>`);if(it.pinned_version)tags.push(`<span class="tag">version ${it.pinned_version} 고정</span>`);
@@ -34,7 +34,7 @@ async function load(){const r=await fetch(U('/api/fab/board'));const j=await r.j
   <button data-a="up" data-i="${i}" ${i===0?'disabled':''} aria-label="위로">↑</button><button data-a="down" data-i="${i}" ${i===L.length-1?'disabled':''} aria-label="아래로">↓</button>
   <button data-a="rm" data-i="${i}">보드에서 빼기</button></div></div>`}).join('');window.ITEMS=L}
 async function op(body){const r=await fetch('/api/fab/board',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.assign({project:PJ,expected_revision:REV},body))});
- const j=await r.json();if(r.status===409){$('msg').textContent=j.error;await load();return}if(!r.ok){$('msg').textContent=j.error||'실패했습니다';return}await load()}
+ const j=await r.json();$('msg').textContent='';if(r.status===409){await load(true);$('msg').textContent=j.error+' 목록을 새로 불러왔습니다. 바뀐 내용을 확인한 뒤 다시 시도하세요.';return}if(!r.ok){$('msg').textContent=j.error||'실패했습니다';return}await load()}
 $('list').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const i=+b.dataset.i,it=window.ITEMS[i];
  if(b.dataset.a==='rm')op({op:'remove',item_id:it.item_id});else if(b.dataset.a==='up')op({op:'move',item_id:it.item_id,to_index:i-1});
  else if(b.dataset.a==='down')op({op:'move',item_id:it.item_id,to_index:i+1});else if(b.dataset.a==='repin')op({op:'repin',item_id:it.item_id,ref_id:it.newer.id,version:it.newer.version})});
@@ -42,16 +42,38 @@ load();
 """
 
 
-def open_url(ref_id: str, rec: dict[str, Any] | None) -> str:
+def with_project(url: str, project: str | None) -> str:
+    """결과 열기 주소에 프로젝트를 붙이는 하나뿐인 함수. 프로젝트가 없는 주소는 기본 프로젝트로 열리므로 항상 명시한다."""
+    if not project:
+        return url
+    return url + ("&" if "?" in url else "?") + "project=" + quote(project, safe="")
+
+
+def open_url(ref_id: str, rec: dict[str, Any] | None, project: str | None = None) -> str:
     if rec is None:
         return ""
     if ref_id.startswith("str-"):
-        return f"/api/structure/{quote(ref_id)}/view3d" if rec.get("structure_kind") == "beam" else f"/api/structure/{quote(ref_id)}/view.svg"
-    if ref_id.startswith("scn-"):
-        return f"/api/scene/{quote(ref_id)}/view"
-    if ref_id.startswith("img-"):
-        return f"/api/image/{quote(ref_id)}"
-    return ""
+        u = f"/api/structure/{quote(ref_id)}/view3d" if rec.get("structure_kind") == "beam" else f"/api/structure/{quote(ref_id)}/view.svg"
+    elif ref_id.startswith("scn-"):
+        u = f"/api/scene/{quote(ref_id)}/view"
+    elif ref_id.startswith("img-"):
+        u = f"/api/image/{quote(ref_id)}"
+    else:
+        return ""
+    return with_project(u, project)
+
+
+def check_lineage(sess: Any):
+    """repin 검사 함수: 새 결과가 이 프로젝트에서 기존 항목과 같은 계보(root)이고 version이 그 결과의 실제 version일 때만 통과."""
+    def check(item: dict[str, Any], ref_id: str, version: int) -> None:
+        from .board import BoardError
+        vs = sess.versions(item["ref_id"]) or []
+        hit = next((v for v in vs if v["id"] == ref_id), None)
+        if hit is None:
+            raise BoardError("같은 대상의 결과 계보에 없는 결과로는 바꿀 수 없습니다")
+        if hit.get("version") != version:
+            raise BoardError("결과의 version이 맞지 않습니다")
+    return check
 
 
 def view(board: Board, sess: Any) -> dict[str, Any]:
@@ -66,7 +88,7 @@ def view(board: Board, sess: Any) -> dict[str, Any]:
             newest = vs[-1] if vs else None
             out["state"] = "missing" if rec is None else str(rec.get("status", "ok"))
             out["newer"] = {"id": newest["id"], "version": newest.get("version")} if newest and newest["id"] != it["ref_id"] else None
-            out["open_url"] = open_url(it["ref_id"], rec)
+            out["open_url"] = open_url(it["ref_id"], rec, snap["project"])
         else:
             out["state"], out["newer"], out["open_url"] = "unchecked", None, ""        # 자산 등록부는 이 경로에 아직 연결되지 않았다
         items.append(out)

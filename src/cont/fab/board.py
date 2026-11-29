@@ -5,6 +5,12 @@
 - 두 창이 같은 보드를 고치면 expected_revision이 다를 때 Conflict(409)로 거절한다. 조용히 덮어쓰지 않는다.
 - 저장은 임시 파일에 쓰고 해시를 확인한 뒤 교체한다. 읽을 때 형식·해시가 맞지 않으면 빈 보드로 초기화하지 않고 BoardError를 낸다.
 - 보드 파일은 프로젝트 root의 fab_board.json 하나다(프로젝트 간 참조는 허용하지 않는다).
+
+동시성 경계
+- 같은 파일(정규화한 절대 경로)을 다루는 모든 Board 객체는 하나의 프로세스 내 잠금을 공유한다. 요청마다 Board를 새로 만들어도 같은 잠금을 쓴다.
+- 읽기 → expected_revision 검사 → 변경 → 직렬화·저장 전체가 그 잠금 안에서 일어난다. os.replace는 부분 파일만 막고 읽기·수정 경쟁은 이 잠금이 막는다.
+- 여기에 같은 폴더의 fab_board.lock에 OS 파일 잠금(POSIX flock / Windows msvcrt)을 함께 건다. POSIX에서 별도 프로세스 시험으로 확인했다.
+  Windows 경로는 코드만 있고 이 저장소 시험에서는 실행하지 않았다(미검증).
 """
 from __future__ import annotations
 
@@ -14,11 +20,13 @@ import os
 import re
 import secrets
 import threading
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 FILE = "fab_board.json"
+LOCK_FILE = "fab_board.lock"
 KINDS = ("result", "asset")
 REF_RE = re.compile(r"^[A-Za-z0-9._-]{1,80}$")
 MAX_ITEMS = 200
@@ -39,11 +47,46 @@ def _digest(body: dict[str, Any]) -> str:
     return hashlib.sha256(json.dumps(body, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
 
 
+_LOCKS: dict[str, threading.RLock] = {}
+_LOCKS_GUARD = threading.Lock()
+
+
+def _shared_lock(path: Path) -> threading.RLock:
+    """정규화한 파일 경로마다 하나뿐인 잠금. 상대 경로·심볼릭 링크·다른 Board 객체가 같은 파일을 가리키면 같은 잠금이 된다."""
+    key = os.path.normcase(os.path.realpath(path))
+    with _LOCKS_GUARD:
+        return _LOCKS.setdefault(key, threading.RLock())
+
+
+@contextmanager
+def _os_lock(path: Path):
+    """다른 프로세스와의 쓰기 경쟁을 막는 OS 파일 잠금(기다린다). 잠금 파일은 데이터가 아니라 잠금 용도다."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    f = open(path.with_name(LOCK_FILE), "a+b")
+    try:
+        if os.name == "nt":                                                    # pragma: no cover - Windows 경로는 이 환경에서 실행하지 않았다
+            import msvcrt
+            f.seek(0)
+            msvcrt.locking(f.fileno(), msvcrt.LK_LOCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(f.fileno(), fcntl.LOCK_EX)
+        yield
+    finally:
+        try:
+            if os.name == "nt":                                                # pragma: no cover
+                import msvcrt
+                f.seek(0)
+                msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
+        finally:
+            f.close()                                                          # POSIX는 닫으면 잠금이 풀린다
+
+
 class Board:
     def __init__(self, root: Path | str, project_id: str = "default"):
         self.path = Path(root) / FILE
         self.project_id = project_id
-        self._lock = threading.RLock()
+        self._lock = _shared_lock(self.path)                                   # 객체마다가 아니라 파일마다 하나
 
     # ---- 읽기·쓰기
     def _read(self) -> dict[str, Any]:
@@ -71,11 +114,14 @@ class Board:
         with self._lock:
             return self._read()
 
+    def item(self, item_id: str) -> dict[str, Any] | None:
+        return next((i for i in self.snapshot()["items"] if i["item_id"] == item_id), None)
+
     # ---- 변경: 모두 expected_revision을 확인한다
     def _mutate(self, expected: Any, fn) -> dict[str, Any]:                       # type: ignore[no-untyped-def]
         if isinstance(expected, bool) or not isinstance(expected, int):
             raise BoardError("expected_revision(정수)이 필요합니다")
-        with self._lock:
+        with self._lock, _os_lock(self.path):
             body = self._read()
             if body["revision"] != expected:
                 raise Conflict(body["revision"])
@@ -121,8 +167,9 @@ class Board:
             items.insert(to_index, items.pop(cur))
         return self._mutate(expected_revision, fn)
 
-    def repin(self, item_id: str, ref_id: str, version: int, expected_revision: int) -> dict[str, Any]:
-        """새 version으로 바꾼다(사용자가 명시적으로 고른 경우만). 이전 고정은 이 보드에서 사라지지만 원본 결과는 그대로다."""
+    def repin(self, item_id: str, ref_id: str, version: int, expected_revision: int, lineage: Any = None) -> dict[str, Any]:
+        """새 version으로 바꾼다(사용자가 명시적으로 고른 경우만). 이전 고정은 이 보드에서 사라지지만 원본 결과는 그대로다.
+        lineage(item, ref_id, version)가 주어지면 잠금 안에서 호출해 같은 계보인지 확인한다(아니면 BoardError)."""
         if not isinstance(ref_id, str) or not REF_RE.match(ref_id) or isinstance(version, bool) or not isinstance(version, int) or version < 1:
             raise BoardError("ref_id·version 형식이 맞지 않습니다")
 
@@ -130,5 +177,11 @@ class Board:
             it = next((i for i in items if i["item_id"] == item_id), None)
             if it is None:
                 raise BoardError("그 항목이 보드에 없습니다")
+            if it["kind"] != "result":
+                raise BoardError("자산 항목은 새 version으로 바꿀 수 없습니다")
+            if lineage is not None:
+                lineage(it, ref_id, version)
+            if any(o is not it and o["kind"] == "result" and o["ref_id"] == ref_id for o in items):
+                raise BoardError("이미 보드에 담긴 결과입니다")
             it["ref_id"], it["pinned_version"] = ref_id, version
         return self._mutate(expected_revision, fn)
