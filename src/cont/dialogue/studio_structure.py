@@ -275,7 +275,7 @@ def ground_items(values: Mapping[str, Any], text: str) -> tuple[dict[str, Any], 
             dropped[k] = v
         else:
             kept[k] = v
-            ev.append({"item": k, "label": LABELS.get(k, k), "value": v, "unit": hit["unit"] or {"length": "mm", "force": "N", "pressure": "MPa", "ratio": ""}[want],
+            ev.append({"item": k, "label": LABELS.get(k, k), "value": v, "raw_value": hit["value"], "unit": hit["unit"] or {"length": "mm", "force": "N", "pressure": "MPa", "ratio": ""}[want],
                        "phrase": hit["phrase"], "link": "item_phrase" if hit["item"] == k else ("unit_kind" if hit["item"] is None and hit["quantity"] else "single_value")})
     return kept, dropped, ev
 
