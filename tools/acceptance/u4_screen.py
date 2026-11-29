@@ -1,13 +1,15 @@
 """U4 화면 인수(브라우저 조작; 서버는 따로 띄운다. playwright 필요, 저장소 의존성 아님).
 단계 1: 이미지·장면 만들기 → 장면을 돌려 '이 보기 저장'(새 version)·'지점 저장' 3개 → 400턴 넘기기 → 결과 모음에서 최초 결과 열기·원본 받기 해시 확인 → 프로젝트 둘 분리
 단계 2(서버를 껐다 켠 뒤): 지점 목록 3개 복원 → 두 번째 지점에서 이어 하기(카메라·재생 위치 복원) → 새 요청 → 원래 흐름 지점으로 돌아와 원본 불변 확인
-사용: python u4_screen.py <URL> <출력폴더> <라벨> <1|2> [--real] [--channel chrome]   (--real: 실제 LLM이 연결된 서버)"""
+단계 3: (400턴 이상 채운 뒤) 결과 모음·최초 결과 원본 받기·프로젝트 둘 분리 — 실제 LLM으로 405턴을 보내지 않으려고 단계 1을 --no-bulk로 돌리고 대화 파일에 턴을 채운 뒤 서버를 다시 켜 실행한다
+사용: python u4_screen.py <URL> <출력폴더> <라벨> <1|2|3> [--real] [--no-bulk] [--channel chrome]   (--real: 실제 LLM이 연결된 서버)"""
 import hashlib, json, os, sys, urllib.request
 from playwright.sync_api import sync_playwright
 
 URL, OUT, LABEL, PHASE = sys.argv[1].rstrip("/"), sys.argv[2], sys.argv[3], sys.argv[4]
 CHANNEL = sys.argv[sys.argv.index("--channel") + 1] if "--channel" in sys.argv else None
 REAL = "--real" in sys.argv
+NO_BULK = "--no-bulk" in sys.argv
 os.makedirs(OUT, exist_ok=True)
 STATE = os.path.join(OUT, "u4_state.json")
 rec = {"label": LABEL, "url": URL, "phase": PHASE, "real_llm": REAL, "checks": {}}
@@ -54,7 +56,8 @@ with sync_playwright() as p:
     pg.on("response", lambda r: errs.append(f"HTTP {r.status} {r.url}") if r.status >= 400 else None)
     try:
         pg.goto(URL + "/"); pg.wait_for_selector("#log"); pg.wait_for_selector("#pj option", state="attached")
-        if PHASE == "1":
+        if PHASE in ("1", "3"):
+          if PHASE == "1":
             check("project_id_given_without_subject", pg.locator("#pj").input_value() == "prj-001")
             pg.fill("#t", IMG_Q); pg.click("#b"); settle(pg, 1)
             pg.fill("#t", SCENE_Q); pg.click("#b"); settle(pg, 2)
@@ -86,9 +89,15 @@ with sync_playwright() as p:
             pg.keyboard.press("Escape")
             vers = json.loads(get(f"/api/result/{scn['id']}/versions"))["versions"]
             check("version_chain_original_kept", [v["version"] for v in vers] == [1, 2] and vers[1]["parent"] == scn["id"] and all(v["status"] == "ok" for v in vers))
+            json.dump({"img": img["id"], "scn": scn["id"]}, open(STATE, "w"))
+          else:
+            kept0 = json.load(open(STATE)); img = {"id": kept0["img"]}; scn = {"id": kept0["scn"]}
+            img["sha256"] = next(r for r in json.loads(get("/api/results"))["results"] if r["id"] == img["id"])["sha256"]
+          if PHASE == "1" and not NO_BULK:
             # 400턴 넘기기(화면 조작이 아닌 API 반복)
             for n in range(405):
                 post("/api/turn", {"text": f"더미 말 {n}", "request_id": f"req-u4-bulk-{n:05d}", "wait": True})
+          if PHASE == "3" or not NO_BULK:
             st = json.loads(get("/api/state"))
             check("turns_beyond_400_kept", st["turns_total"] > 400 and len(st["turns"]) == 60, f"저장된 턴 {st['turns_total']}, 화면 {len(st['turns'])}")
             pg.reload(); pg.wait_for_selector("#log")
@@ -115,9 +124,8 @@ with sync_playwright() as p:
             pg.select_option("#pj", "prj-001"); pg.wait_for_function("document.getElementById('gn').textContent.includes('3')")
             check("first_project_unchanged", "두 번째 프로젝트에서 안녕" not in pg.locator("#log").inner_text() and pg.locator("#gn").inner_text() == "(3)")
             pg.screenshot(path=os.path.join(OUT, "u4_05_projects.png"))
-            json.dump({"img": img["id"], "scn": scn["id"], "s2": s2, "turns_total": st["turns_total"]}, open(STATE, "w"))
         else:
-            kept = json.load(open(STATE))
+            kept = {"turns_total": json.loads(get("/api/state"))["turns_total"]}
             pg.click("#pb"); pg.wait_for_selector("#pts:not([hidden])"); pg.wait_for_selector("#ptsl .cap1 button")
             check("three_points_restored_after_restart", pg.locator("#ptsl .cap1 button").count() >= 3, pg.locator("#ptsl").inner_text()[:200])
             res_before = json.loads(get("/api/results"))
