@@ -47,7 +47,6 @@ def test_unsupported_requests_are_not_silently_replaced():
     assert "지원하지 않습니다" in chat.handle("주변 공기로 식혀줘", HEAT)["reply"]
     r = chat.handle("응력은 안전한가요?", BEAM)
     assert "계산하지 않아" in r["reply"] and r["changes"] == []
-    assert "CAD" in chat.handle("판에 구멍을 뚫어줘", HEAT)["reply"]
 
 
 def test_units_converted_and_range_checked():
@@ -94,3 +93,30 @@ def test_llm_garbage_falls_back_to_rules():
             return SimpleNamespace(text="네 알겠습니다")
     r = chat.handle("하중을 100N으로", BEAM, G())
     assert r["engine"]["mode"] == "rules" and r["params"]["load_n"] == 100 and "fallback" in r["engine"]
+
+
+def test_hole_is_cad_only_and_not_marked_analyzable():
+    pytest = __import__("pytest")
+    if not chat.cad.available():
+        pytest.skip("CAD 엔진(OCP) 없음")
+    r = chat.handle("판 가운데에 지름 10mm 구멍을 뚫어줘", HEAT)
+    assert r["ok"] and r["hole"]["d"] == 10 and "해석 가능으로 표시하지 않습니다" in r["reply"]
+    st = r["evidence"]["status"]
+    assert st["해석 지원"].startswith("미지원") and st["계산 성공"].startswith("해당 없음") and "CAD 솔리드 유효" in st["형상 생성"]
+    assert "구멍 없는 판 기준" in r["evidence"]["check"]
+
+
+def test_hole_needs_diameter_and_bad_position_rejected():
+    r = chat.handle("판에 구멍을 뚫어줘", HEAT)
+    assert r["pending"] == {"op": "hole"} and r["changes"] == []
+    r2 = chat.handle("12", {**HEAT, "pending": r["pending"]})
+    assert r2["hole"]["d"] == 12
+    bad = chat.handle("판에 지름 80mm 구멍", HEAT)
+    assert bad["ok"] is False
+
+
+def test_status_separates_shape_support_calc_accuracy_reality():
+    r = chat.handle("어디가 가장 많이 휘나요?", BEAM)
+    st = r["evidence"]["status"]
+    assert set(st) == {"형상 생성", "해석 지원", "계산 성공", "정확도 검증", "현실 검증"}
+    assert st["현실 검증"].startswith("미수행")

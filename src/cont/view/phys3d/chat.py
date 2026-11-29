@@ -11,7 +11,7 @@ import json
 import re
 from typing import Any, Mapping
 
-from cont.view.phys3d import data
+from cont.view.phys3d import cad, data
 from cont.view.phys3d.data import ViewerDataError
 
 # 파라미터: (표시 이름, 표준 단위, {입력 단위: 표준 단위 환산})
@@ -43,7 +43,6 @@ LABEL = {k: v[0] for d in PARAMS.values() for k, v in d.items()} | {"material": 
 UNSUPPORTED = (
     (("응력", "안전율", "안전 ", "수명", "피로", "좌굴", "파괴", "항복"), "응력·안전율·수명은 아직 계산하지 않아 답하지 않습니다. 지금은 보의 처짐과 판의 온도 변화만 계산합니다."),
     (("진동", "고유", "공진", "충격"), "진동·동적 응답은 검증된 동역학 계산이 연결되지 않아 지원하지 않습니다. 정적 처짐만 계산합니다."),
-    (("구멍", "홀", "관통"), "구멍이 있는 판은 CAD 형상 단계에서 만들 수 있게 준비 중이며, 현재 열 계산기는 구멍 없는 직사각형 판만 해석합니다."),
     (("공기", "대류", "냉각수", "열전달계수", "복사"), "주변 공기·대류 냉각은 지원하지 않습니다. 지원하는 경계는 '가장자리 온도를 일정하게 고정'뿐입니다. 고정할 온도를 말씀해 주시면 적용합니다."),
 )
 SYSTEM_PROMPT = (
@@ -96,6 +95,10 @@ def rules_parse(text: str, state: Mapping[str, Any]) -> list[dict[str, Any]]:
         acts.append({"op": "switch", "kind": want})
         kind = want
     pend = state.get("pending") or {}
+    if pend.get("op") == "hole":
+        q = re.search(_NUM + r"\s*(mm)?", t)
+        if q:
+            return acts + [{"op": "hole", "d": float(q.group(1)), "center": True}]
     if pend.get("op") == "set" and pend.get("param"):
         q = re.search(_NUM + r"\s*" + _UNIT + "?", t)
         if q:
@@ -139,6 +142,13 @@ def _clause(c: str, kind: str, sel: Mapping[str, Any], state: Mapping[str, Any])
     times = re.search(_NUM + r"\s*배", c)
     up = bool(re.search(r"늘|키우|올|높|크게|증가|두껍", c))
     down = bool(re.search(r"줄|낮|내려|작게|감소|얇", c))
+    if re.search(r"구멍|홀|관통", c):
+        d = re.search(_NUM + r"\s*mm", c)
+        if kind != "heat":
+            return [{"op": "unsupported", "reason": "구멍은 현재 판에만 지원합니다(보에는 구멍 연산이 없습니다)."}]
+        if not d:
+            return [{"op": "need", "what": "hole", "text": "구멍 지름을 mm로 알려주세요. 위치를 말하지 않으면 판 가운데에 만듭니다."}]
+        return [{"op": "hole", "d": float(d.group(1)), "center": not re.search(r"x|위치|에서", c)}]
     if re.search(r"단면|잘라|자른|내부", c):
         out.append({"op": "show", "view": "section"})
     elif re.search(r"비교", c):
@@ -255,7 +265,31 @@ def payload_for(kind: str, params: Mapping[str, Any]) -> dict[str, Any]:
     return data.beam_payload(dict(params)) if kind == "beam" else data.heat_payload(dict(params))
 
 
-def evidence_card(kind: str, params: Mapping[str, Any], p: dict[str, Any], sources: Mapping[str, str]) -> dict[str, Any]:
+def status_of(kind: str, hole: Mapping[str, Any] | None, cadd: dict[str, Any] | None) -> dict[str, str]:
+    """형상 생성·해석 지원·계산 성공·정확도 검증은 서로 다른 상태다(하나가 참이어도 다른 것을 보장하지 않는다)."""
+    shape = ("CAD 솔리드 유효" if cadd and cadd.get("valid_solid") else "CAD 검사 못 함(엔진 없음 또는 실패)") if cadd is not None else "CAD 엔진 없음: 화면 메시만"
+    supported = hole is None
+    return {"형상 생성": shape,
+            "해석 지원": "지원(보 해석식)" if kind == "beam" and supported else ("지원(직사각형 판 2D 열전도)" if supported else "미지원(구멍 판)"),
+            "계산 성공": "성공" if supported else "해당 없음(구멍 판은 계산하지 않음)",
+            "정확도 검증": "기준해(해석해)와 일치" if kind == "beam" and supported else ("푸리에 기준해·격자 수렴 비교 가능(자세히)" if supported else "해당 없음"),
+            "현실 검증": "미수행(재료 상수는 대표값, 실측과 비교하지 않음)"}
+
+
+def evidence_card(kind: str, params: Mapping[str, Any], p: dict[str, Any], sources: Mapping[str, str], hole: Mapping[str, Any] | None = None) -> dict[str, Any]:
+    card = _evidence_core(kind, params, p, sources)
+    try:
+        cadd = cad.describe("plate" if kind == "heat" else kind, dict(params), dict(hole) if hole else None)
+    except Exception as e:                       # CAD 실패가 계산 근거 표시를 막지 않는다
+        cadd = {"valid_solid": False, "error": str(e)}
+    card["status"] = status_of(kind, hole, cadd)
+    card["detail"]["cad"] = cadd
+    if hole:
+        card["check"] = "⚠ " + (cadd or {}).get("analysis_note", "구멍 판은 해석 가능으로 표시하지 않습니다.") + " 아래 계산 결과는 구멍 없는 판 기준입니다."
+    return card
+
+
+def _evidence_core(kind: str, params: Mapping[str, Any], p: dict[str, Any], sources: Mapping[str, str]) -> dict[str, Any]:
     if kind == "beam":
         d = p["results"]["deflection"]
         inp = d["inputs"]
@@ -323,6 +357,7 @@ def handle(text: str, state: Mapping[str, Any], provider: Any = None) -> dict[st
     changes: list[dict[str, Any]] = []
     pending = None
     out_kind = kind
+    hole = dict(state["hole"]) if state.get("hole") else None
     before = None
     try:
         before = payload_for(kind, params)
@@ -337,12 +372,21 @@ def handle(text: str, state: Mapping[str, Any], provider: Any = None) -> dict[st
                 sources = {k: "기본 제안값" for k in params}
                 before = payload_for(out_kind, params)
                 reply.append(f"{'보' if out_kind == 'beam' else '판 열전달'} 화면으로 전환했습니다(기본 조건).")
+            elif op == "hole":
+                lx, ly = float(params["lx"]), float(params["ly"])
+                hx, hz = (lx / 2, ly / 2) if a.get("center", True) else (lx / 2, ly / 2)
+                m = cad.build("plate", {"lx": lx, "ly": ly, "thickness": float(params["thickness"])}, {"d": a["d"], "x": hx, "z": hz})
+                hole = {"d": a["d"], "x": hx, "z": hz}
+                v = cad.validate(m)
+                reply.append(f"지름 {_fmt(a['d'])} mm 관통 구멍을 판 가운데({_fmt(hx)}, {_fmt(hz)} mm)에 CAD 솔리드로 만들었습니다(유효·부피 {_fmt(v['volume_mm3'])} mm³). " + v["analysis_note"] + " 3D 화면의 메시는 아직 구멍을 그리지 않으며 계산 결과는 구멍 없는 판 기준입니다.")
             elif op == "unsupported":
                 reply.append(a.get("reason", "지원하지 않는 해석입니다."))
             elif op == "ack":
                 reply.append(a["text"])
             elif op == "need":
                 reply.append(a["text"])
+                if a.get("what") == "hole":
+                    pending = {"op": "hole"}
                 if a.get("what") == "amount":
                     pending = {"op": "scale", "param": a["param"], "dir": a.get("dir", 1), "compare": a.get("compare", False)}
                 elif a.get("what") == "value":
@@ -394,7 +438,7 @@ def handle(text: str, state: Mapping[str, Any], provider: Any = None) -> dict[st
                 ui.setdefault("asks", []).append(a["topic"])
             elif op == "unknown":
                 reply.append("명령으로 이해하지 못했습니다. 예: '하중을 반으로 줄여줘', '가장자리를 20도로 유지해줘', '어디가 가장 많이 휘나요?'")
-        except ViewerDataError as e:
+        except (ViewerDataError, cad.CadError) as e:
             return {"ok": False, "reply": str(e), "engine": engine, "kind": out_kind, "pending": None, "changes": [], "ui": {}}
     try:
         now = payload_for(out_kind, params)
@@ -417,12 +461,12 @@ def handle(text: str, state: Mapping[str, Any], provider: Any = None) -> dict[st
             reply.append("계산을 다시 해서 시간 변화를 갱신했습니다.")
     for topic in ui.get("asks", []):
         reply.append(_answer(topic, out_kind, params, now, state.get("selection") or {}))
-    card = evidence_card(out_kind, params, now, sources)
+    card = evidence_card(out_kind, params, now, sources, hole if out_kind == "heat" else None)
     if changes or out_kind != kind:
         now["evidence"] = card
     return {"ok": True, "reply": "\n".join(reply) if reply else "변경 사항이 없습니다.", "kind": out_kind, "params": params, "sources": sources, "changes": changes,
             "payload": now if (changes or out_kind != kind) else None, "ui": ui, "evidence": card, "pending": pending, "engine": engine,
-            "previous_max_mm": (before["results"]["deflection"]["max_mm"] if before and before["kind"] == "beam" else None)}
+            "hole": hole if out_kind == "heat" else None, "previous_max_mm": (before["results"]["deflection"]["max_mm"] if before and before["kind"] == "beam" else None)}
 
 
 def _answer(topic: str, kind: str, params: Mapping[str, Any], p: dict[str, Any], sel: Mapping[str, Any]) -> str:

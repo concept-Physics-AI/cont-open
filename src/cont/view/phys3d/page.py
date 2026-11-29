@@ -31,7 +31,7 @@ select,input[type=number]{border:1px solid var(--line);border-radius:6px;padding
 .status{font-size:12px;color:var(--sub)}.status.busy{color:var(--teal)}.status.err{color:#b3261e}
 #timebar,#beamplayrow{display:flex;align-items:center;gap:10px;flex-wrap:wrap}#seek,#t01{flex:1;min-width:140px}#tread{font-variant-numeric:tabular-nums;font-size:13px;min-width:170px}
 .note{font-size:12px;color:var(--sub)}#nogl{padding:20px}
-#vp.two #legend{right:calc(50% - 52px);z-index:7}.side{position:sticky;top:8px;align-self:start;max-height:calc(100vh - 16px);overflow:auto}
+#vp.two #legend{right:calc(50% - 52px);z-index:7}.stat{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px}.stat span{font-size:11px;background:#eef3f8;border:1px solid var(--line);border-radius:6px;padding:1px 6px;color:var(--sub)}.stat b{color:var(--ink);font-weight:600;margin-right:3px}.side{position:sticky;top:8px;align-self:start;max-height:calc(100vh - 16px);overflow:auto}
 .chat{display:flex;flex-direction:column;gap:8px}.msgs{display:flex;flex-direction:column;gap:8px;max-height:36vh;min-height:120px;overflow:auto;padding-right:2px}
 .m{border-radius:10px;padding:7px 10px;font-size:13px;white-space:pre-wrap;max-width:94%}.m.u{align-self:flex-end;background:var(--ink);color:#fff}.m.a{align-self:flex-start;background:#eef3f8;border:1px solid var(--line)}.m.e{background:#fdecea;border-color:#f3c5c0}.m small{display:block;color:var(--sub);margin-top:3px}.m.u small{color:#cfe0f2}
 .chatform{display:flex;gap:6px}.chatform input{flex:1;min-width:0;border:1px solid var(--line);border-radius:8px;padding:7px 10px}.chatform button{background:var(--teal);color:#fff;border-color:var(--teal)}

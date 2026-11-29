@@ -65,6 +65,22 @@ def make_server(port: int = 8801, build: str = "", provider=None) -> ThreadingHT
                         return self._json(200, out)
                 except (data.ViewerDataError, ValueError) as e:
                     return self._json(400, {"error": str(e)})
+            if u.path == "/api/cad/step":
+                try:
+                    import tempfile
+                    from cont.view.phys3d import cad
+                    q = _params(parse_qs(u.query))
+                    kind = "beam" if q.get("kind") == "beam" else "plate"
+                    dims = ({k: q.get(k, d) for k, d in (("length", 400.0), ("width", 20.0), ("depth", 30.0))} if kind == "beam"
+                            else {k: q.get(k, d) for k, d in (("lx", 100.0), ("ly", 60.0), ("thickness", 10.0))})
+                    hole = {"d": q["hole_d"], "x": q.get("hole_x", dims.get("lx", 0) / 2), "z": q.get("hole_z", dims.get("ly", 0) / 2)} if "hole_d" in q else None
+                    m = cad.build(kind, dims, hole)
+                    with tempfile.TemporaryDirectory() as td:
+                        pth = cad.export_step(m, td + "/part.step")
+                        body = pth.read_bytes()
+                    return self._send(200, body, "application/step")
+                except (cad.CadError, ValueError, KeyError) as e:
+                    return self._json(400, {"error": str(e)})
             if u.path == "/api/heat/verify":
                 try:
                     with lock:
