@@ -160,7 +160,8 @@ entries:
   next_action: (1) v_seek_four("보여줘"를 이미지 요청으로 읽어 make_image를 덧붙임) 원인 확인 (2) 설명·확인 질문을 지원하는 대화 설계. 지금은 '부품이 몇 개야?' 같은 질문을 빈 계획으로 거절한다
 - job_id: GF04
   owner: Claude(채팅 개발 창)
-  prs: []
+  prs:
+  - 126
   branches: []
   changed_paths: []
   levels:
@@ -168,18 +169,24 @@ entries:
       state: partial
       evidence:
       - src/cont/dialogue/plan.py
-      note: 실행기의 취소·중복 방지·재시도는 있으나 장면 대화에서 호출하지 않는다
+      - src/cont/dialogue/studio_jobs.py
+      note: 장면 대화의 plan 실행기는 아직 호출하지 않는다. Studio 대화에는 U2 작업 관리자(작업 ID·대기열·취소·요청 ID 중복 방지·재시작 중단 표시, PR #126)가 연결됐다
     unit_test:
       state: partial
       evidence:
       - tests/test_dialogue_plan.py
       - tests/test_dialogue_plan_store.py
+      - tests/test_studio_jobs.py
     real_model:
-      state: none
-      evidence: []
+      state: partial
+      evidence:
+      - docs/ui_handoff_u1_u7.md
+      note: 개발 PC 실제 gpt-oss+SDXL로 Studio 작업 상태·취소·새로고침 16개 항목 통과(PR #126, 인수 기록은 U2 절). 대표 직접 인수 전
     browser:
-      state: none
-      evidence: []
+      state: partial
+      evidence:
+      - tools/acceptance/u2_screen.py
+      note: 가짜 공급자(클라우드)와 실제 모델(개발 PC) 두 번 실행. 장면 대화 화면에는 미연결
     external_deploy:
       state: none
       evidence: []
@@ -187,7 +194,7 @@ entries:
       state: none
       evidence: []
   blocker: 선행 GF03의 실제 대화 인수가 끝나기 전에는 독립 설계 범위만 진행
-  next_action: 장면 서버에 요청 ID·진행 이벤트·취소·재시도를 연결(진행 표시는 관측된 이벤트만) — U2 최소 범위(세션 잠금 분리·작업 ID·관측 단계만 표시)를 GF05 뒤에 먼저 착수
+  next_action: (Studio 대화 U2는 PR #126에서 구현·검증, 대표 인수 대기) 장면 서버에 요청 ID·진행 이벤트·취소·재시도를 연결(진행 표시는 관측된 이벤트만) — U2 최소 범위(세션 잠금 분리·작업 ID·관측 단계만 표시)를 GF05 뒤에 먼저 착수
 - job_id: GF05
   owner: Claude(채팅 개발 창)
   prs:
