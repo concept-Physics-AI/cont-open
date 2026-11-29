@@ -583,7 +583,10 @@ class StudioSession:
         chat = lambda msg: self._end(StudioTurn(text, "chat", msg, {"structure_note": op}), job)
         try:
             if op == "create":
-                spec = sst.build_spec(kind, req["params"], req.get("name") or None)
+                kept, dropped = sst.ground(req["params"], text)                         # 사용자 문장에 없는 숫자는 쓰지 않는다
+                spec = sst.build_spec(kind, kept, req.get("name") or None)
+                if kept:
+                    spec = replace(spec, dimension_status="user_input")
                 if not req.get("name"):
                     n = 1 + sum(1 for tid in set(self._all_target_ids()) if tid.startswith(f"target.{kind}."))
                     spec = replace(spec, name=f"{sst.KINDS[kind]} {n}")
@@ -591,9 +594,10 @@ class StudioSession:
                 world = world_from_structure(f"world.{tid.split('target.', 1)[1]}", spec, sst.PHENOMENON[kind], (), "none", tid)
                 render_structure(spec)                                                   # 그릴 수 있는지 먼저 확인(생성 모델은 쓰지 않는다)
                 tm["structure_s"] = round(time.perf_counter() - t0, 4)
-                note = "설명용 기본값으로" if spec.dimension_status == "illustrative" else "입력한 치수로"
+                note = "설명용 기본값으로" if spec.dimension_status == "illustrative" else "말씀하신 치수와 나머지는 설명용 기본값으로"
+                extra = (f" 말씀하지 않은 값 {', '.join(sst.LABELS[k] for k in dropped)}은(는) 쓰지 않고 기본값을 두었습니다." if dropped else "")
                 return self._store_structure(text, spec, world, None, None, tid, "처음 만듦",
-                                             f"{spec.name}의 구조 단면을 만들었습니다({note}). " + STRUCTURE_NOTE, job, tm)
+                                             f"{spec.name}의 구조 단면을 만들었습니다({note}).{extra} " + STRUCTURE_NOTE, job, tm)
             head, ask = self._resolve_target(req)
             if head is None:
                 return chat(ask)
@@ -603,7 +607,10 @@ class StudioSession:
             spec = structure_from_dict(got[1]["spec"])
             old_world = WorldSpec.from_dict(got[1]["world"])
             if op == "modify":
-                new = sst.apply_changes(spec, req["changes"], req["scale"])
+                changes, bad = sst.ground(req["changes"], text)
+                if bad:
+                    return chat(f"{', '.join(sst.LABELS[k] for k in bad)}을(를) 어떤 값으로 바꿀지 문장에서 확인하지 못해 고치지 않았습니다. 바꿀 값을 숫자로 알려 주세요(비율로 말씀하셔도 됩니다).")
+                new = sst.apply_changes(spec, changes, req["scale"])
                 diffs = sst.diff_params(sst.spec_params(spec), sst.spec_params(new))
                 if not diffs:                                                              # 값이 같으면(치수 출처 표시만 달라도) 새 version을 만들지 않는다
                     return chat(f"{spec.name}의 값이 이미 같아서 새 version을 만들지 않았습니다.")
@@ -618,7 +625,9 @@ class StudioSession:
             if spec.kind != "beam":
                 return chat(f"{sst.KINDS[spec.kind]}의 수치 계산(압력·냉각 등)은 아직 지원하지 않습니다. 지금 계산할 수 있는 것은 보 처짐(양 끝 단순 지지·집중하중 하나)뿐입니다. "
                             f"{spec.name}의 구조 단면은 이미 보여 드릴 수 있고, 치수를 말씀해 주시면 고칠 수 있습니다.")
-            cond = req["conditions"]
+            cond, bad = sst.ground(req["conditions"], text)
+            if bad:
+                return chat(f"조건 {', '.join(bad)}의 값을 문장에서 확인하지 못해 계산하지 않았습니다. 값을 직접 알려 주세요.")
             allowed = {"load_n", "youngs_modulus_mpa", "load_at"}
             if set(cond) - allowed:
                 return chat(f"보 계산에 쓰는 조건은 하중(load_n), 탄성계수(youngs_modulus_mpa), 하중 위치(load_at)입니다. 모르는 조건 {sorted(set(cond) - allowed)}는 쓰지 않았습니다.")

@@ -94,7 +94,7 @@ window.ConT=window.ConT||{};
  function zoom(k){const st=stage(),im=st.querySelector("img");if(!im)return;
   if(st.classList.contains("fit")){const w=im.clientWidth||im.naturalWidth;st.classList.remove("fit");base=w;sc=1}
   sc=Math.max(.25,Math.min(8,sc*k));im.style.width=(base*sc)+"px"}
- function show(){const it=items[idx];const st=stage();st.classList.add("fit");sc=1;st.textContent="";
+ function show(){const it=items[idx];const st=stage();st.style.flexDirection="";st.classList.add("fit");sc=1;st.textContent="";
   $("vwt").textContent=it.title||"결과";$("vwb").innerHTML=it.badge||"";
   const supported=it.kind==="image"||it.kind==="structure",isScene=it.kind==="scene",isStruct=it.kind==="structure";
   for(const id of ["vwf","vwm","vwa","vwd"])$(id).hidden=!supported;
@@ -106,8 +106,8 @@ window.ConT=window.ConT||{};
   else st.innerHTML='<div class="vnone">이 형식('+esc(it.kind)+')은 확대 보기에서 아직 지원하지 않습니다.</div>';
   $("vwdl").innerHTML=(it.info||[]).map(r=>"<dt>"+esc(r[0])+"</dt><dd>"+esc(r[1])+"</dd>").join("");$("vwi").hidden=!(it.info&&it.info.length)}
  async function compare(){const it=items[idx],st=stage();let j;try{const r=await fetch("/api/structure/"+it.rid+"/compare"+pj({project:it.project},"?"));j=await r.json();if(!r.ok){msg(j.error||"비교하지 못했습니다");return}}catch(e){msg("비교하지 못했습니다");return}
-  st.classList.remove("fit");st.textContent="";const w=document.createElement("div");w.style.cssText="display:flex;flex-wrap:wrap;gap:12px;width:100%";
-  const col=(rec,t)=>{const d=document.createElement("figure");d.style.cssText="margin:0;flex:1 1 300px";const im=new Image();im.alt=t;im.src="/api/structure/"+rec.id+"/view.svg"+pj({project:it.project},"?");im.style.cssText="width:100%;max-width:100%;background:#fff";const c=document.createElement("figcaption");c.textContent=t;d.appendChild(im);d.appendChild(c);return d};
+  st.classList.remove("fit");st.textContent="";st.style.flexDirection="column";const w=document.createElement("div");w.style.cssText="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;width:100%;align-items:start";
+  const col=(rec,t)=>{const d=document.createElement("figure");d.style.cssText="margin:0";const im=new Image();im.alt=t;im.src="/api/structure/"+rec.id+"/view.svg"+pj({project:it.project},"?");im.style.cssText="width:100%;max-width:100%;background:#fff";const c=document.createElement("figcaption");c.textContent=t;d.appendChild(im);d.appendChild(c);return d};
   w.appendChild(col(j.a,"이전 version "+j.a.version));w.appendChild(col(j.b,"이 version "+j.b.version));st.appendChild(w);
   const ch=document.createElement("div");ch.style.cssText="width:100%;margin-top:10px;font-size:14px";ch.textContent=j.changes.length?"바뀐 값: "+j.changes.map(c=>c.label+" "+pnum(c.before)+" → "+pnum(c.after)).join(" · "):"치수는 같고 계산 결과만 다릅니다";st.appendChild(ch);
   $("vwf").hidden=$("vwm").hidden=$("vwa").hidden=true;msg("두 version은 모두 보존되어 있습니다")}

@@ -83,12 +83,12 @@ def test_two_pipes_are_distinct_targets_and_ambiguity_is_asked(tmp_path):
              J(op="modify", kind="pipe", changes={"throat_radius": 5}),
              J(op="modify", kind="pipe", target="target.pipe.001", changes={"throat_radius": 5}))
     a = s.turn("관").data["structure"]
-    b = s.turn("관 하나 더").data["structure"]
+    b = s.turn("반지름 25mm인 관 하나 더").data["structure"]
     assert a["target_id"] != b["target_id"] and {a["target_id"], b["target_id"]} == {"target.pipe.001", "target.pipe.002"} and a["name"] != b["name"]
-    amb = s.turn("관의 가운데를 좁혀줘")
+    amb = s.turn("관의 가운데를 5mm로 좁혀줘")
     assert amb.kind == "chat" and "어느 관인가요" in amb.reply and a["target_id"] in amb.reply and b["target_id"] in amb.reply
     assert s.results()["total"] == 2                                           # 되묻기는 결과를 만들지 않는다
-    ok = s.turn("첫 번째 관").data["structure"]
+    ok = s.turn("첫 번째 관의 가운데를 5mm로").data["structure"]
     assert ok["target_id"] == "target.pipe.001" and ok["parent"] == a["id"]
     latest = {r["target_id"]: r for r in s._chain_structure_heads().values()}
     assert latest["target.pipe.002"]["version"] == 1 and latest["target.pipe.001"]["version"] == 2    # 선택하지 않은 관은 그대로
@@ -127,7 +127,7 @@ def test_unsupported_calculations_are_explained_not_computed(tmp_path):
     s = sess(tmp_path, J(op="create", kind="cup", params={}), J(op="calculate", kind="cup", target="latest", conditions={"load_n": 5}),
              J(op="create", kind="pipe", params={}), J(op="calculate", kind="pipe", target="latest"))
     s.turn("컵 단면")
-    t = s.turn("컵이 몇 분 만에 식어?")
+    t = s.turn("컵이 5분 만에 식어?")
     assert t.kind == "chat" and "지원하지 않습니다" in t.reply and "보 처짐" in t.reply and not any(ch.isdigit() for ch in t.reply.split("보 처짐")[0][-5:])
     s.turn("관")
     t2 = s.turn("관의 압력도 계산해줘")
@@ -136,13 +136,13 @@ def test_unsupported_calculations_are_explained_not_computed(tmp_path):
 
 
 @pytest.mark.parametrize("req,msg", [(dict(op="create", kind="pipe", params={"color": 1}), "color"),
-                                      (dict(op="create", kind="pipe", params={"radius": -3}), "유한한"),
+                                      (dict(op="create", kind="pipe", params={"radius": 0}), "0보다"),
                                       (dict(op="create", kind="pipe", params={"throat_radius": 30}), "수축부 반지름"),
                                       (dict(op="create", kind="beam", params={"load_at": 900}), "보 밖"),
                                       (dict(op="create", kind="cup", params={"fill": 2}), "fill")])
 def test_invalid_structure_requests_are_refused_and_nothing_is_saved(tmp_path, req, msg):
     s = sess(tmp_path, J(**req))
-    t = s.turn("만들어줘")
+    t = s.turn("반지름 -3, 가운데 30, 하중 위치 900, 물 높이 2, 색 1, 반지름 0 으로 만들어줘")
     assert t.kind == "refused" and msg in t.reply and s.results()["total"] == 0
     assert not (tmp_path / "structures").exists() or not list((tmp_path / "structures").iterdir())
 
@@ -163,7 +163,7 @@ def test_unchanged_modify_does_not_create_a_version(tmp_path):
 def test_flux_point_saves_structure_selection_and_restores_after_restart(tmp_path):
     s = sess(tmp_path, J(op="create", kind="pipe", params={}), J(op="modify", kind="pipe", target="latest", changes={"throat_radius": 8}))
     v1 = s.turn("관").data["structure"]
-    v2 = s.turn("수정").data["structure"]
+    v2 = s.turn("가운데 반지름 8").data["structure"]
     p = s.save_point("수정 뒤", {"result_id": v2["id"], "parts": ["pipe.fluid"]})
     assert p["subject"]["kind"] == "structure" and p["subject"]["target_id"] == v2["target_id"] and p["conditions"]["result_version"] == 2
     assert p["conditions"]["world_version"] == v2["world_version"] and p["selection"]["parts"] == ["pipe.fluid"]
@@ -245,3 +245,34 @@ def test_server_serves_structure_svg_compare_and_results_over_http(tmp_path):
     finally:
         srv.shutdown()
         srv.server_close()
+
+
+def test_values_the_user_did_not_say_are_not_used_for_create(tmp_path):
+    s = sess(tmp_path, J(op="create", kind="pipe", params={"length": 100, "wall": 2, "radius": 25}))
+    t = s.turn("가운데가 좁은 관을 단면으로 보여줘, 반지름은 25mm")
+    r = t.data["structure"]
+    assert r["params"]["radius"] == 25.0 and r["params"]["length"] == 200.0 and r["params"]["wall"] == 3.0       # LLM이 지어낸 길이·벽은 버리고 기본값
+    assert "말씀하지 않은 값" in t.reply and "길이" in t.reply and "벽 두께" in t.reply and r["dimension_status"] == "user_input"
+    s2 = sess(tmp_path / "b", J(op="create", kind="pipe", params={"length": 100}))
+    r2 = s2.turn("관 단면").data["structure"]
+    assert r2["dimension_status"] == "illustrative" and r2["params"]["length"] == 200.0
+
+
+def test_modify_with_a_value_not_in_the_sentence_asks_instead_of_guessing(tmp_path):
+    s = sess(tmp_path, J(op="create", kind="pipe", params={}), J(op="modify", kind="pipe", target="latest", changes={"throat_radius": 6}))
+    s.turn("관")
+    t = s.turn("가운데를 더 좁혀줘")
+    assert t.kind == "chat" and "어떤 값으로" in t.reply and s.results()["total"] == 1
+
+
+def test_unit_conversion_in_the_sentence_is_accepted(tmp_path):
+    s = sess(tmp_path, J(op="create", kind="beam", params={"length": 500, "load_n": 2000}))
+    r = s.turn("길이 0.5 m 보에 2 kN 하중").data["structure"]
+    assert r["params"]["length"] == 500.0 and r["params"]["load_n"] == 2000.0
+
+
+def test_calculation_conditions_not_in_the_sentence_are_not_used(tmp_path):
+    s = sess(tmp_path, J(op="create", kind="beam", params={}), J(op="calculate", kind="beam", target="latest", conditions={"load_n": 999, "youngs_modulus_mpa": 200000}))
+    s.turn("보 단면")
+    t = s.turn("처짐 계산해줘")
+    assert t.kind == "chat" and "확인하지 못해 계산하지 않았습니다" in t.reply and s.results()["total"] == 1

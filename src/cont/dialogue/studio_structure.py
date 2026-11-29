@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import re
 from dataclasses import replace
 from pathlib import Path
 from typing import Any, Mapping
@@ -39,7 +40,7 @@ STRUCT_RULE = (
     "계산: {\"structure\":{\"op\":\"calculate\",\"kind\":\"beam\",\"target\":\"target.beam.001\",\"conditions\":{\"load_n\":1000,\"youngs_modulus_mpa\":200000}}} — 재질 이름만 말하면 'material':'steel'을 쓴다. "
     "kind는 cup·pipe·beam, 길이는 mm다. target에는 능력 표 아래 '현재 구조 대상'의 ID를 쓰고, '아까 만든 것'은 'latest'를 쓴다. 사용자가 대상을 말하지 않았고 같은 종류가 둘 이상이면 target을 비운다. "
     "허용 매개변수: cup(height,outer_d,wall,base,fill) pipe(length,radius,wall,throat_radius,throat_center,throat_length,taper_length) beam(length,width,depth,load_at,load_n). "
-    "수치는 사용자가 말한 값만 쓴다. 인사·일반 설명·'왜 그래' 같은 질문, 그림(이미지)을 만들어 달라는 요청, 관 압력·컵 냉각 수치 계산 요청에는 이 JSON을 쓰지 않는다(지원하지 않는 계산은 지원하지 않는다고 답한다). ")
+    "사용자가 문장에서 말한 수치만 params·changes·conditions에 넣고, 말하지 않은 치수는 넣지 않는다(기본값은 코드가 정한다). 예: 치수를 말하지 않은 관 만들기는 \"params\":{}. 인사·일반 설명·'왜 그래' 같은 질문, 그림(이미지)을 만들어 달라는 요청, 관 압력·컵 냉각 수치 계산 요청에는 이 JSON을 쓰지 않는다(지원하지 않는 계산은 지원하지 않는다고 답한다). ")
 
 
 class StructureRequestError(ValueError):
@@ -167,6 +168,32 @@ def material_modulus(name: str, config_dir: Path | None = None) -> tuple[float, 
     if not m:
         raise StructureRequestError(f"재질 '{name}'의 기본 가정이 없습니다(있는 것: {sorted(mats)}). 탄성계수를 직접 알려 주세요")
     return float(m["youngs_modulus_mpa"]), str(m.get("label", name))
+
+
+_NUM = re.compile(r"\d[\d,]*(?:\.\d+)?")
+_UNIT_FACTORS = (1.0, 10.0, 100.0, 1000.0, 0.1, 0.01, 0.001)       # mm·cm·m, N·kN, MPa·GPa 같은 단위 환산을 허용한다
+
+
+def numbers_in(text: str) -> list[float]:
+    out = []
+    for m in _NUM.finditer(text or ""):
+        try:
+            out.append(float(m.group(0).replace(",", "")))
+        except ValueError:
+            pass
+    return out
+
+
+def ground(values: Mapping[str, Any], text: str) -> tuple[dict[str, Any], dict[str, Any]]:
+    """LLM이 낸 숫자 중 사용자 문장에 나온 숫자(단위 환산 포함)와 맞는 것만 남긴다. 나머지는 사용자가 말하지 않은 값이라 버린다(값을 LLM이 지어내지 못하게 하는 코드 쪽 검사)."""
+    nums = numbers_in(text)
+    kept: dict[str, Any] = {}
+    dropped: dict[str, Any] = {}
+    for k, v in values.items():
+        ok = isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) and any(
+            abs(float(v) - n * f) <= 1e-9 * max(1.0, abs(float(v))) for n in nums for f in _UNIT_FACTORS)
+        (kept if ok else dropped)[k] = v
+    return kept, dropped
 
 
 def diff_params(a: Mapping[str, Any], b: Mapping[str, Any]) -> list[dict[str, Any]]:
