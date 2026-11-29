@@ -234,3 +234,151 @@ def test_mockups_say_they_are_mockups_and_never_show_numbers_or_scene_words(tmp_
         assert page.count("disabled") >= 4                                                                         # 입력·버튼이 실제로 비활성
     assert all(state == "연결 전" for feats in FEATURES.values() for _, state, _ in feats)                          # 아직 연결된 시안 기능은 없다
     assert "결과 영역" in call(srv, "GET", "/")[1]
+
+
+# ---- 이미지 (가짜 생성기 시험이며 실제 이미지 생성 시험이 아니다) ----
+from cont.generation import GenerationError, get_generator  # noqa: E402
+
+
+IMG = json.dumps({"make_image": {"prompt": "a hot ceramic cup on a table with steam"}})
+
+
+def test_image_request_makes_a_saved_traceable_image_and_labels_the_fake(tmp_path):
+    s = sc.StudioSession(Canned("컵이 식는 이유 설명", IMG), root=tmp_path, generator=get_generator("fake"))
+    s.turn("컵이 식는 이유가 궁금해")
+    t = s.turn("그림으로 보여줘")
+    assert t.kind == "image"
+    r = t.data["image"]
+    assert r["real"] is False and r["prompt"].startswith("a hot ceramic cup") and r["saved"] and r["id"].startswith("img-001-") and r["id"].endswith(r["sha256"][:12])
+    assert sc.FAKE_NOTE in t.reply and sc.IMAGE_NOTE in t.reply                           # 가짜 그림이라고 코드가 표시한다
+    assert (tmp_path / "images" / (r["id"] + ".png")).read_bytes()[:4] == b"\x89PNG"
+    assert s.image_bytes(r["id"]).startswith(b"\x89PNG")
+
+
+def test_image_rule_and_capability_are_given_to_the_model_only_when_a_generator_exists(tmp_path):
+    with_g = Canned("x")
+    sc.StudioSession(with_g, root=tmp_path / "a", generator=get_generator("fake")).turn("안녕")
+    sent = texts(with_g.seen[0])
+    assert "make_image" in sent[0][1] and "이미지 만들기: 가짜" in sent[1][1]
+    without = Canned("x")
+    sc.StudioSession(without, root=tmp_path / "b").turn("안녕")
+    assert "make_image" not in texts(without.seen[0])[0][1] and "이미지 만들기: 연결 전" in texts(without.seen[0])[1][1]
+
+
+def test_image_json_is_plain_text_when_no_generator_is_connected(tmp_path):
+    s = sc.StudioSession(Canned(IMG), root=tmp_path)                                       # 생성기가 없으면 JSON을 이미지 요청으로 해석하지 않는다
+    t = s.turn("그림으로 보여줘")
+    assert t.kind == "chat" and (tmp_path / "images").exists() is False
+
+
+def test_bad_image_requests_are_refused_without_files(tmp_path):
+    g = get_generator("fake")
+    s = sc.StudioSession(Canned(json.dumps({"make_image": {"prompt": "  "}}), json.dumps({"make_image": "x"}), '{"other": 1}'), root=tmp_path, generator=g)
+    assert s.turn("그려줘").kind == "refused" and s.turn("그려줘").kind == "refused"
+    assert s.turn("그려줘").kind == "chat"                                                 # make_image가 없는 JSON은 일반 답
+    assert not (tmp_path / "images").exists()
+
+
+def test_generator_failure_is_refused_and_after_hook_still_runs(tmp_path):
+    calls = []
+
+    class Boom:
+        name, real = "boom", True
+
+        def generate(self, req):
+            raise GenerationError("no CUDA GPU")
+
+    s = sc.StudioSession(Canned(IMG), root=tmp_path, generator=Boom(), before_image=lambda: calls.append("before"), after_image=lambda: calls.append("after"))
+    t = s.turn("그려줘")
+    assert t.kind == "refused" and "이미지를 만들지 못했습니다" in t.reply and calls == ["before", "after"]
+    assert not (tmp_path / "images").exists() and "image" not in t.data
+
+
+def test_before_hook_failure_is_reported_but_generation_is_still_tried(tmp_path):
+    def bad():
+        raise OSError("ollama down")
+
+    s = sc.StudioSession(Canned(IMG), root=tmp_path, generator=get_generator("fake"), before_image=bad)
+    assert s.turn("그려줘").kind == "image"
+
+
+def test_non_png_output_is_not_written(tmp_path):
+    from cont.generation import ImageResult
+
+    class Bad:
+        name, real = "bad", True
+
+        def generate(self, req):
+            return ImageResult(png=b"not a png", width=64, height=64, model="bad", weights="w", seed=1, real=True)
+
+    s = sc.StudioSession(Canned(IMG), root=tmp_path, generator=Bad())
+    assert s.turn("그려줘").kind == "refused" and not (tmp_path / "images").exists()
+
+
+def test_image_is_restored_on_reopen_and_a_changed_file_is_not_served(tmp_path):
+    g = get_generator("fake")
+    s = sc.StudioSession(Canned(IMG), root=tmp_path, generator=g)
+    iid = s.turn("그려줘").data["image"]["id"]
+    again = sc.StudioSession(Canned("x"), root=tmp_path, generator=g)
+    assert again.turns[0].kind == "image" and again.image_bytes(iid) == s.image_bytes(iid)       # 재열기에서 같은 파일
+    (tmp_path / "images" / (iid + ".png")).write_bytes(b"\x89PNG tampered")
+    assert again.image_bytes(iid) is None
+    assert again.image_bytes("img-999-aaaaaaaaaaaa") is None and again.image_bytes("../../etc/passwd") is None
+
+
+def test_second_image_gets_the_next_number_and_image_reply_is_in_the_following_context(tmp_path):
+    p = Canned(IMG, "이전 그림을 설명합니다.")
+    s = sc.StudioSession(p, root=tmp_path, generator=get_generator("fake"))
+    s.turn("그려줘")
+    s.turn("방금 그림 설명해줘")
+    ctx = texts(p.seen[1])
+    assert any(r == "assistant" and c.startswith(s.turns[0].reply) and "요청 묘사:" in c for r, c in ctx)   # 이미지 턴의 코드 답과 만들 때 쓴 묘사가 문맥에 들어간다
+    assert "픽셀은 볼 수 없다" in ctx[0][1]                                                      # 그림 내용을 지어내지 않게 하는 규칙
+    p.replies.append(IMG)
+    assert s.turn("또 그려줘").data["image"]["id"].startswith("img-002-")
+
+
+def test_image_endpoint_serves_the_recorded_file_and_rejects_everything_else(tmp_path, stop):
+    srv = make_server(sc.StudioSession(Canned(IMG), root=tmp_path, generator=get_generator("fake")), 0)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    stop(srv)
+    st, r = call(srv, "POST", "/api/turn", {"text": "그려줘"})
+    iid = r["turn"]["data"]["image"]["id"]
+    c = http.client.HTTPConnection("127.0.0.1", srv.server_address[1], timeout=10)
+    c.request("GET", f"/api/image/{iid}")
+    resp = c.getresponse()
+    body = resp.read()
+    assert resp.status == 200 and resp.getheader("Content-Type") == "image/png" and body[:4] == b"\x89PNG"
+    assert call(srv, "GET", "/api/image/img-009-aaaaaaaaaaaa")[0] == 404 and call(srv, "GET", "/api/image/..%2f..%2fx")[0] == 404
+    assert {c["name"]: c["state"] for c in call(srv, "GET", "/api/state")[1]["capabilities"]}["이미지 만들기"] == "가짜"
+
+
+def test_ollama_unloader_posts_keep_alive_zero_to_the_server_root():
+    import http.server
+
+    seen = {}
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            seen["path"], seen["body"] = self.path, json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b"{}")
+
+        def log_message(self, *_):
+            pass
+
+    from cont.dialogue.serve_studio import ollama_unloader
+    srv = http.server.HTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+
+    class P:
+        base_url, model = f"http://127.0.0.1:{srv.server_address[1]}/v1", "gpt-oss:20b"
+
+    try:
+        ollama_unloader(P())()
+    finally:
+        srv.shutdown()
+        srv.server_close()
+    assert seen == {"path": "/api/generate", "body": {"model": "gpt-oss:20b", "keep_alive": 0}}
+    assert ollama_unloader(object()) is None

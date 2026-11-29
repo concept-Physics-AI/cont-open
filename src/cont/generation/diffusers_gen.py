@@ -63,6 +63,18 @@ class Diffusers:
             self._pipe = self._loader(self.model, self.dtype, self.offload, self.pipeline, self.variant)
         return self._pipe
 
+    def release(self) -> None:
+        """불러 둔 모델을 내리고 GPU 메모리를 돌려준다(LLM과 GPU를 번갈아 쓸 때). 다음 generate()가 다시 불러온다."""
+        self._pipe = None
+        try:
+            import gc
+            gc.collect()
+            import torch
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
+        except ImportError:                                                   # torch가 없는 PC(시험 등)에서는 내릴 것이 없다
+            pass
+
     def generate(self, request: ImageRequest) -> ImageResult:
         pipe = self._get()
         steps = request.steps or self.steps

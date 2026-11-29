@@ -9,26 +9,33 @@
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any, Callable, Mapping
 
 from cont.dialogue.context import ContextLimits, build_messages, configured_limits
+from cont.generation import GenerationError, ImageRequest
 
 FILE = "studio_chat.json"
 SCHEMA = 1
 MAX_TEXT = 600
 MAX_REPLY = 4000
 MAX_TURNS_KEPT = 400
+IMAGE_DIR = "images"
+MAX_IMAGE_PROMPT = 600
+IMAGE_ID = re.compile(r"^img-\d{3,}-[0-9a-f]{12}$")
+IMAGE_NOTE = "이 그림은 설명을 돕는 표현이며 물리 계산·측정 결과가 아닙니다."
+FAKE_NOTE = "※ 가짜 생성기가 만든 자리표시 그림입니다. 실제 이미지 생성이 아닙니다."
 
 # 능력 표: (이름, 상태, 설명). 상태는 코드가 정한다. 연결되면 여기서만 고친다.
 CAPABILITIES: tuple[tuple[str, str, str], ...] = (
     ("대화·일반 설명", "연결됨", "인사, 개념·원리 설명, 후속 질문. 이 대화의 숫자는 계산·측정 결과가 아니다"),
     ("장면(3D·4D) 만들기·수정", "연결 전", "장면 편집 대화는 별도 화면(장면 대화)에서만 되고, 이 화면에는 아직 연결되지 않았다"),
-    ("이미지 만들기", "연결 전", "이 화면에는 연결되지 않았다"),
+    ("이미지 만들기", "연결 전", "이 화면에는 연결되지 않았다"),                        # 생성기가 있으면 _capabilities()가 바꾼다
     ("물리 계산·그래프", "연결 전", "계산 도구가 연결되지 않아 온도·응력·변형 같은 수치를 계산해 줄 수 없다"),
     ("프로젝트 저장", "일부", "대화 기록만 저장하고 다시 열면 복원한다. 결과물 저장은 아직 없다"),
 )
@@ -56,7 +63,7 @@ class StudioChatError(Exception):
 @dataclass
 class StudioTurn:
     text: str
-    kind: str                       # chat | refused
+    kind: str                       # chat | image | refused
     reply: str
     data: dict[str, Any] = field(default_factory=dict)
 
@@ -68,18 +75,53 @@ class StudioTurn:
 
     @classmethod
     def from_dict(cls, d: Mapping[str, Any]) -> "StudioTurn":
-        if not isinstance(d, Mapping) or d.get("kind") not in ("chat", "refused") or not isinstance(d.get("text"), str) or not isinstance(d.get("reply"), str):
+        if not isinstance(d, Mapping) or d.get("kind") not in ("chat", "refused", "image") or not isinstance(d.get("text"), str) or not isinstance(d.get("reply"), str):
             raise StudioChatError("대화 기록 항목의 모양이 맞지 않습니다")
         data = d.get("data")
         return cls(d["text"], d["kind"], d["reply"], dict(data) if isinstance(data, Mapping) else {})
 
 
-def capability_table() -> list[dict[str, str]]:
-    return [{"name": n, "state": s, "note": d} for n, s, d in CAPABILITIES]
+def _capabilities(generator: Any | None = None) -> tuple[tuple[str, str, str], ...]:
+    """능력 표. 이미지 행은 생성기가 있을 때만 바뀐다: 실제 생성기=연결됨, 가짜 생성기=가짜(자리표시 그림이며 실제 이미지 아님)."""
+    if generator is None:
+        return CAPABILITIES
+    real = bool(getattr(generator, "real", False))
+    row = ("이미지 만들기", "연결됨" if real else "가짜",
+           f"{getattr(generator, 'name', '생성기')}로 요청하면 만들어 결과 영역에 보여 준다. 설명용 표현이며 물리 계산·측정 결과가 아니다" if real
+           else "가짜 생성기가 자리표시 그림을 만든다. 실제 이미지 생성이 아니다")
+    return tuple(row if n == "이미지 만들기" else (n, st, d) for n, st, d in CAPABILITIES)
 
 
-def _capability_text() -> str:
-    return "능력 표(코드가 정한 현재 상태):\n" + "\n".join(f"- {n}: {s} — {d}" for n, s, d in CAPABILITIES)
+def capability_table(generator: Any | None = None) -> list[dict[str, str]]:
+    return [{"name": n, "state": s, "note": d} for n, s, d in _capabilities(generator)]
+
+
+def _capability_text(generator: Any | None = None) -> str:
+    return "능력 표(코드가 정한 현재 상태):\n" + "\n".join(f"- {n}: {s} — {d}" for n, s, d in _capabilities(generator))
+
+
+IMAGE_RULE = (" 사용자가 그림·이미지를 만들어 달라고 명확히 요청했고 능력 표에서 '이미지 만들기'가 '연결됨'이나 '가짜'일 때만, 다른 글 없이 JSON 한 개 "
+              "{\"make_image\":{\"prompt\":\"만들 그림을 영어 한두 문장으로 묘사\"}}만 출력한다. 요청하지 않았거나 '연결 전'이면 이 JSON을 쓰지 않는다. "
+              "그림 묘사에 물리 수치(온도·응력 등)를 넣지 않는다. "
+              "만든 그림의 픽셀은 볼 수 없다. 그림에 대해 물으면 만들 때 쓴 묘사(이력의 '요청 묘사')만 말하고, 거기 없는 모습은 지어내지 않으며 직접 확인할 수 없다고 밝힌다.")
+
+
+def parse_image_request(raw: str) -> str | None:
+    """LLM 출력이 이미지 요청 JSON이면 prompt를, 아니면 None. 모양이 비슷한데 틀린 것(빈 prompt 등)은 ValueError."""
+    t = _clean_reply(raw)
+    if not t.startswith("{"):
+        return None
+    try:
+        obj = json.loads(t)
+    except ValueError:
+        return None
+    if not isinstance(obj, Mapping) or "make_image" not in obj:
+        return None
+    a = obj["make_image"]
+    prompt = a.get("prompt") if isinstance(a, Mapping) else None
+    if not isinstance(prompt, str) or not prompt.strip():
+        raise ValueError("이미지 요청에 prompt가 없습니다")
+    return prompt.strip()[:MAX_IMAGE_PROMPT]
 
 
 def mark_numbers(reply: str) -> tuple[str, bool]:
@@ -99,8 +141,10 @@ def _clean_reply(raw: Any) -> str:
 
 
 class StudioSession:
-    def __init__(self, provider: Any | None = None, *, root: str | Path | None = None, limits: ContextLimits | None = None, llm_opts: Mapping[str, Any] | None = None):
-        self.provider = provider
+    def __init__(self, provider: Any | None = None, *, root: str | Path | None = None, limits: ContextLimits | None = None, llm_opts: Mapping[str, Any] | None = None,
+                 generator: Any | None = None, before_image: Callable[[], Any] | None = None, after_image: Callable[[], Any] | None = None):
+        self.provider, self.generator = provider, generator
+        self.before_image, self.after_image = before_image, after_image          # GPU 메모리를 나눠 쓸 때 LLM·생성기를 번갈아 내리는 연결점(실패해도 생성은 시도한다)
         self.root = Path(root) if root is not None else None
         self.limits = limits or configured_limits()
         self.llm_opts = dict(llm_opts or {})
@@ -129,8 +173,9 @@ class StudioSession:
 
     # --- 대화 ---
     def _messages(self, text: str) -> list[Any]:
-        history = [(t.text, t.reply) for t in self.turns if t.kind == "chat"]          # 거절된 턴은 문맥에 넣지 않는다
-        return build_messages(SYSTEM_PROMPT, _capability_text(), history, text, self.limits)
+        history = [(t.text, t.reply + (f"\n(요청 묘사: {t.data['image'].get('prompt', '')})" if t.kind == "image" else ""))
+                   for t in self.turns if t.kind in ("chat", "image")]                                      # 거절된 턴은 문맥에 넣지 않는다
+        return build_messages(SYSTEM_PROMPT + (IMAGE_RULE if self.generator is not None else ""), _capability_text(self.generator), history, text, self.limits)
 
     def _end(self, t: StudioTurn) -> StudioTurn:
         self.turns.append(t)
@@ -150,12 +195,69 @@ class StudioSession:
             raw = self.provider.complete(self._messages(text), **self.llm_opts).text
         except Exception as e:                                                      # 공급자 오류는 실패로 남기고 문맥에서는 뺀다
             return self._end(StudioTurn(text, "refused", f"LLM 호출에 실패했습니다({type(e).__name__}). 다시 시도해 주세요."))
+        if self.generator is not None:
+            try:
+                prompt = parse_image_request(raw)
+            except ValueError as e:
+                return self._end(StudioTurn(text, "refused", f"이미지 요청 형식이 맞지 않아 만들지 않았습니다: {e}"))
+            if prompt is not None:
+                return self._make_image(text, prompt)
         reply = _clean_reply(raw)
         if not reply:
             return self._end(StudioTurn(text, "refused", "LLM이 빈 답을 보냈습니다. 다시 시도해 주세요."))
         reply, noted = mark_numbers(reply)
         return self._end(StudioTurn(text, "chat", reply, {"numeric_notice": True} if noted else {}))
 
+    # --- 이미지 ---
+    def _next_image_no(self) -> int:
+        return 1 + sum(1 for t in self.turns if t.kind == "image")
+
+    def _make_image(self, text: str, prompt: str) -> StudioTurn:
+        g = self.generator
+        warn = ""
+        try:
+            if self.before_image:
+                try:
+                    self.before_image()
+                except Exception as e:                                           # 메모리 정리 실패는 알리고 생성은 시도한다
+                    warn = f"(GPU 메모리 정리에 실패했습니다: {type(e).__name__})"
+            try:
+                res = g.generate(ImageRequest(prompt=prompt, seed=self._next_image_no()))
+            finally:
+                if self.after_image:
+                    try:
+                        self.after_image()
+                    except Exception:
+                        pass
+        except (GenerationError, Exception) as e:
+            return self._end(StudioTurn(text, "refused", f"이미지를 만들지 못했습니다({type(e).__name__}: {str(e)[:120]}). {warn}".strip()))
+        if not isinstance(res.png, bytes) or not res.png.startswith(b"\x89PNG"):
+            return self._end(StudioTurn(text, "refused", "생성기가 올바른 PNG를 주지 않아 이미지를 쓰지 않았습니다."))
+        n = self._next_image_no()
+        iid = f"img-{n:03d}-{res.sha256[:12]}"
+        saved = False
+        if self.root is not None:
+            d = self.root / IMAGE_DIR
+            d.mkdir(parents=True, exist_ok=True)
+            tmp = d / (iid + ".png.tmp")
+            tmp.write_bytes(res.png)
+            os.replace(tmp, d / (iid + ".png"))
+            saved = True
+        rec = {**res.record(), "id": iid, "prompt": prompt, "saved": saved}
+        reply = f"이미지를 만들었습니다({res.model}, seed {res.seed}). " + IMAGE_NOTE + ("" if res.real else "\n" + FAKE_NOTE)
+        return self._end(StudioTurn(text, "image", reply, {"image": rec}))
+
+    def image_bytes(self, iid: str) -> bytes | None:
+        """기록에 있는 이미지의 파일을 돌려준다. 파일이 없거나 기록된 해시와 다르면 None(바뀐 파일을 같은 결과로 내주지 않는다)."""
+        if self.root is None or not IMAGE_ID.match(iid or ""):
+            return None
+        rec = next((t.data["image"] for t in self.turns if t.kind == "image" and t.data.get("image", {}).get("id") == iid), None)
+        p = self.root / IMAGE_DIR / (iid + ".png")
+        if rec is None or not p.is_file():
+            return None
+        b = p.read_bytes()
+        return b if hashlib.sha256(b).hexdigest() == rec.get("sha256") else None
+
     def state_json(self) -> dict[str, Any]:
-        return {"turns": [t.to_dict() for t in self.turns[-60:]], "capabilities": capability_table(),
+        return {"turns": [t.to_dict() for t in self.turns[-60:]], "capabilities": capability_table(self.generator),
                 "llm": getattr(self.provider, "name", None), "saved": self.root is not None}
