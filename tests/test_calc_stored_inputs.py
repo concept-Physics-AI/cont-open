@@ -1,0 +1,45 @@
+"""'계산해줘'는 이 대상·이 version에 저장된, 사용자가 말한 입력을 쓴다. 다른 대상·기본 가정·LLM이 채운 숫자는 쓰지 않는다. (가짜 LLM 공급자)"""
+import json
+
+import pytest
+
+from tests.test_studio_structure import J, sess
+
+
+def calc_turn(s, text):
+    return s.turn(text)
+
+
+def test_calculate_alone_uses_stored_load_and_does_not_ask_again(tmp_path):
+    s = sess(tmp_path, J(op="create", kind="beam", params={"length": 400, "load_n": 1000}),
+             J(op="calculate", kind="beam", target="latest", conditions={"load_n": 1000}, material="steel"))
+    s.turn("길이 400mm 보에 중앙 하중 1000N")
+    t = s.turn("강재로 계산해줘")                                               # 이 문장에는 하중 숫자가 없다
+    st = t.data["structure"]
+    assert t.kind == "structure" and st["calc"]["max_deflection_mm"] > 0
+    assert "저장된 입력" in t.reply and "하중(N) 1000" in t.reply
+    assert any(e["item"] == "load_n" and e["link"] == "stored_input" for e in st["evidence"])
+
+
+def test_llm_filled_number_that_differs_from_stored_is_ignored(tmp_path):
+    s = sess(tmp_path, J(op="create", kind="beam", params={"load_n": 1000}),
+             J(op="calculate", kind="beam", target="latest", conditions={"load_n": 777}, material="steel"))
+    s.turn("보 하중 1000N")
+    t = s.turn("강재로 계산해줘")
+    assert t.kind == "structure" and t.data["structure"]["calc"]["inputs"]["P"] == 1000        # 777은 문장에 없으니 쓰지 않는다
+
+
+def test_default_or_other_target_load_is_never_borrowed(tmp_path):
+    s = sess(tmp_path, J(op="create", kind="beam", params={"load_n": 1000}), J(op="create", kind="beam", params={}),
+             J(op="calculate", kind="beam", target="target.beam.002", conditions={"load_n": 1000}, material="steel"))
+    s.turn("보 하나 하중 1000N")
+    s.turn("보 하나 더 만들어줘")                                                # 두 번째 보는 하중을 말한 적이 없다
+    t = s.turn("보 2를 강재로 계산해줘")
+    assert t.kind == "chat" and "하중" in t.reply                                # 첫 번째 보의 1000N을 가져오지 않고 묻는다
+
+
+def test_young_modulus_is_not_taken_from_stored_inputs_only_load(tmp_path):
+    s = sess(tmp_path, J(op="create", kind="beam", params={"load_n": 1000}), J(op="calculate", kind="beam", target="latest", conditions={"load_n": 1000}))
+    s.turn("보 하중 1000N")
+    t = s.turn("계산해줘")                                                      # 재질도 탄성계수도 없다: 임의 값을 정하지 않고 묻는다
+    assert t.kind == "chat" and "탄성계수" in t.reply

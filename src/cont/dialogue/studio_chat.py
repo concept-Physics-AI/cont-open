@@ -796,8 +796,12 @@ class StudioSession:
                 raw.pop("material")
             cond, bad, evidence = sst.ground_items(raw, text)
             bad.pop("youngs_modulus_mpa", None)                          # 탄성계수 숫자를 LLM이 채운 것은 쓰지 않는다. 재질 이름(material)이나 사용자가 말한 값만 쓴다
+            stored = sst.stored_inputs(spec)                              # 이 대상·이 version에 저장된, 사용자가 말했다고 확인된 하중 입력
+            for k in [k for k in bad if k in stored]:                    # 이번 문장에 숫자가 없으면 LLM이 채운 값은 버리고 저장된 값을 쓴다(과거 대화의 다른 숫자를 가져오지 않는다)
+                bad.pop(k)
+                evidence.append(stored[k])
             if bad:
-                return chat(f"조건 {', '.join(bad)}의 값을 문장에서 확인하지 못해 계산하지 않았습니다. 값을 직접 알려 주세요.")
+                return chat(f"{spec.name}에 {', '.join(sst.LABELS.get(k, k) for k in bad)} 입력이 저장돼 있지 않고 이번 문장에서도 확인하지 못해 계산하지 않았습니다. 값을 직접 알려 주세요.")
             allowed = {"load_n", "youngs_modulus_mpa", "load_at"}
             if set(cond) - allowed:
                 return chat(f"보 계산에 쓰는 조건은 하중(load_n), 탄성계수(youngs_modulus_mpa), 하중 위치(load_at)입니다. 모르는 조건 {sorted(set(cond) - allowed)}는 쓰지 않았습니다.")
@@ -830,7 +834,8 @@ class StudioSession:
                 return chat("같은 조건으로 이미 계산해 두었습니다. 새 version을 만들지 않았습니다.")
             tm["structure_s"] = round(time.perf_counter() - t0, 4)
             render_structure(new, calc)
-            reply = (f"{spec.name}의 처짐을 계산했습니다(version {{V}}). 최대 처짐 {calc['max_deflection_mm']:.4g} mm(위치 {calc['max_at_x_mm']:.4g} mm), "
+            reuse = "".join(f"{e['label']} {sst.fmt_value(e['value'])}{e['unit']}은(는) 이 구조(version {head['version']})에 저장된 입력을 썼습니다. " for e in evidence if e.get("link") == "stored_input")
+            reply = (reuse + f"{spec.name}의 처짐을 계산했습니다(version {{V}}). 최대 처짐 {calc['max_deflection_mm']:.4g} mm(위치 {calc['max_at_x_mm']:.4g} mm), "
                      f"하중 {load:g} N, 탄성계수 {E:g} MPa. 계산기는 양 끝 단순 지지·집중하중 하나·선형 탄성(오일러-베르누이 해석해)이며 단면 치수는 입력값입니다. "
                      + ("".join(a + ". " for a in assumptions)) + "그림의 변형은 보기 좋게 확대해 그렸고 배율이 그림에 적혀 있습니다.")
             return self._store_structure(text, new, world, calc, head, head["target_id"], "처짐 계산", reply, job, tm, evidence=evidence, shown=shown, branch=bool(force and force.get("mode") == "branch"))
