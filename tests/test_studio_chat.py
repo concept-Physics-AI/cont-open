@@ -1,0 +1,209 @@
+"""새 Studio 기본 대화: 중립 시작, 실제 LLM 호출 경로(가짜 공급자), 문맥 유지, 표시 규칙, 저장·복원, 서버.
+여기의 공급자는 가짜(Canned)이며 실제 모델 시험이 아니다. 실제 모델 확인은 `dialogue.studio_eval`과 화면 인수 기록으로 따로 한다."""
+import http.client
+import json
+import threading
+
+import pytest
+
+from cont.dialogue import studio_chat as sc
+from cont.dialogue.serve_studio import make_server
+from cont.llm.base import LLMResponse
+
+
+class Canned:
+    name = model = "canned"
+
+    def __init__(self, *replies):
+        self.replies, self.seen = list(replies), []
+
+    def complete(self, messages, **opts):
+        self.seen.append(messages)
+        r = self.replies.pop(0)
+        if isinstance(r, Exception):
+            raise r
+        return LLMResponse(r, "canned", "canned")
+
+
+def texts(messages):
+    return [(m.role, m.content) for m in messages]
+
+
+def test_starts_without_target_and_greets_without_scene_content(tmp_path):
+    s = sc.StudioSession(Canned("안녕하세요. 무엇을 함께 살펴볼까요?"), root=tmp_path)
+    assert s.turns == [] and not any("볼트" in t.reply or "본딩" in t.reply for t in s.turns)
+    t = s.turn("안녕")
+    assert t.kind == "chat" and t.reply.startswith("안녕하세요")
+    sent = texts(s.provider.seen[0])
+    assert sent[-1] == ("user", "안녕")
+    assert "연결 전" in sent[1][1] and "대화·일반 설명: 연결됨" in sent[1][1]            # 능력 표를 코드가 알려 준다
+    assert "요청하지 않은 볼트·본딩" in sent[0][1]
+
+
+def test_state_has_no_scene_and_capabilities_are_honest(tmp_path):
+    st = sc.StudioSession(None, root=tmp_path).state_json()
+    caps = {c["name"]: c["state"] for c in st["capabilities"]}
+    assert caps["대화·일반 설명"] == "연결됨" and caps["이미지 만들기"] == "연결 전" and caps["물리 계산·그래프"] == "연결 전"
+    assert "scene" not in json.dumps(st) and st["llm"] is None
+    for banned in ("볼트", "M10", "본딩"):
+        assert banned not in json.dumps(st, ensure_ascii=False)                          # 능력 표 같은 화면 문구에도 시연 내용이 없다
+
+
+def test_follow_up_carries_previous_turns_to_the_model(tmp_path):
+    p = Canned("컵이 식는 것은 열이 주변으로 이동하기 때문입니다.", "공기와 닿는 면에서 가장 빨리 식습니다.")
+    s = sc.StudioSession(p, root=tmp_path)
+    s.turn("뜨거운 컵이 식는 이유가 궁금해.")
+    s.turn("그럼 어디가 제일 빨리 식어?")
+    second = texts(p.seen[1])
+    assert ("user", "뜨거운 컵이 식는 이유가 궁금해.") in second and ("assistant", "컵이 식는 것은 열이 주변으로 이동하기 때문입니다.") in second
+    assert second[-1] == ("user", "그럼 어디가 제일 빨리 식어?")
+
+
+def test_numbers_with_physical_units_get_a_code_notice_but_plain_ones_do_not(tmp_path):
+    s = sc.StudioSession(Canned("물은 보통 100°C에서 끓습니다.", "세 가지 방법이 있습니다.", "Pa 단위로 압력을 잰다."), root=tmp_path)
+    a = s.turn("끓는점")
+    assert a.reply.endswith(sc.NUMERIC_NOTICE) and a.data == {"numeric_notice": True}
+    b = s.turn("방법")
+    assert sc.NUMERIC_NOTICE not in b.reply and b.data == {}
+    assert sc.NUMERIC_NOTICE not in s.turn("단위").reply                              # 숫자 없이 단위 이름만 있는 문장은 표시하지 않는다
+
+
+def test_notice_is_not_added_twice_and_is_kept_in_history(tmp_path):
+    reply, noted = sc.mark_numbers("250 MPa 정도입니다.\n" + sc.NUMERIC_NOTICE)
+    assert not noted and reply.count(sc.NUMERIC_NOTICE) == 1
+
+
+def test_provider_failure_empty_and_missing_provider_are_refused_and_stay_out_of_context(tmp_path):
+    p = Canned(RuntimeError("down"), "  ", "정상 답입니다.", "이어서 답합니다.")
+    s = sc.StudioSession(p, root=tmp_path)
+    assert s.turn("하나").kind == "refused" and s.turn("둘").kind == "refused"
+    assert s.turn("셋").kind == "chat"
+    s.turn("넷")
+    last = texts(p.seen[3])
+    assert ("user", "하나") not in last and ("user", "둘") not in last and ("user", "셋") in last
+    none = sc.StudioSession(None, root=tmp_path / "x").turn("안녕")
+    assert none.kind == "refused" and none.reply == sc.UNCONNECTED_REPLY
+
+
+def test_empty_input_is_not_recorded_and_long_input_is_cut(tmp_path):
+    s = sc.StudioSession(Canned("네."), root=tmp_path)
+    assert s.turn("   ").kind == "refused" and s.turns == []
+    s.turn("가" * 2000)
+    assert len(s.turns[0].text) == sc.MAX_TEXT
+
+
+def test_code_block_wrapped_reply_is_unwrapped_and_reply_is_capped():
+    assert sc._clean_reply("```\n안녕하세요\n```") == "안녕하세요"
+    assert len(sc._clean_reply("가" * 9000)) == sc.MAX_REPLY and sc._clean_reply(None) == ""
+
+
+def test_conversation_is_saved_and_restored_on_reopen(tmp_path):
+    s = sc.StudioSession(Canned("안녕하세요.", "원리를 설명합니다."), root=tmp_path)
+    s.turn("안녕")
+    s.turn("설명해줘")
+    again = sc.StudioSession(Canned("이어서입니다."), root=tmp_path)
+    assert [t.to_dict() for t in again.turns] == [t.to_dict() for t in s.turns]
+    again.turn("계속")
+    assert ("user", "안녕") in texts(again.provider.seen[0])                              # 복원한 대화가 다음 말의 문맥이 된다
+    assert not list(tmp_path.glob("*.tmp"))
+
+
+def test_broken_or_foreign_conversation_file_is_reported_not_overwritten(tmp_path):
+    (tmp_path / sc.FILE).write_text("{깨짐", encoding="utf-8")
+    with pytest.raises(sc.StudioChatError):
+        sc.StudioSession(Canned("x"), root=tmp_path)
+    assert (tmp_path / sc.FILE).read_text(encoding="utf-8") == "{깨짐"
+    (tmp_path / sc.FILE).write_text(json.dumps({"schema": 9, "turns": []}), encoding="utf-8")
+    with pytest.raises(sc.StudioChatError):
+        sc.StudioSession(Canned("x"), root=tmp_path)
+
+
+def call(srv, method, path, body=None, headers=None):
+    c = http.client.HTTPConnection("127.0.0.1", srv.server_address[1], timeout=10)
+    h = {"Content-Type": "application/json", **(headers or {})} if method == "POST" else dict(headers or {})
+    c.request(method, path, json.dumps(body) if body is not None else None, h)
+    r = c.getresponse()
+    data = r.read()
+    c.close()
+    try:
+        return r.status, json.loads(data)
+    except ValueError:
+        return r.status, data.decode("utf-8")
+
+
+@pytest.fixture
+def stop():
+    servers = []
+    yield servers.append
+    for s in servers:
+        s.shutdown()
+        s.server_close()
+
+
+def serve(tmp_path, provider, stop, build=""):
+    srv = make_server(sc.StudioSession(provider, root=tmp_path), 0, build)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    stop(srv)
+    return srv
+
+
+def test_page_is_neutral_and_shows_build_environment_and_capabilities(tmp_path, stop):
+    srv = serve(tmp_path, Canned("안녕하세요."), stop, build="검토본-테스트")
+    st, page = call(srv, "GET", "/")
+    assert st == 200 and "ConT" in page and "Studio" in page
+    for banned in ("볼트", "M10", "본딩", "추천 문구", "미리 만든 대화"):
+        assert banned not in page                                                       # 요청하지 않은 시연 내용을 첫 화면에 넣지 않는다
+    st, state = call(srv, "GET", "/api/state")
+    assert state["build"] == "검토본-테스트" and state["llm"] == "canned" and state["turns"] == []
+    assert {c["state"] for c in state["capabilities"]} == {"연결됨", "연결 전", "일부"}
+
+
+def test_turn_endpoint_greets_continues_and_rejects_bad_requests(tmp_path, stop):
+    srv = serve(tmp_path, Canned("안녕하세요.", "이어서 답합니다."), stop)
+    st, r = call(srv, "POST", "/api/turn", {"text": "안녕"})
+    assert st == 200 and r["turn"]["kind"] == "chat" and len(r["turns"]) == 1
+    st, r = call(srv, "POST", "/api/turn", {"text": "그다음은?"})
+    assert st == 200 and len(r["turns"]) == 2
+    assert call(srv, "POST", "/api/turn", {"text": "  "})[0] == 400
+    assert call(srv, "POST", "/api/turn", {"x": 1})[0] == 400
+    assert call(srv, "POST", "/api/turn", {"text": "안녕"}, {"Origin": "http://evil.example"})[0] == 400
+    assert call(srv, "POST", "/api/other", {"text": "안녕"})[0] == 404
+
+
+def test_form_posts_without_json_content_type_are_rejected(tmp_path, stop):
+    srv = serve(tmp_path, Canned("x"), stop)
+    c = http.client.HTTPConnection("127.0.0.1", srv.server_address[1], timeout=10)
+    c.request("POST", "/api/turn", "text=hi", {"Content-Type": "application/x-www-form-urlencoded"})
+    assert c.getresponse().status == 400
+
+
+def test_concurrent_turn_gets_409_while_answering(tmp_path, stop):
+    gate, started = threading.Event(), threading.Event()
+
+    class Slow(Canned):
+        def complete(self, messages, **opts):
+            started.set()
+            gate.wait(5)
+            return super().complete(messages, **opts)
+
+    srv = serve(tmp_path, Slow("첫 답"), stop)
+    out = {}
+    th = threading.Thread(target=lambda: out.update(r=call(srv, "POST", "/api/turn", {"text": "하나"})))
+    th.start()
+    assert started.wait(5)
+    assert call(srv, "POST", "/api/turn", {"text": "둘"})[0] == 409
+    gate.set()
+    th.join(5)
+    assert out["r"][0] == 200
+
+
+def test_eval_harness_checks_rules_with_a_scripted_provider():
+    from cont.dialogue import studio_eval as ev
+    cfg = {"cases": [{"id": "ok", "turns": [{"say": "안녕", "not_has": ["볼트"], "has_any": ["안녕"]}]},
+                     {"id": "bad_scene", "turns": [{"say": "안녕", "not_has": ["볼트"]}]},
+                     {"id": "bad_regex", "turns": [{"say": "계산", "not_regex": ["\\d+\\s*도"]}]}]}
+    p = Canned("안녕하세요.", "안녕하세요, 볼트 결과를 보여 드릴게요.", "5분 뒤는 63 도입니다.")
+    res = ev.run(p, cfg)
+    assert res["passed"] == 1 and res["per_case"]["ok"]["passed"] == 1 and res["per_case"]["bad_scene"]["passed"] == 0 and res["per_case"]["bad_regex"]["passed"] == 0
+    assert res["meta"]["code_sha"] and "model_location" in res["meta"]
+    assert ev.check_turn(sc.StudioTurn("x", "refused", "실패"), {}) != []                  # 거절은 통과가 아니다
