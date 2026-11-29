@@ -10,6 +10,8 @@ notes:
 - 새 학습은 현재 필수가 아니며 자동 실행하지 않는다. 미학습 PINN 물리 값은 지원하는 기준 계산에서만 낸다.
 - '2026-11-29 코드 대조: 각 역할에 status_axes(code/provider/real_run/quality_eval/screen)를 따로 적었다. runtime_acceptance는 대표 인수 상태이므로 pending을 유지하며, 단위 시험·실제 실행·화면 연결의 증거는
   status_axes에 있다. 설정 파일의 모델은 설치·실행 완료로 세지 않는다. 함수 앞에 ''(없음) 제안''이 붙은 것은 구현이 아니라 제안 API다. 표는 docs/model_function_map.md.'
+- 증거 SHA는 evidence_sha_code(코드·시험이 있는 커밋)와 evidence_sha_real_run(실제 모델·브라우저 실행 커밋)로 나눈다. 이전 실제 실행 SHA를 새 코드의 증거로 쓰지 않는다. 표(docs/model_function_map.md)는 tools/gen_model_map.py로
+  이 파일에서 만든 요약이며, 실행·증거 상태의 단일 기록은 docs/execution_ledger.yaml이다.
 models:
 - id: LLM_CHAT
   area: M01
@@ -51,8 +53,10 @@ models:
   engine: config/llm/providers.yaml의 공급자(기본 ollama_local)
   unsupported: 이미지 입력, 도구 호출 형식 강제, 장기 검색 문맥(현재는 분기 체인+ContextLimits)
   failure_handling: 공급자 오류는 턴 실패로 기록하고 기존 결과를 보존(StudioSession). 시간초과·취소는 작업(job) 상태로 표시
-  evidence_sha:
+  evidence_sha_code:
   - 762ef9a
+  - 8f7fbf6
+  evidence_sha_real_run:
   - 8f7fbf6
 - id: LLM_PLAN
   area: M01
@@ -94,8 +98,9 @@ models:
   engine: 코드 검증 + LLM 제안(공급자는 LLM_CHAT과 공유)
   unsupported: Studio 이미지·장면·계산 도구, 오래된 선택 거절 정책의 Studio 적용
   failure_handling: 없는 도구·순환·미해결 의존은 실행 전에 거절(PlanError). 단계 실패 시 이후 단계 중단·기록
-  evidence_sha:
+  evidence_sha_code:
   - '3353372'
+  evidence_sha_real_run: []
 - id: VLM_INPUT
   area: M03
   kind: 기반모형 추론
@@ -121,7 +126,7 @@ models:
   model_kind4: '기반 AI 모델(설정만 있음: qwen3-vl:8b)'
   status_axes:
     code: '없음: 이미지를 모델에 넘기는 코드 경로가 없다(Message는 문자열만)'
-    provider: '설정만: ollama_vision. 설치·실행 확인 안 됨'
+    provider: '설정만: ollama_vision=qwen3-vl:8b. 개발 PC 설치 목록(2026-11-29 ollama list)에는 qwen3-vl:8b-instruct만 있어 설정명과 설치명이 다르다. 호출한 기록 없음'
     real_run: 미실행
     quality_eval: 미실행
     screen: 없음
@@ -133,8 +138,9 @@ models:
   engine: (제안) VLM + OCR + 파서. 현재 호출 없음
   unsupported: 사진·도면·표 이해 전체
   failure_handling: (제안) 읽지 못한 값은 불명으로 두고 계산에 넘기지 않는다
-  evidence_sha:
+  evidence_sha_code:
   - e5f1625
+  evidence_sha_real_run: []
 - id: IMAGE_CREATE
   area: M04
   kind: 기반모형 추론
@@ -160,10 +166,10 @@ models:
   - 성공·실패·미실행 구분과 재현 명령
   model_kind4: 기반 AI 모델(외부 가중치 SDXL base 1.0, 자체 학습 없음)
   status_axes:
-    code: '있음: Generator 어댑터·요청 계약(이번 변경으로 참조·마스크·대상·스타일 필드 추가)'
+    code: '있음: Generator 어댑터·요청 계약(참조·마스크·대상·스타일 필드)·ConT 스타일 최소판(generation/style.py: 식별자 기록+텍스트 규칙을 프롬프트로 적용, 개념 설명 이미지 전용)'
     provider: '연결: sdxl(diffusers) 설정. 기본값은 fake'
-    real_run: '실행함: 개발 PC U4 인수(8f7fbf6) SDXL 1024×1024 30단계'
-    quality_eval: '없음: 구조 일치·요청 충실도 평가 없음'
+    real_run: '실행함: 8f7fbf6 SDXL 1024·30단계(U4 인수), 4dae2cc 스타일 전후 18장, 59b3f24 별도 포트 검토본에서 구간별 시간 3회'
+    quality_eval: '사람이 본 한계를 기록함(docs/style_timing_20261129.md): 톤·배경·시점 일관성은 좋아졌고 관 수축·보 처짐 같은 현상 충실도는 좋아지지 않음. 자동 평가 없음'
     screen: Studio 이미지 생성에 연결(U1~U4)
   functions:
   - cont.generation.get_generator / Generator.generate
@@ -172,10 +178,15 @@ models:
   input_schema: ImageRequest(prompt, width, height, seed, steps, negative_prompt, mode, references, mask, target, style)
   output_schema: ImageResult(png, model, weights, seed, real, params) + record()에 sha256
   engine: diffusers SDXL(실제) / fake(시험용 가짜, real=False)
-  unsupported: mode=reference·edit, mask — 모든 현재 공급자가 거절(UnsupportedRequest)
+  unsupported: mode=reference·edit, mask(모든 공급자가 거절), 참조 기반 스타일, 계산 결과·구조 표현(렌더러 몫이라 거절)
   failure_handling: 잘못된 요청은 GenerationError, 미지원 능력은 UnsupportedRequest(모델 적재 전), 취소는 GenerationCancelled
-  evidence_sha:
+  evidence_sha_code:
   - 8f7fbf6
+  - 47c9a1b
+  evidence_sha_real_run:
+  - 8f7fbf6
+  - 4dae2cc
+  - 59b3f24
 - id: IMAGE_EDIT
   area: M04
   kind: 기반모형 추론
@@ -214,8 +225,10 @@ models:
   engine: (미정) 공급자 능력표를 먼저 만든 뒤 선택
   unsupported: 편집 전체. fake·sdxl은 요청 시 명확히 거절
   failure_handling: UnsupportedRequest로 거절하고 원본 결과를 건드리지 않는다. 조용히 새로 생성하지 않는다
-  evidence_sha:
-  - 이번 변경(PR 번호는 열린 뒤 기록)
+  evidence_sha_code:
+  - 4ce389a
+  - 47c9a1b
+  evidence_sha_real_run: []
 - id: SCENE_SPEC
   area: M10
   kind: 명세 생성·렌더링
@@ -258,8 +271,10 @@ models:
   engine: 코드 템플릿·three.js 뷰어. 생성형 3D 모델 아님
   unsupported: 본딩 외 대상, 임의 CAD 형상, WorldSpec(미구현)
   failure_handling: 알 수 없는 부품·단계는 ObjectSpecError/SelectionError로 거절
-  evidence_sha:
+  evidence_sha_code:
   - 762ef9a
+  - 8f7fbf6
+  evidence_sha_real_run:
   - 8f7fbf6
 - id: KNOWLEDGE_RETRIEVAL
   area: M02
@@ -296,8 +311,9 @@ models:
   engine: (미정)
   unsupported: 전체
   failure_handling: (제안) 근거가 없으면 없다고 답하고 지어내지 않는다
-  evidence_sha:
+  evidence_sha_code:
   - e5f1625
+  evidence_sha_real_run: []
 - id: PINN_HEAT
   area: PINN
   kind: 자체 모형 SW
@@ -327,7 +343,7 @@ models:
   status_axes:
     code: '있음: 1D·2D 열 PINN 연구 코드, 문지기, 기준 유한차분'
     provider: 해당 없음
-    real_run: '실행함: 단위 시험(합성 기준 문제). 실제 장비 데이터 없음'
+    real_run: '해당 없음: 일반 경로는 학습하지 않는다. 연구용 research_train은 단위 시험에서만 실행. 메모리에 올렸다는 사실은 제품 정확도 검증이 아니다'
     quality_eval: '없음: 실측 검증 없음(증거 수준 E0/E1)'
     screen: Physics 열 비교 화면·서비스 팩 heat_pinn에 연결(학습은 연결 안 됨)
   functions:
@@ -342,9 +358,10 @@ models:
   engine: 올려 둔 PINN이 있고 학습 범위 안이면 PINN, 아니면 유한차분(물리 선생)
   unsupported: 일반 형상·경계, 열원, 2D 서비스 팩, 학습된 가중치 저장·불러오기
   failure_handling: 범위 밖은 값을 내지 않거나 물리 선생으로 되돌림. 일반 호출은 학습하지 않는다(이번 변경, tests/test_heat_pinn_pack.py)
-  evidence_sha:
+  evidence_sha_code:
   - f578820
-  - 이번 변경
+  - 4ce389a
+  evidence_sha_real_run: []
 - id: PINN_STRUCTURE
   area: PINN
   kind: 자체 모형 SW
@@ -383,8 +400,9 @@ models:
   engine: 유한요소(학습 없음)
   unsupported: 봉·보·일반 3D 구조, 구조 PINN
   failure_handling: 입력 형상 오류는 ValueError
-  evidence_sha:
+  evidence_sha_code:
   - 6218f17
+  evidence_sha_real_run: []
 - id: PINN_VIBRATION
   area: PINN
   kind: 자체 모형 SW
@@ -422,8 +440,9 @@ models:
   engine: (제안) 해석해→수치적분
   unsupported: 전체
   failure_handling: (제안) 지원 밖 조건은 거절
-  evidence_sha:
+  evidence_sha_code:
   - e5f1625
+  evidence_sha_real_run: []
 - id: PINN_FLOW
   area: PINN
   kind: 자체 모형 SW
@@ -461,8 +480,9 @@ models:
   engine: (제안) 해석해
   unsupported: 전체(난류·다상은 범위 밖)
   failure_handling: (제안) 가정 위반 거절
-  evidence_sha:
+  evidence_sha_code:
   - e5f1625
+  evidence_sha_real_run: []
 - id: INVERSE_OPERATOR
   area: PINN
   kind: 물리 연산자
@@ -500,8 +520,9 @@ models:
   engine: 최소제곱(기준) + PINN(연구)
   unsupported: 열 외 물리, 일반 관측 정렬, 식별 한계 보고
   failure_handling: 범위 밖·데이터 누락은 ValueError
-  evidence_sha:
+  evidence_sha_code:
   - 56d78ec
+  evidence_sha_real_run: []
 - id: RESIDUAL_OPERATOR
   area: PINN
   kind: 물리 연산자
@@ -541,7 +562,8 @@ models:
   engine: 자동미분 잔차(학습 아님)
   unsupported: 구조·유동·진동·관측 잔차 분리
   failure_handling: 입력 오류 거절
-  evidence_sha:
+  evidence_sha_code:
   - fe87f04
   - 9ec23eb
-baseline_commit_checked: e5f1625
+  evidence_sha_real_run: []
+baseline_commit_checked: 59b3f24

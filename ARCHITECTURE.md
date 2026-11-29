@@ -58,7 +58,7 @@
 
 ## 모형·함수 구조: 세 화면이 공유하는 입력 이해·대화·계획·생성·물리·검증·저장 (2026-11-29)
 
-**상태: 구조 확정, 구현은 [docs/model_function_map.md](docs/model_function_map.md)의 상태 열이 정본.** Studio·Physics·FAB는 같은 코어 위의 다른 작업 방식이다. Studio에서 요청해도 같은 조건·같은 계산 방법이면 Physics와 같은 결과를 받아야 하며, Physics를 거쳐야 결과가 고급화되는 구조를 만들지 않는다.
+**상태: 구조 확정. 역할별 구현·실행 상태의 정본 데이터는 [docs/model_readiness.yaml](docs/model_readiness.yaml), 표는 [docs/model_function_map.md](docs/model_function_map.md)(yaml에서 생성한 요약), 작업별 실행·증거의 단일 기록은 [docs/execution_ledger.yaml](docs/execution_ledger.yaml).** Studio·Physics·FAB는 같은 코어 위의 다른 작업 방식이다. Studio에서 요청해도 같은 조건·같은 계산 방법이면 Physics와 같은 결과를 받아야 하며, Physics를 거쳐야 결과가 고급화되는 구조를 만들지 않는다.
 
 | 층 | 하는 일 | 모형 종류 | 현재 코드 |
 |---|---|---|---|
@@ -74,7 +74,7 @@
 
 **규칙 (코드로 검사한다):**
 1. 그래프·CAD·3D·4D는 검증된 데이터·구조를 전용 엔진으로 표현한다. 생성 이미지·영상의 외형을 계산 근거로 쓰지 않는다. LLM은 명세를 제안하고 정확한 값은 계산기가 낸다.
-2. 이미지 요청은 `ImageRequest`의 `mode`(create·reference·edit), `references`(sha256·역할), `mask`, `target`(ID@버전), `style`(ID@버전)을 정식 입력으로 받는다. 공급자는 `capabilities`를 선언하고, 지원하지 않는 요청은 조용히 텍스트 생성으로 낮추지 않고 `UnsupportedRequest`로 거절한다 (`tests/test_image_contract.py`). 현재 fake·sdxl은 create만 지원한다.
+2. 이미지 요청은 `ImageRequest`의 `mode`(create·reference·edit), `references`(sha256·역할), `mask`, `target`(ID@버전), `style`(ID@버전)을 정식 입력으로 받는다. 공급자는 `capabilities`를 선언하고, 지원하지 않는 요청은 조용히 텍스트 생성으로 낮추지 않고 `UnsupportedRequest`로 거절한다 (`tests/test_image_contract.py`). 현재 fake·sdxl은 create만 지원한다. ConT 스타일은 `generation/style.py`(`compose_style`·`apply_style`)가 스타일 ID·버전을 프롬프트로 바꾸고 원/최종 프롬프트·규칙 지문을 기록하며, 개념 설명 이미지에만 쓴다(구조·계산 결과 표현 요청은 거절).
 3. 일반 조회·저장·복원·화면 표시는 PINN 학습을 실행하지 않는다. 학습은 `cont.learn.pack.research_train()`처럼 사람이 직접 부르는 연구용 함수에서만 일어난다 (`tests/test_heat_pinn_pack.py`, `tests/test_physics_heat.py`).
 4. 검토 지점(FLUX)에서 이어갈 때 기존 결과를 덮어쓰지 않는다. 새 결과는 새 version이며 부모를 가진다 (U4, `tests/test_studio_u4.py`).
 5. CAD 형상이 바뀌면 영향받는 계산·그래프·물리 이미지는 "재계산 필요"로 표시한다 (구현 전).
