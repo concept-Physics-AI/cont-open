@@ -222,7 +222,7 @@ entries:
       state: none
       evidence: []
   blocker: serve_scene의 이미지 전달 경로가 없고 기본 생성기가 fake. 그림 검수 방법 미정
-  next_action: serve_scene에 이미지 전달 경로·이미지 카드·저장·재열기 연결, 생성기를 선택 가능하게(기본 fake 유지, real 여부를 화면에 표시) — U1 결과 카드·확대 보기·결과 모음(후속 PR, 노트북 실제 인수 대기). 다음 U2 작업 상태
+  next_action: serve_scene에 이미지 전달 경로·이미지 카드·저장·재열기 연결, 생성기를 선택 가능하게(기본 fake 유지, real 여부를 화면에 표시) — U1 결과 카드·확대 보기·결과 모음(후속 PR; 개발 PC 실제 모델 인수는 보고된 29개 항목 통과, 대표 직접 인수 미완료). 다음 U2 작업 상태
 - job_id: GF06
   owner: Claude(채팅 개발 창)
   prs: []

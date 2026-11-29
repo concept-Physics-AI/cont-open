@@ -17,7 +17,7 @@ from __future__ import annotations
 import io
 from typing import Any, Callable
 
-from .base import GenerationError, ImageRequest, ImageResult
+from .base import GenerationCancelled, GenerationError, ImageRequest, ImageResult
 
 
 def _default_loader(model: str, dtype: str, offload: bool, pipeline: str | None, variant: str | None = None) -> Any:
@@ -48,6 +48,7 @@ def _default_generator(seed: int) -> Any:
 
 class Diffusers:
     real = True
+    supports_cancel = True        # generate(request, should_cancel=...)가 단계 사이에서 멈출 수 있다
 
     def __init__(self, name: str, model: str, dtype: str = "float16", steps: int = 30, guidance: float = 5.0,
                  offload: bool = False, pipeline: str | None = None, variant: str | None = None,
@@ -75,7 +76,7 @@ class Diffusers:
         except ImportError:                                                   # torch가 없는 PC(시험 등)에서는 내릴 것이 없다
             pass
 
-    def generate(self, request: ImageRequest) -> ImageResult:
+    def generate(self, request: ImageRequest, should_cancel: Callable[[], bool] | None = None) -> ImageResult:
         pipe = self._get()
         steps = request.steps or self.steps
         gen = self._gen(request.seed)
@@ -83,6 +84,12 @@ class Diffusers:
                                   num_inference_steps=steps, guidance_scale=self.guidance, generator=gen)
         if request.negative_prompt:
             kw["negative_prompt"] = request.negative_prompt
+        if should_cancel is not None:
+            def _stop_if_asked(_pipe: Any, _step: int, _timestep: Any, callback_kwargs: dict[str, Any]) -> dict[str, Any]:
+                if should_cancel():
+                    raise GenerationCancelled("cancelled between steps")
+                return callback_kwargs
+            kw["callback_on_step_end"] = _stop_if_asked
         out = pipe(**kw)
         images = getattr(out, "images", None)
         if not images:

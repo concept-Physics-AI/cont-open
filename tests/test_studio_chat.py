@@ -160,13 +160,13 @@ def test_page_is_neutral_and_shows_build_environment_and_capabilities(tmp_path, 
 
 def test_turn_endpoint_greets_continues_and_rejects_bad_requests(tmp_path, stop):
     srv = serve(tmp_path, Canned("안녕하세요.", "이어서 답합니다."), stop)
-    st, r = call(srv, "POST", "/api/turn", {"text": "안녕"})
+    st, r = call(srv, "POST", "/api/turn", {"wait": True, "text": "안녕"})
     assert st == 200 and r["turn"]["kind"] == "chat" and len(r["turns"]) == 1
-    st, r = call(srv, "POST", "/api/turn", {"text": "그다음은?"})
+    st, r = call(srv, "POST", "/api/turn", {"wait": True, "text": "그다음은?"})
     assert st == 200 and len(r["turns"]) == 2
-    assert call(srv, "POST", "/api/turn", {"text": "  "})[0] == 400
+    assert call(srv, "POST", "/api/turn", {"wait": True, "text": "  "})[0] == 400
     assert call(srv, "POST", "/api/turn", {"x": 1})[0] == 400
-    assert call(srv, "POST", "/api/turn", {"text": "안녕"}, {"Origin": "http://evil.example"})[0] == 400
+    assert call(srv, "POST", "/api/turn", {"wait": True, "text": "안녕"}, {"Origin": "http://evil.example"})[0] == 400
     assert call(srv, "POST", "/api/other", {"text": "안녕"})[0] == 404
 
 
@@ -177,7 +177,7 @@ def test_form_posts_without_json_content_type_are_rejected(tmp_path, stop):
     assert c.getresponse().status == 400
 
 
-def test_concurrent_turn_gets_409_while_answering(tmp_path, stop):
+def test_second_turn_is_queued_not_rejected_while_the_first_is_answering(tmp_path, stop):
     gate, started = threading.Event(), threading.Event()
 
     class Slow(Canned):
@@ -186,15 +186,14 @@ def test_concurrent_turn_gets_409_while_answering(tmp_path, stop):
             gate.wait(5)
             return super().complete(messages, **opts)
 
-    srv = serve(tmp_path, Slow("첫 답"), stop)
-    out = {}
-    th = threading.Thread(target=lambda: out.update(r=call(srv, "POST", "/api/turn", {"text": "하나"})))
-    th.start()
-    assert started.wait(5)
-    assert call(srv, "POST", "/api/turn", {"text": "둘"})[0] == 409
+    srv = serve(tmp_path, Slow("첫 답", "둘째 답"), stop)
+    st, a = call(srv, "POST", "/api/turn", {"text": "하나", "request_id": "req-aaaaaaaa"})
+    assert st == 202 and started.wait(5)
+    st, b = call(srv, "POST", "/api/turn", {"text": "둘", "request_id": "req-bbbbbbbb"})
+    assert st == 202 and b["job"]["status"] == "queued"                                     # 두 번째는 거절이 아니라 대기열에 들어간다
     gate.set()
-    th.join(5)
-    assert out["r"][0] == 200
+    done = srv.studio_app.jobs.wait(b["job"]["job_id"], 10)
+    assert done["status"] == "completed" and [t["text"] for t in call(srv, "GET", "/api/state")[1]["turns"]] == ["하나", "둘"]
 
 
 def test_eval_harness_checks_rules_with_a_scripted_provider():
@@ -342,7 +341,7 @@ def test_image_endpoint_serves_the_recorded_file_and_rejects_everything_else(tmp
     srv = make_server(sc.StudioSession(Canned(IMG), root=tmp_path, generator=get_generator("fake")), 0)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     stop(srv)
-    st, r = call(srv, "POST", "/api/turn", {"text": "그려줘"})
+    st, r = call(srv, "POST", "/api/turn", {"wait": True, "text": "그려줘"})
     iid = r["turn"]["data"]["image"]["id"]
     c = http.client.HTTPConnection("127.0.0.1", srv.server_address[1], timeout=10)
     c.request("GET", f"/api/image/{iid}")
@@ -405,7 +404,7 @@ def test_images_endpoint_pages_and_rejects_bad_numbers(tmp_path, stop):
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     stop(srv)
     for _ in range(3):
-        call(srv, "POST", "/api/turn", {"text": "그려줘"})
+        call(srv, "POST", "/api/turn", {"wait": True, "text": "그려줘"})
     st, r = call(srv, "GET", "/api/images?offset=1&limit=1")
     assert st == 200 and r["total"] == 3 and len(r["images"]) == 1 and r["images"][0]["id"].startswith("img-002-") and r["images"][0]["real"] is False
     assert call(srv, "GET", "/api/images?offset=x")[0] == 400
