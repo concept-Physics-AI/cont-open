@@ -298,6 +298,10 @@ class StudioSession:
                               _capability_text(self.generator) + self._targets_text(), history, text, self.limits)
 
     def _append(self, t: StudioTurn) -> StudioTurn:
+        ign = getattr(self, "_ignored_notice", None)
+        if ign:                                                                   # 요청하지 않은 추가 실행을 막았다는 사실을 답과 기록에 남긴다(조용히 버리지 않는다)
+            t.reply += f" (같은 응답에 함께 온 추가 요청 {len(ign)}건({', '.join(ign)})은 실행하지 않았습니다. 필요하면 따로 말해 주세요.)"
+            t.data = {**t.data, "ignored_requests": list(ign)}
         with self._lock:
             t.seq, t.prev = 1 + max((x.seq for x in self.turns), default=0), self.head
             self.turns.append(t)
@@ -349,7 +353,11 @@ class StudioSession:
         except sst.StructureRequestError as e:
             return self._end(StudioTurn(text, "refused", f"구조 요청 형식이 맞지 않아 만들지 않았습니다: {e}"), job)
         if sreq is not None:
-            return self._run_structure(text, sreq, job, tm, seen=seen)
+            self._ignored_notice = list(sreq.get("ignored_extra") or [])
+            try:
+                return self._run_structure(text, sreq, job, tm, seen=seen)
+            finally:
+                self._ignored_notice = []
         try:
             tpl = parse_scene_request(raw)
         except ValueError as e:
@@ -724,7 +732,8 @@ class StudioSession:
         try:
             if op == "create":
                 sst.check_names(kind, req["params"], "만들 때 쓰는")
-                kept, dropped, evidence = sst.ground_items(req["params"], text)                               # 사용자가 그 항목을 말한 구절의 숫자만 쓴다
+                params = sst.fill_unique_load(kind, req["params"], text)                                      # LLM이 빠뜨린 하중을 문장에 힘 숫자가 하나뿐일 때만 문장에서 채운다
+                kept, dropped, evidence = sst.ground_items(params, text)                                      # 사용자가 그 항목을 말한 구절의 숫자만 쓴다
                 spec = sst.build_spec(kind, kept, req.get("name") or None)
                 if kept:
                     src = {k: "user_stated" for k in kept}
