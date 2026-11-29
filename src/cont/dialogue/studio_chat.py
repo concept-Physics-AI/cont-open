@@ -13,7 +13,9 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import threading
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Mapping
@@ -21,13 +23,16 @@ from typing import Any, Callable, Mapping
 from cont.dialogue.context import ContextLimits, build_messages, configured_limits
 from cont.dialogue.studio_jobs import Cancelled, NoJob
 from cont.generation import GenerationCancelled, GenerationError, ImageRequest
+from cont.dialogue.studio_flux import FluxError, FluxPoints
 from cont.objspec import ObjectSpec, ObjectSpecError, ViewState, hybrid_bonding_stack
 
 FILE = "studio_chat.json"
-SCHEMA = 1
+BACKUP_V1 = "studio_chat.schema1.json"       # 옛 형식(최근 400턴만 남던 파일)의 원본. 새 형식으로 바꾸기 전에 그대로 복사해 둔다
+SCHEMA = 2
 MAX_TEXT = 600
 MAX_REPLY = 4000
-MAX_TURNS_KEPT = 400
+PAGE_MAX = 100
+DEFAULT_PROJECT = ("prj-001", "기본 프로젝트")
 IMAGE_DIR = "images"
 SCENE_DIR = "scenes"
 SCENE_ID = re.compile(r"^scn-\d{3,}-[0-9a-f]{12}$")
@@ -35,6 +40,7 @@ SCENE_ID = re.compile(r"^scn-\d{3,}-[0-9a-f]{12}$")
 SCENE_TEMPLATES: dict[str, tuple[str, Any]] = {"hybrid_bonding_stack": ("하이브리드 본딩 층 구조(설명용)", hybrid_bonding_stack)}
 SCENE_NOTE = "이 장면은 설명용 템플릿이며 치수·움직임은 계산·측정 결과가 아닙니다. 재생 시간은 물리 시간이 아닙니다."
 MAX_IMAGE_PROMPT = 600
+LABEL_NOTE = 60
 IMAGE_ID = re.compile(r"^img-\d{3,}-[0-9a-f]{12}$")
 IMAGE_NOTE = "이 그림은 설명을 돕는 표현이며 물리 계산·측정 결과가 아닙니다."
 FAKE_NOTE = "※ 가짜 생성기가 만든 자리표시 그림입니다. 실제 이미지 생성이 아닙니다."
@@ -45,7 +51,7 @@ CAPABILITIES: tuple[tuple[str, str, str], ...] = (
     ("장면(3D·4D) 보기", "일부", "요청하면 설명용 층 구조 장면을 만들어 결과 카드로 보여 주고, 크게 열어 회전·확대·부품 선택·단계 재생(접근·정렬·접촉)을 할 수 있다. 장면 수정·치수 편집(CAD)·물리 계산은 이 화면에 연결되지 않았다"),
     ("이미지 만들기", "연결 전", "이 화면에는 연결되지 않았다"),                        # 생성기가 있으면 _capabilities()가 바꾼다
     ("물리 계산·그래프", "연결 전", "계산 도구가 연결되지 않아 온도·응력·변형 같은 수치를 계산해 줄 수 없다"),
-    ("프로젝트 저장", "일부", "대화 기록과 만든 이미지 파일을 저장하고 다시 열면 복원한다(남기는 대화는 최근 400턴). 프로젝트 전체 저장·결과 버전 관리는 아직 없다"),
+    ("프로젝트 저장", "일부", "대화·이미지·장면을 한도 없이 저장하고 다시 열면 복원한다. 프로젝트를 나누고, 장면 보기를 새 version으로 저장하며, 검토 지점에서 이어 할 수 있다. 이미지 수정 version·그래프·대상(subject) 관리는 아직 없다"),
 )
 
 SYSTEM_PROMPT = (
@@ -68,15 +74,27 @@ class StudioChatError(Exception):
     pass
 
 
+class StaleVersion(StudioChatError):
+    """다른 창에서 이미 새 version이 만들어져, 오래된 화면의 저장을 받지 않았다."""
+
+    def __init__(self, msg: str, latest: str):
+        super().__init__(msg)
+        self.latest = latest
+
+
 @dataclass
 class StudioTurn:
     text: str
     kind: str                       # chat | image | scene | refused
     reply: str
     data: dict[str, Any] = field(default_factory=dict)
+    seq: int = 0                    # 프로젝트 안에서 한 번 붙으면 바뀌지 않는 턴 번호(잘려도 재사용하지 않는다)
+    prev: int = 0                   # 이 턴 바로 앞 턴의 seq(0=처음). 과거 지점에서 이어 하면 같은 prev를 가진 갈래가 생긴다
 
     def to_dict(self) -> dict[str, Any]:
         d: dict[str, Any] = {"text": self.text, "kind": self.kind, "reply": self.reply}
+        if self.seq:
+            d["seq"], d["prev"] = self.seq, self.prev
         if self.data:
             d["data"] = self.data
         return d
@@ -86,7 +104,10 @@ class StudioTurn:
         if not isinstance(d, Mapping) or d.get("kind") not in ("chat", "refused", "image", "scene") or not isinstance(d.get("text"), str) or not isinstance(d.get("reply"), str):
             raise StudioChatError("대화 기록 항목의 모양이 맞지 않습니다")
         data = d.get("data")
-        return cls(d["text"], d["kind"], d["reply"], dict(data) if isinstance(data, Mapping) else {})
+        seq, prev = d.get("seq", 0), d.get("prev", 0)
+        if not isinstance(seq, int) or isinstance(seq, bool) or not isinstance(prev, int) or isinstance(prev, bool) or seq < 0 or prev < 0 or (seq and prev >= seq):
+            raise StudioChatError("대화 기록 항목의 번호가 맞지 않습니다")
+        return cls(d["text"], d["kind"], d["reply"], dict(data) if isinstance(data, Mapping) else {}, seq, prev)
 
 
 def _capabilities(generator: Any | None = None) -> tuple[tuple[str, str, str], ...]:
@@ -177,47 +198,96 @@ class StudioSession:
     `run_turn(text, job)`은 작업 관리자(`studio_jobs`)의 실행기에서 부른다. `turn(text)`은 작업 관리 없이 바로 실행하는 같은 동작이다(시험·평가기용)."""
 
     def __init__(self, provider: Any | None = None, *, root: str | Path | None = None, limits: ContextLimits | None = None, llm_opts: Mapping[str, Any] | None = None,
-                 generator: Any | None = None, before_image: Callable[[], Any] | None = None, after_image: Callable[[], Any] | None = None):
+                 generator: Any | None = None, before_image: Callable[[], Any] | None = None, after_image: Callable[[], Any] | None = None,
+                 project_id: str = DEFAULT_PROJECT[0], project_name: str = DEFAULT_PROJECT[1]):
         self.provider, self.generator = provider, generator
         self.before_image, self.after_image = before_image, after_image          # GPU 메모리를 나눠 쓸 때 LLM·생성기를 번갈아 내리는 연결점
         self.root = Path(root) if root is not None else None
+        self.project_id, self.project_name = project_id, project_name
         self.limits = limits or configured_limits()
         self.llm_opts = dict(llm_opts or {})
         self._lock = threading.RLock()
-        self.turns: list[StudioTurn] = []
+        self.turns: list[StudioTurn] = []                   # 이 프로젝트의 모든 턴(모든 갈래). 잘라 내지 않는다
+        self.head = 0                                       # 지금 이어 가는 흐름의 마지막 턴 seq
+        self.flux = FluxPoints(self.root, project_id)
         if self.root is not None and (self.root / FILE).exists():
-            self.turns = self._load()
+            self._load()
 
     # --- 저장 ---
-    def _load(self) -> list[StudioTurn]:
+    def _load(self) -> None:
+        """대화 파일을 읽는다. 옛 형식(schema 1)은 원본을 `studio_chat.schema1.json`으로 그대로 복사해 둔 뒤 새 형식으로 바꾼다.
+        바꾸지 못하면 원본을 건드리지 않고 오류로 멈춘다(빈 대화로 시작해 덮어쓰지 않는다)."""
+        path = self.root / FILE
         try:
-            body = json.loads((self.root / FILE).read_text(encoding="utf-8"))
-            if not isinstance(body, Mapping) or body.get("schema") != SCHEMA or not isinstance(body.get("turns"), list):
+            body = json.loads(path.read_text(encoding="utf-8"))
+            if not isinstance(body, Mapping) or body.get("schema") not in (1, 2) or not isinstance(body.get("turns"), list):
                 raise StudioChatError("대화 파일의 형식이 맞지 않습니다")
-            return [StudioTurn.from_dict(d) for d in body["turns"]]
+            turns = [StudioTurn.from_dict(d) for d in body["turns"]]
         except (OSError, ValueError) as e:
             raise StudioChatError(f"대화 파일을 읽지 못했습니다: {type(e).__name__}") from e
+        if body["schema"] == 1:
+            for i, t in enumerate(turns, 1):                # 옛 파일은 한 줄 흐름이다
+                t.seq, t.prev = i, i - 1
+            self.turns, self.head = turns, len(turns)
+            try:
+                if not (self.root / BACKUP_V1).exists():
+                    shutil.copy2(path, self.root / BACKUP_V1)
+                self._save()
+            except OSError as e:
+                self.turns, self.head = [], 0
+                raise StudioChatError(f"옛 대화 파일을 새 형식으로 바꾸지 못했습니다({type(e).__name__}). 원본은 그대로 두었습니다") from e
+            return
+        seqs = [t.seq for t in turns]
+        if any(q <= 0 for q in seqs) or len(set(seqs)) != len(seqs) or any(t.prev and t.prev not in set(seqs) for t in turns):
+            raise StudioChatError("대화 파일의 턴 번호나 이어짐이 맞지 않습니다")
+        head = body.get("head", max(seqs, default=0))
+        if not isinstance(head, int) or isinstance(head, bool) or (head and head not in set(seqs)):
+            raise StudioChatError("대화 파일의 현재 위치(head)가 맞지 않습니다")
+        self.turns, self.head = turns, head
 
     def _save(self) -> None:
         if self.root is None:
             return
         self.root.mkdir(parents=True, exist_ok=True)
-        body = {"schema": SCHEMA, "turns": [t.to_dict() for t in self.turns[-MAX_TURNS_KEPT:]]}
+        body = {"schema": SCHEMA, "project": self.project_id, "head": self.head, "turns": [t.to_dict() for t in self.turns]}
         tmp = self.root / (FILE + ".tmp")
         tmp.write_text(json.dumps(body, ensure_ascii=False, indent=1), encoding="utf-8")
         os.replace(tmp, self.root / FILE)
+
+    # --- 흐름(갈래) ---
+    def chain(self, head: int | None = None) -> list[StudioTurn]:
+        """head에서 처음까지 이어진 한 흐름(오래된 것부터). 다른 갈래의 턴은 들어오지 않는다."""
+        with self._lock:
+            by = {t.seq: t for t in self.turns}
+            out: list[StudioTurn] = []
+            q = self.head if head is None else head
+            while q and q in by and len(out) <= len(by):
+                out.append(by[q])
+                q = by[q].prev
+        out.reverse()
+        return out
+
+    def turns_page(self, before: int = 0, limit: int = 40) -> dict[str, Any]:
+        """지금 흐름의 턴을 쪽 단위로(`before`보다 앞 seq 중 최근 limit개). 화면에 보이는 양과 저장된 양은 무관하다."""
+        ch = self.chain()
+        limit = min(max(1, int(limit)), PAGE_MAX)
+        pool = [t for t in ch if not before or t.seq < int(before)]
+        part = pool[-limit:]
+        return {"total": len(ch), "turns": [t.to_dict() for t in part], "has_more": len(pool) > len(part)}
 
     # --- 대화 ---
     def _messages(self, text: str) -> list[Any]:
         with self._lock:
             history = [(t.text, t.reply + (f"\n(요청 묘사: {t.data['image'].get('prompt', '')})" if t.kind == "image" else
                                               f"\n(만든 장면: {t.data['scene'].get('name', '')}, 설명용)" if t.kind == "scene" else ""))
-                       for t in self.turns if t.kind in ("chat", "image", "scene")]                                  # 거절된 턴은 문맥에 넣지 않는다
+                       for t in self.chain() if t.kind in ("chat", "image", "scene")]                                 # 지금 흐름의 턴만, 거절된 턴은 문맥에 넣지 않는다
         return build_messages(SYSTEM_PROMPT + (IMAGE_RULE if self.generator is not None else "") + SCENE_RULE, _capability_text(self.generator), history, text, self.limits)
 
     def _append(self, t: StudioTurn) -> StudioTurn:
         with self._lock:
+            t.seq, t.prev = 1 + max((x.seq for x in self.turns), default=0), self.head
             self.turns.append(t)
+            self.head = t.seq
             try:
                 self._save()
             except OSError as e:
@@ -276,9 +346,9 @@ class StudioSession:
     def images(self, offset: int = 0, limit: int = 24) -> dict[str, Any]:
         """저장된 이미지 기록을 최신 순으로 쪽 단위로 돌려준다. 화면의 최근 60턴 조회와 무관하게 남은 기록 전부를 찾을 수 있다."""
         with self._lock:
-            recs = [{**t.data["image"], "turn": i} for i, t in enumerate(self.turns) if t.kind == "image" and isinstance(t.data.get("image"), Mapping)]
+            recs = [{**t.data["image"], "turn": t.seq} for t in self.turns if t.kind == "image" and isinstance(t.data.get("image"), Mapping)]
         recs.reverse()
-        offset, limit = max(0, int(offset)), min(max(1, int(limit)), 100)
+        offset, limit = max(0, int(offset)), min(max(1, int(limit)), PAGE_MAX)
         return {"total": len(recs), "offset": offset, "images": recs[offset:offset + limit]}
 
     def _make_image(self, text: str, prompt: str, job: Any) -> StudioTurn:
@@ -333,7 +403,7 @@ class StudioSession:
                 saved = True
             except OSError as e:
                 return self._append(StudioTurn(text, "refused", f"이미지 파일을 저장하지 못했습니다({type(e).__name__}). 결과를 대화에 넣지 않았습니다."))
-        rec = {**res.record(), "id": iid, "prompt": prompt, "saved": saved}
+        rec = {**res.record(), "id": iid, "prompt": prompt, "saved": saved, "version": 1, "parent": None, "root": iid}
         reply = f"이미지를 만들었습니다({res.model}, seed {res.seed}). " + IMAGE_NOTE + ("" if res.real else "\n" + FAKE_NOTE)
         return self._append(StudioTurn(text, "image", reply, {"image": rec}))
 
@@ -369,15 +439,22 @@ class StudioSession:
                 return self._append(StudioTurn(text, "refused", f"장면 파일을 저장하지 못했습니다({type(e).__name__}). 결과를 대화에 넣지 않았습니다."))
         rec = {"id": iid, "kind": "scene", "name": name, "template": template, "spec_version": spec.version, "sha256": sha, "saved": saved,
                "dimension_status": spec.dimension_status, "origin": "template", "real": False,
-               "capabilities": ["회전", "확대", "부품 선택", "단계 재생"], "editable": False}
+               "capabilities": ["회전", "확대", "부품 선택", "단계 재생"], "editable": False, "version": 1, "parent": None, "root": iid}
         return self._append(StudioTurn(text, "scene", f"장면을 만들었습니다({name}). " + SCENE_NOTE, {"scene": rec}))
 
+    def _lookup(self, iid: str, kind: str) -> dict[str, Any] | None:
+        """결과 ID → 기록. 대화 기록에 없으면 폴더에서 되살린(복구됨) 기록을 찾는다."""
+        recs = self._all_results()
+        r = next((x for x in recs if x["id"] == iid and x["kind"] == kind), None)
+        if r is None:
+            r = next((x for x in self._recovered({x["id"] for x in recs}) if x["id"] == iid and x["kind"] == kind), None)
+        return r
+
     def _scene_body(self, iid: str) -> tuple[dict[str, Any], dict[str, Any]] | None:
-        """기록에 있는 장면의 (기록, 파일 내용). 파일이 없거나 기록된 해시와 다르면 None."""
+        """기록에 있는 장면의 (기록, 파일 내용). 파일이 없거나 기록된 해시와 다르면 None(다른 결과로 대체하지 않는다)."""
         if self.root is None or not SCENE_ID.match(iid or ""):
             return None
-        with self._lock:
-            rec = next((t.data["scene"] for t in self.turns if t.kind == "scene" and t.data.get("scene", {}).get("id") == iid), None)
+        rec = self._lookup(iid, "scene")
         p = self.root / SCENE_DIR / (iid + ".json")
         if rec is None or not p.is_file():
             return None
@@ -402,21 +479,241 @@ class StudioSession:
         except (ObjectSpecError, KeyError, ValueError):
             return None
 
-    def results(self, offset: int = 0, limit: int = 24) -> dict[str, Any]:
-        """이미지와 장면 결과를 최신 순으로 쪽 단위로 돌려준다(공통 결과 목록)."""
+    # --- 결과(이미지·장면) 조회: 대화 흐름·400턴과 무관하게 이 프로젝트의 모든 결과를 찾는다 ---
+    def _norm(self, rec: Mapping[str, Any], kind: str, seq: int) -> dict[str, Any]:
+        """저장된 결과 기록 → 공통 모양. version·부모가 없는 옛 기록은 version 1, 부모 없음으로 읽는다(파일은 고치지 않는다)."""
+        r = dict(rec)
+        r.update({"kind": kind, "turn": seq, "project": self.project_id, "version": int(r.get("version") or 1), "parent": r.get("parent"), "root": r.get("root") or r["id"]})
+        return r
+
+    def _all_results(self) -> list[dict[str, Any]]:
+        """모든 갈래의 결과를 만든 순서로. 대화에서 보이지 않는 다른 갈래의 결과도 지우지 않는다."""
         with self._lock:
-            recs = [{**t.data["image"], "kind": "image", "turn": i} if t.kind == "image" else {**t.data["scene"], "turn": i}
-                    for i, t in enumerate(self.turns) if t.kind in ("image", "scene") and isinstance(t.data.get("image" if t.kind == "image" else "scene"), Mapping)]
+            return [self._norm(t.data["image"], "image", t.seq) if t.kind == "image" else self._norm(t.data["scene"], "scene", t.seq)
+                    for t in self.turns if t.kind in ("image", "scene") and isinstance(t.data.get("image" if t.kind == "image" else "scene"), Mapping)]
+
+    def _file_of(self, rec: Mapping[str, Any]) -> Path | None:
+        if self.root is None:
+            return None
+        return self.root / (IMAGE_DIR if rec["kind"] == "image" else SCENE_DIR) / (rec["id"] + (".png" if rec["kind"] == "image" else ".json"))
+
+    def _status(self, rec: Mapping[str, Any]) -> str:
+        """ok | missing | changed | unsaved. 파일을 기록된 해시와 대조한다(바뀐 파일을 같은 결과로 내주지 않는다)."""
+        p = self._file_of(rec)
+        if p is None or not rec.get("saved", True):
+            return "unsaved"
+        try:
+            if not p.is_file():
+                return "missing"
+            return "ok" if hashlib.sha256(p.read_bytes()).hexdigest() == rec.get("sha256") else "changed"
+        except OSError:
+            return "missing"
+
+    def _recovered(self, known: set[str]) -> list[dict[str, Any]]:
+        """결과 폴더에는 있지만 대화 기록에 없는 파일(옛 400턴 한도로 기록이 잘린 것 등). 파일 이름의 해시 12자리가 내용과 맞을 때만 되살려 '복구됨'으로 표시한다."""
+        out: list[dict[str, Any]] = []
+        if self.root is None:
+            return out
+        for kind, d, ext, rx in (("image", IMAGE_DIR, ".png", IMAGE_ID), ("scene", SCENE_DIR, ".json", SCENE_ID)):
+            try:
+                names = sorted(os.listdir(self.root / d))
+            except OSError:
+                continue
+            for fn in names:
+                iid = fn[:-len(ext)] if fn.endswith(ext) else ""
+                if not iid or iid in known or not rx.match(iid):
+                    continue
+                try:
+                    raw = (self.root / d / fn).read_bytes()
+                except OSError:
+                    continue
+                dig = hashlib.sha256(raw).hexdigest()
+                if dig[:12] != iid[-12:]:
+                    continue                                     # 이름과 내용이 맞지 않는 파일은 결과로 되살리지 않는다
+                rec: dict[str, Any] = {"id": iid, "kind": kind, "sha256": dig, "saved": True, "recovered": True, "version": 1, "parent": None, "root": iid, "turn": 0, "project": self.project_id}
+                if kind == "scene":
+                    try:
+                        body = json.loads(raw.decode("utf-8"))
+                        rec.update({"name": SCENE_TEMPLATES.get(body.get("template"), ("복구된 장면", None))[0], "template": body.get("template"), "origin": "template", "real": False,
+                                    "capabilities": ["회전", "확대", "부품 선택", "단계 재생"], "editable": False, "dimension_status": "illustrative",
+                                    "spec_version": body.get("spec", {}).get("version", "")})
+                    except (ValueError, AttributeError):
+                        continue
+                else:
+                    rec.update({"model": "기록 없음(복구됨)", "seed": None, "prompt": "(요청 기록 없음)", "real": False, "width": None, "height": None})
+                out.append(rec)
+        return out
+
+    def results(self, offset: int = 0, limit: int = 24) -> dict[str, Any]:
+        """이미지와 장면 결과를 최신 순으로 쪽 단위로 돌려준다(공통 결과 목록). 각 항목에 파일 상태(status)를 붙인다."""
+        recs = self._all_results()
+        recs.extend(self._recovered({r["id"] for r in recs}))
+        recs.sort(key=lambda r: (r["turn"], r["id"]))
         recs.reverse()
-        offset, limit = max(0, int(offset)), min(max(1, int(limit)), 100)
-        return {"total": len(recs), "offset": offset, "results": recs[offset:offset + limit]}
+        offset, limit = max(0, int(offset)), min(max(1, int(limit)), PAGE_MAX)
+        page = recs[offset:offset + limit]
+        heads = set(self._heads(recs).values())
+        for r in page:
+            r["status"], r["latest"] = self._status(r), r["id"] in heads
+        return {"total": len(recs), "offset": offset, "results": page, "project": self.project_id}
+
+    def result(self, iid: str) -> dict[str, Any] | None:
+        """결과 하나의 기록(파일 상태 포함). 기록에 없으면 None."""
+        recs = self._all_results()
+        recs.extend(self._recovered({r["id"] for r in recs}))
+        r = next((x for x in recs if x["id"] == iid), None)
+        if r is not None:
+            r["status"] = self._status(r)
+        return r
+
+    def versions(self, iid: str) -> list[dict[str, Any]] | None:
+        """같은 묶음(root)의 모든 version을 오래된 것부터. 부모 관계는 각 기록의 parent에 있다."""
+        recs = self._all_results()
+        me = next((x for x in recs if x["id"] == iid), None)
+        if me is None:
+            return None
+        out = sorted((x for x in recs if x["root"] == me["root"]), key=lambda x: (x["version"], x["turn"]))
+        for r in out:
+            r["status"] = self._status(r)
+        return out
+
+    def _heads(self, recs: list[dict[str, Any]]) -> dict[str, str]:
+        best: dict[str, dict[str, Any]] = {}
+        for r in recs:
+            if r["root"] not in best or (r["version"], r["turn"]) > (best[r["root"]]["version"], best[r["root"]]["turn"]):
+                best[r["root"]] = r
+        return {k: v["id"] for k, v in best.items()}
+
+    # --- 결과의 새 version(장면 보기 저장) ---
+    def add_scene_version(self, parent_id: str, view: Mapping[str, Any], label: str = "", expect_latest: str | None = None) -> tuple[dict[str, Any], bool]:
+        """장면의 카메라·단계 배속을 바꾼 새 version을 만든다. 원본은 그대로 두고 부모 관계를 적는다. 모델을 부르지 않으며 구조·치수는 같다.
+        같은 내용의 version이 이미 있으면 새로 만들지 않고 그것을 돌려준다(두 번째 값 False)."""
+        got = self._scene_body(parent_id)
+        if got is None:
+            raise StudioChatError("원본 장면을 확인하지 못했습니다(기록이 없거나 파일이 없거나 바뀌었습니다)")
+        rec, body = got
+        try:
+            view = dict(view)
+            if "stage_speed" not in view:                                  # 화면이 카메라만 보내면 원본 장면의 단계 배속을 그대로 둔다
+                view["stage_speed"] = body.get("view", {}).get("stage_speed", [])
+            vs = ViewState.from_dict(view)
+            spec = ObjectSpec.from_dict(body["spec"])
+            for sid, _ in vs.stage_speed:
+                spec.stage(sid)
+        except (ObjectSpecError, KeyError, ValueError, TypeError) as e:
+            raise StudioChatError(f"보기 상태가 맞지 않습니다: {str(e)[:120]}") from e
+        nb = {**body, "view": vs.to_dict()}
+        canon = json.dumps(nb, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        sha = hashlib.sha256(canon.encode("utf-8")).hexdigest()
+        with self._lock:
+            for r in self._all_results():
+                if r["kind"] == "scene" and r["sha256"] == sha and r["root"] == (rec.get("root") or rec["id"]):
+                    return r, False
+            if expect_latest is not None:                                  # 두 창 동시 사용: 화면이 본 최신 version이 지금과 다르면 저장하지 않는다
+                root = rec.get("root") or rec["id"]
+                cur = self._heads(self._all_results()).get(root)
+                if cur != expect_latest:
+                    raise StaleVersion("다른 창에서 이미 이 장면의 새 version이 만들어졌습니다. 새로 불러온 뒤 다시 저장해 주세요.", cur or "")
+            pr = next(r for r in self._all_results() if r["id"] == parent_id) if any(r["id"] == parent_id for r in self._all_results()) else self._norm(rec, "scene", 0)
+            ver = 1 + max(r["version"] for r in self._all_results() if r["root"] == pr["root"])
+            iid = f"scn-{self._next_scene_no():03d}-{sha[:12]}"
+            if self.root is None:
+                raise StudioChatError("저장 폴더가 없어 새 version을 저장할 수 없습니다")
+            try:
+                d = self.root / SCENE_DIR
+                d.mkdir(parents=True, exist_ok=True)
+                tmp = d / (iid + ".json.tmp")
+                tmp.write_text(canon, encoding="utf-8")
+                os.replace(tmp, d / (iid + ".json"))
+            except OSError as e:
+                raise StudioChatError(f"장면 파일을 저장하지 못했습니다({type(e).__name__})") from e
+            new = {k: v for k, v in rec.items() if k not in ("turn", "project", "status", "latest")}
+            new.update({"id": iid, "kind": "scene", "sha256": sha, "saved": True, "version": ver, "parent": parent_id, "root": pr["root"], "version_note": (label or "").strip()[:LABEL_NOTE] or "보기 저장"})
+            t = self._append(StudioTurn(f"장면 {int(iid.split('-')[1])} 보기 저장", "scene",
+                                        f"장면의 보기(카메라·단계 배속)를 version {ver}으로 저장했습니다. 원본(version {pr['version']})은 그대로입니다. 구조·치수는 바뀌지 않았고 다시 계산하지 않았습니다.", {"scene": new}))
+            return self._norm(t.data["scene"], "scene", t.seq), True
+
+    # --- FLUX 지점 ---
+    def _subject_conditions(self, rec: Mapping[str, Any] | None) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+        if rec is None:
+            return None, None
+        if rec["kind"] == "scene":
+            return ({"kind": "scene", "name": rec.get("name"), "template": rec.get("template"), "spec_version": rec.get("spec_version")},
+                    {"result_id": rec["id"], "result_version": rec["version"], "dimension_status": rec.get("dimension_status"), "origin": rec.get("origin"), "sha256": rec.get("sha256")})
+        return ({"kind": "image", "prompt": rec.get("prompt")},
+                {"result_id": rec["id"], "result_version": rec["version"], "model": rec.get("model"), "seed": rec.get("seed"), "width": rec.get("width"), "height": rec.get("height"), "sha256": rec.get("sha256")})
+
+    def save_point(self, label: str = "", selection: Mapping[str, Any] | None = None, camera: Mapping[str, Any] | None = None, playback_t: float = 0.0) -> dict[str, Any]:
+        """지금 위치를 FLUX 지점으로 적는다. 선택·카메라·재생 위치는 화면이 알려 준 값을 검증해서만 받는다(없는 결과·부품·범위 밖 값은 거절)."""
+        sel: dict[str, Any] | None = None
+        rec: dict[str, Any] | None = None
+        if selection:
+            rid = selection.get("result_id")
+            parts = selection.get("parts") or []
+            if rid is not None:
+                rec = self.result(str(rid))
+                if rec is None:
+                    raise StudioChatError("선택한 결과가 이 프로젝트에 없습니다")
+            if not isinstance(parts, list) or not all(isinstance(x, str) for x in parts) or len(parts) > 64:
+                raise StudioChatError("선택한 부품 목록의 형식이 맞지 않습니다")
+            if parts:
+                if rec is None or rec["kind"] != "scene":
+                    raise StudioChatError("부품 선택은 장면 결과에서만 할 수 있습니다")
+                sv = self.scene_spec(rec["id"])
+                if sv is None:
+                    raise StudioChatError("선택한 장면 파일을 확인하지 못했습니다")
+                known = {p.id for p in sv[0].parts}
+                bad = [x for x in parts if x not in known]
+                if bad:
+                    raise StudioChatError(f"장면에 없는 부품입니다: {bad[0][:40]}")
+            sel = {"result_id": rec["id"] if rec else None, "parts": list(parts)}
+        cam: dict[str, Any] | None = None
+        if camera:
+            try:
+                cam = ViewState.from_dict(dict(camera)).to_dict()
+            except (ObjectSpecError, TypeError, ValueError) as e:
+                raise StudioChatError(f"카메라 값이 맞지 않습니다: {str(e)[:120]}") from e
+        subject, cond = self._subject_conditions(rec)
+        with self._lock:
+            try:
+                return self.flux.add(label=label, head_seq=self.head, turn_count=len(self.chain()), subject=subject, conditions=cond, heads=self._heads(self._all_results()),
+                                     selection=sel, camera=cam, playback_t=playback_t)
+            except FluxError as e:
+                raise StudioChatError(str(e)) from e
+
+    def resume(self, point_id: str) -> dict[str, Any]:
+        """지점 위치에서 이어 한다. 이후 새 턴은 그 지점 뒤에 붙는 새 갈래가 되고, 원래 흐름·결과·지점은 지우거나 고치지 않는다.
+        지금 흐름의 끝이 어느 지점에도 없으면 먼저 자동 보존 지점을 만들어 원래 위치로 돌아올 수 있게 한다."""
+        with self._lock:
+            p = self.flux.get(point_id)
+            if p is None:
+                raise StudioChatError("그 지점이 없습니다")
+            if p["head_seq"] and not any(t.seq == p["head_seq"] for t in self.turns):
+                raise StudioChatError("지점이 가리키는 대화 위치가 기록에 없어 이어 할 수 없습니다")
+            kept = None
+            if self.head != p["head_seq"] and self.head and not self.flux.at_head(self.head):
+                kept = self.flux.add(label="이어 하기 전 위치(자동 보존)", head_seq=self.head, turn_count=len(self.chain()), subject=None, conditions=None,
+                                     heads=self._heads(self._all_results()), selection=None, camera=None, playback_t=0.0, auto=True)
+            old = self.head
+            self.head = p["head_seq"]
+            try:
+                self._save()
+            except OSError as e:
+                self.head = old
+                raise StudioChatError(f"이어 하기 위치를 저장하지 못했습니다({type(e).__name__})") from e
+            warnings = []
+            sel = p.get("selection") or {}
+            if sel.get("result_id"):
+                r = self.result(sel["result_id"])
+                if r is None or r["status"] != "ok":
+                    warnings.append(f"선택했던 결과 {sel['result_id']}의 파일을 확인하지 못했습니다({'기록 없음' if r is None else r['status']}). 다른 결과로 바꾸지 않았습니다.")
+            return {"point": p, "kept_point": kept, "warnings": warnings, "restore": {"selection": p.get("selection"), "camera": p.get("camera"), "playback_t": p.get("playback_t", 0.0)}}
 
     def image_bytes(self, iid: str) -> bytes | None:
         """기록에 있는 이미지의 파일을 돌려준다. 파일이 없거나 기록된 해시와 다르면 None(바뀐 파일을 같은 결과로 내주지 않는다)."""
         if self.root is None or not IMAGE_ID.match(iid or ""):
             return None
-        with self._lock:
-            rec = next((t.data["image"] for t in self.turns if t.kind == "image" and t.data.get("image", {}).get("id") == iid), None)
+        rec = self._lookup(iid, "image")
         p = self.root / IMAGE_DIR / (iid + ".png")
         if rec is None or not p.is_file():
             return None
@@ -425,5 +722,10 @@ class StudioSession:
 
     def state_json(self) -> dict[str, Any]:
         with self._lock:
-            return {"turns": [t.to_dict() for t in self.turns[-60:]], "images_total": sum(1 for t in self.turns if t.kind == "image"), "results_total": sum(1 for t in self.turns if t.kind in ("image", "scene")), "capabilities": capability_table(self.generator),
-                    "llm": getattr(self.provider, "name", None), "saved": self.root is not None}
+            ch = self.chain()
+            allr = self._all_results()
+            return {"turns": [t.to_dict() for t in ch[-60:]], "turns_total": len(ch), "turns_more": len(ch) > 60,
+                    "images_total": sum(1 for r in allr if r["kind"] == "image"), "results_total": len(allr), "points_total": len(self.flux.points),
+                    "head": self.head, "other_turns": len(self.turns) - len(ch), "branched": len(self.turns) > len(ch),
+                    "project": {"id": self.project_id, "name": self.project_name},
+                    "capabilities": capability_table(self.generator), "llm": getattr(self.provider, "name", None), "saved": self.root is not None}

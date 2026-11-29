@@ -42,7 +42,7 @@ HTML = """
   <div class="vtools" id="vwtl">
    <button type="button" id="vwp" aria-label="이전 결과">이전</button><button type="button" id="vwn" aria-label="다음 결과">다음</button>
    <button type="button" id="vwf">맞춤</button><button type="button" id="vwm" aria-label="축소">−</button><button type="button" id="vwa" aria-label="확대">+</button>
-   <span class="sp"></span><a class="btn" id="vwo" hidden>Physics에서 열기</a><a class="btn" id="vwd" download>원본 받기</a>
+   <span class="sp"></span><span id="vwmsg" class="badge" role="status" hidden></span><button type="button" id="vwv" hidden>이 보기 저장</button><button type="button" id="vwk">지점 저장</button><a class="btn" id="vwo" hidden>Physics에서 열기</a><a class="btn" id="vwd" download>원본 받기</a>
   </div>
   <details class="vinfo" id="vwi"><summary>실행 정보</summary><dl id="vwdl"></dl></details>
  </div>
@@ -59,12 +59,14 @@ window.ConT=window.ConT||{};
  const num=id=>String(parseInt((String(id).match(/^(?:img|scn)-([0-9]+)-/)||[0,0])[1],10));
  const badge=r=>r.real?'<span class="badge real">실제 생성</span>':'<span class="badge fake">가짜 자리표시 그림(실제 이미지 아님)</span>';
  const sbadge=()=>'<span class="badge fake">설명용 장면(계산·측정 결과 아님)</span>';
- function item(r){if(r.kind==="scene")return{kind:"scene",src:"/api/scene/"+r.id+"/view?embed=1",title:"장면 "+num(r.id),badge:sbadge(r),alt:r.name+" 3D·4D 장면",
-  info:[["결과 ID",r.id],["구분","설명용 3D·4D 장면 (CAD 편집 아님)"],["이름",r.name],["명세 version",r.spec_version],["치수",r.dimension_status==="illustrative"?"설명용 값":r.dimension_status],["할 수 있는 조작",(r.capabilities||[]).join(", ")],["파일 해시(sha256)",r.sha256]]};
-  return{kind:"image",src:"/api/image/"+r.id,title:"이미지 "+num(r.id),badge:badge(r),alt:r.prompt,filename:r.id+".png",
-  info:[["결과 ID",r.id],["구분",r.real?"실제 생성":"가짜 자리표시 그림(실제 이미지 아님)"],["모델",r.model],["seed",r.seed],["크기",r.width+"×"+r.height],["해시(sha256)",r.sha256],["요청 묘사",r.prompt]]}}
- const thumb=r=>r.kind==="scene"?"/api/scene/"+r.id+"/thumb.svg":"/api/image/"+r.id;
- C.result={num,badge,sbadge,item,thumb};
+ const pj=(r,sep)=>r.project?sep+"project="+encodeURIComponent(r.project):"";
+ const ver=r=>(r.version>1?"version "+r.version+" (부모 "+r.parent+")":"version 1(원본)")+(r.recovered?" · 복구됨(기록 없이 파일만 남아 되살림)":"");
+ function item(r){if(r.kind==="scene")return{kind:"scene",latest:r.latest,rid:r.id,project:r.project,src:"/api/scene/"+r.id+"/view?embed=1"+pj(r,"&"),title:"장면 "+num(r.id),badge:sbadge(r),alt:r.name+" 3D·4D 장면",
+  info:[["결과 ID",r.id],["프로젝트",r.project||""],["version",ver(r)],["파일 상태",r.status||"확인 전"],["구분","설명용 3D·4D 장면 (CAD 편집 아님)"],["이름",r.name],["명세 version",r.spec_version],["치수",r.dimension_status==="illustrative"?"설명용 값":r.dimension_status],["할 수 있는 조작",(r.capabilities||[]).join(", ")],["파일 해시(sha256)",r.sha256]]};
+  return{kind:"image",rid:r.id,project:r.project,src:"/api/image/"+r.id+pj(r,"?"),title:"이미지 "+num(r.id),badge:badge(r),alt:r.prompt,filename:r.id+".png",
+  info:[["결과 ID",r.id],["프로젝트",r.project||""],["version",ver(r)],["파일 상태",r.status||"확인 전"],["구분",r.real?"실제 생성":"가짜 자리표시 그림(실제 이미지 아님)"],["모델",r.model],["seed",r.seed],["크기",r.width+"×"+r.height],["해시(sha256)",r.sha256],["요청 묘사",r.prompt]]}}
+ const thumb=r=>r.kind==="scene"?"/api/scene/"+r.id+"/thumb.svg"+pj(r,"?"):"/api/image/"+r.id+pj(r,"?");
+ C.result={num,badge,sbadge,item,thumb,pj};
  const stack=[];                                   // 열린 창 순서. Esc는 맨 위 창만 닫고, 닫으면 연 단추로 포커스를 돌려준다
  function focusables(el){return [...el.querySelectorAll('button:not([disabled]),a[href],summary,[tabindex="0"],input,textarea')].filter(e=>!e.closest("[hidden]")&&e.offsetParent!==null)}
  C.modal={
@@ -87,7 +89,7 @@ window.ConT=window.ConT||{};
   $("vwt").textContent=it.title||"결과";$("vwb").innerHTML=it.badge||"";
   const supported=it.kind==="image",isScene=it.kind==="scene";
   for(const id of ["vwf","vwm","vwa","vwd"])$(id).hidden=!supported;
-  $("vwo").hidden=!it.open;if(it.open)$("vwo").href=it.open;
+  $("vwo").hidden=!it.open;if(it.open)$("vwo").href=it.open;$("vwv").hidden=!isScene;$("vwk").hidden=!it.rid;msg("");
   $("vwp").hidden=$("vwn").hidden=items.length<2;$("vwp").disabled=idx===0;$("vwn").disabled=idx===items.length-1;
   if(supported){const im=new Image();im.alt=it.alt||it.title||"결과 이미지";im.src=it.src;im.onerror=()=>{st.innerHTML='<div class="vnone">이 결과를 불러오지 못했습니다. 파일이 없거나 기록된 해시와 달라 내주지 않았을 수 있습니다.</div>';$("vwd").hidden=true};st.appendChild(im);$("vwd").href=it.src;$("vwd").setAttribute("download",it.filename||"result.png")}
   else if(isScene){st.classList.remove("fit");const fr=document.createElement("iframe");fr.className="vframe";fr.title=it.alt||it.title||"3D·4D 장면";fr.src=it.src;
@@ -95,9 +97,22 @@ window.ConT=window.ConT||{};
   else st.innerHTML='<div class="vnone">이 형식('+esc(it.kind)+')은 확대 보기에서 아직 지원하지 않습니다.</div>';
   $("vwdl").innerHTML=(it.info||[]).map(r=>"<dt>"+esc(r[0])+"</dt><dd>"+esc(r[1])+"</dd>").join("");$("vwi").hidden=!(it.info&&it.info.length)}
  function go(d){const n=idx+d;if(n<0||n>=items.length)return;idx=n;show()}
- C.viewer={open(list,index,opener){items=list;idx=Math.max(0,Math.min(index||0,list.length-1));show();C.modal.open($("vw"),opener||document.activeElement)},close(){C.modal.close($("vw"))}};
+ const msg=t=>{const m=$("vwmsg");m.textContent=t;m.hidden=!t};
+ function askState(){return new Promise(res=>{const f=stage().querySelector("iframe");if(!f){res(null);return}const id=String(Math.random());
+  const h=e=>{if(e.origin===location.origin&&e.data&&e.data.cont==="view-state"&&e.data.id===id){window.removeEventListener("message",h);res(e.data.state)}};
+  window.addEventListener("message",h);f.contentWindow.postMessage({cont:"get-view",id},location.origin);setTimeout(()=>{window.removeEventListener("message",h);res(null)},2000)})}
+ async function post(url,body){const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});let j={};try{j=await r.json()}catch(e){}return{ok:r.ok,j}}
+ async function saveView(){const it=items[idx];if(it.kind!=="scene")return;const s=await askState();if(!s){msg("보기 상태를 읽지 못했습니다");return}
+  const o=await post("/api/scene/"+it.rid+"/version",{project:it.project,label:"보기 저장",expect_latest:it.latest?it.rid:undefined,view:{azimuth:s.azimuth,elevation:s.elevation,distance:s.distance}});
+  msg(o.ok?(o.j.created?"version "+o.j.result.version+"으로 저장했습니다(원본 유지)":"같은 보기가 이미 version "+o.j.result.version+"에 있습니다"):(o.j.error||"저장하지 못했습니다"));if(o.ok&&o.j.created)document.dispatchEvent(new CustomEvent("cont:results-changed"))}
+ async function savePoint(){const it=items[idx];let s=null;if(it.kind==="scene")s=await askState();
+  const body={project:it.project,label:"",selection:{result_id:it.rid,parts:s?s.parts:[]}};if(s){body.camera={azimuth:s.azimuth,elevation:s.elevation,distance:s.distance};body.playback_t=s.playback_t}
+  const o=await post("/api/point",body);msg(o.ok?"지점 "+o.j.point.id+"을 저장했습니다":(o.j.error||"저장하지 못했습니다"));if(o.ok)document.dispatchEvent(new CustomEvent("cont:results-changed"))}
+ C.viewer={open(list,index,opener,restore){items=list;idx=Math.max(0,Math.min(index||0,list.length-1));show();
+  if(restore){const f=stage().querySelector("iframe");if(f)f.addEventListener("load",()=>f.contentWindow.postMessage({cont:"set-view",state:restore},location.origin))}
+  C.modal.open($("vw"),opener||document.activeElement)},close(){C.modal.close($("vw"))}};
  window.addEventListener("message",e=>{if(e.origin===location.origin&&e.data&&e.data.cont==="close-viewer"&&C.modal.top()===$("vw"))C.modal.close($("vw"))});
- document.addEventListener("DOMContentLoaded",()=>{$("vwx").onclick=()=>C.modal.close($("vw"));$("vwf").onclick=fit;$("vwm").onclick=()=>zoom(.8);$("vwa").onclick=()=>zoom(1.25);$("vwp").onclick=()=>go(-1);$("vwn").onclick=()=>go(1);
+ document.addEventListener("DOMContentLoaded",()=>{$("vwx").onclick=()=>C.modal.close($("vw"));$("vwf").onclick=fit;$("vwm").onclick=()=>zoom(.8);$("vwa").onclick=()=>zoom(1.25);$("vwv").onclick=saveView;$("vwk").onclick=savePoint;$("vwp").onclick=()=>go(-1);$("vwn").onclick=()=>go(1);
   $("vw").addEventListener("mousedown",e=>{if(e.target===$("vw"))C.modal.close($("vw"))})});
 })(window.ConT);
 """

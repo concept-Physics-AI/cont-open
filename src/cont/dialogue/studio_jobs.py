@@ -3,7 +3,7 @@
 원칙
 - 모델(LLM·이미지)을 부르는 일은 작업 하나씩 **한 실행기(스레드 하나)**에서 순서대로 한다. GPU를 한 번에 하나만 쓴다.
 - 잠금은 작업 등록·상태 변경·결과 반영처럼 짧은 구간에만 잡는다. 모델이 도는 동안에는 잡지 않으므로 상태 조회·기존 결과 열기가 막히지 않는다.
-- 작업 기록은 대화 기록(최근 400턴)과 다른 파일(`studio_jobs.json`)에 둔다. 요청 ID 중복 방지 기록이 대화 잘림으로 사라지지 않는다.
+- 작업 기록은 대화 기록과 다른 파일(`studio_jobs.json`)에 둔다. 요청 ID 중복 방지는 최근 `keep_jobs`건 기록 안에서만 보장하며(그보다 오래된 요청 ID는 새 요청으로 처리), 접수 기록을 쓰지 못하면 접수하지 않는다.
 - 서버를 다시 켜면 끝나지 않은 작업은 '중단됨'으로만 표시한다. 자동으로 다시 실행하지 않는다.
 - 취소는 실제 가능한 만큼만 한다: 대기 중이면 실행 전에 취소, 실행 중이면 모델이 중단을 지원할 때만 중단을 요청하고 아니면
   '취소 요청됨·현재 계산 종료 대기'로 두며 끝나도 그 결과를 대화에 반영하지 않는다. 결과 반영(commit)이 시작된 뒤에는 취소할 수 없다.
@@ -44,6 +44,10 @@ class QueueFull(JobError):
     pass
 
 
+class PersistFailed(JobError):
+    """작업 기록 파일을 쓰지 못해 접수하지 않았다(저장 폴더가 있는 실행에서만)."""
+
+
 class RequestConflict(JobError):
     pass
 
@@ -78,11 +82,12 @@ class Job:
     notes: list[str] = field(default_factory=list)
     committing: bool = False              # 결과 반영을 시작했다. 이후에는 취소할 수 없다
     turn: dict[str, Any] | None = None    # 방금 끝난 대화 턴(메모리에만 있고 저장하지 않는다)
+    project: str | None = None            # 작업이 속한 프로젝트 ID(없으면 기본 프로젝트)
 
     def to_dict(self) -> dict[str, Any]:
         return {"job_id": self.job_id, "request_id": self.request_id, "text": self.text, "seq": self.seq, "status": self.status, "phase": self.phase,
                 "created": self.created, "started": self.started, "finished": self.finished, "result": self.result, "error": self.error,
-                "cancel_mode": self.cancel_mode, "notes": list(self.notes)}
+                "cancel_mode": self.cancel_mode, "notes": list(self.notes), "project": self.project}
 
     @classmethod
     def from_dict(cls, d: dict[str, Any]) -> "Job":
@@ -90,7 +95,7 @@ class Job:
                 or d.get("status") not in ACTIVE + FINISHED or not isinstance(d.get("seq"), int):
             raise JobError("작업 기록 항목의 모양이 맞지 않습니다")
         return cls(d["job_id"], d["request_id"], d["text"], d["seq"], d["status"], d.get("phase"), float(d.get("created") or 0), d.get("started"), d.get("finished"),
-                   d.get("result"), d.get("error"), d.get("cancel_mode") or "before_start", list(d.get("notes") or []))
+                   d.get("result"), d.get("error"), d.get("cancel_mode") or "before_start", list(d.get("notes") or []), project=d.get("project"))
 
 
 class JobContext:
@@ -194,7 +199,7 @@ class StudioJobs:
             self._by_request.pop(j.request_id, None)
 
     # --- 등록·조회 ---
-    def submit(self, text: str, request_id: str | None = None) -> tuple[dict[str, Any], bool]:
+    def submit(self, text: str, request_id: str | None = None, project: str | None = None) -> tuple[dict[str, Any], bool]:
         """작업을 등록한다. 같은 요청 ID가 다시 오면 새로 만들지 않고 그 작업을 돌려준다(두 번째 값 False)."""
         if request_id is not None and not REQUEST_ID.match(request_id):
             raise JobError("요청 ID 형식이 맞지 않습니다")
@@ -203,18 +208,24 @@ class StudioJobs:
             jid = self._by_request.get(rid)
             if jid is not None:
                 j = self._jobs[jid]
-                if j.text != text:
+                if j.text != text or (project is not None and j.project is not None and j.project != project):
                     raise RequestConflict("같은 요청 ID에 다른 내용이 왔습니다")
                 return j.to_dict(), False
             if len(self._queue) >= self.queue_max:
                 raise QueueFull(f"대기열이 가득 찼습니다(최대 {self.queue_max}건). 앞 작업이 끝난 뒤 다시 보내 주세요")
-            j = Job("job-" + uuid.uuid4().hex[:12], rid, text, self._seq, created=self._clock())
+            j = Job("job-" + uuid.uuid4().hex[:12], rid, text, self._seq, created=self._clock(), project=project)
             self._seq += 1
             self._jobs[j.job_id] = j
             self._by_request[rid] = j.job_id
             self._queue.append(j.job_id)
             self._trim()
             self._persist()
+            if self.root is not None and self._persist_error:                # 영속 모드에서 접수 기록을 못 남겼으면 접수하지 않는다(정상 접수처럼 보이지 않게)
+                self._queue.remove(j.job_id)
+                self._jobs.pop(j.job_id, None)
+                self._by_request.pop(rid, None)
+                self._seq -= 1
+                raise PersistFailed(f"작업 기록을 저장하지 못해 요청을 접수하지 않았습니다({self._persist_error}). 저장 공간·권한을 확인한 뒤 다시 보내 주세요")
             self._cv.notify_all()
             return j.to_dict(), True
 
@@ -234,7 +245,7 @@ class StudioJobs:
         with self._cv:
             act = [self._view(j) for j in sorted(self._jobs.values(), key=lambda x: x.seq) if j.status in ACTIVE]
             done = [self._view(j) for j in sorted(self._jobs.values(), key=lambda x: -x.seq) if j.status in FINISHED][: self.recent]
-            return {"active": act, "recent": list(reversed(done)), "queue_max": self.queue_max, "persist_error": self._persist_error, "server_time": self._clock()}
+            return {"active": act, "recent": list(reversed(done)), "queue_max": self.queue_max, "keep_jobs": self.keep_jobs, "persist_error": self._persist_error, "server_time": self._clock()}
 
     def wait(self, job_id: str, timeout: float = 600.0) -> dict[str, Any] | None:
         """작업이 끝날 때까지 기다린다(시험·동기 호출용). 끝난 작업의 턴은 turn 키로 준다."""

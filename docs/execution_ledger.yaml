@@ -97,19 +97,26 @@ entries:
       state: partial
       evidence:
       - src/cont/service/project.py
-      note: 'PR #105(저장·재열기), #112(대화 기록)'
+      - src/cont/dialogue/studio_workspace.py
+      - src/cont/dialogue/studio_flux.py
+      - src/cont/dialogue/studio_chat.py
+      note: 'PR #105(저장·재열기), #112(대화 기록), U4(프로젝트 작업 공간·결과 version·FLUX 지점·400턴 한도 해소)'
     unit_test:
       state: partial
       evidence:
       - tests/test_project.py
+      - tests/test_studio_u4.py
     real_model:
-      state: none
-      evidence: []
+      state: partial
+      evidence:
+      - tools/acceptance/u4_screen.py
+      note: 개발 PC gpt-oss·SDXL·실제 Chrome 8f7fbf6 3단계 통과. 이미지 수정 version·그래프는 미연결
     browser:
       state: partial
       evidence:
       - tests/test_serve_scene.py
-      note: 저장 단추→같은 폴더로 다시 열기는 서버 시험. 화면 시험은 가짜 공급자
+      - tools/acceptance/u4_screen.py
+      note: 저장 단추→같은 폴더로 다시 열기는 서버 시험. U4 화면 인수(지점 3개·400턴 이후·프로젝트 분리·서버 재시작 후 이어 하기)는 클라우드 가짜 공급자와 개발 PC 실제 모델(gpt-oss·SDXL·Chrome, 8f7fbf6)에서 통과
     external_deploy:
       state: none
       evidence: []
@@ -117,7 +124,7 @@ entries:
       state: none
       evidence: []
   blocker: ''
-  next_action: 같은 부품 이름을 쓰는 두 프로젝트의 문맥·산출물이 섞이지 않는 시험, 화면에서 프로젝트를 만들고 여는 흐름 — U4 FLUX 최소 복원(검토 지점 저장·조회/문맥/보관 분리·분기)
+  next_action: 대표 직접 인수. 남은 일은 이미지 수정 version(부분 편집), 그래프 결과, 대상 ID 개념, FAB 연결
 - job_id: GF03
   owner: Claude(채팅 개발 창)
   prs:
