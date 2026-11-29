@@ -213,9 +213,13 @@ def test_real_browser_click_in_the_scene_selects_then_speech_edits_that_part_the
         _wait(lambda: "v=" in pg.get_attribute("#scene", "src"), "장면이 다시 불러와지지 않았다")
         _wait(lambda: fr().query_selector("canvas[data-ready='1']"), "다시 불러온 장면이 그려지지 않았다")
         assert fr().evaluate("document.querySelector('.s4d').dataset.selected") == "die.si"       # 다시 그려도 선택이 유지된다
+        src0 = pg.get_attribute("#scene", "src")
         pg.click("#savebtn")
         _wait(lambda: "저장함: 개정 1" in pg.inner_text("#save"), "저장 상태가 보이지 않는다")
         assert open_project(tmp_path / "proj").state.selection == ("die.si",)
+        _wait(lambda: pg.get_attribute("#scene", "src") != src0, "저장 뒤 장면이 다시 불러와지지 않았다")         # 저장도 장면을 다시 불러온다. 다 그려진 뒤에 눌러야 한다(느린 환경에서 클릭이 새로고침과 겹쳐 사라졌다)
+        _wait(lambda: fr().query_selector("canvas[data-ready='1']"), "저장 뒤 장면이 다시 그려지지 않았다")
+        box = fr().locator("canvas").bounding_box()
         pg.mouse.click(box["x"] + 6, box["y"] + 6)                                                 # 빈 곳: 선택 해제도 세션에 들어간다
         _wait(lambda: ss.selection == (), "선택 해제가 세션에 들어오지 않았다")
         b.close()

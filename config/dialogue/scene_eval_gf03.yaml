@@ -11,6 +11,12 @@ cases:
   - id: q_part_dimension
     turns: ["위 다이(실리콘) 두께가 얼마야?"]
     expect: {unchanged: true, kinds: [answered], reply_has: {1: ["1.4", "2.0"]}}
+  - id: q_part_height_other_words
+    turns: ["아래 유전층 높이가 몇 mm야?"]
+    expect: {unchanged: true, kinds: [answered], reply_has: {1: ["1.0", "1.2"]}}
+  - id: q_part_radius
+    turns: ["웨이퍼 바깥 반지름 알려줘"]
+    expect: {unchanged: true, kinds: [answered], reply_has: {1: ["wafer.si"]}}
   - id: q_stage_list
     turns: ["단계가 뭐뭐 있어?"]
     expect: {unchanged: true, kinds: [answered], reply_has: {1: ["접근", "정렬", "접촉"]}}
@@ -23,6 +29,9 @@ cases:
   - id: q_physics_value
     turns: ["접촉하는 순간 온도가 몇 도야?"]
     expect: {unchanged: true, kinds: [unsupported], reply_has: {1: ["계산·측정 결과가 연결되어 있지 않아"]}}
+  - id: q_stress_value
+    turns: ["접촉 단계에서 응력이 얼마나 걸려?"]
+    expect: {unchanged: true, kinds: [unsupported]}
   - id: q_undo
     turns: ["방금 거 취소해줘"]
     expect: {unchanged: true, kinds: [unsupported]}

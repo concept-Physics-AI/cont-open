@@ -121,14 +121,14 @@ def run_meta(cfg: dict[str, Any]) -> dict[str, Any]:
     import hashlib, platform, subprocess, sys, datetime
     root = Path(__file__).resolve().parents[3]
 
-    def git(*a: str) -> str:
+    def git(*a: str) -> str | None:                                     # 실패하면 None. 빈 출력은 정상(예: 변경 없음, 분리된 HEAD의 빈 브랜치 이름)
         try:
-            return subprocess.run(["git", "-C", str(root), *a], capture_output=True, text=True, timeout=10, check=True).stdout.strip() or "unknown"
+            return subprocess.run(["git", "-C", str(root), *a], capture_output=True, text=True, timeout=10, check=True).stdout.strip()
         except Exception:
-            return "unknown"
-    dirty = git("status", "--porcelain")
-    return {"code_sha": git("rev-parse", "HEAD"), "code_branch": git("branch", "--show-current"),
-            "worktree_dirty": ("unknown" if dirty == "unknown" else bool(dirty and dirty != "unknown")),
+            return None
+    dirty, branch, sha = git("status", "--porcelain"), git("branch", "--show-current"), git("rev-parse", "HEAD")
+    return {"code_sha": sha or "unknown", "code_branch": ("unknown" if branch is None else (branch or "(detached)")),
+            "worktree_dirty": ("unknown" if dirty is None else bool(dirty)),
             "cases_sha256": hashlib.sha256(json.dumps(cfg, sort_keys=True, ensure_ascii=False, default=str).encode("utf-8")).hexdigest()[:16],
             "python": sys.version.split()[0], "platform": platform.platform(), "machine": platform.node(),
             "started_utc": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}

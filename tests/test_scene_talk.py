@@ -220,3 +220,10 @@ def test_eval_meta_records_where_the_model_ran():
         base_url = "https://api.openai.com/v1"
     assert provider_where(L())["model_location"] == "local" and provider_where(R())["model_location"] == "external"
     assert provider_where(Canned())["model_location"] == "none(scripted)"
+
+
+def test_eval_meta_distinguishes_clean_from_unknown_and_never_leaves_branch_empty():
+    from cont.dialogue.scene_eval import run_meta
+    m = run_meta({"cases": []})
+    assert isinstance(m["worktree_dirty"], bool) or m["worktree_dirty"] == "unknown"
+    assert m["code_branch"] and len(m["code_sha"]) >= 7
