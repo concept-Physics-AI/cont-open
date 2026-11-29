@@ -149,9 +149,41 @@ def beam(out: Path) -> dict:
     return res
 
 
+CUP_SAY = ["가운데가 좁은 관을 단면으로 보여줘.", "컵을 단면으로 보여줘. 높이 90mm, 지름 80mm.", "컵 벽 두께를 4mm로 바꿔줘.", "관 하나 더 보여줘.", "관 가운데 반지름을 6mm로 바꿔줘.", "컵이 몇 분 만에 식어?"]
+
+
+def cup(out: Path) -> dict:
+    """관·컵·관이 한 프로젝트에 있을 때 컵 만들기·수정, 관이 둘일 때 되묻기, 컵 냉각(미지원) 질문을 본다. 관찰한 값만 적는다."""
+    res: dict = {"phase": "cup", "url": URL, "steps": []}
+    with sync_playwright() as p:
+        br = p.chromium.launch()
+        ctx = br.new_context(viewport={"width": 1280, "height": 800}, record_video_dir=str(out / "video4"), record_video_size={"width": 1280, "height": 800})
+        pg = ctx.new_page()
+        pg.goto(URL)
+        pg.wait_for_selector("#t")
+        n = pg.locator("#log .m.a:not(.st)").count()
+        for i, text in enumerate(CUP_SAY):
+            n += 1
+            res["steps"].append({"say": text, "seconds": send(pg, text, n, out / f"c{i + 1}.png")})
+        pg.locator(".rc").first.click()
+        pg.wait_for_selector("#vw:not([hidden]) img")
+        pg.wait_for_timeout(600)
+        pg.screenshot(path=str(out / "c7_viewer.png"))
+        res["viewer_title"] = pg.inner_text("#vwt")
+        pg.click("#vwx")
+        ctx.close()
+        br.close()
+    st = api("/api/state")
+    res["turn_kinds"] = [t["kind"] for t in st["turns"]]
+    res["replies"] = [t["reply"] for t in st["turns"]]
+    res["results"] = [{k: r.get(k) for k in ("id", "kind", "target_id", "version", "stale", "latest", "status", "params", "generator")} for r in api("/api/results?limit=50")["results"]]
+    (out / "cup.json").write_text(json.dumps(res, ensure_ascii=False, indent=1), encoding="utf-8")
+    return res
+
+
 if __name__ == "__main__":
     ph, out = sys.argv[1], Path(sys.argv[2])
     if len(sys.argv) > 3:
         URL = sys.argv[3]
     out.mkdir(parents=True, exist_ok=True)
-    print(json.dumps({"phase1": phase1, "phase2": phase2, "beam": beam}[ph](out), ensure_ascii=False, indent=1))
+    print(json.dumps({"phase1": phase1, "phase2": phase2, "beam": beam, "cup": cup}[ph](out), ensure_ascii=False, indent=1))
