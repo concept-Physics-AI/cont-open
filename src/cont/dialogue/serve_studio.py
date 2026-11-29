@@ -168,11 +168,20 @@ def make_handler(app: StudioApp, port: int):
                 if 'xmlns="' not in svg[:200]:                 # <img>로 쓰는 단독 SVG에는 이름공간이 있어야 브라우저가 그린다
                     svg = svg.replace("<svg ", '<svg xmlns="http://www.w3.org/2000/svg" ', 1)
                 return self._send(200, svg.encode("utf-8"), "image/svg+xml")
-            m = re.fullmatch(r"/api/structure/(str-\d{3,}-[0-9a-f]{12})(/view\.svg|/thumb\.svg|/compare)?", path)
+            m = re.fullmatch(r"/api/structure/(str-\d{3,}-[0-9a-f]{12})(/view\.svg|/thumb\.svg|/compare|/scene3d\.json|/view3d)?", path)
             if m:
                 if not m.group(2):
                     rec = sess.structure_record(m.group(1))
                     return self._json(200, rec) if rec else self._send(404, b"not found", "text/plain")
+                if m.group(2) in ("/scene3d.json", "/view3d"):
+                    sc3 = sess.structure_scene3d(m.group(1))
+                    if sc3 is None:
+                        return self._json(404, {"error": "3D 보기는 보 구조만 지원합니다(컵·관은 아직 연결되지 않았습니다)"})
+                    if m.group(2) == "/scene3d.json":
+                        return self._json(200, sc3)
+                    from cont.structure.view3d import page as _v3
+                    bf = sc3["before"]["scene"] if sc3["before"] else None
+                    return self._send(200, _v3(sc3["scene"], bf, sc3["changes"], title="보 3D 보기").encode("utf-8"), "text/html; charset=utf-8")
                 if m.group(2) == "/compare":
                     cmp = sess.structure_compare(m.group(1))
                     return self._json(200, cmp) if cmp else self._json(404, {"error": "비교할 이전 version이 없습니다"})

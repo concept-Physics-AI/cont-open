@@ -249,7 +249,9 @@ def ground_items(values: Mapping[str, Any], text: str) -> tuple[dict[str, Any], 
             continue
         hit = None
         for q in qs:
-            if q["item"] != k and not (q["item"] is None and len(qs) == 1 and len(values) == 1):
+            by_unit = (q["item"] is None and q["quantity"] in ("force", "pressure") and q["quantity"] == want       # 단위가 물리량을 정한다: N은 힘, MPa는 압력
+                       and sum(1 for kk in values if QUANTITY.get(kk) == want) == 1 and sum(1 for x in qs if x["quantity"] == want) == 1)
+            if q["item"] != k and not (q["item"] is None and len(qs) == 1 and len(values) == 1) and not by_unit:
                 continue
             if q["quantity"] not in (None, want):
                 continue                                           # 예: 벽 두께에 '5N'은 단위 종류가 다르다
@@ -262,7 +264,7 @@ def ground_items(values: Mapping[str, Any], text: str) -> tuple[dict[str, Any], 
         else:
             kept[k] = v
             ev.append({"item": k, "label": LABELS.get(k, k), "value": v, "unit": hit["unit"] or {"length": "mm", "force": "N", "pressure": "MPa", "ratio": ""}[want],
-                       "phrase": hit["phrase"], "link": "item_phrase" if hit["item"] == k else "single_value"})
+                       "phrase": hit["phrase"], "link": "item_phrase" if hit["item"] == k else ("unit_kind" if hit["item"] is None and hit["quantity"] else "single_value")})
     return kept, dropped, ev
 
 
@@ -289,6 +291,11 @@ def ground_scale(scale: Mapping[str, Any], text: str) -> tuple[dict[str, float],
             continue
         (kept if any(abs(f - e) < 1e-6 for e in expected) else suggested)[k] = f
     return kept, suggested
+
+
+def fmt_value(v: Any) -> str:
+    """변경 요약용 값 표기. 이전 값이 없던 항목(예: 하중 크기 없음)은 '없음'으로 적는다."""
+    return "없음" if v is None else (f"{v:g}" if isinstance(v, (int, float)) and not isinstance(v, bool) else str(v))
 
 
 def diff_params(a: Mapping[str, Any], b: Mapping[str, Any]) -> list[dict[str, Any]]:
