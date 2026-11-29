@@ -416,3 +416,9 @@ def test_two_windows_editing_the_same_pipe_at_once_never_lose_or_duplicate_a_ver
         assert {by_v[2]["params"]["throat_radius"], by_v[3]["params"]["throat_radius"]} == {8.0, 6.0}
     finally:
         srv.shutdown()
+
+
+def test_result_card_shows_version_state_from_the_cards_in_the_same_conversation():
+    from cont.dialogue.serve_studio import PAGE
+    assert "function verState" in PAGE and "이전 버전 · 더 새 version이 있음" in PAGE and "최신 version" in PAGE
+    assert "x.target_id===r.target_id&&x.version>r.version" in PAGE
