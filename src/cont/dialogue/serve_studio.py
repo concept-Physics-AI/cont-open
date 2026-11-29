@@ -14,9 +14,10 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 from cont.dialogue.studio_chat import MAX_TEXT, StudioSession
+from cont.view.result_viewer import CSS as VIEWER_CSS, HTML as VIEWER_HTML, JS as VIEWER_JS
 from cont.view.switcher import with_switcher
 from cont.view.workspaces import fab_page, physics_page
 
@@ -59,6 +60,14 @@ def make_handler(app: StudioApp, port: int):
             if path == "/api/state":
                 with app.lock:
                     return self._json(200, app.snapshot())
+            if path == "/api/images":
+                q = parse_qs(urlsplit(self.path).query)
+                try:
+                    off, lim = int(q.get("offset", ["0"])[0]), int(q.get("limit", ["24"])[0])
+                except ValueError:
+                    return self._json(400, {"error": "offset·limit은 정수여야 합니다"})
+                with app.lock:
+                    return self._json(200, app.session.images(off, lim))
             m = re.fullmatch(r"/api/image/([A-Za-z0-9-]+)", path)
             if m:
                 with app.lock:
@@ -146,42 +155,55 @@ def main(argv: list[str] | None = None) -> None:
         srv.server_close()
 
 
+PAGE_CSS = """
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,"Malgun Gothic","Apple SD Gothic Neo",sans-serif}
+main{display:flex;flex-direction:column;height:calc(100dvh - var(--psw,0px));max-width:880px;margin:0 auto;padding:0 16px}
+.bar{display:flex;align-items:center;gap:8px;padding:12px 0 8px}.bar h1{font-size:18px;margin:0;flex:1}
+#log{flex:1;overflow:auto;padding:8px 2px 16px;display:flex;flex-direction:column;gap:12px;min-height:200px}
+.empty{margin:auto;text-align:center;color:var(--sub)}.empty b{display:block;font-size:22px;color:var(--ink);margin-bottom:6px}
+.m{max-width:72ch;padding:9px 14px;border-radius:12px;white-space:pre-wrap;overflow-wrap:anywhere}
+.u{align-self:flex-end;background:var(--me)}.a{align-self:flex-start;background:var(--panel);border:1px solid var(--line)}.a.refused{border-color:var(--bad);color:var(--bad)}
+.rc{display:flex;gap:12px;align-items:center;margin-top:8px;padding:8px;border:1px solid var(--line);border-radius:10px;background:var(--bg);width:max-content;max-width:100%;cursor:pointer;text-align:left;color:var(--ink)}
+.rc img{width:112px;height:112px;object-fit:cover;border-radius:6px;background:#fff;flex:none}.rc .cap{display:flex;flex-direction:column;gap:4px;align-items:flex-start;font-size:14px}.rc .cap span.go{color:var(--sig);font-weight:600}
+form{display:flex;gap:8px;padding:10px 0 14px;border-top:1px solid var(--line)}
+textarea{flex:1;resize:none;font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:9px 12px;height:48px}
+form button{min-width:84px}
+.gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;padding:14px;overflow:auto}
+.gal button{flex-direction:column;align-items:stretch;height:auto;padding:6px;text-align:left;gap:4px;font-size:13px}.gal img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:6px;background:#fff}
+.pane{padding:14px;overflow:auto}.cap1{padding:8px 0;border-top:1px solid var(--line);font-size:14px}.cap1:first-child{border-top:0}.cap1 small{display:block;color:var(--sub)}
+.st{display:inline-block;font-size:12.5px;padding:0 8px;border-radius:10px;border:1px solid var(--line);margin-left:6px;color:var(--sub)}.st.on{border-color:var(--sig);color:var(--sig)}
+#env{margin-top:10px;padding-top:10px;border-top:1px solid var(--line);font-size:13px;color:var(--sub)}
+@media(max-width:600px){main{padding:0 10px}.rc img{width:88px;height:88px}}
+"""
+
 PAGE = """<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ConT Studio</title><style>
-:root{--bg:#F5F7FA;--panel:#fff;--ink:#18385E;--sub:#5B6B7F;--line:#C9D3E0;--sig:#008E94;--bad:#B3261E;--me:#E3F2F3}
-@media(prefers-color-scheme:dark){:root{--bg:#10151C;--panel:#171E27;--ink:#E6ECF4;--sub:#9AA9BC;--line:#2B3644;--sig:#38B6BC;--bad:#FF8A80;--me:#14343A}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 system-ui,sans-serif}
-main{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:14px;padding:14px;height:100dvh}
-@media(max-width:820px){main{grid-template-columns:1fr;height:auto}}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:8px;display:flex;flex-direction:column;min-height:0}
-#log{flex:1;overflow:auto;padding:16px;display:flex;flex-direction:column;gap:12px;min-height:260px}
-.empty{margin:auto;text-align:center;color:var(--sub)}.empty b{display:block;font-size:20px;color:var(--ink);margin-bottom:6px}
-.m{max-width:78ch;padding:9px 13px;border-radius:10px;white-space:pre-wrap;overflow-wrap:anywhere}
-.u{align-self:flex-end;background:var(--me)}.a{align-self:flex-start;border:1px solid var(--line)}.a.refused{border-color:var(--bad);color:var(--bad)}
-form{display:flex;gap:8px;padding:12px;border-top:1px solid var(--line)}
-textarea{flex:1;resize:none;font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;height:46px}
-button{font:inherit;border:0;border-radius:8px;padding:0 18px;background:var(--sig);color:#fff;cursor:pointer}button:disabled{opacity:.5;cursor:default}
-:focus-visible{outline:2px solid var(--sig);outline-offset:2px}
-aside{padding:14px;overflow:auto}h2{font-size:14px;margin:0 0 8px}.cap{padding:8px 0;border-top:1px solid var(--line);font-size:13.5px}.cap:first-of-type{border-top:0}
-.st{display:inline-block;font-size:12px;padding:0 8px;border-radius:9px;border:1px solid var(--line);margin-left:6px;color:var(--sub)}.st.on{border-color:var(--sig);color:var(--sig)}
-.res{border:1px dashed var(--line);border-radius:8px;padding:12px;margin-bottom:14px;color:var(--sub);font-size:13.5px}.cap small{display:block;color:var(--sub)}#env{margin-top:12px;padding-top:10px;border-top:1px solid var(--line);font-size:12.5px;color:var(--sub)}
-</style></head><body>
+<title>ConT Studio</title><style>""" + VIEWER_CSS + PAGE_CSS + """</style></head><body>
 <main>
-<section class="card"><div id="log" role="log" aria-live="polite"></div>
-<form id="f"><textarea id="t" rows="1" maxlength="600" placeholder="무엇이든 말씀해 보세요" aria-label="말 입력"></textarea><button id="b">보내기</button></form></section>
-<aside class="card" aria-label="지금 할 수 있는 일"><h2>결과 영역</h2><div class="res" id="res"></div><h2>지금 할 수 있는 일</h2><div id="caps"></div><div id="env"></div></aside>
+<div class="bar"><h1>대화</h1><button type="button" id="gb">결과 모음 <span id="gn"></span></button><button type="button" id="ib">실행 정보</button></div>
+<div id="log" role="log" aria-live="polite"></div>
+<form id="f"><textarea id="t" rows="1" maxlength="600" placeholder="무엇이든 말씀해 보세요" aria-label="말 입력"></textarea><button id="b" class="pri" type="submit">보내기</button></form>
 </main>
-<script>
-const $=id=>document.getElementById(id),log=$("log");let busy=false;
+<div class="ov" id="gal" role="dialog" aria-modal="true" aria-labelledby="galt" hidden><div class="box"><header><h2 id="galt">결과 모음</h2><button type="button" id="galx" aria-label="닫기">닫기</button></header>
+ <div class="gal" id="galg"></div><div class="vtools"><span id="galn" class="badge"></span><span class="sp"></span><button type="button" id="galm">더 보기</button></div></div></div>
+<div class="ov" id="inf" role="dialog" aria-modal="true" aria-labelledby="inft" hidden><div class="box" style="width:min(560px,100%)"><header><h2 id="inft">지금 할 수 있는 일과 실행 정보</h2><button type="button" id="infx" aria-label="닫기">닫기</button></header>
+ <div class="pane"><div id="caps"></div><div id="env"></div></div></div></div>
+""" + VIEWER_HTML + """
+<script>""" + VIEWER_JS + r"""
+const $=id=>document.getElementById(id),log=$("log"),esc=ConT.esc;let busy=false,total=0,galItems=[],galOff=0;
+const num=id=>String(parseInt((id.match(/^img-(\d+)-/)||[0,0])[1],10));
+const badge=r=>r.real?'<span class="badge real">실제 생성</span>':'<span class="badge fake">가짜 자리표시 그림(실제 이미지 아님)</span>';
+function item(r){return{kind:"image",src:"/api/image/"+r.id,title:"이미지 "+num(r.id),badge:badge(r),alt:r.prompt,filename:r.id+".png",
+ info:[["결과 ID",r.id],["구분",r.real?"실제 생성":"가짜 자리표시 그림(실제 이미지 아님)"],["모델",r.model],["seed",r.seed],["크기",r.width+"×"+r.height],["해시(sha256)",r.sha256],["요청 묘사",r.prompt]]}}
 function add(cls,txt){const d=document.createElement("div");d.className="m "+cls;d.textContent=txt;log.appendChild(d);log.scrollTop=log.scrollHeight;return d}
-function paint(s){log.textContent="";if(!s.turns.length){log.innerHTML='<div class="empty"><b>안녕하세요.</b>무엇을 함께 살펴볼까요?</div>'}
- for(const t of s.turns){if(t.text)add("u",t.text);add("a"+(t.kind==="refused"?" refused":""),t.reply)}
- res(s);$("caps").innerHTML=s.capabilities.map(c=>`<div class="cap"><b>${esc(c.name)}</b><span class="st ${c.state==="연결됨"?"on":""}">${esc(c.state)}</span><small>${esc(c.note)}</small></div>`).join("");
+function card(r,list){const b=document.createElement("button");b.type="button";b.className="rc";b.setAttribute("aria-label","이미지 "+num(r.id)+" 크게 보기");
+ b.innerHTML='<img loading="lazy" decoding="async" alt="" src="/api/image/'+esc(r.id)+'"><span class="cap">'+badge(r)+'<span>이미지 '+esc(num(r.id))+' · '+esc(r.model)+'</span><span class="go">크게 보기</span></span>';
+ b.onclick=()=>ConT.viewer.open(list.map(item),list.indexOf(r),b);return b}
+function paint(s){log.textContent="";total=s.images_total||0;$("gn").textContent=total?"("+total+")":"";
+ if(!s.turns.length){log.innerHTML='<div class="empty"><b>안녕하세요.</b>무엇을 함께 살펴볼까요?</div>'}
+ const imgs=s.turns.filter(t=>t.kind==="image").map(t=>t.data.image);
+ for(const t of s.turns){if(t.text)add("u",t.text);const d=add("a"+(t.kind==="refused"?" refused":""),t.reply);if(t.kind==="image")d.appendChild(card(t.data.image,imgs))}
+ $("caps").innerHTML=s.capabilities.map(c=>'<div class="cap1"><b>'+esc(c.name)+'</b><span class="st '+(c.state==="연결됨"?"on":"")+'">'+esc(c.state)+'</span><small>'+esc(c.note)+'</small></div>').join("");
  $("env").textContent="배포: "+s.build+" · LLM: "+(s.llm||"연결 안 됨")+(s.saved?" · 대화 기록 저장됨":" · 저장 안 함")}
-function res(s){const el=$("res");const im=[...s.turns].reverse().find(t=>t.kind==="image");
- if(!im){el.textContent=s.capabilities.some(c=>c.name==="이미지 만들기"&&c.state!=="연결 전")?"이미지를 요청하면 여기에 열립니다.":"이미지나 장면이 만들어지면 여기에 열립니다. 아직 연결되지 않았습니다.";return}
- const r=im.data.image;el.innerHTML=`<img src="/api/image/${esc(r.id)}" alt="생성된 이미지" style="max-width:100%;border-radius:6px;display:block;margin-bottom:6px"><small>${r.real?"실제 생성":"가짜 자리표시 그림(실제 이미지 아님)"} · ${esc(r.model)} · seed ${r.seed} · ${esc(r.sha256.slice(0,12))}<br>요청 묘사: ${esc(r.prompt)}</small>`}
-function esc(x){return String(x).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
 async function load(){paint(await (await fetch("/api/state")).json())}
 async function send(){if(busy)return;const v=$("t").value.trim();if(!v)return;busy=true;$("b").disabled=true;
  if(log.querySelector(".empty"))log.textContent="";add("u",v);const w=add("a","답하는 중…");$("t").value="";
@@ -189,8 +211,17 @@ async function send(){if(busy)return;const v=$("t").value.trim();if(!v)return;bu
   if(!r.ok){w.textContent=j.error||"요청을 처리하지 못했습니다";w.classList.add("refused")}else paint(j)}
  catch(e){w.textContent="서버에 연결하지 못했습니다";w.classList.add("refused")}
  busy=false;$("b").disabled=false;$("t").focus()}
+async function galMore(reset){if(reset){galItems=[];galOff=0;$("galg").textContent=""}
+ const j=await (await fetch("/api/images?offset="+galOff+"&limit=24")).json();galOff+=j.images.length;
+ for(const r of j.images){galItems.push(r);const b=document.createElement("button");b.type="button";b.setAttribute("aria-label","이미지 "+num(r.id)+" 크게 보기");
+  b.innerHTML='<img loading="lazy" decoding="async" alt="" src="/api/image/'+esc(r.id)+'"><span>이미지 '+esc(num(r.id))+' '+badge(r)+'</span>';
+  b.onclick=()=>ConT.viewer.open(galItems.map(item),galItems.indexOf(r),b);$("galg").appendChild(b)}
+ $("galn").textContent=j.total?(galOff+" / "+j.total+"장"):"아직 만든 이미지가 없습니다";$("galm").hidden=galOff>=j.total}
 $("f").addEventListener("submit",e=>{e.preventDefault();send()});
 $("t").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){e.preventDefault();send()}});
+$("gb").onclick=async e=>{await galMore(true);ConT.modal.open($("gal"),e.currentTarget)};$("galm").onclick=()=>galMore(false);$("galx").onclick=()=>ConT.modal.close($("gal"));
+$("ib").onclick=e=>ConT.modal.open($("inf"),e.currentTarget);$("infx").onclick=()=>ConT.modal.close($("inf"));
+for(const id of ["gal","inf"])$(id).addEventListener("mousedown",e=>{if(e.target===$(id))ConT.modal.close($(id))});
 load();
 </script></body></html>"""
 
