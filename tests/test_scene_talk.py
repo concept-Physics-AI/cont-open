@@ -227,3 +227,11 @@ def test_eval_meta_distinguishes_clean_from_unknown_and_never_leaves_branch_empt
     m = run_meta({"cases": []})
     assert isinstance(m["worktree_dirty"], bool) or m["worktree_dirty"] == "unknown"
     assert m["code_branch"] and len(m["code_sha"]) >= 7
+
+
+def test_part_info_accepts_a_part_record_as_ref_but_still_refuses_unknown_ones(tmp_path):
+    s = session(tmp_path, {"answer": {"topic": "part_info", "ref": {"id": "wafer.si", "name": "아래 웨이퍼(실리콘)", "layer": "wafer"}}},
+                {"answer": {"topic": "part_info", "ref": {"id": "없는.부품"}}}, {"answer": {"topic": "part_info", "ref": {}}})
+    t = s.turn("웨이퍼 바깥 반지름 알려줘")
+    assert t.kind == "answered" and "wafer.si" in t.reply and "20.0" in t.reply
+    assert s.turn("없는 부품").kind == "refused" and s.turn("대상 없음").kind == "refused"
