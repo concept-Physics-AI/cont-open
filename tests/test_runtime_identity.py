@@ -24,7 +24,7 @@ def test_capture_without_git_does_not_invent_sha(monkeypatch):
 
 
 def test_identity_endpoint_is_frozen_at_start(tmp_path, monkeypatch):
-    srv = make_server(StudioSession(None, root=str(tmp_path)), 0, "t", identity_config={"llm": None})
+    srv = make_server(StudioSession(None, root=str(tmp_path)), 0, "t", identity_config={"llm": None, "root": str(tmp_path)})
     port = srv.server_address[1]
     t = threading.Thread(target=srv.serve_forever, daemon=True); t.start()
     try:
@@ -34,5 +34,9 @@ def test_identity_endpoint_is_frozen_at_start(tmp_path, monkeypatch):
         second = get()
         assert first == second and second["code_sha"] != "deadbeef" * 5
         assert second["config"]["llm"] is None and second["config"]["build"] == "t"
+        assert "module_path" not in second and "pid" not in second and "root" not in second["config"]      # 공개 API는 로컬 경로·프로세스를 내지 않는다
+        assert str(tmp_path) not in json.dumps(second)
+        diag = json.loads((tmp_path / "runtime_identity.json").read_text(encoding="utf-8"))               # 로컬 진단 기록에는 남는다
+        assert diag["module_path"] and diag["pid"] and diag["code_sha"] == second["code_sha"]
     finally:
         srv.shutdown(); srv.server_close()

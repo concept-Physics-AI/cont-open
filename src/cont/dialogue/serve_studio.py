@@ -167,7 +167,8 @@ def make_handler(app: StudioApp, port: int):
             if path in pages:
                 return self._send(200, pages[path], "text/html; charset=utf-8")
             if path == "/api/identity":                     # 실행본: 시작 때 고정한 기록. 소스 폴더의 현재 HEAD가 아니다
-                return self._json(200, app.identity)
+                from cont.runtime_identity import public_view
+                return self._json(200, public_view(app.identity))        # 실행 경로·프로세스·로컬 폴더는 공개하지 않는다(로컬 진단 기록 runtime_identity.json에만)
             if path == "/fab/board":
                 from cont.fab import board_view as fv
                 return self._send(200, fv.page().encode("utf-8"), "text/html; charset=utf-8")
@@ -437,6 +438,14 @@ def make_server(session: "StudioSession | Workspace", port: int = 8771, build: s
     app = StudioApp(session, build, jobs, assets)
     from cont.runtime_identity import capture
     app.identity = capture({"port": port, "build": build, **(identity_config or {})})
+    if app.ws.root is not None:                                      # 로컬 진단 기록(관리자용): 실행 경로·프로세스·상세 설정. 저장 폴더 안에만 둔다
+        try:
+            dp = Path(app.ws.root) / "runtime_identity.json"
+            tmp = dp.with_suffix(".json.tmp")
+            tmp.write_text(json.dumps(app.identity, ensure_ascii=False, indent=1), encoding="utf-8")
+            os.replace(tmp, dp)
+        except OSError:
+            pass
     srv = ThreadingHTTPServer(("127.0.0.1", port), make_handler(app, port))
     srv.studio_app = app  # type: ignore[attr-defined]
     return srv
