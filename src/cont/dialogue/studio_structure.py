@@ -126,9 +126,19 @@ def _beam(p: dict[str, float], nm: dict[str, Any], base: "BeamSpec | None") -> B
     length = p.get("length", base.length if base else 400.0)
     load_at = p["load_at"] if "load_at" in p else (base.loads[0].at if base is not None else length / 2)
     mag = p["load_n"] if "load_n" in p else (base.loads[0].magnitude if base else None)
+    src = dict(getattr(base, "input_sources", {}) or {})
+    src.update({k: "user_stated" for k in p})
     return BeamSpec(length=length, width=p.get("width", base.width if base else 20.0), depth=p.get("depth", base.depth if base else 30.0),
                     supports=(Support("support.left", 0.0, "pin"), Support("support.right", length, "roller")),
-                    loads=(Load("load.main", load_at, mag),), name=nm.get("name", base.name if base else "보"), dimension_status="user_input" if base is not None or p else "illustrative")
+                    loads=(Load("load.main", load_at, mag),), name=nm.get("name", base.name if base else "보"),
+                    dimension_status=_status("beam", src), input_sources=src)
+
+
+def _status(kind: str, sources: Mapping[str, str]) -> str:
+    """사용자가 말한 항목이 하나도 없으면 설명용, 일부면 partial_user_input, 모든 항목이면 user_input."""
+    if not sources:
+        return "illustrative"
+    return "user_input" if all(k in sources for k in PARAMS[kind] if k not in ("fill",)) else "partial_user_input"
 
 
 def apply_changes(spec: "CupSpec | PipeSpec | BeamSpec", changes: Mapping[str, Any], scale: Mapping[str, Any]) -> "CupSpec | PipeSpec | BeamSpec":
@@ -151,7 +161,9 @@ def apply_changes(spec: "CupSpec | PipeSpec | BeamSpec", changes: Mapping[str, A
     try:
         if kind == "beam":
             return _beam(new, {}, spec)                                       # type: ignore[arg-type]
-        return replace(spec, dimension_status="user_input", **new)
+        src = dict(spec.input_sources or {})
+        src.update({k: ("user_stated" if k in changes else "suggestion_accepted") for k in new})
+        return replace(spec, dimension_status=_status(kind, src), input_sources=src, **new)
     except StructureError as e:
         raise StructureRequestError(str(e)) from e
 
@@ -170,30 +182,113 @@ def material_modulus(name: str, config_dir: Path | None = None) -> tuple[float, 
     return float(m["youngs_modulus_mpa"]), str(m.get("label", name))
 
 
-_NUM = re.compile(r"\d[\d,]*(?:\.\d+)?")
-_UNIT_FACTORS = (1.0, 10.0, 100.0, 1000.0, 0.1, 0.01, 0.001)       # mm·cm·m, N·kN, MPa·GPa 같은 단위 환산을 허용한다
+# --- 숫자 근거: 사용자가 한 말에서 (항목·값·단위·구절)을 뽑아 LLM이 낸 값과 항목별로 맞춘다 ---------------------------------
+_QTY = re.compile(r"(\d[\d,]*(?:\.\d+)?)\s*(mm|cm|kN|MPa|GPa|N|m(?![a-zA-Z])|%|퍼센트)?")
+_TARGET_REF = re.compile(r"(?:관|컵|보)\s*\d+|\d+\s*(?:번째|번|개|호)")          # '관 1', '2번'은 대상 번호이지 치수가 아니다
+_CLAUSE = re.compile(r"[,，;·\n]|그리고|하고|이고|이며|이랑|인데|고\s")
+# 단위 → (물리량, SI에 가까운 기준 단위로의 환산: 길이 mm, 힘 N, 압력 MPa, 비율 1)
+_UNITS = {"mm": ("length", 1.0), "cm": ("length", 10.0), "m": ("length", 1000.0), "N": ("force", 1.0), "kN": ("force", 1000.0),
+          "MPa": ("pressure", 1.0), "GPa": ("pressure", 1000.0), "%": ("ratio", 0.01), "퍼센트": ("ratio", 0.01)}
+QUANTITY = {k: "length" for k in ("height", "outer_d", "wall", "base", "length", "radius", "throat_radius", "throat_length", "taper_length", "width", "depth", "load_at")}
+QUANTITY.update({"load_n": "force", "youngs_modulus_mpa": "pressure", "fill": "ratio", "throat_center": "ratio"})
+# 항목 말(구체적인 것부터). 같은 구절에서 먼저 잡힌 말이 자리를 차지한다.
+_KEYS = (("throat_length", r"(?:수축부|목)\s*길이"), ("throat_center", r"(?:수축부|목)\s*위치"), ("taper_length", r"경사\s*(?:구간\s*)?길이"),
+         ("throat_radius", r"(?:가운데|좁은\s*(?:곳|부분)|수축부|목)(?:\s*\(수축부\))?(?:\s*(?:부분|쪽))?(?:\s*(?:반지름|반경))?"),
+         ("load_at", r"하중\s*위치|힘\s*위치"), ("load_n", r"하중|힘|무게"), ("youngs_modulus_mpa", r"탄성\s*계수|영률"),
+         ("fill", r"물\s*높이|수위|물(?:을)?\s*채"), ("outer_d", r"바깥\s*지름|외경|(?<!반)지름|직경"),
+         ("base", r"바닥(?:\s*두께)?"), ("wall", r"벽(?:\s*두께)?|두께"), ("radius", r"안쪽\s*반지름|관\s*반지름|반지름|반경"),
+         ("width", r"폭|너비"), ("depth", r"깊이|단면\s*높이"), ("height", r"높이|키"), ("length", r"길이"))
+_KEY_RE = tuple((k, re.compile(p)) for k, p in _KEYS)
 
 
-def numbers_in(text: str) -> list[float]:
-    out = []
-    for m in _NUM.finditer(text or ""):
-        try:
-            out.append(float(m.group(0).replace(",", "")))
-        except ValueError:
-            pass
+def _blank_targets(text: str) -> str:
+    return _TARGET_REF.sub(lambda m: " " * len(m.group(0)), text or "")
+
+
+def quantities(text: str) -> list[dict[str, Any]]:
+    """문장에서 (값·단위·물리량·가까운 항목 말·구절)을 뽑는다. 대상 번호('관 1')는 값이 아니다."""
+    t = _blank_targets(text)
+    out: list[dict[str, Any]] = []
+    pos = 0
+    for part in _CLAUSE.split(t):
+        start = t.find(part, pos) if part else pos
+        pos = start + len(part)
+        taken: list[tuple[int, int, str]] = []
+        for k, rx in _KEY_RE:
+            for m in rx.finditer(part):
+                if not any(a < m.end() and m.start() < b for a, b, _ in taken):
+                    taken.append((m.start(), m.end(), k))
+        for m in _QTY.finditer(part):
+            try:
+                val = float(m.group(1).replace(",", ""))
+            except ValueError:
+                continue
+            unit = m.group(2)
+            qty0 = _UNITS[unit][0] if unit else None
+            cands = [(m.start() - b, 0, k) for a, b, k in taken if b <= m.start() and qty0 in (None, QUANTITY.get(k))]
+            cands += [(a - m.end(), 1, k) for a, b, k in taken if a >= m.end() and qty0 in (None, QUANTITY.get(k))]
+            key = min(cands)[2] if cands else None                      # 단위 종류가 맞는 항목 말 중 가장 가까운 것(같으면 앞의 것)
+            qty, f = _UNITS[unit] if unit else (None, 1.0)
+            out.append({"value": val, "unit": unit, "quantity": qty, "factor": f, "item": key, "phrase": part.strip()[:60]})
     return out
 
 
-def ground(values: Mapping[str, Any], text: str) -> tuple[dict[str, Any], dict[str, Any]]:
-    """LLM이 낸 숫자 중 사용자 문장에 나온 숫자(단위 환산 포함)와 맞는 것만 남긴다. 나머지는 사용자가 말하지 않은 값이라 버린다(값을 LLM이 지어내지 못하게 하는 코드 쪽 검사)."""
-    nums = numbers_in(text)
+def ground_items(values: Mapping[str, Any], text: str) -> tuple[dict[str, Any], dict[str, Any], list[dict[str, Any]]]:
+    """LLM이 낸 항목별 값을, 사용자가 그 항목을 말한 구절의 숫자와 맞는 것만 남긴다.
+    맞는 조건: ① 같은 항목 말 옆의 숫자 ② 단위가 그 항목의 물리량과 같음(길이·힘·압력·비율) ③ 단위 환산 뒤 값이 같음.
+    항목 말이 없는 숫자는 문장에 숫자가 하나뿐이고 요청한 값도 하나뿐일 때만 그 항목에 쓴다(예: '5mm로 바꿔줘').
+    반환: (남긴 값, 버린 값, 근거 목록[항목·값·단위·구절])."""
+    qs = quantities(text)
     kept: dict[str, Any] = {}
     dropped: dict[str, Any] = {}
+    ev: list[dict[str, Any]] = []
     for k, v in values.items():
-        ok = isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) and any(
-            abs(float(v) - n * f) <= 1e-9 * max(1.0, abs(float(v))) for n in nums for f in _UNIT_FACTORS)
-        (kept if ok else dropped)[k] = v
-    return kept, dropped
+        want = QUANTITY.get(k)
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or want is None:
+            dropped[k] = v
+            continue
+        hit = None
+        for q in qs:
+            if q["item"] != k and not (q["item"] is None and len(qs) == 1 and len(values) == 1):
+                continue
+            if q["quantity"] not in (None, want):
+                continue                                           # 예: 벽 두께에 '5N'은 단위 종류가 다르다
+            fs = (q["factor"],) if q["quantity"] else ((1.0, 0.01) if want == "ratio" else (1.0,))      # 단위 없는 비율은 0.8 또는 80(%) 둘 다 인정
+            if any(abs(float(v) - q["value"] * f) <= 1e-9 * max(1.0, abs(float(v))) for f in fs):
+                hit = q
+                break
+        if hit is None:
+            dropped[k] = v
+        else:
+            kept[k] = v
+            ev.append({"item": k, "label": LABELS.get(k, k), "value": v, "unit": hit["unit"] or {"length": "mm", "force": "N", "pressure": "MPa", "ratio": ""}[want],
+                       "phrase": hit["phrase"], "link": "item_phrase" if hit["item"] == k else "single_value"})
+    return kept, dropped, ev
+
+
+_REL = (("절반|반으로|반만", lambda m: 0.5), (r"(\d+(?:\.\d+)?)\s*배", lambda m: float(m.group(1))), ("두\\s*배", lambda m: 2.0),
+        (r"(\d+(?:\.\d+)?)\s*(?:%|퍼센트)\s*(?:만큼\s*)?(?:줄|좁|작게|감소|낮|얇)", lambda m: 1 - float(m.group(1)) / 100),
+        (r"(\d+(?:\.\d+)?)\s*(?:%|퍼센트)\s*(?:만큼\s*)?(?:늘|넓|키|크게|증가|높|두껍)", lambda m: 1 + float(m.group(1)) / 100))
+
+
+def ground_scale(scale: Mapping[str, Any], text: str) -> tuple[dict[str, float], dict[str, float]]:
+    """상대 변경 비율은 사용자가 비율을 분명히 말했을 때만 쓴다(절반·두 배·N%·N배). 그 밖('조금 좁혀줘')의 LLM 비율은 제안값일 뿐이라 따로 돌려준다."""
+    expected = []
+    for rx, fn in _REL:
+        for m in re.finditer(rx, text or ""):
+            try:
+                expected.append(fn(m))
+            except (ValueError, IndexError):
+                pass
+    kept: dict[str, float] = {}
+    suggested: dict[str, float] = {}
+    for k, f in scale.items():
+        try:
+            f = float(f)
+        except (TypeError, ValueError):
+            continue
+        (kept if any(abs(f - e) < 1e-6 for e in expected) else suggested)[k] = f
+    return kept, suggested
 
 
 def diff_params(a: Mapping[str, Any], b: Mapping[str, Any]) -> list[dict[str, Any]]:

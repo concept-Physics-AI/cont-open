@@ -83,6 +83,7 @@ class Job:
     committing: bool = False              # 결과 반영을 시작했다. 이후에는 취소할 수 없다
     turn: dict[str, Any] | None = None    # 방금 끝난 대화 턴(메모리에만 있고 저장하지 않는다)
     project: str | None = None            # 작업이 속한 프로젝트 ID(없으면 기본 프로젝트)
+    extra: dict[str, Any] = field(default_factory=dict)   # 화면이 본 상태(seen)·충돌 선택(resolve). 메모리에만 두고 저장하지 않는다
 
     def to_dict(self) -> dict[str, Any]:
         return {"job_id": self.job_id, "request_id": self.request_id, "text": self.text, "seq": self.seq, "status": self.status, "phase": self.phase,
@@ -104,6 +105,10 @@ class JobContext:
     def __init__(self, mgr: "StudioJobs", job: Job):
         self._mgr, self._job = mgr, job
 
+    @property
+    def extra(self) -> dict[str, Any]:
+        return self._job.extra
+
     def phase(self, name: str) -> None:
         self._mgr._set_phase(self._job, name)
 
@@ -123,6 +128,9 @@ class JobContext:
 
 class NoJob:
     """작업 관리 없이 직접 실행할 때(시험·평가기)의 빈 창구."""
+
+    def __init__(self, extra: dict[str, Any] | None = None):
+        self.extra = extra or {}
 
     def phase(self, name: str) -> None: ...
     def note(self, text: str) -> None: ...
@@ -199,7 +207,7 @@ class StudioJobs:
             self._by_request.pop(j.request_id, None)
 
     # --- 등록·조회 ---
-    def submit(self, text: str, request_id: str | None = None, project: str | None = None) -> tuple[dict[str, Any], bool]:
+    def submit(self, text: str, request_id: str | None = None, project: str | None = None, extra: dict[str, Any] | None = None) -> tuple[dict[str, Any], bool]:
         """작업을 등록한다. 같은 요청 ID가 다시 오면 새로 만들지 않고 그 작업을 돌려준다(두 번째 값 False)."""
         if request_id is not None and not REQUEST_ID.match(request_id):
             raise JobError("요청 ID 형식이 맞지 않습니다")
@@ -213,7 +221,7 @@ class StudioJobs:
                 return j.to_dict(), False
             if len(self._queue) >= self.queue_max:
                 raise QueueFull(f"대기열이 가득 찼습니다(최대 {self.queue_max}건). 앞 작업이 끝난 뒤 다시 보내 주세요")
-            j = Job("job-" + uuid.uuid4().hex[:12], rid, text, self._seq, created=self._clock(), project=project)
+            j = Job("job-" + uuid.uuid4().hex[:12], rid, text, self._seq, created=self._clock(), project=project, extra=dict(extra or {}))
             self._seq += 1
             self._jobs[j.job_id] = j
             self._by_request[rid] = j.job_id

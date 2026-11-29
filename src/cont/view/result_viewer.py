@@ -67,7 +67,7 @@ window.ConT=window.ConT||{};
  const stbadge=r=>r.stale?'<span class="badge fake">이전 버전(현재 구조와 다름)</span>':'<span class="badge">구조 단면 · 코드가 그림</span>';
  const pnum=p=>p===null||p===undefined?"-":(p>=1000?p:Number(p).toPrecision(5).replace(/[.]?0+$/,""));
  function structInfo(r){const rows=[["결과 ID",r.id],["프로젝트",r.project||""],["대상 ID",r.target_id],["version",ver(r)],["현재 상태",r.stale?"이전 버전 — 같은 대상의 더 새 version이 있음(보존됨)":"최신 version"],["파일 상태",r.status||"확인 전"],["구분","구조 단면(2D). 생성 모델이 그린 이미지가 아님"],["이름",r.name],["변경",r.change_note||""],
-  ["치수",r.dimension_status==="illustrative"?"설명용 기본값":r.dimension_status==="user_input"?"사용자 입력값":r.dimension_status],["구조 version",r.structure_version],["WorldSpec version",r.world_version],["그린 코드",r.renderer],["생성 모델","사용 안 함"]];
+  ["치수",r.dimension_status==="illustrative"?"설명용 기본값":r.dimension_status==="user_input"?"사용자 입력값":r.dimension_status==="partial_user_input"?"일부만 사용자 입력(나머지는 설명용 기본값)":r.dimension_status],["구조 version",r.structure_version],["WorldSpec version",r.world_version],["그린 코드",r.renderer],["생성 모델","사용 안 함"]];
   for(const [k,v] of Object.entries(r.params||{}))if(v!==null)rows.push(["매개변수 "+k,pnum(v)]);
   if(r.calc)rows.push(["계산 결과","최대 처짐 "+pnum(r.calc.max_deflection_mm)+" mm (위치 "+pnum(r.calc.max_at_x_mm)+" mm) · 출처 "+r.calc.source],["계산 조건","하중(N) "+pnum(r.calc.inputs.P)+" · 탄성계수(MPa) "+pnum(r.calc.inputs.E)+((r.calc.assumptions||[]).length?" · 기본 가정 있음":"")]);
   rows.push(["파일 해시(sha256)",r.sha256]);return rows}
