@@ -17,11 +17,10 @@ import platform
 import tempfile
 import threading
 import time
-import urllib.error
-import urllib.request
 from typing import Any, Callable
 
 from cont.view.phys3d import cad
+from cont.view.phys3d.net import remote_http
 
 Progress = Callable[[str, float], None]
 
@@ -115,18 +114,12 @@ def _req(method: str, path: str, body: dict | None = None, timeout: float = 15.0
     h = {"Content-Type": "application/json"}
     if _CFG["token"]:
         h["Authorization"] = "Bearer " + str(_CFG["token"])
-    r = urllib.request.Request(remote_url() + path, data=json.dumps(body).encode() if body is not None else None, headers=h, method=method)
     try:
-        with urllib.request.urlopen(r, timeout=timeout) as f:
-            return json.loads(f.read())
-    except urllib.error.HTTPError as e:
-        try:
-            msg = json.loads(e.read()).get("error", str(e))
-        except Exception:
-            msg = str(e)
-        raise CadWorkerError(f"CAD 계산 환경이 요청을 거부했습니다({e.code}): {msg}")
-    except (urllib.error.URLError, OSError, ValueError) as e:
-        raise CadWorkerError(f"CAD 계산 환경에 연결하지 못했습니다({type(e).__name__}). 마지막 유효 형상을 유지합니다.")
+        return remote_http.call(remote_url() + path, method, body, h, timeout)
+    except remote_http.RemoteRejected as e:
+        raise CadWorkerError(f"CAD 계산 환경이 요청을 거부했습니다({e.code}): {e.message}")
+    except remote_http.RemoteUnreachable as e:
+        raise CadWorkerError(f"CAD 계산 환경에 연결하지 못했습니다({e.kind}). 마지막 유효 형상을 유지합니다.")
 
 
 def worker_health() -> dict[str, Any]:
