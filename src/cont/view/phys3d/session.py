@@ -179,6 +179,11 @@ def _same_cond(cond: dict[str, Any], params: dict[str, Any]) -> bool:
     return True
 
 
+def _diff_keys(cond: dict[str, Any], params: dict[str, Any], skip: tuple[str, ...] = ()) -> list[str]:
+    """결과의 조건(cond)과 현재 입력(params)이 다른 키. 비교 B의 재질처럼 B만의 입력(skip)은 제외한다."""
+    return [k for k, v in (cond or {}).items() if k not in skip and not _same_cond({k: v}, params)]
+
+
 def _validate_refs(state: dict[str, Any], stored: dict[str, Any]) -> dict[str, dict[str, Any]]:
     """화면이 보낸 결과 참조를 서버 산출물로 검증하고, 참조 필드는 산출물 값으로 다시 쓴다(화면이 보낸 값은 서버 결과를 덮지 못한다).
     읽을 수 없는 참조는 이미 저장돼 있던 같은 참조일 때만 그대로 보존한다(손상된 파일을 숨기지도 덮지도 않는다)."""
@@ -240,7 +245,7 @@ def _backup_legacy(p: Path, sid: str, cur: int | None) -> None:
 def _load_results(st: dict[str, Any]) -> dict[str, Any]:
     out = _load_results_core(st)
     cur = out["roles"].get("current", {}).get("status")
-    out["status"] = {"ok": "ok", "ok_compare_missing": "ok_compare_missing", "inputs_only": "inputs_only", "legacy_inline": "legacy_unverified"}.get(out["state"]) or ("no_result" if cur == "missing" else "integrity_failed")
+    out["status"] = {"ok": "ok", "ok_compare_missing": "ok_compare_missing", "ok_compare_prior_conditions": "ok_compare_prior_conditions", "inputs_only": "inputs_only", "legacy_inline": "legacy_unverified"}.get(out["state"]) or ("no_result" if cur == "missing" else "integrity_failed")
     return out
 
 
@@ -286,6 +291,22 @@ def _load_results_core(st: dict[str, Any]) -> dict[str, Any]:
                 sr[role]["ref"] = refs[role]
         st["saved_result"] = sr
         out["state"] = "ok"
+        if st.get("kind") == "heat" and "compare" in saved:
+            # 비교 B는 새 입력 조건으로 계산된 결과가 아닐 수 있다(B 재계산 실패 뒤 저장). 파일·해시가 맞는 것만으로 현재 조건의 결과로 승인하지 않는다:
+            # B 결과가 계산될 때의 조건(원래 조건 해시)과 세션의 현재 입력을 비교해 다르면 '이전 조건의 결과'로 따로 알린다(결과 본문·조건은 바꾸지 않는다).
+            hp = dict(((st.get("params") or {}).get("heat")) or {})
+            bm = (st.get("view") or {}).get("b_material")          # 사용자가 지금 B에 입력해 둔 재질(결과의 재질과 다르면 그 결과는 이전 조건의 것)
+            if bm:
+                hp["material"] = bm
+            diff = _diff_keys(saved["compare"].get("conditions") or {}, hp, skip=() if bm else ("material",))
+            rc = out["roles"]["compare"]
+            rc["conditions_match"] = not diff
+            if diff:
+                rc["diff_keys"] = diff
+                sr["compare"]["prior_conditions"] = {"diff_keys": diff, "b_conditions": saved["compare"].get("conditions"), "b_cond_sha": saved["compare"].get("cond_sha"),
+                                                     "current_inputs": {k: hp.get(k) for k in diff}}
+                out["state"] = "ok_compare_prior_conditions"
+                out["messages"].append("비교 대상(B)은 이전 조건으로 계산한 결과입니다(현재 입력과 다른 값: " + ", ".join(diff) + "). 현재 입력 조건으로는 계산되지 않았고 자동으로 다시 계산하지 않았습니다. 필요하면 [재계산]을 눌러 주세요.")
         for role in bad:
             out["messages"].append(f"비교용 결과({role})를 불러오지 못했습니다: {label.get(out['roles'][role]['status'], out['roles'][role]['status'])}. 현재 결과만 표시합니다.")
             out["state"] = "ok_compare_missing"

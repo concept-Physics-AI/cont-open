@@ -632,6 +632,19 @@ def _unreadable_reply(text: str, state: Mapping[str, Any], label: str, kind: str
             "engine": {"mode": "llm", "label": label, "failed": True, "call_id": len(CALL_LOG), "attempts": attempts}}
 
 
+FEM_NOT_CONNECTED = "현재 구멍 판의 FEM 대화 실행은 아직 연결되지 않았습니다. 현재 형상과 조건은 변경하지 않았습니다."
+
+
+def _fem_misrouted(text: str, state: Mapping[str, Any], acts: list[dict[str, Any]]) -> bool:
+    """구멍 판 FEM을 말했는데(응력·FEM·유한요소) 실제 모델이 보 쪽 명령(보 화면으로 전환·보 전용 조건 변경)을 냈는지.
+    실제 모델 경로에는 FEM 명령이 연결돼 있지 않아서(ALLOWED_OPS에 없음) 이런 명령은 대상이 틀린 것이므로 실행하지 않는다.
+    같은 말에 들어 있는 치수·구멍 수정 같은 다른 명령도 이 차례에는 실행하지 않는다(일부만 적용된 상태를 만들지 않는다)."""
+    if state.get("kind") != "heat" or not (state.get("holes") or state.get("hole")) or not _fem_op(text, state):
+        return False
+    beam_only = set(DEFAULTS["beam"]) - set(DEFAULTS["heat"]) - set(_PLATE_ALIAS)
+    return any(a.get("op") == "switch" or (a.get("op") in ("set", "scale") and a.get("param") in beam_only) for a in acts)
+
+
 def handle(text: str, state: Mapping[str, Any], provider: Any = None) -> dict[str, Any]:
     """대화 한 번을 처리한다. state: {kind, params, sources, selection, pending}. 상태 저장은 클라이언트가 한다(서버는 무상태)."""
     kind = state.get("kind", "beam")
@@ -664,6 +677,8 @@ def handle(text: str, state: Mapping[str, Any], provider: Any = None) -> dict[st
         if acts is None:
             return _unreadable_reply(text, state, label, kind, attempts)
         engine = {"mode": "llm", "label": label, "provider": provider.name, "latency_ms": ms, "call_id": len(CALL_LOG)}
+        if _fem_misrouted(text, state, acts):
+            return {"ok": True, "reply": FEM_NOT_CONNECTED, "kind": kind, "pending": state.get("pending"), "changes": [], "ui": {}, "engine": {**engine, "blocked": "fem_not_connected"}, "unsupported": "fem_chat_not_connected"}
     acts = _ground_actions(acts, text, state) if acts and engine.get("mode") == "llm" else (acts or rules_parse(text, state))
     params = dict(DEFAULTS[kind]) | dict(state.get("params") or {})
     sources = {k: "기본 제안값" for k in params} | dict(state.get("sources") or {})
