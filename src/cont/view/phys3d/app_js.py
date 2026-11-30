@@ -210,7 +210,7 @@ async function send(text){text=(text||'').trim();if(!text)return;addMsg('u',text
  try{const r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,state})});const j=await r.json();if(my!==CH.seq)return;
   if(!r.ok){addMsg('e',j.error||'요청을 처리하지 못했습니다');return}await applyChat(j)}
  catch(e){addMsg('e','대화 서버에 연결하지 못했습니다: '+e.message)}finally{if(my===CH.seq)$('chatsend').disabled=false}}
-const SV={busy:false,again:false,fail:0,dirty:false,state:'idle'};   // state: idle|saving|saved|failed|conflict (단일 저장 상태)
+const SV={busy:false,again:false,fail:0,dirty:false,state:'idle',gen:0,req:0,done:0,other:{}};   // state: idle|saving|saved|failed|conflict (단일 저장 상태)
 function saveState(t,k){SV.state=k||'idle';const e=$('sessid');e.textContent=t;e.dataset.state=k||'';const sb=$('savebar');if(!sb)return;sb.hidden=k!=='failed';sb.innerHTML='';if(k==='failed'){const m=document.createElement('span');m.textContent='저장되지 않은 변경이 이 창에 남아 있습니다.';const b=document.createElement('button');b.type='button';b.id='saveretry';b.textContent='다시 저장';b.onclick=()=>saveSession();sb.appendChild(m);sb.appendChild(b)}}
 function saveSession(){if(CH.stale)return;SV.dirty=true;if(SV.busy){SV.again=true;return}SV.busy=true;saveNow().finally(()=>{SV.busy=false;if(SV.again){SV.again=false;saveSession()}})}
 addEventListener('beforeunload',ev=>{if(SV.dirty){ev.preventDefault();ev.returnValue=''}});
@@ -218,12 +218,12 @@ function analyticNow(){const d=S.data;if(!d||!d.results)return null;const pm=d.p
  if(S.kind==='beam'&&d.results.deflection)return{kind:'beam',target_id:d.target_id,version:d.version,values:{max_mm:d.results.deflection.max_mm,max_at_x_mm:d.results.deflection.max_at_x_mm},units:{max_mm:'mm',max_at_x_mm:'mm'},method:pm};
  if(S.kind==='heat'&&d.results.temperature)return{kind:'heat',target_id:d.target_id,version:d.version,values:{t_min_C:d.results.temperature.min,t_max_C:d.results.temperature.max},units:{t_min_C:'°C',t_max_C:'°C'},method:pm};return null}
 function anText(a){return Object.keys(a.values||{}).map(k=>k+' = '+fmt(a.values[k],6)+' '+((a.units||{})[k]||'')).join(', ')}
-async function saveNow(){try{saveState('저장 중…','saving');const st={kind:S.kind,params:P,sources:CH.src,holes:CH.holes,features:CH.features,prev_holes:CH.prev,prev_features:CH.prevF,pending:CH.pending,history:CH.hist,messages:CH.log,fem:CH.fem,analytic:S.kind==='heat'?analyticNow():null,
+async function saveNow(){const sid0=CH.sid,gen0=SV.gen,rid=++SV.req;try{saveState('저장 중…','saving');const st={kind:S.kind,params:P,sources:CH.src,holes:CH.holes,features:CH.features,prev_holes:CH.prev,prev_features:CH.prevF,pending:CH.pending,history:CH.hist,messages:CH.log,fem:CH.fem,analytic:S.kind==='heat'?analyticNow():null,
  view:{look:Object.assign({},VIEWSET),tab:S.tab,sel_ref:(S.partRef&&S.partRef[S.sel])||(S.sel>=20&&S.sel<100?'hole.'+(S.sel-20)+'.wall':null),cam:V1&&V1.cam,frame:S.frame,sel_stable:stableSel(),had_prev:!!S.prev,scale:S.kind==='beam'&&S.data?{auto:!!S.auto,value:S.scale,range_max:sharedMax()}:null},saved_result:S.kind==='beam'&&S.data&&!S.fromSaved?{kind:'beam',computed_at:S.dataAt||null,conditions:Object.assign({},P.beam),payload:S.data,prev:S.prev?{payload:S.prev}:null}:savedKeep()};
  const r=await fetch('/api/session',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:CH.sid,base_revision:CH.rev,state:st})});const j=await r.json().catch(()=>({}));
- if(r.status===409){await onConflict(j);return}
- if(r.ok){CH.sid=j.id;CH.rev=j.revision;SV.fail=0;if(!SV.again)SV.dirty=false;history.replaceState(null,'','?session='+j.id);$('ri_sid').textContent=j.id;saveState('저장됨','saved')}else{throw new Error(j.error||('서버 응답 '+r.status))}}
- catch(e){SV.fail++;saveState('저장 실패 · 변경은 이 창에만 있습니다 ','failed');if(SV.fail===1)addMsg('e','저장하지 못했습니다: '+e.message+' 이 창의 변경은 그대로 보존되어 있습니다. 「다시 저장」을 누르거나 다음 변경 때 다시 시도합니다.')}}
+ if(gen0!==SV.gen){if(r.ok&&sid0)SV.other[sid0]=j.revision;return}if(rid<SV.done)return;if(r.status===409){await onConflict(j);return}
+ if(r.ok){SV.done=rid;CH.sid=j.id;if(!(j.revision<CH.rev))CH.rev=j.revision;SV.fail=0;if(!SV.again)SV.dirty=false;history.replaceState(null,'','?session='+j.id);$('ri_sid').textContent=j.id;if(!SV.again&&!SV.dirty)saveState('저장됨','saved')}else{throw new Error(j.error||('서버 응답 '+r.status))}}
+ catch(e){if(gen0!==SV.gen)return;SV.fail++;saveState('저장 실패 · 변경은 이 창에만 있습니다 ','failed');if(SV.fail===1)addMsg('e','저장하지 못했습니다: '+e.message+' 이 창의 변경은 그대로 보존되어 있습니다. 「다시 저장」을 누르거나 다음 변경 때 다시 시도합니다.')}}
 function diffText(lat){const lines=[],k=S.kind,a=(P[k]||{}),b=((lat.params||{})[k])||{};for(const key of Object.keys(a)){if(b[key]!==undefined&&String(a[key])!==String(b[key]))lines.push(key+': 이 창 '+a[key]+' / 최신 '+b[key])}
  if(JSON.stringify(CH.holes)!==JSON.stringify(lat.holes||[]))lines.push('구멍: 이 창 '+CH.holes.length+'개 / 최신 '+(lat.holes||[]).length+'개');if(JSON.stringify(CH.features)!==JSON.stringify(lat.features||[]))lines.push('형상 연산: 이 창 '+CH.features.length+'개 / 최신 '+(lat.features||[]).length+'개');
  const lm=(lat.messages||[]).length;if(lm!==CH.log.length)lines.push('대화: 이 창 '+CH.log.length+'줄 / 최신 '+lm+'줄');const lf=((lat.fem||{}).results||[]).length;if(lf!==CH.fem.results.length)lines.push('FEM 결과: 이 창 '+CH.fem.results.length+'건 / 최신 '+lf+'건');
@@ -233,7 +233,7 @@ async function onConflict(j){CH.stale=true;saveState('다른 창에서 변경됨
  const mk=(id,t,fn)=>{const b=document.createElement('button');b.type='button';b.id=id;b.textContent=t;b.onclick=()=>{d.querySelectorAll('button').forEach(x=>x.disabled=true);fn()};d.appendChild(b)};
  mk('conf_load','최신 내용 불러오기(이 창의 저장 안 된 변경은 버림)',()=>restoreSession(CH.sid));
  if(lat)mk('conf_apply','내 변경을 최신 위에 다시 적용(최신 저장본을 이 창 내용으로 바꿈)',()=>{CH.rev=lat.revision;CH.stale=false;saveSession()})}
-async function restoreSession(id){CH.stash=null;try{const r=await fetch('/api/session?id='+encodeURIComponent(id));const j=await r.json();if(!r.ok)throw new Error(j.error);const st=j.state,rc=st.restore_check||{};
+async function restoreSession(id){SV.gen++;CH.stash=null;try{history.replaceState(null,'','?session='+id);$('ri_sid').textContent=id}catch(e){}try{const r=await fetch('/api/session?id='+encodeURIComponent(id));const j=await r.json();if(!r.ok)throw new Error(j.error);const st=j.state,rc=st.restore_check||{};
  CH.sid=id;CH.rev=j.revision||0;CH.stale=false;SV.dirty=false;CH.log=[];$('msgs').innerHTML='';for(const m of st.messages||[])addMsg(m.cls,m.text,m.small,false);
  CH.fem=st.fem||{saved:null,pending:null,results:[]};CH.femCls=rc.fem||[];CH.femCard={};CH.femHide={};for(const c of CH.femCls)if(c.card)CH.femCard[c.run_id]=c.card;paintFem();
  const an=st.analytic;if(an)addMsg('a','저장된 결과(저장 시점): '+anText(an)+'. 아래 화면은 이 값을 입력 조건으로 다시 계산한 것이며 저장된 값과 비교해 알려 드립니다.');
@@ -318,7 +318,7 @@ function updateLoadTag(){const e=$('loadtag');if(!e)return;const lp=S.kind==='be
  const m=V1.vp(),x=lp.at_mm,y=75+8+(S.loadDy||0),z=0,cx=m[0]*x+m[4]*y+m[8]*z+m[12],cy=m[1]*x+m[5]*y+m[9]*z+m[13],cw=m[3]*x+m[7]*y+m[11]*z+m[15];if(!(cw>0)){e.hidden=true;return}
  const W=V1.cv.clientWidth,H=V1.cv.clientHeight;e.hidden=false;e.textContent='↓ '+fmt(lp.magnitude_N,6)+' N';e.style.left=Math.round((cx/cw+1)/2*W)+'px';e.style.top=Math.round((1-cy/cw)/2*H)+'px'}
 function tagLoop(){try{updateLoadTag()}catch(e){}requestAnimationFrame(tagLoop)}
-function boot(){window.MATS=JSON.parse($('mats').textContent);V1=new window.PhysViewer($('cv'),{onPick,onHover,measure:true});initLookUi();window.__phys={sharedMax,commitConditions,S,get V1(){return V1},get V2(){return V2},solveMs:()=>lastSolveMs,VIEWSET,applyLookSet,CH,JOB,loadCad,setKind,cancelJob,saveSession,paintFem,femRecompute,RUN,SV,contract};
+function boot(){window.MATS=JSON.parse($('mats').textContent);V1=new window.PhysViewer($('cv'),{onPick,onHover,measure:true});initLookUi();window.__phys={restoreSession,sharedMax,commitConditions,S,get V1(){return V1},get V2(){return V2},solveMs:()=>lastSolveMs,VIEWSET,applyLookSet,CH,JOB,loadCad,setKind,cancelJob,saveSession,paintFem,femRecompute,RUN,SV,contract};
  if(!V1.ok){$('nogl').hidden=false;return}tagLoop();$('glinfo').textContent=V1.glInfo();
  for(const b of document.querySelectorAll('#cases button'))b.onclick=()=>setKind(b.dataset.kind);
  addEventListener('keydown',ev=>{if(ev.key==='Escape'&&S.sel>=0&&S.data)clearSel()});$('camSel').onchange=()=>V1.preset($('camSel').value);

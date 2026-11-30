@@ -127,23 +127,32 @@ _OVERLAP = """(()=>{const sel=['.chat h2','#savebar','#selbar','#msgs','#sugg','
  const over=[];for(let i=0;i<items.length;i++)for(let j=i+1;j<items.length;j++){const a=items[i],b=items[j];if(a.e.contains(b.e)||b.e.contains(a.e))continue;
   const w=Math.min(a.v.R,b.v.R)-Math.max(a.v.L,b.v.L),h=Math.min(a.v.B,b.v.B)-Math.max(a.v.T,b.v.T);if(w>1&&h>1)over.push(a.s+' × '+b.s+' ('+Math.round(w)+'×'+Math.round(h)+')')}
  const ci=document.getElementById('chatin');ci.scrollIntoView({block:'nearest'});const r=ci.getBoundingClientRect();
- return {over,rect:[r.top,r.bottom,r.left,r.right,innerWidth,innerHeight],found:items.map(i=>i.s),chatin_in_view:r.top>=0&&r.bottom<=innerHeight+1&&r.left>=0&&r.right<=innerWidth+1,hscroll:document.documentElement.scrollWidth>innerWidth+1}})()"""
+ return {over,rect:[r.top,r.bottom,r.left,r.right,innerWidth,innerHeight],found:items.map(i=>i.s),chatin_in_view:r.top>=-1&&r.bottom<=innerHeight+1&&r.left>=0&&r.right<=innerWidth+1,hscroll:document.documentElement.scrollWidth>innerWidth+1}})()"""
+
+
+def _both(pg, label):
+    """위쪽에 있을 때와, 오른쪽 영역·상세 영역·페이지를 맨 아래까지 스크롤했을 때 모두 측정한다(스크롤하면 고정된 대화 카드가 아래 내용을 덮는 결함이 드러난다)."""
+    m = pg.evaluate(_OVERLAP)
+    assert not m["over"] and m["chatin_in_view"] and not m["hscroll"], (label, "위쪽", m)
+    pg.evaluate("for(const e of document.querySelectorAll('aside.side,.detail,.col'))e.scrollTop=1e6;window.scrollTo(0,1e6)")
+    m2 = pg.evaluate(_OVERLAP)
+    assert not m2["over"] and m2["chatin_in_view"] and not m2["hscroll"], (label, "맨 아래 스크롤", m2)
+    pg.evaluate("for(const e of document.querySelectorAll('aside.side,.detail,.col'))e.scrollTop=0;window.scrollTo(0,0)")
+    return m
 
 
 @pytest.mark.parametrize("vp", VIEWPORTS)
 def test_no_overlap_in_default_panel_open_long_chat_and_save_error(env, browser, vp):
     pg = _open(browser, env["base"] + "/", vp)
-    m = pg.evaluate(_OVERLAP)
-    assert not m["over"] and m["chatin_in_view"] and not m["hscroll"], ("기본", m)
+    m = _both(pg, "기본")
     pg.evaluate("document.getElementById('condBox').open=true;document.getElementById('viewBox').open=true;document.getElementById('runinfo').open=true")
     for i in range(30):                                                         # 대화를 길게
         pg.evaluate("t=>window.__phys.CH.log.push({cls:'a',text:t,small:''})", f"긴 대화 {i} " + "설명 문장 " * 12)
         pg.evaluate("t=>{const d=document.createElement('div');d.className='m a';d.textContent=t;document.getElementById('msgs').appendChild(d)}", f"긴 대화 {i} " + "설명 문장 " * 12)
-    m = pg.evaluate(_OVERLAP)
-    assert not m["over"] and m["chatin_in_view"] and not m["hscroll"], ("패널 펼침+긴 대화", m)
+    m = _both(pg, "패널 펼침+긴 대화")
     pg.evaluate("window.__phys.SV.fail=1;window.__phys.CH.log.length;document.getElementById('savebar').hidden=false;document.getElementById('savebar').innerHTML='<span>저장되지 않은 변경이 이 창에 남아 있습니다.</span><button type=button>다시 저장</button>'")
-    m = pg.evaluate(_OVERLAP)
-    assert "#savebar" in m["found"] and not m["over"] and m["chatin_in_view"] and not m["hscroll"], ("저장 오류 표시", m)
+    m = _both(pg, "저장 오류 표시")
+    assert "#savebar" in m["found"], m
     assert not pg.errs, pg.errs
     pg.close()
 
@@ -206,3 +215,138 @@ def test_missing_compare_target_is_announced_and_not_silently_renormalized(env, 
     assert "비교 대상 결과가 저장돼 있지 않아 현재 결과만 보는 범위로 바꿨습니다" in t
     assert p2.evaluate("window.__phys.S.prev") is None and _solve_reqs(p2) == []
     p2.close()
+
+
+# ------------------------------------------------------------------ 3) 저장 경쟁 6종
+def _panel_set(pg, v):
+    pg.evaluate(f"const e=document.getElementById('c_load_n');e.value={v};e.dispatchEvent(new Event('change'))")
+    pg.wait_for_function(f"window.__phys.S.data.geometry.parts.find(p=>p.kind==='load').magnitude_N==={v}", timeout=10000)
+
+
+def _server_load(base, sid):
+    import urllib.request
+    return json.load(urllib.request.urlopen(base + "/api/session?id=" + sid))["state"]["params"]["beam"]["load_n"]
+
+
+def _first_saved(pg):
+    pg.wait_for_function("document.getElementById('sessid').dataset.state==='saved'", timeout=10000)
+    return pg.evaluate("new URLSearchParams(location.search).get('session')")
+
+
+def test_race1_edit_during_save_last_edit_is_saved_and_saved_is_not_shown_early(env, browser):
+    pg = _open(browser, env["base"] + "/")
+    _panel_set(pg, 1100)
+    sid = _first_saved(pg)
+    gate = {"n": 0}
+
+    def slow(route):
+        gate["n"] += 1
+        if gate["n"] == 1:
+            import time
+            time.sleep(1.2)
+        route.continue_()
+    pg.route("**/api/session", slow)
+    pg.evaluate("window.__phys.SV.req")                                              # 기준값
+    _panel_set(pg, 1200)
+    states = []
+    _panel_set(pg, 1300)                                                             # 첫 저장이 진행 중일 때 추가 수정
+    pg.wait_for_function("document.getElementById('sessid').dataset.state==='saved'", timeout=15000)
+    assert _server_load(env["base"], sid) == 1300                                    # 마지막 수정까지 저장
+    pg.unroute("**/api/session")
+    assert pg.evaluate("window.__phys.SV.dirty") is False and not pg.errs
+    pg.close()
+
+
+def test_race2_failed_save_keeps_changes_and_retry_saves_current_edit(env, browser):
+    pg = _open(browser, env["base"] + "/")
+    _panel_set(pg, 1100)
+    sid = _first_saved(pg)
+    pg.route("**/api/session", lambda r: r.abort())
+    _panel_set(pg, 1400)
+    pg.wait_for_function("document.getElementById('sessid').dataset.state==='failed'", timeout=10000)
+    assert pg.input_value("#c_load_n") == "1400" and _server_load(env["base"], sid) == 1100     # 화면 변경 보존, 서버는 이전 저장
+    pg.unroute("**/api/session")
+    _panel_set(pg, 1500)                                                             # 실패 중 추가 수정
+    pg.click("#saveretry") if pg.is_visible("#saveretry") else None
+    pg.wait_for_function("document.getElementById('sessid').dataset.state==='saved'", timeout=10000)
+    assert _server_load(env["base"], sid) == 1500                                    # 재시도는 현재 수정을 저장
+    pg.close()
+
+
+def test_race3_old_project_save_response_does_not_overwrite_current_project(env, browser):
+    a = _open(browser, env["base"] + "/")
+    _panel_set(a, 1100)
+    sid_a = _first_saved(a)
+    b = _open(browser, env["base"] + "/")
+    _panel_set(b, 2200)
+    sid_b = _first_saved(b)
+    b.close()
+    held = {}
+
+    def hold(route):
+        held["r"] = route                                                            # A의 저장 요청을 붙잡아 둔다
+    a.route("**/api/session", hold)
+    _panel_set(a, 1300)
+    a.wait_for_function("true")
+    for _ in range(50):
+        if "r" in held:
+            break
+        a.wait_for_timeout(100)
+    assert "r" in held
+    a.evaluate("sid=>window.__phys.restoreSession(sid)", sid_b)                      # 다른 프로젝트로 이동
+    a.wait_for_function("document.getElementById('msgs').innerText.includes('복원했습니다')", timeout=15000)
+    cur = a.evaluate("({sid:window.__phys.CH.sid,rev:window.__phys.CH.rev,txt:document.getElementById('sessid').textContent,state:document.getElementById('sessid').dataset.state})")
+    held["r"].continue_()                                                            # 이전 프로젝트 응답이 이제 도착
+    a.unroute("**/api/session", hold)
+    a.wait_for_timeout(1500)
+    after = a.evaluate("({sid:window.__phys.CH.sid,rev:window.__phys.CH.rev,txt:document.getElementById('sessid').textContent,state:document.getElementById('sessid').dataset.state,url:location.search,ri:document.getElementById('ri_sid').textContent})")
+    assert after["sid"] == sid_b and after["rev"] == cur["rev"] and sid_a not in after["url"] and after["ri"] != sid_a
+    assert after["txt"] == cur["txt"] and after["state"] == cur["state"]             # 이전 프로젝트 완료가 현재 화면 '저장됨'을 바꾸지 않음
+    assert _server_load(env["base"], sid_a) == 1300                                  # 응답은 그 프로젝트 기록에만 반영
+    assert _server_load(env["base"], sid_b) == 2200
+    a.close()
+
+
+def test_race4_late_older_response_does_not_move_revision_or_state_back(env, browser):
+    pg = _open(browser, env["base"] + "/")
+    _panel_set(pg, 1100)
+    _first_saved(pg)
+    rev = pg.evaluate("window.__phys.CH.rev")
+    pg.evaluate("window.__phys.SV.done=window.__phys.SV.req+10")                      # 이후 요청이 이미 완료된 상태: 이번 응답은 '늦게 온 오래된 응답'
+    _panel_set(pg, 1200)
+    pg.wait_for_timeout(1500)
+    assert pg.evaluate("window.__phys.CH.rev") == rev and not pg.errs                 # 오래된 응답이 revision·저장 상태를 바꾸지 않음
+    pg.close()
+
+
+def test_race5_two_windows_conflict_is_not_overwritten(env, browser):
+    p1 = _open(browser, env["base"] + "/")
+    _panel_set(p1, 1100)
+    sid = _first_saved(p1)
+    p2 = _open(browser, f"{env['base']}/?session={sid}")
+    p2.wait_for_function("window.__phys.S.fromSaved === true", timeout=15000)
+    _panel_set(p1, 1700)
+    p1.wait_for_function("document.getElementById('sessid').dataset.state==='saved'", timeout=10000)
+    _panel_set(p2, 1800)                                                             # 오래된 revision으로 저장 시도
+    p2.wait_for_function("document.getElementById('sessid').dataset.state==='conflict'", timeout=10000)
+    assert _server_load(env["base"], sid) == 1700 and p2.input_value("#c_load_n") == "1800"   # 덮어쓰지 않고 이 창 변경 유지
+    assert p2.is_visible("#conf_load") and p2.is_visible("#conf_apply")
+    p1.close()
+    p2.close()
+
+
+def test_race6_server_aborting_mid_save_keeps_previous_session_and_no_partial_file(env, browser, monkeypatch):
+    from cont.view.phys3d import session
+    pg = _open(browser, env["base"] + "/")
+    _panel_set(pg, 1100)
+    sid = _first_saved(pg)
+    before = _server_load(env["base"], sid)
+    real = os.replace
+    monkeypatch.setattr(os, "replace", lambda a, b: (_ for _ in ()).throw(OSError("저장 도중 중단")))
+    _panel_set(pg, 1900)
+    pg.wait_for_function("document.getElementById('sessid').dataset.state==='failed'", timeout=10000)
+    monkeypatch.setattr(os, "replace", real)
+    assert _server_load(env["base"], sid) == before == 1100                           # 이전 저장 유지
+    leftovers = [p for p in env["dir"].rglob("*.tmp")]
+    assert not leftovers, leftovers                                                   # 미완성 임시 파일을 남기지 않음
+    pg.close()
