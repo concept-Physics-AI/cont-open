@@ -1,7 +1,7 @@
 # 실행 원장 — 상태: 정본(실행 상태). 정의는 docs/integration_jobs.yaml. 설명은 docs/development_system.md
 schema_version: 1
 kind: execution_ledger
-as_of_sha: ea1c3e8
+as_of_sha: cf438eadf9041e62b1810ce288d009338589dbad
 integration_owner:
   name: Claude(채팅 개발 창)
   role: 통합 책임자(제품 반영 담당)
@@ -12,7 +12,7 @@ integration_owner:
   scope: 정본 반영 순서 작성·병합 직전 확인·노트북 실행 SHA 고정·인수 흐름 확인·보존(Z:·Y:)과 독립 복원·인수를 막는 결함 수정. 새 기능 개발(화면 성능·구멍 판 FEM·AI 기능)은 별도 담당이 독립 브랜치에서 진행하고 공통 파일 변경은 이 담당을 거쳐 조정한다
 purpose: 작업별 실제 실행·증거 상태의 단일 기록. 작업의 정의·선행·인수 항목은 docs/integration_jobs.yaml이 정본이며 여기서 바꾸지 않는다. planned/owner=null은 정의 파일의 값이고 이 원장의 단계와 별개다.
 levels_meaning:
-  code: 구현이 저장소에 병합됨
+  code: 구현 근거. partial은 검토 브랜치 또는 부분 반영이며 note에 SHA·정본 반영 여부를 적는다. done은 해당 범위 정본 반영까지 필요하다
   unit_test: 자동 시험이 있고 통과함(건너뜀은 통과가 아님)
   real_model: 가짜 공급자·가짜 생성기가 아닌 실제 모델로 실행한 증거
   browser: 실제 브라우저(Chrome)에서 사용자 동작을 확인
@@ -728,7 +728,7 @@ entries:
     code:
       state: none
       evidence: []
-      note: '2026-11-30 착수(담당 배정, 브랜치·worktree 분리). 병합된 구현 없음'
+      note: '로컬 구현 보고는 있으나 원격 브랜치는 조회 시 없고 코드 증거 미확인으로 none 유지. 구현 자체가 없다는 뜻이 아니다. 같은 기능 재작성 전 50e1c70 대조 필요'
     unit_test:
       state: none
       evidence: []
@@ -744,22 +744,30 @@ entries:
     user_acceptance:
       state: none
       evidence: []
-  blocker: ''
+  blocker: '사용자 전달 Claude 보고에 로컬 50e1c70 구현·7f416f4 조상 및 푸시 차단 기록이 있다. GPT는 로컬 코드·거절 원문을 확인하지 못했으며 현재 도구 차단으로 단정하지 않는다.'
   next_action: '종료 조건: 프레임 시간 중앙값·p95·선택 지연 실측, 자원 누적 전후, 재질·조명 개선 전후 화면·영상, 외형 변경 시 계산 비재실행 시험, CI 통과. 노트북 GPU 시험은 PC05와 잠금 파일로 순서를 조정하고 실제 동시 실행 여부를 보고한다. CAD 1차 종료 범위에 포함하지 않는다'
 - job_id: PC05
   owner: 해석 담당 서브에이전트(Claude) — 통합 책임자 조정
-  prs: []
+  prs: [146, 150]
   branches:
   - feat/pc05-hole-plate-fem
-  changed_paths: []
+  changed_paths:
+  - src/cont/view/phys3d/femplate.py
+  - src/cont/view/phys3d/fem_conditions.py
+  - src/cont/view/phys3d/fem_store.py
   levels:
     code:
-      state: none
-      evidence: []
-      note: '2026-11-30 착수(담당 배정, 브랜치·worktree 분리). 병합된 구현 없음'
+      state: partial
+      evidence:
+      - src/cont/view/phys3d/femplate.py
+      - src/cont/view/phys3d/fem_conditions.py
+      - src/cont/view/phys3d/fem_store.py
+      note: '#146 50df076과 #150 ece0691은 cf438ea의 조상. 구멍 판·조건 묶음·저장 계약 구현 확인, main 미반영. 실제 모델 FEM 명령·3D 필드는 미연결 보고'
     unit_test:
-      state: none
-      evidence: []
+      state: partial
+      evidence:
+      - tests/test_phys3d_femplate.py
+      note: 시험 코드 확인. 실행 통과 수는 각 SHA의 CI·시험 증거로 확인하며 과거 수치를 이 보정본에 옮기지 않는다
     real_model:
       state: none
       evidence: []
@@ -772,9 +780,11 @@ entries:
     user_acceptance:
       state: none
       evidence: []
-  blocker: ''
+  blocker: '실제 모델 FEM 대상 혼동, 3D 필드 미연결, d/W=0.1 수렴 미충족은 사용자 전달 보고. 실측·전체 형상 정확도 인수 아님'
   next_action: '종료 조건: 선형 탄성·정적·작은 변형·등방 구멍 판. 같은 CAD 버전 격자, 선택 면 하중·구속과 재생성 뒤 참조 확인, 평형·기준 문제 비교·격자 수렴 3단계 이상, 근거 카드, CI 통과. 응력집중 특이점 최대값을 정확도 증거로 쓰지 않는다. 구멍 판 종료 뒤 필렛 브래킷으로 확장. 학습·상용 도구는 선행조건 아님'
 prep_reconciliation:
+  record_status: historical_snapshot
+  note: aa97683 시점 준비 대조 기록. 아래 미구현·PR 열림 표기는 현재 상태가 아니다. 현재 Physics 상태는 repository_snapshot과 해당 작업 항목을 따른다.
   prep_package:
     name: ConT_Core_Preparation_v1
     base_sha: 63ef66d
@@ -875,6 +885,8 @@ merge_block_record:
 # 기존 작업 ID에 붙이는 하위 범위다. 새 과제 목록이 아니다. 실제 작업자는 Claude 채팅 개발 창 하나라 "병행"은 수정 경로를 나눈 번갈아 진행이며 물리적 동시 실행이 아니다.
 # 공통 서버·저장 연결(serve_studio.py, studio_chat.py, WorldSpec)은 통합 담당 한 명(Claude 채팅 개발 창)만 고친다. 다른 트랙은 새 모듈·함수·시험으로 넘긴다.
 parallel_tracks:
+  record_status: historical_snapshot
+  note: 2026-11-29 트랙 계획. 한 명 작업·PR 차단 설명을 현재 인력이나 현재 실행 상태로 읽지 않는다.
   integration_owner: Claude(채팅 개발 창)
   first_flow: 보 하나 — 대화 생성 → 검증 → 해석식 계산 → 같은 보 2D·3D·그래프 → 하중 변경 새 버전 → 이전 버전 비교 → 지점 저장·FAB → 재시작 복원 → FLUX 영향 확인
   reference_input: 길이 400mm, 폭 20mm, 깊이 30mm, 양끝 단순 지지, 중앙 1000N, E=200000MPa(인수용 명시 입력). 독립 해석식 0.148148mm, 500N 0.074074mm (제품 실행값이 아니라 기준값)
@@ -922,7 +934,7 @@ parallel_tracks:
   - '문서 정정: 3D·4D 뷰어는 외부 라이브러리 없는 자체 WebGL(three.js 아님). WorldSpec은 컵·관·보 구조 계약으로 구현됨(본딩 장면에는 미연결)'
   - '이미지 공급자 기본값은 fake, VLM은 현재 문자열 메시지만 받으므로 이미지 이해는 미연결, 부분 편집 공급자 미지원'
 
-resume_checkpoint:
+resume_checkpoint_history_20261129:
   as_of: '2026-11-29T23:20+09:00'
   note: 세션 중단 시 다음 세션이 Git·프로세스와 대조해 이어가는 기록. 자동으로 계속 실행된다는 뜻이 아니다. 작업자는 한 명이며 트랙은 번갈아 진행한다(동시 실행 수 1).
   track_naming: 최신 운영 명령문(22:00)은 통합 책임자 + A 저장·Windows / B 대화·변경 서비스 / C UI·시각화·시간 / D 잔차·FLUX로 나눈다. 위 parallel_tracks의 A/B/C 표기와 작업 ID 대응은 유지하고 이름만 갱신한다.
@@ -945,3 +957,39 @@ resume_checkpoint:
   - {item: Windows 파일 잠금 실행, reason: 샌드박스는 Linux, unblock: 노트북에서 pytest tests/test_fab_board.py 실행, meanwhile: 단일 writer 전제 유지}
   - {item: 실제 LLM·Chrome 13단계, reason: 실제 LLM은 노트북에서만 실행, unblock: 노트북 검토 포트 격리 실행}
   - {item: 자동 점검 예약 작업 복구, reason: Windows 권한 0x80070005, unblock: 관리자 권한으로 기존 작업 action만 수정}
+
+repository_snapshot:
+  checked_on: 2026-11-30
+  observer: GPT 독립 저장소 정합 점검
+  main_sha: b30c92cf7db27dd47c6ad6764a2783ae9bf9edf7
+  candidate_branch: review/integ-final
+  candidate_sha: cf438eadf9041e62b1810ce288d009338589dbad
+  candidate_status: 검토본·main 미반영·사용자 화면 승인 없음
+  scope: GitHub refs·commit ancestry·차이 파일·관련 코드 대조. 노트북·보존 드라이브 실행은 직접 조회하지 않았다
+  pr_inclusion:
+    - {pr: 146, head: 50df076, relation: candidate_ancestor}
+    - {pr: 147, head: 0e5b01b, relation: partial, missing: tools/acceptance/compare_reliability.py, handling: 원본 도구의 상태 입력·재시도 집계·순환 로그 수집 보정 후 독립 PR}
+    - {pr: 148, head: bf86492, relation: not_ancestor, handling: 과거 상태 패치를 통째로 적용하지 않고 현재 근거로 PC04·PC05와 재개 지점 보정}
+    - {pr: 149, head: 0d96154, relation: candidate_ancestor}
+    - {pr: 150, head: ece0691, relation: candidate_ancestor}
+  reported_not_reverified:
+    - cf438ea 노트북 보 실제 모델·열/FEM 자동 흐름, 복원 중 계산 0, Z·Y 및 독립 복원은 사용자 전달 Claude 보고
+    - 전체 1241 통과·1 건너뜀은 cf438ea 보고 수치이며 GPT 보정본 시험 결과가 아니다
+    - PC04 로컬 커밋·도구 거절 및 종료 코드 -13/141 원인 미확인은 별도 이력
+  current_product_followup_owner: Claude
+  current_product_followups:
+    - B 실패 뒤 입력 조건과 마지막 성공 결과의 구분·조건 해시 검사
+    - FEM 문맥의 보 명령 실행 방지
+    - 늦은 복원 응답의 사용자 보기 전환 덮어쓰기 방지
+    - 15조합 대응표·표시 높이·열 배율의 장면 간 분리
+    - 종료 유형별 복원·필수 참조만의 독립 복원
+  gpt_scope: 독립 평가 도구·시험·상태 문서 보정. app_js·page·저장 계약·서버 실행본은 수정하지 않음
+resume_checkpoint:
+  as_of: 2026-11-30
+  main_sha: b30c92cf7db27dd47c6ad6764a2783ae9bf9edf7
+  candidate: {branch: review/integ-final, sha: cf438eadf9041e62b1810ce288d009338589dbad}
+  open_prs: [146, 147, 148, 149, 150]
+  note: 조회 시점 스냅샷이다. 재개 시 원격 head·CI·노트북 실행 신원을 다시 확인한다. 위 history와 parallel_tracks는 과거 기록이다.
+  integration_route: 최종 통합 PR을 main 대상으로 검토하고 GPT 보정 PR은 review/integ-final 대상으로 분리한다. 기존 PR을 중복 병합하거나 자동 닫지 않는다.
+  next_ready_task: Claude 제품 후속 수정과 GPT 독립 보정을 대조한 최종 SHA에서 시험·코드 리뷰·실행 신원을 일치시킨다
+  approvals: 기술 인수·정본 반영·검토 서버 배포·사용자 화면 승인을 각각 기록한다. 이번 GPT 작업은 병합·배포를 실행하지 않는다.
