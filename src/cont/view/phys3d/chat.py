@@ -112,9 +112,10 @@ def rules_parse(text: str, state: Mapping[str, Any]) -> list[dict[str, Any]]:
     kind = state.get("kind", "beam")
     t = text.strip()
     acts: list[dict[str, Any]] = []
-    if kind == "heat" and (state.get("holes") or state.get("hole")) and re.search(r"응력|FEM|유한요소", t) and not re.search(r"안전율|안전\s|수명|피로|좌굴|파괴|항복|진동|충격|공진", t):
-        fm = re.search(_NUM + r"\s*(kN|N)\b", t)
-        return [{"op": "fem_hole_plate", "force_n": (float(fm.group(1)) * (1000.0 if fm.group(2) == "kN" else 1.0)) if fm else None}]
+    if kind == "heat" and (state.get("holes") or state.get("hole")):
+        fem_op = _fem_op(t, state)
+        if fem_op:
+            return [fem_op]
     for kws, why in UNSUPPORTED:
         if any(k in t for k in kws):
             return [{"op": "unsupported", "reason": why}]
@@ -343,6 +344,27 @@ def _feature_clause(c: str, sel: Mapping[str, Any], state: Mapping[str, Any], pe
     if need:
         return [{"op": "need", "what": "step", "pending": {"op": "step", **{k: v for k, v in got.items() if v is not None}}, "text": "윗면 한쪽 끝을 전폭으로 깎는 단차를 만들려면 " + ", ".join(need) + "을(를) 알려주세요."}]
     return [{"op": "step", **got}]
+
+
+def _fem_op(t: str, state: Mapping[str, Any]) -> dict[str, Any] | None:
+    """구멍 판 FEM 명령(응력·FEM·유한요소, 또는 FEM 조건이 이미 있을 때의 확정·반으로·계산). 수명·피로·진동은 기존 미지원 안내로 둔다."""
+    if re.search(r"안전율|안전\s|수명|피로|좌굴|파괴|항복|진동|충격|공진", t):
+        return None
+    has_state = bool(state.get("fem_saved") or state.get("fem_pending"))
+    named = re.search(r"응력|FEM|유한요소", t)
+    follow = has_state and re.search(r"확정|반으로|절반|계산해|탐색", t)
+    if not (named or follow):
+        return None
+    fm = re.search(_NUM + r"\s*(kN|N)\b", t)
+    op: dict[str, Any] = {"op": "fem_hole_plate", "force_n": (float(fm.group(1)) * (1000.0 if fm.group(2) == "kN" else 1.0)) if fm else None}
+    if re.search(r"탐색|제안\s*조건으로", t):
+        op["mode"] = "exploratory"
+    elif re.search(r"확정", t):
+        op["mode"] = "confirmed"
+        op["confirm"] = bool(re.search(r"이대로|확정(할게|합니다|해|했)|그대로 확정", t))
+    if re.search(r"반으로|절반", t):
+        op["scale"] = {"factor": 0.5}
+    return op
 
 
 def _hole_clause(c: str, kind: str, sel: Mapping[str, Any], state: Mapping[str, Any], pend: Mapping[str, Any] | None) -> list[dict[str, Any]]:
@@ -701,9 +723,10 @@ def handle(text: str, state: Mapping[str, Any], provider: Any = None) -> dict[st
                 step_req = True
                 reply.append("현재 CAD 솔리드를 STEP으로 내보내고 다시 열어 대조합니다.")
             elif op == "fem_hole_plate":
-                fem_out = _fem_hole_plate(params, sources, holes, feats, a.get("force_n"))
+                fem_out = _fem_hole_plate(params, sources, holes, feats, a, text, state)
                 reply.append(fem_out["reply"])
                 ui["fem"] = fem_out["card"]
+                ui["fem_state"] = fem_out["state"]
             elif op == "unsupported":
                 reply.append(a.get("reason", "지원하지 않는 해석입니다."))
             elif op == "ack":
@@ -816,46 +839,51 @@ def handle(text: str, state: Mapping[str, Any], provider: Any = None) -> dict[st
             "change_record": rec, "holes": holes if out_kind == "heat" else [], "features": feats if out_kind == "heat" else [], "prev_features": prev_feats, "prev_holes": prev_holes if holes != prev_holes else state.get("prev_holes"), "step": step, "previous_max_mm": (before["results"]["deflection"]["max_mm"] if before and before["kind"] == "beam" else None)}
 
 
-def _fem_hole_plate(params: Mapping[str, Any], sources: Mapping[str, str], holes: list[dict[str, float]], feats: list[dict[str, Any]], force_n: float | None) -> dict[str, Any]:
-    """구멍 판 선형 탄성 정적 FEM(femplate)을 거친 격자로 한 번 풀어 근거 카드를 돌려준다. 정확도 검증(수렴표)은 하지 않으며 카드에 그렇게 적는다.
-    지원 범위(구멍 판, 형상 연산 없음, 선형 탄성·정적)를 벗어나면 계산하지 않고 이유를 돌려준다. 장면 매핑(map_to_display)은 화면 연결 단계에서 쓴다."""
-    from cont.view.phys3d import femplate
+def _fem_hole_plate(params: Mapping[str, Any], sources: Mapping[str, str], holes: list[dict[str, float]], feats: list[dict[str, Any]], a: Mapping[str, Any], text: str, state: Mapping[str, Any]) -> dict[str, Any]:
+    """구멍 판 FEM 조건 묶음 서비스(fem_conditions)를 거쳐 푼다. 조건 검증·출처·계산 방식 선택은 서비스가 하며 여기서는 말로 옮기기만 한다.
+    하중이 없으면 묻고, 방식을 고르지 않으면 선택을 묻고, 탐색 계산이면 카드에 가정이 남는다. fem_state(saved/pending)는 클라이언트가 저장한다."""
+    from cont.view.phys3d import fem_conditions as fc, femplate
     dims = {"lx": float(params["lx"]), "ly": float(params["ly"]), "thickness": float(params["thickness"])}
     model = cad.CadModel("plate", dims, [dict(h) for h in holes], [], None, [dict(f) for f in feats])    # 버전은 치수·구멍 해시라 CAD 엔진 없이 구한다
+    keep = {"fem_saved": state.get("fem_saved"), "fem_pending": state.get("fem_pending")}
     try:
         femplate.check_scope(model)
         if not femplate.available():
             raise femplate.FemError("Gmsh 또는 scikit-fem을 쓸 수 없는 환경입니다")
-        e = _e_of(str(params.get("material", "steel")))
-        mat = femplate.default_candidate_material()
-        if e:
-            mat = femplate.PlateMaterial(f"{params.get('material')} 자료값(확인 안 됨)", float(e[0]), 0.3, f"기본 후보: {e[1]}; ν=0.3은 대표값. 사용자 확정 아님", False)
-        if force_n is None:
-            # 하중이 말해지지 않았다: 임의의 기본값으로 계산하지 않고 되묻는다(이 대상에는 사용자가 확정해 저장한 하중이 없다).
-            msg = ("하중이 정해지지 않아 응력 해석을 시작하지 않았습니다. 하중 값을 알려 주세요(예: '구멍 판 응력 해석해줘 10 kN'). "
-                   "계산 전에 확인할 제안 조건: 오른쪽 끝면(edge.x1)에 x 방향 인장 합력을 면 전체에 고르게, 왼쪽 끝면(edge.x0)을 고정. 이 조건이 맞는지도 함께 알려 주세요.")
-            return {"reply": msg, "card": {"ok": False, "reason": "하중 미입력", "reasons": ["하중 미입력: 기본값을 대신 쓰지 않음"], "needs": ["하중(N 또는 kN)"],
-                                           "proposed_conditions": {"load": "edge.x1에 x 방향 인장(면 전체 균일)", "support": "edge.x0 고정", "confirmed_by_user": False}}}
-        P = float(force_n)
-        if not math.isfinite(P) or P <= 0.0:
-            why = ("하중 0 N은 무하중 상태라 응력이 0이므로 해석하지 않았습니다. 0이 아닌 인장 하중을 알려 주세요." if P == 0.0
-                   else "음수·비정상 하중은 아직 지원하지 않습니다(x 방향 인장만). 0보다 큰 인장 하중을 알려 주세요.")
-            return {"reply": why, "card": {"ok": False, "reason": f"하중 {force_n:g} N 지원 밖" if math.isfinite(P) else "하중 값 비정상", "reasons": [why], "needs": ["0보다 큰 인장 하중(N 또는 kN)"]}}
-        hs = max(1.0, min(dims["ly"], dims["lx"]) / 50.0)
-        req = femplate.tension_request(model, mat, P, far_size_mm=max(4.0 * hs, 5.0), hole_size_mm=hs * 1.5, transition_mm=0.3 * dims["ly"])
-        res = femplate.solve_plate(req)
     except femplate.FemError as e:
-        return {"reply": f"구멍 판 응력 해석을 하지 않았습니다: {e}", "card": {"ok": False, "reason": str(e), "reasons": getattr(e, "reasons", [str(e)])}}
-    card = femplate.evidence_card(res)
-    card["detail"]["input_basis"] = {"load_N": P, "load_source": "사용자 대화 입력", "load_direction_face_support": "제안 조건(x 방향 인장·edge.x1 하중·edge.x0 고정), 사용자 확정 아님", "confirmed_by_user": False}
-    card["conditions"] += " · 하중 값은 사용자 입력, 방향·적용 면·고정 면은 제안 조건(확인 필요)"
+        return {"reply": f"구멍 판 응력 해석을 하지 않았습니다: {e}", "card": {"ok": False, "reason": str(e), "reasons": getattr(e, "reasons", [str(e)])}, "state": keep}
+    e = _e_of(str(params.get("material", "steel")))
+    mat_data = {"name": f"{params.get('material')} 자료값", "E_MPa": float(e[0]), "nu": 0.3, "source": f"{e[1]}; ν=0.3은 대표값"} if e else None
+    force = a.get("force_n")
+    resolved = fc.resolve_conditions(
+        target={"shape_id": state.get("shape_id") or "plate", "cad_version": model.version, "refs": femplate.face_refs(model)}, user_text=text,
+        llm_input={"load": {"value": force, "unit": "N"}} if force is not None else None, saved=state.get("fem_saved"), pending=state.get("fem_pending"),
+        material_data=mat_data, mode=a.get("mode"), confirm=bool(a.get("confirm")), scale=a.get("scale"),
+        mesh_proposal={"element": "사면체", "order": 2, "far_size_mm": max(4.0 * max(1.0, dims["ly"] / 50.0), 5.0), "hole_size_mm": 1.5 * max(1.0, dims["ly"] / 50.0), "transition_mm": 0.3 * dims["ly"], "local_refinement": "구멍 벽 거리 기반 크기장"})
+    st = resolved["status"]
+    base_card = {"ok": False, "status": st, "condition_set": resolved, "needs": resolved["questions"], "proposed_conditions": {"confirmed_by_user": False, "conditions": resolved["proposal"]["conditions"]}}
+    listing = fc.describe(resolved)
+    if st in ("rejected", "reselect"):
+        why = resolved["rejections"] + [r["reason"] for r in resolved["reselect"]]
+        return {"reply": "구멍 판 응력 해석을 하지 않았습니다: " + "; ".join(why), "card": {**base_card, "reason": "; ".join(why), "reasons": why}, "state": keep}
+    if st in ("needs_input", "needs_mode_choice"):
+        notes = (" " + " ".join(resolved["notes"])) if resolved["notes"] else ""
+        reason = "하중 미입력" if "load_value" not in resolved["conditions"] else ("계산 방식 미선택" if st == "needs_mode_choice" else "확정되지 않은 조건")
+        reply = ("하중이 정해지지 않아 응력 해석을 시작하지 않았습니다. " if "load_value" not in resolved["conditions"] else "") + " ".join(resolved["questions"]) + notes + "\n제안 조건(edge.x1 하중·edge.x0 고정 포함, 사용자 확정 아님):\n" + listing
+        return {"reply": reply, "card": {**base_card, "reason": reason, "reasons": [reason]}, "state": {"fem_saved": fc.confirmed_record(resolved) if "load_value" in resolved["conditions"] else keep["fem_saved"], "fem_pending": resolved["proposal"]}}
+    out = fc.run_conditions(resolved, model)
+    res, card = out["result"], out["card"]
     hoop = femplate.hole_edge_hoop_stress(res)
+    P = float(resolved["conditions"]["load_value"]["value"])
     ref = femplate.hole_plate_reference(model, P)
-    cmp = (f" 기준식(Kt={ref['Kt_net']:.4g}) 값 {ref['sigma_max_ref_MPa']:.4g} MPa와 비교하면 {100 * (hoop['value_MPa'] - ref['sigma_max_ref_MPa']) / ref['sigma_max_ref_MPa']:+.1f}%(거친 격자 한 번의 결과라 격자 수렴 전 값이며 판정 기준이 아닙니다)." if ref.get("applicable") else " 기준식 적용 조건(구멍 하나·판 중앙·길이≥폭의 2배)이 맞지 않아 기준식과 비교하지 않았습니다.")
-    reply = (f"구멍 판 선형 탄성 FEM을 계산했습니다(형상 {res['cad_version']}, x 방향 인장 {P:g} N(사용자가 입력한 값), 한쪽 끝 고정 — 하중 방향·적용 면·고정 면은 제안 조건이며 사용자 확정이 아니니 맞는지 확인해 주세요, 재료 {res['material']['name']}). "
-             f"구멍 벽 θ=90° 후프 응력 {hoop['value_MPa']:.4g} MPa(복원 응력·거친 격자 {res['mesh']['tets']}개 사면체).{cmp} "
-             f"힘 평형 잔차 {res['equilibrium']['residual_rel']:.1e}. 정확도 검증(격자 수렴 3단계)은 이 응답에서 하지 않았고 실측 검증도 하지 않았습니다. 재료 값은 사용자 확정이 아닙니다.")
-    return {"reply": reply, "card": card}
+    cmp = (f" 기준식(Kt={ref['Kt_net']:.4g}, 보조 비교값·원문 미대조) {ref['sigma_max_ref_MPa']:.4g} MPa와 비교하면 {100 * (hoop['value_MPa'] - ref['sigma_max_ref_MPa']) / ref['sigma_max_ref_MPa']:+.1f}%(거친 격자 한 번의 결과라 격자 수렴 전 값이며 판정 기준이 아닙니다)." if ref.get("applicable") else " 기준식 적용 조건(구멍 하나·판 중앙·길이≥폭의 2배)이 맞지 않아 기준식과 비교하지 않았습니다.")
+    explor = res["calc_mode"] == "exploratory"
+    reply = (f"[{res['calc_mode_label']}] 구멍 판 선형 탄성 FEM을 계산했습니다(형상 {res['cad_version']}, x 방향 인장 {P:g} N, 재료 {res['material']['name']}). "
+             + ("다음은 사용자가 확정하지 않은 가정입니다: " + ", ".join(x["key"] for x in resolved["assumptions"]) + ". 이 결과는 탐색 계산이며 확정 조건 계산이 아닙니다. " if explor else "모든 조건이 확정되어 있습니다. ")
+             + f"구멍 벽 θ=90° 후프 응력 {hoop['value_MPa']:.4g} MPa(복원 응력·거친 격자 {res['mesh']['tets']}개 사면체).{cmp} 힘 평형 잔차 {res['equilibrium']['residual_rel']:.1e}. "
+             + "정확도 검증(격자 수렴 3단계)은 이 응답에서 하지 않았고 실측 검증도 하지 않았습니다.")
+    card["detail"]["input_basis"] = {"load_N": P, "load_source": resolved["conditions"]["load_value"]["source_label"], "confirmed_by_user": not explor}
+    return {"reply": reply, "card": card, "state": {"fem_saved": fc.confirmed_record(resolved), "fem_pending": None}}
 
 
 def _where(r: Mapping[str, Any]) -> str:
