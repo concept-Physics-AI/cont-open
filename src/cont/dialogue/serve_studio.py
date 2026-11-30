@@ -398,8 +398,8 @@ def make_handler(app: StudioApp, port: int):
 
 
 def ollama_unloader(provider: Any):
-    """Ollama가 들고 있는 LLM을 GPU에서 내리는 함수. 실제 호출은 cont.llm 어댑터 안에 있다(규칙 7). 주소를 모르면 None."""
-    from cont.llm.providers import ollama_unload_fn
+    """Ollama가 들고 있는 LLM을 GPU에서 내리는 함수. 실제 호출은 cont_models.llm 어댑터 안에 있다(규칙 7). 주소를 모르면 None."""
+    from cont_models.llm.providers import ollama_unload_fn
     return ollama_unload_fn(provider)
 
 
@@ -420,17 +420,17 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--llm", nargs="?", const="", default=None, metavar="공급자", help="대화에 쓸 LLM (이름을 비우면 기본 공급자)")
     ap.add_argument("--generator", default="fake", help="이미지 생성기 이름(기본 fake — 가짜 자리표시 그림이며 화면에도 그렇게 표시된다). 이미지를 끄려면 none")
     ap.add_argument("--sequential-gpu", action="store_true", help="이미지를 만들기 전에 LLM을 GPU에서 내리고, 만든 뒤 이미지 모델을 내린다(GPU 메모리가 둘을 함께 담지 못할 때)")
-    ap.add_argument("--style", default=None, metavar="스타일ID", help="이미지 요청마다 입힐 ConT 스타일(config/generation/styles.yaml). 비우면 스타일 없이 만든다")
+    ap.add_argument("--style", default=None, metavar="스타일ID", help="이미지 요청마다 입힐 ConT 스타일(config/models/generation/styles.yaml). 비우면 스타일 없이 만든다")
     ap.add_argument("--assets", default=os.environ.get("CONT_ASSETS_DIR") or None, help="이미지 자산 폴더(저장소 밖). registry.json이 있으면 FAB 물리 둘러보기에 쓴다. 기본: 환경 변수 CONT_ASSETS_DIR")
     ap.add_argument("--build", default="", help="화면에 표시할 배포 이름(없으면 환경 변수 CONT_BUILD_ID)")
     a = ap.parse_args(argv)
     provider = None
     if a.llm is not None:
-        from cont.llm import get_provider
+        from cont_models.llm import get_provider
         provider = get_provider(a.llm or None)
     gen = None
     if a.generator != "none":
-        from cont.generation import get_generator
+        from cont_models.generation import get_generator
         gen = get_generator(a.generator)
     before = after = None
     if a.sequential_gpu and gen is not None:

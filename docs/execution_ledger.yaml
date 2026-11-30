@@ -64,13 +64,13 @@ entries:
   - 111
   branches: []
   changed_paths:
-  - src/cont/llm/providers.py
-  - config/llm/providers.yaml
+  - src/cont_models/llm/providers.py
+  - config/models/llm/providers.yaml
   levels:
     code:
       state: partial
       evidence:
-      - src/cont/llm/providers.py
+      - src/cont_models/llm/providers.py
       note: 'Ollama의 commentary 도구 호출 읽기(PR #111). 가짜 생성기는 real=false로 기록'
     unit_test:
       state: partial
@@ -222,7 +222,7 @@ entries:
       state: partial
       evidence:
       - src/cont/objspec/image.py
-      - src/cont/generation/diffusers_gen.py
+      - src/cont_models/generation/diffusers_gen.py
       note: '명세 부품 목록으로 요청, 기록에 명세 version·모델·시드·해시(PR #102)'
     unit_test:
       state: partial
@@ -257,7 +257,7 @@ entries:
   - src/cont/dialogue/studio_structure.py
   - src/cont/dialogue/studio_chat.py
   - src/cont/view/result_viewer.py
-  - config/generation/styles.yaml
+  - config/models/generation/styles.yaml
   levels:
     code:
       state: partial
@@ -267,7 +267,7 @@ entries:
       - src/cont/structure/calc.py
       - src/cont/world/spec.py
       - src/cont/dialogue/studio_structure.py
-      - src/cont/generation/style.py
+      - src/cont_models/generation/style.py
       note: PR 130 브랜치 기준(미병합). 컵·관·보 구조 명세와 2D 단면 렌더러, 보 처짐 해석해, WorldSpec 최소 계약, 스타일 버전(cont-clean@2, cont-diagram@1), Studio 대화의 만들기·수정·계산·비교·검토 지점 저장·복원, 공통 확대 보기의 계산 결과 띠. 3D·4D 연결은 없다
     unit_test:
       state: partial
@@ -386,7 +386,7 @@ entries:
     code:
       state: partial
       evidence:
-      - src/cont/generation/base.py
+      - src/cont_models/generation/base.py
       note: 입력 계약(mode·references·mask·target·style)과 미지원 거절만 있다. 편집을 실행하는 코드·공급자는 없다(PR 129)
     unit_test:
       state: partial
@@ -899,7 +899,7 @@ parallel_tracks:
     - 'src/cont/structure/scene3d.py'
     - 'src/cont/structure/view3d.py'
     - 'src/cont/view/(새 어댑터)'
-    - 'src/cont/llm/(이미지 입력 설계)'
+    - 'src/cont_models/llm/(이미지 입력 설계)'
     depends_on:
     - '구조·계산 계약(구현됨)'
     - '시간 종류 규칙'

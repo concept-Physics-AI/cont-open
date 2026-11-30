@@ -43,7 +43,7 @@ class StyledPrompt:
 
 
 def load_styles(config_dir: Path | None = None) -> dict[str, Any]:
-    d = (config_dir or CONFIG_DIR) / "generation"
+    d = (config_dir or CONFIG_DIR) / "models" / "generation"
     merged: dict[str, Any] = {"default": None, "styles": {}}
     for f in (d / "styles.yaml", d / "styles.local.yaml"):
         if f.exists():
@@ -85,7 +85,7 @@ def compose_style(prompt: str, negative: str = "", style_id: str | None = None, 
     cfg = load_styles(config_dir)
     sid = style_id or cfg["default"]
     if not sid or sid not in cfg["styles"]:
-        raise StyleError(f"style '{sid}' not in config/generation/styles*.yaml (known: {sorted(cfg['styles'])})")
+        raise StyleError(f"style '{sid}' not in config/models/generation/styles*.yaml (known: {sorted(cfg['styles'])})")
     s, ver = _resolve(cfg, sid, version)
     if representation not in (s.get("representations") or ()):
         raise StyleError(f"style {sid} does not cover representation {representation}")

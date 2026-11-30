@@ -28,7 +28,7 @@
 
 | 역할 | 실제 함수·파일 | 입력 | 출력 | 호출하는 모델·엔진 | 미지원 | 실패 처리 | 코드 SHA | 실제 실행 SHA |
 |---|---|---|---|---|---|---|---|---|
-| LLM_CHAT | `cont.llm.get_provider / Provider.complete (src/cont/llm)`<br>`cont.dialogue.context.build_messages`<br>`cont.dialogue.studio_chat.StudioSession.say` | llm.Message(role, content: str)만 받는다. 이미지·파일 입력 없음 | llm.LLMResponse(text, provider, model, usage) | config/llm/providers.yaml의 공급자(기본 ollama_local) | 이미지 입력, 도구 호출 형식 강제, 장기 검색 문맥(현재는 분기 체인+ContextLimits) | 공급자 오류는 턴 실패로 기록하고 기존 결과를 보존(StudioSession). 시간초과·취소는 작업(job) 상태로 표시 | 762ef9a, 8f7fbf6 | 8f7fbf6 |
+| LLM_CHAT | `cont.llm.get_provider / Provider.complete (src/cont_models/llm)`<br>`cont.dialogue.context.build_messages`<br>`cont.dialogue.studio_chat.StudioSession.say` | llm.Message(role, content: str)만 받는다. 이미지·파일 입력 없음 | llm.LLMResponse(text, provider, model, usage) | config/models/llm/providers.yaml의 공급자(기본 ollama_local) | 이미지 입력, 도구 호출 형식 강제, 장기 검색 문맥(현재는 분기 체인+ContextLimits) | 공급자 오류는 턴 실패로 기록하고 기존 결과를 보존(StudioSession). 시간초과·취소는 작업(job) 상태로 표시 | 762ef9a, 8f7fbf6 | 8f7fbf6 |
 | LLM_PLAN | `cont.dialogue.plan.parse / validate / Executor.execute`<br>`cont.dialogue.plan_tools.fastening_tools`<br>`cont.dialogue.plan_store` | Plan(steps: Step(id, tool, args, after)) JSON, 허용 도구 Tool 표 | Run(steps별 StepState, 결과, 취소·시간초과) | 코드 검증 + LLM 제안(공급자는 LLM_CHAT과 공유) | Studio 이미지·장면·계산 도구, 오래된 선택 거절 정책의 Studio 적용 | 없는 도구·순환·미해결 의존은 실행 전에 거절(PlanError). 단계 실패 시 이후 단계 중단·기록 | 3353372 | 없음 |
 | VLM_INPUT | (없음) 제안: understand_asset()<br>`cont.signal.csvio — CSV 입력 파서만 있음(VLM 아님)` | (제안) 원본 파일 sha256, 페이지·영역, 요청 필드. 현재 계약 없음 | (제안) 값·단위·원본 위치·확정/불명 상태. 현재 계약 없음 | (제안) VLM + OCR + 파서. 현재 호출 없음 | 사진·도면·표 이해 전체 | (제안) 읽지 못한 값은 불명으로 두고 계산에 넘기지 않는다 | e5f1625 | 없음 |
 | IMAGE_CREATE | `cont.generation.get_generator / Generator.generate`<br>`cont.generation.base.ImageRequest·ImageRef·ImageMask·ensure_supported·request_record`<br>`cont.objspec.image.image_prompt / generate_image` | ImageRequest(prompt, width, height, seed, steps, negative_prompt, mode, references, mask, target, style) | ImageResult(png, model, weights, seed, real, params) + record()에 sha256 | diffusers SDXL(실제) / fake(시험용 가짜, real=False) | mode=reference·edit, mask(모든 공급자가 거절), 참조 기반 스타일, 계산 결과·구조 표현(렌더러 몫이라 거절) | 잘못된 요청은 GenerationError, 미지원 능력은 UnsupportedRequest(모델 적재 전), 취소는 GenerationCancelled | 8f7fbf6, 47c9a1b | 8f7fbf6, 4dae2cc, 59b3f24 |
@@ -52,7 +52,7 @@
 | understand_asset() | 없음 | — (LLM `Message`가 문자열만 받음) |
 | resolve_selection() | 부분 | `objspec.select.select/select_region`(본딩 ObjectSpec 부품만) |
 | retrieve_evidence() | 없음 | — |
-| compose_style() | 구현(텍스트 규칙 기반, 식별자 기록 포함) | `generation.style.compose_style/apply_style`, `config/generation/styles.yaml` |
+| compose_style() | 구현(텍스트 규칙 기반, 식별자 기록 포함) | `generation.style.compose_style/apply_style`, `config/models/generation/styles.yaml` |
 | generate_image() | 구현 | `generation.get_generator(...).generate(ImageRequest)` |
 | edit_image() | 계약만(실행 없음) | `ImageRequest(mode='edit')` + `ensure_supported` 거절 |
 | build_chart() | 부분 | `fab.signal_views`·`view`의 SVG 그래프(검증된 값만) |

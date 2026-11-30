@@ -1,7 +1,7 @@
 """체결 화면과 대화로 바꾸기를 내 PC에서 띄우는 작은 서버 (표준 라이브러리만 사용, 127.0.0.1에서만 받는다).
 
 기본 예제로:        python -m cont.dialogue.serve_fastening
-LLM으로 말 읽기:    python -m cont.dialogue.serve_fastening --llm            (config/llm의 기본 공급자)
+LLM으로 말 읽기:    python -m cont.dialogue.serve_fastening --llm            (config/models/llm의 기본 공급자)
 """
 from __future__ import annotations
 
@@ -221,7 +221,7 @@ def main(argv: list[str] | None = None) -> None:
     a = ap.parse_args(argv)
     provider = None
     if a.llm is not None:
-        from cont.llm import get_provider
+        from cont_models.llm import get_provider
         provider = get_provider(a.llm or None)
     session = Session(*example(), provider=provider)
     if a.out:

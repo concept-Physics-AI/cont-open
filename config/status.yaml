@@ -29,7 +29,7 @@ items:
     계획 생성은 확인하지 못함
   evidence:
   - src/cont/dialogue
-  - src/cont/llm
+  - src/cont_models/llm
 - key: c2_knowledge
   name: C2 물리 지식
   status: 있음
@@ -94,7 +94,7 @@ items:
   status: 뼈대
   scope: LLM 어댑터와 제한된 최근 이력 전달. 실제 공급자 10턴 반복과 프로젝트별 사용자 격리는 미확인
   evidence:
-  - src/cont/llm
+  - src/cont_models/llm
   - src/cont/dialogue/context.py
 - key: generative_plan
   name: 핵심 2 작업 계획과 순차 실행
@@ -110,7 +110,7 @@ items:
     두 번째 호출 9.7초, 최대 VRAM 11.26GB, 같은 시드 같은 결과; docs/generation.md). 기본 용도 연결은 fake, FLUX·Qwen은 아직 없음. 설명 이미지는
     명세에서 요청을 만들 수 있으나 그림 픽셀 검수는 없음 본딩 층별 3D·단계 4D가 있으며 대화-생성-화면-프로젝트 전체 통합 인수는 미완료
   evidence:
-  - src/cont/generation
+  - src/cont_models/generation
   - src/cont/view
   - src/cont/shape
   - docs/generation.md

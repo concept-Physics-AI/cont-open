@@ -9,8 +9,8 @@ import pytest
 
 from cont.dialogue.scene_chat import SceneSession
 from cont.dialogue.serve_scene import make_server, open_or_new
-from cont.generation import get_generator
-from cont.llm import LLMResponse
+from cont_models.generation import get_generator
+from cont_models.llm import LLMResponse
 from cont.objspec import ViewState, hybrid_bonding_stack
 from cont.service.project import open_project
 
