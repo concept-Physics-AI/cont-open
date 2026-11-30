@@ -52,6 +52,7 @@ h2 #sessid{position:static;display:inline-block;margin:0 6px 0 4px;pointer-event
 .resbar{font-size:12px;background:#eef3f8;border:1px solid var(--line);border-radius:8px;padding:4px 8px;margin-bottom:6px}.resbar button{font-size:12px;padding:1px 8px}.small{font-size:11px}.lim.ok{border-left-color:var(--line);color:var(--sub)}
 .side .chat{min-height:0}.detail{display:flex;flex-direction:column;gap:10px;min-width:0}@media(min-width:1001px) and (min-height:620px){body{height:100vh;display:flex;flex-direction:column;overflow:hidden}.main{flex:1 1 auto;min-height:0;width:100%;overflow:hidden;align-items:stretch}.col:not(.side){overflow:auto;min-height:0}.side{display:flex;flex-direction:column;gap:10px;min-height:0;overflow:hidden;align-self:stretch}.side .chat{flex:11 1 0;min-height:220px;overflow:hidden}.msgs{flex:1 1 0;min-height:60px;max-height:none;overflow:auto}.detail{flex:9 1 0;min-height:0;overflow:auto;padding-right:2px}}@media(max-width:1000px),(max-height:619px){.msgs{max-height:34vh}}
 @media(max-width:1000px){.main{grid-template-columns:1fr}.graphs{grid-template-columns:1fr}#vp.two{grid-template-columns:1fr}}
+#sessid:empty,#engmode:empty,.pill:empty{display:none}#newmsg{align-self:flex-end;font-size:12px;padding:2px 10px;border-color:var(--teal);color:var(--teal)}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
 """
 
@@ -77,7 +78,7 @@ HTML = """<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name=
  <section class="card chat" aria-label="ConT와 탐구하기"><h2>ConT와 탐구하기 <span id="sessid" class="chip" title="이 대화·형상·보기 상태는 자동 저장되며 주소의 ?session= 으로 복원됩니다"></span><span id="engmode" class="pill"></span></h2><div id="jobbar" class="jobbar" role="status" aria-live="polite" hidden></div>
   <div id="savebar" class="selbar" role="status" aria-live="polite" hidden></div>
   <div id="selbar" class="selbar" aria-live="polite"></div>
-  <div id="msgs" class="msgs" role="log" aria-live="polite"></div>
+  <div id="msgs" class="msgs" role="log" aria-live="polite" tabindex="0" aria-label="대화 기록"></div><button id="newmsg" type="button" hidden>새 응답 보기 ↓</button>
   <div id="sugg" class="sugg"></div>
   <form id="chatform" class="chatform"><div class="inwrap"><div id="intarget" class="intarget" aria-live="polite"></div><textarea id="chatin" rows="2" maxlength="500" autocomplete="off" placeholder="예: 이 하중을 반으로 줄여줘" aria-label="ConT에게 말하기"></textarea><div class="note small" id="inhelp">Enter 전송 · Shift+Enter 줄바꿈</div></div><button id="chatsend" type="submit">보내기</button></form>
  </section>

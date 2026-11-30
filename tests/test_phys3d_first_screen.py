@@ -214,7 +214,7 @@ def test_internal_ids_and_repeated_selection_text_are_not_shown(page):
 def test_after_change_suggestions_and_ratio_phrase(page):
     _say(page, "가운데에 2000N을 걸어줘")
     texts = page.eval_on_selector_all("#sugg button", "e=>e.map(x=>x.textContent)")
-    assert texts[0] == "이전과 비교해줘" and any("반으로" in t for t in texts) and any("이유" in t for t in texts) and len(texts) == 3
+    assert texts[0] == "이전과 비교해줘" and any("반으로" in t for t in texts) and any("영향" in t for t in texts) and len(texts) == 3
     msg = page.inner_text("#msgs")
     assert "이전의 2배, 100% 증가" in msg and "이전 대비 200%" not in msg
 

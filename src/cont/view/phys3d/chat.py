@@ -122,7 +122,7 @@ def rules_parse(text: str, state: Mapping[str, Any]) -> list[dict[str, Any]]:
     lk, dm, lt = look.find(look.LOOKS, t), look.find(look.DISPLAYS, t), look.find(look.LIGHTS, t)
     if (lk or dm or lt) and re.search(r"보여|보이|바꿔|해줘|보기|로 |으로 |조명|외형|질감", t) and not re.search(r"\d\s*(mm|cm|N|kN|MPa|GPa|°C|도)\b", t):
         return [{"op": "look", **({"appearance": lk} if lk else {}), **({"display": dm} if dm else {}), **({"lighting": lt} if lt else {})}]
-    if re.search(r"(바뀐|변경|달라진|줄인|늘린).{0,8}(이유|원인|결과)|결과.{0,3}변화|변화.{0,6}설명", t):
+    if re.search(r"(바뀐|변경|달라진|줄인|늘린).{0,8}(이유|원인|결과)|결과.{0,3}변화|변화.{0,6}설명|변화.{0,12}영향", t):
         return [{"op": "ask", "topic": "change"}]
     if re.search(r"STEP|스텝|step", t) and re.search(r"저장|내보|만들|파일|뽑", t):
         return [{"op": "export_step"}]

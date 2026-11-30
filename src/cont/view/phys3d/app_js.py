@@ -63,7 +63,8 @@ function buildPlate(dat){const g=(dat||S.data).geometry.size_mm,m=new window.Phy
 function bboxOf(m){const b=[1e9,1e9,1e9,-1e9,-1e9,-1e9];for(let i=0;i<m.pos.length;i+=3)for(let k=0;k<3;k++){b[k]=Math.min(b[k],m.pos[i+k]);b[3+k]=Math.max(b[3+k],m.pos[i+k])}return b}
 // ---------- 필드 텍스처·범례 ----------
 function u8(vals,lo,hi){const o=new Uint8Array(vals.length),r=(hi-lo)||1;for(let i=0;i<vals.length;i++)o[i]=Math.max(0,Math.min(255,Math.round((vals[i]-lo)/r*255)));return o}
-function legendRange(){if(S.kind==='beam')return{lo:0,hi:sharedMax(),unit:'mm',name:'처짐 크기 |변위|',ramp:'viridis',note:(S.prev?'현재·이전 결과 공통 범위':'현재 결과 범위')+' · 실제 계산 변위'};
+function loadN(d){const p=d&&d.geometry&&d.geometry.parts?d.geometry.parts.find(q=>q&&q.kind==='load'):null;return p?p.magnitude_N:null}
+function legendRange(){if(S.kind==='beam')return{lo:0,hi:sharedMax(),unit:'mm',name:'처짐 크기 |변위|',ramp:'viridis',note:(S.prev?'현재 '+fmt(loadN(S.data),6)+' N · 비교 '+fmt(loadN(S.prev),6)+' N · 공통 범위(자동으로 줄이지 않음)':'현재 결과 범위')+' · 실제 계산 변위'};
  const a=S.data.results.temperature;let lo=a.min,hi=a.max;if(S.dataB&&S.tab==='compare'){lo=Math.min(lo,S.dataB.results.temperature.min);hi=Math.max(hi,S.dataB.results.temperature.max)}
  return{lo,hi,unit:'°C',name:'온도',ramp:'inferno',note:(S.dataB&&S.tab==='compare'?'A·B 공통 범위':'전체 시간 범위(재생 중 고정)')+' · 계산 프레임 값'}}
 function applyField(v,data,frame){const R=legendRange();v.setRamp(R.ramp);
@@ -158,10 +159,12 @@ function fillAxis(){const a=S.kind==='beam'?['길이 방향 (x)','높이 방향 
 const CH={hist:[],msgs:0,pending:null,seq:0,src:{beam:{},heat:{}},holes:[],prev:[],features:[],prevF:[],log:[],sid:null,rev:null,stale:false,fem:{saved:null,pending:null,results:[]},femCls:[],femCard:{},femHide:{},cmp:false};
 S.cadMesh=null;
 const SUGG={beam:['양 끝을 받치고 가운데에 1000N을 걸어줘','어디가 가장 많이 휘나요?','높이를 늘리면 얼마나 좋아지나요?'],heat:['가장자리를 20도로 유지해줘','왜 가운데가 늦게 식나요?','알루미늄과 비교해줘']};
-function suggFor(){const r=selRef();if(S.kind==='beam'&&S.prev)return['이전과 비교해줘',(r&&r.type==='load'?'이 하중을':'하중을')+' 반으로 줄여줘','하중이 바뀐 이유와 결과 변화를 설명해줘'];if(S.kind==='beam'){if(r&&r.type==='load')return['이 하중을 반으로 줄여줘','어디가 가장 많이 휘나요?','내부를 잘라서 보여줘'];if(r&&r.type==='body')return['높이를 늘리면 얼마나 좋아지나요?','어디가 가장 많이 휘나요?','내부를 잘라서 보여줘'];if(r&&r.type==='support')return['가운데에 1000N을 걸어줘','어디가 가장 많이 휘나요?','높이를 늘리면 얼마나 좋아지나요?']}
+function suggFor(){const r=selRef();if(S.kind==='beam'&&S.prev)return['이전과 비교해줘',(r&&r.type==='load'?'이 하중을':'하중을')+' 반으로 줄여줘','하중 변화가 처짐에 미친 영향을 설명해줘'];if(S.kind==='beam'){if(r&&r.type==='load')return['이 하중을 반으로 줄여줘','어디가 가장 많이 휘나요?','내부를 잘라서 보여줘'];if(r&&r.type==='body')return['높이를 늘리면 얼마나 좋아지나요?','어디가 가장 많이 휘나요?','내부를 잘라서 보여줘'];if(r&&r.type==='support')return['가운데에 1000N을 걸어줘','어디가 가장 많이 휘나요?','높이를 늘리면 얼마나 좋아지나요?']}
  else{if(r&&r.type==='hole')return['이 구멍 지름을 12mm로 바꿔줘','이전 형상과 비교해줘','왜 가운데가 늦게 식나요?'];if(r&&r.type==='edge')return['가장자리를 20도로 유지해줘','왜 가운데가 늦게 식나요?','알루미늄과 비교해줘'];if(CH.holes.length)return['이전 형상과 비교해줘','왜 가운데가 늦게 식나요?','알루미늄과 비교해줘']}
  return SUGG[S.kind]}
-function addMsg(cls,text,small,nolog){if(!nolog&&text){CH.log.push({cls,text,small:small||''});if(CH.log.length>200)CH.log.shift()}const d=document.createElement('div');d.className='m '+cls;d.textContent=text;if(small){const sm=document.createElement('small');sm.textContent=small;d.appendChild(sm)}$('msgs').appendChild(d);$('msgs').scrollTop=1e9;return d}
+const MSG={follow:true};   // 대화 읽기 위치: 사용자가 위로 올려 읽는 중이면 새 응답이 위치를 옮기지 않는다
+function stickMsgs(){const m=$('msgs');m.scrollTop=1e9;MSG.follow=true;const n=$('newmsg');if(n)n.hidden=true}
+function addMsg(cls,text,small,nolog){if(!nolog&&text){CH.log.push({cls,text,small:small||''});if(CH.log.length>200)CH.log.shift()}const d=document.createElement('div');d.className='m '+cls;d.textContent=text;if(small){const sm=document.createElement('small');sm.textContent=small;d.appendChild(sm)}$('msgs').appendChild(d);if(MSG.follow||cls==='u')stickMsgs();else $('newmsg').hidden=false;return d}
 function paintSugg(){$('sugg').innerHTML='';for(const t of suggFor().slice(0,3)){const b=document.createElement('button');b.type='button';b.textContent=t;b.onclick=()=>send(t);$('sugg').appendChild(b)}}
 function selRef(){if(S.sel<0||!S.data)return S.kind==='heat'&&S.probe?{type:'point',label:'선택한 위치'}:null;
  if(S.kind==='beam'){const p=S.data.geometry.parts[S.sel];if(!p)return null;const ty=p.kind==='load'?'load':p.kind==='support'?'support':'body';return{type:ty,id:p.id||'',label:partName(p)}}
@@ -239,7 +242,7 @@ async function restoreSession(id){SV.gen++;CH.stash=null;try{history.replaceStat
  const an=st.analytic;if(an)addMsg('a','저장된 결과(저장 시점): '+anText(an)+'. 아래 화면은 이 값을 입력 조건으로 다시 계산한 것이며 저장된 값과 비교해 알려 드립니다.');
  for(const k of ['beam','heat'])if(st.params&&st.params[k])P[k]=Object.assign(P[k]||{},st.params[k]);
  const sb=savedBeam(st);await setKind(st.kind,sb?{data:sb.payload,at:sb.computed_at}:undefined);CH.src=st.sources||CH.src;CH.holes=st.holes||[];CH.features=st.features||[];CH.prev=st.prev_holes||[];CH.prevF=st.prev_features||[];CH.pending=st.pending||null;CH.hist=st.history||[];if(st.kind==='heat'&&(CH.holes.length||CH.features.length))await loadCad();const savedShown=await restoreSaved(st);restoreSel(st);
- if(st.view&&st.view.look)applyLookSet(st.view.look);if(st.view&&st.view.tab)setTab(st.view.tab);if(st.view&&st.view.cam&&V1){Object.assign(V1.cam,st.view.cam);V1.dirty=true}
+ if(st.view&&st.view.look)applyLookSet(st.view.look);if(st.view&&st.view.tab)setTab(st.view.tab);if(st.view&&st.view.cam&&V1){const cm=st.view.cam,ap=()=>{Object.assign(V1.cam,cm);if(V2)V2.cam=Object.assign({},V1.cam);V1.dirty=true};ap();requestAnimationFrame(()=>requestAnimationFrame(ap))}   // setTab의 맞춤(fit)이 저장된 카메라를 덮어쓰지 않게 그 뒤에 한 번 더 적용
  for(const m of rc.messages||[])addMsg('a',m);
  let cmpTxt='';if(an){const now=analyticNow();if(now&&now.kind===an.kind){const diff=Object.keys(an.values||{}).filter(k=>Math.abs((now.values[k]||0)-an.values[k])>1e-9*Math.max(1,Math.abs(an.values[k])));cmpTxt=diff.length?' 해석식 화면을 다시 계산한 값이 저장 때와 다릅니다('+diff.join(', ')+': '+diff.map(k=>fmt(an.values[k],6)+' → '+fmt(now.values[k],6)).join(', ')+'). 다시 계산한 값을 과거 저장 결과로 보지 마세요.':' 해석식 화면을 다시 계산한 값은 저장 때 값과 같습니다.'}}
  const nf=(CH.femCls||[]).length,sel=selRef(),kn=st.kind==='beam'?'보':st.kind==='heat'?'판':'형상';
@@ -313,12 +316,12 @@ async function applyChat(j){addMsg(j.ok?'a':'e',j.reply,(j.engine.label||'')+(j.
  if(u.b_material){S.B.material=u.b_material;$('bmat').value=u.b_material}
  if(u.view){if(S.kind==='heat'&&u.view==='compare'&&!S.dataB){setTab('compare');await loadB()}else setTab(u.view)}
  if((u.asks||[]).length){S.marker=true;rebuild(true);if(S.kind==='beam'&&S.data.results.deflection)S.probe=S.data.results.deflection.max_at_x_mm;paintGraphs()}
- $('msgs').scrollTop=1e9;saveSession()}
+ if(MSG.follow)stickMsgs();saveSession()}
 function updateLoadTag(){const e=$('loadtag');if(!e)return;const lp=S.kind==='beam'&&S.data&&V1&&V1.ok?S.data.geometry.parts.find(q=>q&&q.kind==='load'):null;if(!lp){e.hidden=true;return}
  const m=V1.vp(),x=lp.at_mm,y=75+8+(S.loadDy||0),z=0,cx=m[0]*x+m[4]*y+m[8]*z+m[12],cy=m[1]*x+m[5]*y+m[9]*z+m[13],cw=m[3]*x+m[7]*y+m[11]*z+m[15];if(!(cw>0)){e.hidden=true;return}
  const W=V1.cv.clientWidth,H=V1.cv.clientHeight;e.hidden=false;e.textContent='↓ '+fmt(lp.magnitude_N,6)+' N';e.style.left=Math.round((cx/cw+1)/2*W)+'px';e.style.top=Math.round((1-cy/cw)/2*H)+'px'}
 function tagLoop(){try{updateLoadTag()}catch(e){}requestAnimationFrame(tagLoop)}
-function boot(){window.MATS=JSON.parse($('mats').textContent);V1=new window.PhysViewer($('cv'),{onPick,onHover,measure:true});initLookUi();window.__phys={restoreSession,sharedMax,commitConditions,S,get V1(){return V1},get V2(){return V2},solveMs:()=>lastSolveMs,VIEWSET,applyLookSet,CH,JOB,loadCad,setKind,cancelJob,saveSession,paintFem,femRecompute,RUN,SV,contract};
+function boot(){window.MATS=JSON.parse($('mats').textContent);{const m=$('msgs');m.addEventListener('scroll',()=>{MSG.follow=m.scrollHeight-m.scrollTop-m.clientHeight<48;if(MSG.follow)$('newmsg').hidden=true});$('newmsg').onclick=stickMsgs}V1=new window.PhysViewer($('cv'),{onPick,onHover,measure:true});initLookUi();window.__phys={restoreSession,sharedMax,commitConditions,S,get V1(){return V1},get V2(){return V2},solveMs:()=>lastSolveMs,VIEWSET,applyLookSet,CH,JOB,loadCad,setKind,cancelJob,saveSession,paintFem,femRecompute,RUN,SV,contract};
  if(!V1.ok){$('nogl').hidden=false;return}tagLoop();$('glinfo').textContent=V1.glInfo();
  for(const b of document.querySelectorAll('#cases button'))b.onclick=()=>setKind(b.dataset.kind);
  addEventListener('keydown',ev=>{if(ev.key==='Escape'&&S.sel>=0&&S.data)clearSel()});$('camSel').onchange=()=>V1.preset($('camSel').value);
