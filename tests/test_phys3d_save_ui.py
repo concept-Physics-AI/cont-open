@@ -15,8 +15,19 @@ sync_api = pytest.importorskip("playwright.sync_api")
 _REQUIRED = os.environ.get("CONT_REQUIRE_GMSH") == "1"
 pytestmark = [] if _REQUIRED else pytest.mark.skipif(not (fp.available() and cadgmsh.available()), reason="gmsh/scikit-fem 없음")
 
-HOLE = {"d": 20.0, "x": 100.0, "y": 50.0}
+HOLE = {"d": 20, "x": 100, "y": 50}          # 화면(JSON)이 보내는 표기와 같게 정수
 HEAT = {"kind": "heat", "params": {"lx": 200, "ly": 100, "thickness": 4, "t_init": 200, "t_edge": 20, "duration": 60, "nx": 31, "material": "steel"}, "holes": [HOLE]}
+
+
+@pytest.fixture(autouse=True)
+def _keep_sigpipe_ignored():
+    """Gmsh 초기화가 SIGPIPE를 기본 동작으로 되돌려, 이후 브라우저·하위 프로세스 파이프가 닫히면 시험 프로세스가 조용히 죽는다(종료 코드 141). 시험마다 무시로 되돌린다."""
+    import signal
+    if hasattr(signal, "SIGPIPE"):
+        signal.signal(signal.SIGPIPE, signal.SIG_IGN)
+    yield
+    if hasattr(signal, "SIGPIPE"):
+        signal.signal(signal.SIGPIPE, signal.SIG_IGN)
 
 
 @pytest.fixture()
@@ -165,13 +176,16 @@ def test_condition_change_in_chat_marks_previous_result_and_survives_reload(brow
     pg = _open(browser, base + "/")
     pg.click("#cases button[data-kind='heat']")
     pg.wait_for_function("window.__phys.S.kind === 'heat'")
-    pg.evaluate("window.__phys.CH.holes = [{d: 20, x: 100, y: 50}]; window.__phys.P && 0")
-    pg.evaluate("window.__phys.P = window.__phys.P")
+    pg.evaluate("window.__phys.CH.holes = [{d: 20, x: 50, y: 30}]")        # 화면 기본 판(100×60) 안쪽
     for text in ("구멍 판 응력 해석해줘 8000 N 제안 조건으로 탐색 계산", "구멍 판 응력 해석해줘 4000 N 제안 조건으로 탐색 계산"):
+        pg.wait_for_function("!document.getElementById('chatsend').disabled", timeout=120000)
         n = pg.locator(".femitem").count()
         pg.fill("#chatin", text)
         pg.press("#chatin", "Enter")
-        pg.wait_for_function(f"document.querySelectorAll('.femitem').length === {n + 1}", timeout=120000)
+        try:
+            pg.wait_for_function(f"document.querySelectorAll('.femitem').length === {n + 1}", timeout=120000)
+        except Exception:
+            pytest.fail("FEM 결과가 나타나지 않았다: " + pg.inner_text("#msgs")[-600:] + " errs=" + str(pg.errs) + " cls=" + pg.evaluate("JSON.stringify([window.__phys.CH.femCls.length, window.__phys.CH.fem.results.length, !!document.getElementById('femres')])"))
     rels = [pg.locator(".femitem").nth(i).get_attribute("data-rel") for i in range(2)]
     assert rels == ["current", "prev_conditions"]
     assert "이전 조건의 결과입니다" in pg.locator(".femitem").nth(1).inner_text()
