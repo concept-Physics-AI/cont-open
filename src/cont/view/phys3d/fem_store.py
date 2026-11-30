@@ -145,15 +145,30 @@ def classify(pointers: list[Mapping[str, Any]], current_version: str | None, cur
     return out
 
 
+def canon(o: Any) -> Any:
+    """형상 입력의 숫자 표기를 화면(JSON)과 같게 맞춘다: 정수값 실수(20.0)는 20으로. 같은 형상이 표기 차이로 다른 버전 해시가 되지 않게 한다."""
+    if isinstance(o, float) and o.is_integer():
+        return int(o)
+    if isinstance(o, dict):
+        return {k: canon(v) for k, v in o.items()}
+    if isinstance(o, (list, tuple)):
+        return [canon(v) for v in o]
+    return o
+
+
+def plate_model(params: Mapping[str, Any], holes: list[Mapping[str, Any]], feats: list[Mapping[str, Any]]) -> cad.CadModel:
+    dims = canon({"lx": float(params["lx"]), "ly": float(params["ly"]), "thickness": float(params["thickness"])})
+    return cad.CadModel("plate", dims, canon([dict(h) for h in holes or []]), [], None, canon([dict(f) for f in feats or []]))
+
+
 def current_version(kind: str, params: Mapping[str, Any], holes: list[Mapping[str, Any]], feats: list[Mapping[str, Any]]) -> str | None:
     """화면 상태에서 현재 형상 버전(치수·구멍·형상 연산 해시, CAD 엔진 없이). 판이 아니면 None."""
     if kind != "heat":
         return None
     try:
-        dims = {"lx": float(params["lx"]), "ly": float(params["ly"]), "thickness": float(params["thickness"])}
+        return plate_model(params, holes, feats).version
     except (KeyError, TypeError, ValueError):
         return None
-    return cad.CadModel("plate", dims, [dict(h) for h in holes or []], [], None, [dict(f) for f in feats or []]).version
 
 
 def recompute(ptr: Mapping[str, Any], kind: str, params: Mapping[str, Any], holes: list[Mapping[str, Any]], feats: list[Mapping[str, Any]]) -> dict[str, Any]:
@@ -164,7 +179,6 @@ def recompute(ptr: Mapping[str, Any], kind: str, params: Mapping[str, Any], hole
     cset = ptr.get("condition_set")
     if not cset or _sha(_canon(cset).encode()) != ptr.get("cond_sha"):
         raise ValueError("저장된 조건 묶음이 없거나 저장 때와 달라 다시 계산하지 않았습니다")
-    dims = {"lx": float(params["lx"]), "ly": float(params["ly"]), "thickness": float(params["thickness"])}
-    model = cad.CadModel("plate", dims, [dict(h) for h in holes or []], [], None, [dict(f) for f in feats or []])
+    model = plate_model(params, holes, feats)
     out = fc.run_conditions(cset, model)
     return store(out, produced="recomputed", recomputed_from=ptr.get("run_id"))

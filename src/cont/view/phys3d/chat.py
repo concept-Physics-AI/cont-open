@@ -882,8 +882,9 @@ def _fem_hole_plate(params: Mapping[str, Any], sources: Mapping[str, str], holes
     """구멍 판 FEM 조건 묶음 서비스(fem_conditions)를 거쳐 푼다. 조건 검증·출처·계산 방식 선택은 서비스가 하며 여기서는 말로 옮기기만 한다.
     하중이 없으면 묻고, 방식을 고르지 않으면 선택을 묻고, 탐색 계산이면 카드에 가정이 남는다. fem_state(saved/pending)는 클라이언트가 저장한다."""
     from cont.view.phys3d import fem_conditions as fc, femplate
+    from cont.view.phys3d import fem_store
     dims = {"lx": float(params["lx"]), "ly": float(params["ly"]), "thickness": float(params["thickness"])}
-    model = cad.CadModel("plate", dims, [dict(h) for h in holes], [], None, [dict(f) for f in feats])    # 버전은 치수·구멍 해시라 CAD 엔진 없이 구한다
+    model = fem_store.plate_model(params, holes, feats)    # 버전은 치수·구멍 해시라 CAD 엔진 없이 구한다(숫자 표기는 화면 JSON과 같게 맞춘다)
     keep = {"fem_saved": state.get("fem_saved"), "fem_pending": state.get("fem_pending"), "fem_results": list(state.get("fem_results") or [])}
     try:
         femplate.check_scope(model)
