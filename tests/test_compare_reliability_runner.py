@@ -73,7 +73,7 @@ def test_each_trial_gets_its_own_nested_state():
 
 
 def test_cli_records_trials_and_preserves_existing_output(tmp_path, monkeypatch):
-    from cont import llm
+    from cont_models import llm
     monkeypatch.setattr(llm, "get_provider", lambda name: Scripted(*([RAW] * 20)))
     target = tmp_path / "new-run"
     args = ["--llm", "test-provider", "--repeats", "1", "--out", str(target)]
@@ -90,7 +90,7 @@ def test_cli_records_trials_and_preserves_existing_output(tmp_path, monkeypatch)
 
 
 def test_cli_rejects_zero_repeats_and_echo_before_creating_output(tmp_path, monkeypatch):
-    from cont import llm
+    from cont_models import llm
     monkeypatch.setattr(llm, "get_provider", lambda name: SimpleNamespace(name="echo"))
     target = tmp_path / "never-created"
     for provider, repeats in [("echo", "1"), ("test-provider", "0")]:

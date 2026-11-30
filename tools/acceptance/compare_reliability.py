@@ -1,6 +1,6 @@
 """이전 형상 비교(기존 CAD 인수 시나리오 7단계)의 실제 모델 반복 측정.
 
-여러 표현 × 반복 횟수로 chat.handle을 실제 공급자(cont.llm 어댑터)로 호출하고 첫 시도 성공·재시도·확인 질문 전환·실패를 센다.
+여러 표현 × 반복 횟수로 chat.handle을 실제 공급자(cont_models.llm 어댑터)로 호출하고 첫 시도 성공·재시도·확인 질문 전환·실패를 센다.
 - 모든 호출을 JSONL로 남긴다(문장·호출 로그의 원문 발췌·파싱 명령·지연·실행 결과). 실패한 문장을 지우지 않는다.
 - 평가 문장은 '조정 문장'(수정에 쓴 표현)과 '보류 문장'(수정에 쓰지 않은 표현)으로 나누어 따로 센다.
 - 무거운 작업이므로 tools/acceptance/heavy_lock.py run 으로 감싸 실행한다. 이 도구는 서버를 띄우지 않고 응답 처리 함수를 직접 호출한다
@@ -86,7 +86,7 @@ def main(argv: list[str] | None = None) -> int:
     a = ap.parse_args(argv)
     if a.repeats < 1:
         ap.error("--repeats는 1 이상이어야 합니다")
-    from cont.llm import get_provider
+    from cont_models.llm import get_provider
     from cont.view.phys3d import chat
     prov = get_provider(a.llm)
     if getattr(prov, "name", "") == "echo":
