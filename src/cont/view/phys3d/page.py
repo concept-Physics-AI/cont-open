@@ -16,7 +16,7 @@ button,select,input{font:inherit;color:inherit}button{background:#fff;border:1px
 button:hover{border-color:var(--teal)}button[aria-pressed=true]{background:var(--ink);color:#fff;border-color:var(--ink)}button:focus-visible,input:focus-visible,select:focus-visible,canvas:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
 .main{display:grid;grid-template-columns:minmax(0,1fr) clamp(340px,30%,460px);gap:14px;padding:14px 18px;max-width:1800px;margin:0 auto}
 .col{min-width:0;display:flex;flex-direction:column;gap:10px}.bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.bar .sp{flex:1}
-#vp{position:relative;display:grid;grid-template-columns:1fr;gap:8px;height:clamp(460px,66vh,820px)}#vp.two{grid-template-columns:1fr 1fr}
+#vp{position:relative;display:grid;grid-template-columns:1fr;gap:8px;height:clamp(460px,66vh,820px);min-height:0}#vp.two{grid-template-columns:1fr 1fr}
 .cvw{position:relative;min-width:0;border-radius:12px;overflow:hidden;border:1px solid var(--line);background:#edf1f5}canvas{width:100%;height:100%;display:block;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}
 .jobbar{display:flex;gap:8px;align-items:center;font-size:12px;padding:4px 8px;margin:4px 0;border:1px solid var(--line);border-radius:8px;background:#f6f8fb}.jobbar[data-state=failed]{border-color:#c0392b;color:#8e2418}.jobbar[data-state=canceled]{border-color:#c98a00}.jobbar button{font-size:12px;padding:1px 8px}
 .chip{position:absolute;left:12px;top:10px;background:rgba(255,255,255,.88);border:1px solid var(--line);border-radius:8px;padding:3px 10px;font-size:12px;color:var(--sub);pointer-events:none}

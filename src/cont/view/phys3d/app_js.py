@@ -150,8 +150,8 @@ function bPriorNow(){const c=S.dataBCond||{},h=Object.assign({},P.heat||{},{mate
 function paintBPrior(){const e=$('bprior');if(!e)return;const b=S.bPrior;if(!b||!b.diff||!b.diff.length||!S.dataB){e.hidden=true;e.textContent='';return}e.hidden=false;e.textContent='B는 이전 조건의 결과입니다(다른 입력: '+b.diff.join(', ')+'). 새 조건으로는 계산되지 않았습니다.'}
 async function recalc(){const k0=S.kind,pc=Object.assign({},P[k0]),ex='recalc-'+Date.now().toString(36);window.__execId=ex;const pbd=k0==='heat'&&S.dataB&&S.dataB.result_ref?S.dataB:null;try{const nd=await solve(k0,P[k0]);if(k0!==S.kind)return;applyData(nd,pc);
  if(S.bLoad){const bl=S.bLoad;S.bLoad=null;const ok=await bl;if(k0!==S.kind)return;
-  if(!ok&&!S.dataB&&pbd){S.dataB=pbd;S.bPrior=bPriorNow();rebuild(true);paintBPrior();S.compareNote='비교 대상(B)을 새 조건으로 계산하지 못했습니다. 화면과 저장본의 B는 이전 조건으로 계산한 결과입니다(원래 조건·결과 ID 그대로).';setStatus(S.compareNote,'err')}}
- saveSession()}catch(e){if(!e.stale){setStatus(e.message,'err');if(CH.sid&&!CH.stale){SV.dirty=true;saveState('저장되지 않음 · 계산에 실패해 새 입력은 이 창에만 있습니다(마지막 저장본은 그대로)','failed')}}}finally{if(window.__execId===ex)window.__execId=null}}
+  if(!ok&&!S.dataB&&pbd){S.dataB=pbd;S.bPrior=bPriorNow();rebuild(true);paintBPrior();S.compareNote='비교 대상(B) 재계산에 실패했습니다. 화면과 저장본의 B는 마지막으로 성공한 결과입니다(원래 조건·결과 ID 그대로).'+(S.bPrior?' 새 입력 조건으로 계산한 결과가 아닙니다.':'');setStatus(S.compareNote,'err')}}
+ saveSession()}catch(e){if(!e.stale){setStatus(e.message,'err');if(S.data&&k0===S.kind)$('evidfor').textContent='· 계산 실패 — 아래는 이전 조건의 결과';saveSession()}}finally{if(window.__execId===ex)window.__execId=null}}
 async function setKind(k,opt){const old=S.kind;if(old==='heat'&&k!=='heat'&&(CH.holes.length||CH.features.length)){CH.stash={holes:CH.holes,prev:CH.prev,features:CH.features,prevF:CH.prevF,selRef:selRefId(),tab:S.tab,cmp:CH.cmp}}S.kind=k;showReady('prep');for(const b of document.querySelectorAll('#cases button'))b.setAttribute('aria-pressed',String(b.dataset.kind===k));play(false);S.prev=null;S.cadMesh=null;S.cadPrev=null;CH.holes=[];CH.prev=[];CH.features=[];CH.prevF=[];const kept=(k==='heat'&&CH.stash)?CH.stash:null;if(kept){CH.holes=kept.holes;CH.prev=kept.prev;CH.features=kept.features;CH.prevF=kept.prevF;CH.stash=null}S.probe=null;S.sel=-1;S.marker=false;S.dataB=null;S.bPrior=null;S.t01=1;$('tip').hidden=true;if(k!=='heat')CH.hole=null;$('sel').textContent='없음';if(V1){V1.selPart=-1}
  $('tabs').innerHTML='<span class="grp" title="실물 형상을 볼지, 해석 결과를 입힐지">'+'<button data-tab="struct">실물</button><button data-tab="field">'+(k==='beam'?'해석':'온도 해석')+'</button></span><span class="grp" title="내부를 잘라 봅니다(화면 표현)"><button data-tab="section">단면</button></span><span class="grp" title="'+(k==='beam'?'변형 전후를 겹쳐 비교':'재질 A와 B를 나란히 비교')+'"><button data-tab="compare">'+(k==='beam'?'변형 전후':'비교 A/B')+'</button></span>';
  for(const b of document.querySelectorAll('#tabs button'))b.onclick=()=>setTab(b.dataset.tab);
@@ -183,7 +183,8 @@ function savedKeep(){return null}
 function condEq(a,b){a=a||{};b=b||{};return Object.keys(a).every(x=>String(a[x])===String(b[x]))}
 /* 서버가 계산해 산출물로 기록한 결과의 참조만 저장한다(결과 값은 보내지 않는다). 현재 조건과 다른 결과(재계산 중)는 참조에서 뺀다. */
 function refsNow(){const k=S.kind,o={},d=S.data;if(!d||S.noResult)return o;
- if(d.result_ref&&condEq(S.dataCond,P[k]))o.current=d.result_ref;
+ if(d.result_ref)o[condEq(S.dataCond,P[k])?'current':'current_prior']=d.result_ref;   // 조건이 바뀐 뒤 계산이 끝나지 않은 마지막 유효 결과는 '이전 조건의 결과'로 따로 보낸다(서버는 current로 승인하지 않는다)
+
  if(k==='beam'&&S.prev&&S.prev.result_ref)o.prev=S.prev.result_ref;
  if(k==='heat'&&S.dataB&&S.dataB.result_ref)o.compare=S.dataB.result_ref;return o}
 function currentPending(){return !!(S.data&&!S.noResult&&S.kind&&!(S.data.result_ref&&condEq(S.dataCond,P[S.kind])))}
@@ -191,7 +192,8 @@ function resultNow(){return null}
 function savedBeam(st){const sr=st.saved_result;return st.kind==='beam'&&sr&&sr.kind==='beam'&&sr.payload&&sr.payload.results&&sr.payload.geometry?sr:null}
 function savedHeat(st){const sr=st.saved_result;return st.kind==='heat'&&sr&&sr.kind==='heat'&&sr.payload&&sr.payload.results&&sr.payload.results.temperature&&sr.payload.time?sr:null}
 function savedAny(st){return savedBeam(st)||savedHeat(st)}
-async function restoreSavedHeat(st){const sr=savedHeat(st);if(!sr)return false;const v=st.view||{};S.restoredNote=null;S.compareNote=null;
+function priorNote(sr){const p=sr&&sr.prior_conditions;return p&&p.diff_keys&&p.diff_keys.length?'이전 조건의 결과입니다(현재 입력과 다른 값: '+p.diff_keys.join(', ')+'). 현재 입력 조건으로 계산하지 않았습니다':null}
+async function restoreSavedHeat(st){const sr=savedHeat(st);if(!sr)return false;const v=st.view||{};S.restoredNote=priorNote(sr);S.compareNote=null;
  S.dataB=sr.compare&&sr.compare.payload&&sr.compare.payload.results?sr.compare.payload:null;S.dataBAt=sr.compare?sr.compare.computed_at||null:null;S.dataBCond=sr.compare?sr.compare.conditions||null:null;{const bm=v.b_material||(sr.compare&&sr.compare.conditions&&sr.compare.conditions.material);if(bm&&window.MATS&&window.MATS[bm]){S.B.material=bm;$('bmat').value=bm}}S.bPrior=(sr.compare&&sr.compare.prior_conditions)?{diff:sr.compare.prior_conditions.diff_keys||[],restored:true}:null;
  if(v.tab==='compare'&&!S.dataB){S.compareNote='저장 때는 A/B 비교 화면이었지만 비교 대상(B) 결과가 저장돼 있지 않아 A만 보는 화면으로 바꿨습니다. 색 범위가 저장 때와 달라질 수 있습니다. B는 자동으로 다시 계산하지 않았습니다.';S.tab='field'}
  else if(v.tab)S.tab=v.tab;
@@ -199,7 +201,7 @@ async function restoreSavedHeat(st){const sr=savedHeat(st);if(!sr)return false;c
  rebuild(true);paintEvidence();setFrame(S.frame);
  const rg=(v.scale&&v.scale.range)||null;if(rg){const c=legendRange();if(c&&(Math.abs(c.lo-rg.lo)>1e-9*Math.max(1,Math.abs(rg.lo))||Math.abs(c.hi-rg.hi)>1e-9*Math.max(1,Math.abs(rg.hi))))S.compareNote=(S.compareNote?S.compareNote+' ':'')+'색 범위가 저장 때('+fmt(rg.lo,5)+'~'+fmt(rg.hi,5)+' °C)와 달라졌습니다('+fmt(c.lo,5)+'~'+fmt(c.hi,5)+' °C).'}
  return true}
-async function restoreSaved(st){if(st.kind==='heat')return restoreSavedHeat(st);const sr=savedBeam(st);if(!sr)return false;const v=st.view||{},sc=v.scale||{};S.restoredNote=null;S.compareNote=null;
+async function restoreSaved(st){if(st.kind==='heat')return restoreSavedHeat(st);const sr=savedBeam(st);if(!sr)return false;const v=st.view||{},sc=v.scale||{};S.restoredNote=priorNote(sr);S.compareNote=null;
  S.prev=sr.prev&&sr.prev.payload&&sr.prev.payload.results?sr.prev.payload:null;S.t01=1;
  if(v.had_prev&&!S.prev)S.compareNote='저장 때는 이전 결과와 함께 비교하는 범위였지만 비교 대상 결과가 저장돼 있지 않아 현재 결과만 보는 범위로 바꿨습니다(변형 배율·색 범위가 저장 때와 다릅니다).';
  if(sc.auto===false&&sc.value){S.auto=false;S.scale=sc.value;$('scale').value=Math.log(S.scale)}else S.auto=true;
@@ -247,11 +249,12 @@ function analyticNow(){const d=S.data;if(!d||!d.results)return null;const pm=d.p
  if(S.kind==='beam'&&d.results.deflection)return{kind:'beam',target_id:d.target_id,version:d.version,values:{max_mm:d.results.deflection.max_mm,max_at_x_mm:d.results.deflection.max_at_x_mm},units:{max_mm:'mm',max_at_x_mm:'mm'},method:pm};
  if(S.kind==='heat'&&d.results.temperature)return{kind:'heat',target_id:d.target_id,version:d.version,values:{t_min_C:d.results.temperature.min,t_max_C:d.results.temperature.max},units:{t_min_C:'°C',t_max_C:'°C'},method:pm};return null}
 function anText(a){return Object.keys(a.values||{}).map(k=>k+' = '+fmt(a.values[k],6)+' '+((a.units||{})[k]||'')).join(', ')}
-async function saveNow(){const sid0=CH.sid,gen0=SV.gen,rid=++SV.req;try{saveState('저장 중…','saving');const st={kind:S.kind,params:P,sources:CH.src,holes:CH.holes,features:CH.features,prev_holes:CH.prev,prev_features:CH.prevF,pending:CH.pending,history:CH.hist,messages:CH.log,fem:CH.fem,analytic:S.kind==='heat'?analyticNow():null,
+async function saveNow(){const sid0=CH.sid,gen0=SV.gen,kind0=S.kind,rid=++SV.req;try{saveState('저장 중…','saving');const st={kind:S.kind,params:P,sources:CH.src,holes:CH.holes,features:CH.features,prev_holes:CH.prev,prev_features:CH.prevF,pending:CH.pending,history:CH.hist,messages:CH.log,fem:CH.fem,analytic:S.kind==='heat'?analyticNow():null,
  view:{look:Object.assign({},VIEWSET),b_material:S.kind==='heat'?S.B.material:null,tab:S.tab,sel_ref:(S.partRef&&S.partRef[S.sel])||(S.sel>=20&&S.sel<100?'hole.'+(S.sel-20)+'.wall':null),cam:V1&&V1.cam,frame:S.frame,sel_stable:stableSel(),had_prev:!!S.prev,scale:S.kind==='beam'&&S.data?{auto:!!S.auto,value:S.scale,range_max:sharedMax()}:(S.kind==='heat'&&S.data&&S.data.results&&S.data.results.temperature?{range:(()=>{const r=legendRange();return{lo:r.lo,hi:r.hi}})(),policy:S.dataB&&S.tab==='compare'?'A·B 공통':'전체 시간 범위 고정'}:null)},result_refs:Object.assign({},S.resultRefs||{},refsNow())};
  const r=await fetch('/api/session',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:CH.sid,base_revision:CH.rev,state:st})});const j=await r.json().catch(()=>({}));
  if(gen0!==SV.gen){if(r.ok&&sid0)SV.other[sid0]=j.revision;return}if(rid<SV.done)return;if(r.status===409){await onConflict(j);return}
- if(r.ok){SV.done=rid;CH.sid=j.id;if(!(j.revision<CH.rev))CH.rev=j.revision;SV.fail=0;if(!SV.again)SV.dirty=false;history.replaceState(null,'','?session='+j.id);$('ri_sid').textContent=j.id;if(currentPending()){SV.dirty=true;saveState('입력은 저장됨 · 결과 계산 중(완료되면 저장)','saving')}else if(!SV.again&&!SV.dirty)saveState('저장됨','saved')}else{throw new Error(j.error||('서버 응답 '+r.status))}}
+ if(r.ok){SV.done=rid;if(S.kind!==kind0)SV.again=true;CH.sid=j.id;   /* 저장 중에 사용자가 보/열을 바꿨다: 응답(개정·세션 ID)은 그대로 반영하고, 지금 화면은 한 번 더 저장해 '저장됨'이 다른 화면의 것이 되지 않게 한다 */
+  if(!(j.revision<CH.rev))CH.rev=j.revision;SV.fail=0;if(!SV.again)SV.dirty=false;history.replaceState(null,'','?session='+j.id);$('ri_sid').textContent=j.id;if(currentPending()){if(S.busy||RUN.state==='running'){SV.dirty=true;saveState('입력은 저장됨 · 결과 계산 중(완료되면 저장)','saving')}else{SV.dirty=false;saveState('저장됨 · 입력은 새 조건, 결과는 이전 조건의 것(재계산 전)','saved')}}else if(!SV.again&&!SV.dirty)saveState('저장됨','saved')}else{throw new Error(j.error||('서버 응답 '+r.status))}}
  catch(e){if(gen0!==SV.gen)return;SV.fail++;saveState('저장 실패 · 변경은 이 창에만 있습니다 ','failed');if(SV.fail===1)addMsg('e','저장하지 못했습니다: '+e.message+' 이 창의 변경은 그대로 보존되어 있습니다. 「다시 저장」을 누르거나 다음 변경 때 다시 시도합니다.')}}
 function diffText(lat){const lines=[],k=S.kind,a=(P[k]||{}),b=((lat.params||{})[k])||{};for(const key of Object.keys(a)){if(b[key]!==undefined&&String(a[key])!==String(b[key]))lines.push(key+': 이 창 '+a[key]+' / 최신 '+b[key])}
  if(JSON.stringify(CH.holes)!==JSON.stringify(lat.holes||[]))lines.push('구멍: 이 창 '+CH.holes.length+'개 / 최신 '+(lat.holes||[]).length+'개');if(JSON.stringify(CH.features)!==JSON.stringify(lat.features||[]))lines.push('형상 연산: 이 창 '+CH.features.length+'개 / 최신 '+(lat.features||[]).length+'개');

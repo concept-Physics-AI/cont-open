@@ -112,7 +112,7 @@ def save(state: dict[str, Any], sid: str | None = None, base_revision: int | Non
             "results": {r: {k: q.get(k) for k in ("run_id", "result_id", "sha256", "calculated_at")} for r, q in (state.get("result_refs") or {}).items()}}
 
 
-ROLES = ("current", "prev", "compare")      # 현재 결과 · 이전(보 비교) 결과 · 비교 B(열)
+ROLES = ("current", "current_prior", "prev", "compare")      # 현재 결과 · 조건이 바뀐 뒤 계산이 끝나지 않은(실패·대기) 마지막 유효 결과 · 이전(보 비교) 결과 · 비교 B(열)
 
 
 def _solver_of(payload: dict[str, Any]) -> dict[str, Any]:
@@ -244,8 +244,8 @@ def _backup_legacy(p: Path, sid: str, cur: int | None) -> None:
 
 def _load_results(st: dict[str, Any]) -> dict[str, Any]:
     out = _load_results_core(st)
-    cur = out["roles"].get("current", {}).get("status")
-    out["status"] = {"ok": "ok", "ok_compare_missing": "ok_compare_missing", "ok_compare_prior_conditions": "ok_compare_prior_conditions", "inputs_only": "inputs_only", "legacy_inline": "legacy_unverified"}.get(out["state"]) or ("no_result" if cur == "missing" else "integrity_failed")
+    cur = out["roles"].get("current" if "current" in (st.get("result_refs") or {}) else "current_prior", {}).get("status")
+    out["status"] = {"ok": "ok", "ok_compare_missing": "ok_compare_missing", "ok_compare_prior_conditions": "ok_compare_prior_conditions", "ok_prior_conditions": "ok_prior_conditions", "inputs_only": "inputs_only", "legacy_inline": "legacy_unverified"}.get(out["state"]) or ("no_result" if cur == "missing" else "integrity_failed")
     return out
 
 
@@ -278,19 +278,31 @@ def _load_results_core(st: dict[str, Any]) -> dict[str, Any]:
                 out["roles"][role]["status"] = "kind_mismatch"
             bad.append(role)
     label = {"missing": "산출물 파일이 없습니다", "hash_mismatch": "산출물 해시가 저장된 값과 다릅니다", "unreadable": "산출물을 읽지 못했습니다", "unsupported_schema": "지원하지 않는 산출물 형식입니다", "kind_mismatch": "산출물 종류가 세션과 다릅니다"}
-    if "current" in saved:
-        cur = saved["current"]
+    cr = "current" if "current" in saved else ("current_prior" if "current_prior" in saved else None)
+    if cr:
+        cur = saved[cr]
         sr: dict[str, Any] = {"kind": cur["kind"], "computed_at": cur.get("calculated_at"), "conditions": cur.get("conditions"), "payload": cur["payload"],
-                              "run_id": cur["run_id"], "result_id": cur["result_id"], "sha256": refs["current"].get("sha256"), "produced": cur.get("produced")}
+                              "run_id": cur["run_id"], "result_id": cur["result_id"], "sha256": refs[cr].get("sha256"), "produced": cur.get("produced")}
         for role in ("prev", "compare"):
             if role in saved:
                 sr[role] = {"payload": saved[role]["payload"], "conditions": saved[role].get("conditions"), "computed_at": saved[role].get("calculated_at"), "run_id": saved[role]["run_id"], "sha256": refs[role].get("sha256")}
-        sr["ref"] = refs["current"]
+        sr["ref"] = refs[cr]
         for role in ("prev", "compare"):
             if role in sr:
                 sr[role]["ref"] = refs[role]
         st["saved_result"] = sr
         out["state"] = "ok"
+        if cr == "current_prior":
+            # 조건을 바꾼 뒤 계산이 끝나지 않은(실패·대기) 채 저장된 마지막 유효 결과: 현재 조건의 결과로 승인하지 않고 '이전 조건의 결과'로 따로 알린다(원래 조건·결과 ID 그대로).
+            kd = st.get("kind")
+            hp = dict(((st.get("params") or {}).get(kd)) or {})
+            diff = _diff_keys(cur.get("conditions") or {}, hp)
+            out["roles"]["current_prior"]["conditions_match"] = not diff
+            if diff:
+                out["roles"]["current_prior"]["diff_keys"] = diff
+                sr["prior_conditions"] = {"diff_keys": diff, "result_conditions": cur.get("conditions"), "result_cond_sha": cur.get("cond_sha"), "current_inputs": {k: hp.get(k) for k in diff}}
+                out["state"] = "ok_prior_conditions"
+                out["messages"].append("저장된 결과는 이전 조건으로 계산한 결과입니다(현재 입력과 다른 값: " + ", ".join(diff) + "). 현재 입력 조건의 결과가 아니며 자동으로 다시 계산하지 않았습니다. 필요하면 [재계산]을 눌러 주세요.")
         if st.get("kind") == "heat" and "compare" in saved:
             # 비교 B는 새 입력 조건으로 계산된 결과가 아닐 수 있다(B 재계산 실패 뒤 저장). 파일·해시가 맞는 것만으로 현재 조건의 결과로 승인하지 않는다:
             # B 결과가 계산될 때의 조건(원래 조건 해시)과 세션의 현재 입력을 비교해 다르면 '이전 조건의 결과'로 따로 알린다(결과 본문·조건은 바꾸지 않는다).
@@ -305,14 +317,15 @@ def _load_results_core(st: dict[str, Any]) -> dict[str, Any]:
                 rc["diff_keys"] = diff
                 sr["compare"]["prior_conditions"] = {"diff_keys": diff, "b_conditions": saved["compare"].get("conditions"), "b_cond_sha": saved["compare"].get("cond_sha"),
                                                      "current_inputs": {k: hp.get(k) for k in diff}}
-                out["state"] = "ok_compare_prior_conditions"
+                if out["state"] == "ok":
+                    out["state"] = "ok_compare_prior_conditions"
                 out["messages"].append("비교 대상(B)은 이전 조건으로 계산한 결과입니다(현재 입력과 다른 값: " + ", ".join(diff) + "). 현재 입력 조건으로는 계산되지 않았고 자동으로 다시 계산하지 않았습니다. 필요하면 [재계산]을 눌러 주세요.")
         for role in bad:
             out["messages"].append(f"비교용 결과({role})를 불러오지 못했습니다: {label.get(out['roles'][role]['status'], out['roles'][role]['status'])}. 현재 결과만 표시합니다.")
             out["state"] = "ok_compare_missing"
     else:
         st.pop("saved_result", None)
-        why = label.get(out["roles"].get("current", {}).get("status"), "저장 결과 포인터가 없습니다")
+        why = label.get(out["roles"].get("current", out["roles"].get("current_prior", {})).get("status"), "저장 결과 포인터가 없습니다")
         out["state"] = "result_unavailable"
         out["messages"].append(f"입력은 복원했지만 저장 결과가 없습니다({why}). 자동으로 다시 계산하지 않았습니다. 필요하면 [재계산]을 눌러 주세요.")
     return out

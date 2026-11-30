@@ -172,12 +172,15 @@ def test_late_response_of_other_project_does_not_overwrite_current_one(browser, 
     assert p.errs == []
 
 
-@pytest.mark.parametrize("target", ["heat", "beam"])
-def test_user_kind_switch_while_restore_is_pending_is_not_overwritten(browser, base, target):
-    """복원 응답을 붙잡아 둔 사이 사용자가 보/열 버튼을 눌렀다. 늦게 온 복원 응답이 사용자의 전환을 덮지 않아야 하고,
-    같은 종류로 다시 눌러도(보→보) 마찬가지다. 저장 응답 처리는 영향받지 않는다(전환 뒤 저장이 정상 완료)."""
+@pytest.mark.parametrize("src,target", [("beam", "heat"), ("beam", "beam"), ("heat", "beam")])
+def test_user_kind_switch_while_restore_is_pending_is_not_overwritten(browser, base, src, target):
+    """복원 응답을 붙잡아 둔 사이 사용자가 보/열 버튼을 눌렀다(보 복원 대기 중 열 전환 · 열 복원 대기 중 보 전환 · 같은 종류 다시 누름).
+    늦게 온 복원 응답이 사용자의 전환(화면·세션 ID)을 덮지 않아야 하고, 이후 저장 응답 처리는 정상이다."""
     a = _open(browser, base + "/")
-    _say(a, "가운데에 2000N을 걸어줘")
+    if src == "beam":
+        _say(a, "가운데에 2000N을 걸어줘")
+    else:
+        _heat_scenario(a, "field", "mid")
     sid = _save(a)
     p = _open(browser, base + "/")
     held = []
@@ -198,6 +201,30 @@ def test_user_kind_switch_while_restore_is_pending_is_not_overwritten(browser, b
     assert "복원했습니다" not in st["msgs"]
     p.evaluate("window.__phys.saveSession()")                                                          # 저장 응답은 정상 처리
     p.wait_for_function("document.getElementById('sessid').dataset.state==='saved'", timeout=15000)
+    assert p.errs == []
+
+
+def test_save_in_flight_when_user_switches_kind_is_applied_and_current_screen_is_saved_too(browser, base):
+    """저장 요청이 진행 중일 때 사용자가 열로 전환: 저장 응답(개정·세션 ID)은 정상 반영, 저장 상태가 열 화면의 것으로 잘못 표시되지 않도록
+    지금 화면(열)을 한 번 더 저장한 뒤에만 '저장됨'이 된다."""
+    p = _open(browser, base + "/")
+    _say(p, "가운데에 2000N을 걸어줘")
+    held = []
+    p.route("**/api/session", lambda r: held.append(r) if r.request.method == "POST" and not held else r.continue_())   # 첫 저장 요청만 붙잡는다
+    p.evaluate("window.__phys.saveSession()")
+    for _ in range(50):
+        if held:
+            break
+        p.wait_for_timeout(100)
+    assert held
+    p.click("#cases button[data-kind=heat]")
+    p.wait_for_function("window.__phys.S.kind==='heat' && window.__phys.ready===true", timeout=30000)
+    assert p.evaluate("document.getElementById('sessid').dataset.state") == "saving"                   # 아직 저장됨으로 보이지 않는다
+    held[0].continue_()
+    p.wait_for_function("document.getElementById('sessid').dataset.state==='saved'", timeout=30000)
+    info = p.evaluate("(async()=>{const q=window.__phys,sid=q.CH.sid;const j=await (await fetch('/api/session?id='+sid)).json();return {sid,rev:q.CH.rev,srvRev:j.revision,kind:j.state.kind,screen:q.S.kind}})()")
+    assert info["screen"] == "heat" and info["kind"] == "heat"                                          # 마지막 저장본은 지금 화면
+    assert info["rev"] == info["srvRev"] >= 2                                                           # 첫 저장 응답의 개정을 잃지 않고 이어서 저장
     assert p.errs == []
 
 

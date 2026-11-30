@@ -199,16 +199,118 @@ def test_prior_b_survives_server_restart(browser, tmp_path, monkeypatch):
         srv2.server_close()
 
 
-def test_failed_a_recalc_keeps_last_saved_revision_and_does_not_show_saved(browser, base):
-    """A(현재 결과) 재계산이 실패하면: 마지막 저장본(이전 조건의 A·B 결과 참조)은 그대로이고, 화면은 저장됨으로 보이지 않는다."""
+SESS2 = "async sid=>{const j=await (await fetch('/api/session?id='+sid)).json();const s=j.state,r=s.result_refs||{};return {rev:j.revision,kind:s.kind,params:(s.params||{})[s.kind],refs:Object.fromEntries(Object.entries(r).map(([k,v])=>[k,v.run_id])),rs:s.restore_check.results.state,diff:((s.restore_check.results.roles||{}).current_prior||{}).diff_keys||null,prior:(s.saved_result||{}).prior_conditions||null,cond:(s.saved_result||{}).conditions||null}}"
+
+
+def _fail_all(pg, kind):
+    pg.route(f"**/api/{kind}?*", lambda r: r.abort())
+
+
+def test_contract_current_prior_is_distinct_from_current(env):
+    cur = dict(HEAT)
+    new = {**HEAT, "t_edge": 40}
+    old = _rec(cur, "current")
+    out = session.save({"kind": "heat", "params": {"heat": new}, "result_refs": {"current_prior": old}, "view": {}})
+    st = session.load(out["id"])["state"]
+    rs = st["restore_check"]["results"]
+    assert rs["state"] == "ok_prior_conditions" and rs["status"] == "ok_prior_conditions" and rs["roles"]["current_prior"]["diff_keys"] == ["t_edge"]
+    assert st["saved_result"]["run_id"] == old["run_id"] and st["saved_result"]["conditions"] == cur and st["saved_result"]["prior_conditions"]["current_inputs"] == {"t_edge": 40}
+    assert st["params"]["heat"]["t_edge"] == 40 and "current" not in st["result_refs"]           # 현재 조건의 결과로 승인하지 않았다
+    # 같은 조건이면(경쟁으로 current_prior가 왔어도) 일반 결과로 표시
+    out2 = session.save({"kind": "heat", "params": {"heat": cur}, "result_refs": {"current_prior": old}, "view": {}}, sid=out["id"], base_revision=out["revision"])
+    assert session.load(out2["id"])["state"]["restore_check"]["results"]["state"] == "ok"
+    # 파일이 사라지면 prior 결과도 숨기지 않고 '결과 없음'으로
+    from cont.view.phys3d import fem_store
+    fem_store._artifact_path(old["run_id"]).unlink()
+    assert session.load(out2["id"])["state"]["restore_check"]["results"]["status"] == "no_result"
+
+
+@pytest.mark.parametrize("kind", ["heat", "beam"])
+def test_condition_change_then_failed_recalc_keeps_last_valid_result_as_prior_and_restores_without_compute(browser, base, kind):
     a = _open(browser, base + "/")
-    _heat_scenario(a, "compare", "mid")
+    if kind == "heat":
+        _heat_scenario(a, "field", "mid")
+    else:
+        from test_phys3d_final_restore import _say
+        _say(a, "가운데에 2000N을 걸어줘")
     sid = _save(a)
-    old = a.evaluate(SESS, sid)
-    a.route("**/api/heat?*", lambda r: r.abort())                                                      # 모든 열 계산 실패
-    a.evaluate("window.__phys.commitConditions({t_edge:40},'panel')")
-    a.wait_for_function("document.getElementById('sessid').dataset.state==='failed'", timeout=30000)
-    assert "저장되지 않음" in a.evaluate("document.getElementById('sessid').textContent")
-    now = a.evaluate(SESS, sid)
-    assert now["rev"] == old["rev"] and now["t_edge"] == old["t_edge"] and now["refs"] == old["refs"] and now["rs"] == "ok"   # 마지막 유효 저장본 그대로
-    assert a.evaluate("window.__phys.contract().save.dirty") is True
+    old = a.evaluate(SESS2, sid)
+    assert old["rs"] == "ok" and "current" in old["refs"]
+    _fail_all(a, kind)                                                                                  # 서버 계산 실패 주입
+    patch = "{t_edge:40}" if kind == "heat" else "{load_n:3500}"
+    a.evaluate(f"window.__phys.commitConditions({patch},'panel')")
+    a.wait_for_function("window.__phys.RUN.state==='failed'", timeout=30000)
+    for _ in range(100):
+        s = a.evaluate(SESS2, sid)
+        if s["rev"] > old["rev"]:
+            break
+        a.wait_for_timeout(100)
+    assert s["rev"] > old["rev"]
+    assert "current" not in s["refs"] and s["refs"]["current_prior"] == old["refs"]["current"]            # 마지막 유효 결과가 사라지지 않고 '이전 조건의 결과'로 남음
+    assert s["rs"] == "ok_prior_conditions" and s["diff"] == (["t_edge"] if kind == "heat" else ["load_n"])
+    assert s["cond"] == old["cond"]                                                                       # 결과의 원래 조건 그대로(새 입력이 덮지 않음)
+    assert "저장됨" in a.evaluate("document.getElementById('sessid').textContent") and a.evaluate("document.getElementById('sessid').dataset.state") == "saved"
+    # 재접속: 이전 조건의 결과 표시 + 계산 0
+    c = _open(browser, f"{base}/?session={sid}")
+    _restored(c)
+    assert "이전 조건의 결과" in c.evaluate("document.getElementById('resbar').innerText + document.getElementById('msgs').innerText")
+    assert c.evaluate("window.__phys.S.data.result_ref.run_id") == old["refs"]["current"]
+    import re as _re
+    assert [r for r in c.evaluate("window.__reqlog") if _re.search(r"/api/(beam|heat)\b", r["url"])] == []
+    # 같은 상태로 다시 저장해도 유지
+    c.evaluate("window.__phys.saveSession()")
+    c.wait_for_function("document.getElementById('sessid').dataset.state==='saved'", timeout=15000)
+    s2 = c.evaluate(SESS2, sid)
+    assert s2["refs"].get("current_prior") == old["refs"]["current"] and "current" not in s2["refs"]
+    # 재시도 성공 → 새 current, prior 사라짐
+    c2 = _open(browser, f"{base}/?session={sid}")
+    _restored(c2)
+    c2.click("#recalcbtn")
+    c2.wait_for_function("!window.__phys.S.fromSaved&&window.__phys.RUN.state==='done'", timeout=60000)
+    for _ in range(100):
+        s3 = c2.evaluate(SESS2, sid)
+        if s3["rev"] > s2["rev"]:
+            break
+        c2.wait_for_timeout(100)
+    assert "current" in s3["refs"] and "current_prior" not in s3["refs"] and s3["refs"]["current"] != old["refs"]["current"] and s3["rs"] == "ok"
+
+
+@pytest.mark.parametrize("kind", ["heat", "beam"])
+def test_prior_a_survives_server_restart(browser, tmp_path, monkeypatch, kind):
+    monkeypatch.setenv("CONT_PHYS3D_DATA", str(tmp_path / "data3"))
+    def up():
+        srv = make_server(0, "a-prior-restart")
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        return srv, f"http://127.0.0.1:{srv.server_address[1]}"
+    srv, base = up()
+    try:
+        a = _open(browser, base + "/")
+        if kind == "heat":
+            _heat_scenario(a, "field", "mid")
+        else:
+            from test_phys3d_final_restore import _say
+            _say(a, "가운데에 2000N을 걸어줘")
+        sid = _save(a)
+        old = a.evaluate(SESS2, sid)
+        _fail_all(a, kind)
+        a.evaluate("window.__phys.commitConditions(" + ("{t_edge:40}" if kind == "heat" else "{load_n:3500}") + ",'panel')")
+        a.wait_for_function("window.__phys.RUN.state==='failed'", timeout=30000)
+        for _ in range(100):
+            s = a.evaluate(SESS2, sid)
+            if s["rev"] > old["rev"]:
+                break
+            a.wait_for_timeout(100)
+        assert s["rs"] == "ok_prior_conditions"
+    finally:
+        srv.shutdown()
+        srv.server_close()
+    srv2, base2 = up()                                                                                # 서버를 새로 시작
+    try:
+        c = _open(browser, f"{base2}/?session={sid}")
+        _restored(c)
+        assert "이전 조건의 결과" in c.evaluate("document.getElementById('resbar').innerText")
+        assert c.evaluate("window.__phys.S.data.result_ref.run_id") == old["refs"]["current"]
+        assert [r for r in c.evaluate("window.__reqlog") if re.search(r"/api/(beam|heat)\b", r["url"])] == []
+    finally:
+        srv2.shutdown()
+        srv2.server_close()
