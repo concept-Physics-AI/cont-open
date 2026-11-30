@@ -172,6 +172,35 @@ def test_late_response_of_other_project_does_not_overwrite_current_one(browser, 
     assert p.errs == []
 
 
+@pytest.mark.parametrize("target", ["heat", "beam"])
+def test_user_kind_switch_while_restore_is_pending_is_not_overwritten(browser, base, target):
+    """복원 응답을 붙잡아 둔 사이 사용자가 보/열 버튼을 눌렀다. 늦게 온 복원 응답이 사용자의 전환을 덮지 않아야 하고,
+    같은 종류로 다시 눌러도(보→보) 마찬가지다. 저장 응답 처리는 영향받지 않는다(전환 뒤 저장이 정상 완료)."""
+    a = _open(browser, base + "/")
+    _say(a, "가운데에 2000N을 걸어줘")
+    sid = _save(a)
+    p = _open(browser, base + "/")
+    held = []
+    p.route(f"**/api/session?id={sid}", lambda r: held.append(r))
+    p.evaluate("sid=>{window.__late=window.__phys.restoreSession(sid)}", sid)
+    for _ in range(50):
+        if held:
+            break
+        p.wait_for_timeout(100)
+    assert held
+    p.click(f"#cases button[data-kind={target}]")                                                      # 사용자가 직접 전환
+    p.wait_for_function("t=>window.__phys.S.kind===t && window.__phys.ready===true", arg=target, timeout=30000)
+    sid_before = p.evaluate("window.__phys.CH.sid")
+    held[0].continue_()
+    p.wait_for_timeout(2000)
+    st = p.evaluate("(()=>{const q=window.__phys;return {kind:q.S.kind,sid:q.CH.sid,msgs:document.getElementById('msgs').innerText}})()")
+    assert st["kind"] == target and st["sid"] == sid_before                                            # 복원이 화면·세션 ID를 덮지 않았다
+    assert "복원했습니다" not in st["msgs"]
+    p.evaluate("window.__phys.saveSession()")                                                          # 저장 응답은 정상 처리
+    p.wait_for_function("document.getElementById('sessid').dataset.state==='saved'", timeout=15000)
+    assert p.errs == []
+
+
 def _heat_scenario(pg, tab, frame):
     pg.evaluate("window.__phys.setKind('heat')")
     pg.wait_for_function("window.__phys.S.kind === 'heat' && window.__phys.ready === true", timeout=30000)

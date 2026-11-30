@@ -234,7 +234,7 @@ async function send(text){text=(text||'').trim();if(!text)return;addMsg('u',text
  try{const r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,state})});const j=await r.json();if(my!==CH.seq)return;
   if(!r.ok){addMsg('e',j.error||'요청을 처리하지 못했습니다');return}await applyChat(j)}
  catch(e){addMsg('e','대화 서버에 연결하지 못했습니다: '+e.message)}finally{if(my===CH.seq)$('chatsend').disabled=false}}
-const SV={busy:false,again:false,fail:0,dirty:false,state:'idle',gen:0,req:0,done:0,other:{}};   // state: idle|saving|saved|failed|conflict (단일 저장 상태)
+const SV={busy:false,again:false,fail:0,dirty:false,state:'idle',gen:0,nav:0,req:0,done:0,other:{}};   // state: idle|saving|saved|failed|conflict (단일 저장 상태)
 function saveState(t,k){SV.state=k||'idle';const e=$('sessid');e.textContent=t;e.dataset.state=k||'';const sb=$('savebar');if(!sb)return;sb.hidden=k!=='failed';sb.innerHTML='';if(k==='failed'){const m=document.createElement('span');m.textContent='저장되지 않은 변경이 이 창에 남아 있습니다.';const b=document.createElement('button');b.type='button';b.id='saveretry';b.textContent='다시 저장';b.onclick=()=>saveSession();sb.appendChild(m);sb.appendChild(b)}}
 function saveSession(){if(CH.stale)return;SV.dirty=true;if(SV.busy){SV.again=true;return}SV.busy=true;saveNow().finally(()=>{SV.busy=false;if(SV.again){SV.again=false;saveSession()}})}
 addEventListener('beforeunload',ev=>{if(SV.dirty){ev.preventDefault();ev.returnValue=''}});
@@ -260,7 +260,7 @@ async function onConflict(j){CH.stale=true;saveState('다른 창에서 변경됨
 /* ---------- 세션 복원: 단계 함수(순서 고정) ----------
    ① 요청·세션 소유권  ② 저장 결과 조회·검증 반영  ③ 장면·viewport  ④ 선택·비교·색 범위·배율·재생 위치·카메라  ⑤ 최종 공통 상태에서 안내
    복원 중 새 복원이 시작되면(다른 프로젝트로 이동 포함) 이전 응답은 SV.gen으로 폐기한다. 복원 단계는 계산을 호출하지 않는다. */
-function rsLive(R){return R.g===SV.gen}
+function rsLive(R){return R.g===SV.gen&&R.nav===SV.nav}   // gen: 새 복원·프로젝트 이동 / nav: 사용자가 보·열 버튼으로 직접 전환(저장 응답 처리에는 쓰지 않는다)
 function rsFrames(n){return new Promise(res=>{let i=0,done=false;const fin=()=>{if(!done){done=true;res()}},f=()=>{if(++i>=n)fin();else requestAnimationFrame(f)};requestAnimationFrame(f);setTimeout(fin,400)})}
 function camWatch(){const w={moved:false,cam:null},cv=V1&&V1.cv,snap=()=>setTimeout(()=>{if(V1)w.cam={az:V1.cam.az,el:V1.cam.el,dist:V1.cam.dist,fov:V1.cam.fov,t:V1.cam.t.slice()}},0),on=(e)=>{if(e.type==='pointermove'&&!e.buttons)return;w.moved=true;snap()},ev=['pointerdown','pointermove','pointerup','wheel','keydown'];if(cv)for(const t of ev)cv.addEventListener(t,on,{passive:true});return{moved:()=>w.moved,cam:()=>w.cam,stop(){if(cv)for(const t of ev)cv.removeEventListener(t,on)}}}   // 복원 중 사용자가 돌리거나 확대한 마지막 카메라를 기억한다
 function camValid(c){return !!c&&['az','el','dist','fov'].every(k=>Number.isFinite(c[k]))&&c.dist>0&&Array.isArray(c.t)&&c.t.length===3&&c.t.every(Number.isFinite)}
@@ -307,12 +307,12 @@ function rsNotice(R){   // ⑤ 안내: 위 단계가 끝난 최종 상태(S·CH)
  let cmpTxt='';if(an&&!S.fromSaved&&!S.noResult){const now=analyticNow();if(now&&now.kind===an.kind){const diff=Object.keys(an.values||{}).filter(k=>Math.abs((now.values[k]||0)-an.values[k])>1e-9*Math.max(1,Math.abs(an.values[k])));cmpTxt=diff.length?' 해석식 화면을 다시 계산한 값이 저장 때와 다릅니다('+diff.join(', ')+': '+diff.map(k=>fmt(an.values[k],6)+' → '+fmt(now.values[k],6)).join(', ')+'). 다시 계산한 값을 과거 저장 결과로 보지 마세요.':' 해석식 화면을 다시 계산한 값은 저장 때 값과 같습니다.'}}
  const nf=(CH.femCls||[]).length,sel=selRef(),kn=st.kind==='beam'?'보':st.kind==='heat'?'판':'형상';
  const ri=$('ri_restore');if(ri)ri.textContent='세션 '+id.slice(0,8)+' · 형상 '+(rc.shape||'해당 없음')+(rc.version?' · 버전 '+rc.version+(rc.version_match===true?'(저장 때와 같음)':rc.version_match===false?'(저장 때와 다름)':''):'')+(rc.engine?' · CAD '+rc.engine.name+' '+(rc.engine.version||''):'');
- addMsg('a','저장한 '+kn+(sel?(kn==='보'?'와 ':'과 ')+sel.label+' 선택을 ':(kn==='보'?'를 ':'을 '))+'복원했습니다. '+(savedShown?'저장된 계산 결과를 표시합니다.':S.noResult?'입력은 복원했지만 저장 결과가 없습니다. 자동으로 다시 계산하지 않았습니다(재계산 0).':'저장된 계산 결과가 없어 입력 조건으로 다시 계산해 표시했습니다(저장된 값이 아님).')+(nf?' FEM 결과 '+nf+'건은 저장된 산출물을 그대로 표시했습니다.':'')+(S.compareNote?' '+S.compareNote:'')+(S.camRestore==='default-fit'?' 저장된 카메라가 없어 기본 시점(전체 맞춤)으로 표시했습니다.':'')+cmpTxt);
+ addMsg('a','저장한 '+kn+(sel?(kn==='보'?'와 ':'과 ')+sel.label+' 선택을 ':(kn==='보'?'를 ':'을 '))+'복원했습니다. '+(savedShown?'저장된 계산 결과를 표시합니다.':S.noResult?'입력은 복원했지만 저장 결과가 없습니다. 자동으로 다시 계산하지 않았습니다(재계산 0).':'저장된 결과를 화면에 표시하지 못했습니다(자동으로 다시 계산하지 않았습니다. 재계산 0).')+(nf?' FEM 결과 '+nf+'건은 저장된 산출물을 그대로 표시했습니다.':'')+(S.compareNote?' '+S.compareNote:'')+(S.camRestore==='default-fit'?' 저장된 카메라가 없어 기본 시점(전체 맞춤)으로 표시했습니다.':'')+cmpTxt);
  S.compareNote=null}
 async function restoreSession(id){const g=++SV.gen;CH.stash=null;try{history.replaceState(null,'','?session='+id);$('ri_sid').textContent=id}catch(e){}
- const R={id,g,cw:camWatch()};
+ const R={id,g,nav:SV.nav,cw:camWatch()};
  try{if(!await rsOwn(R))return;rsResult(R);if(!await rsScene(R))return;if(!await rsView(R))return;if(!await rsCamera(R))return;rsNotice(R)}
- catch(e){if(rsLive(R))addMsg('e','세션을 복원하지 못했습니다: '+e.message)}finally{R.cw.stop();if(rsLive(R))window.__execId=null}}
+ catch(e){if(rsLive(R))addMsg('e','세션을 복원하지 못했습니다: '+e.message)}finally{R.cw.stop();if(R.g===SV.gen&&window.__execId===S.restoreExec)window.__execId=null}}
 // ---------- FEM 저장 결과 표시 ----------
 function paintFem(){const box=$('femres');if(!box)return;box.innerHTML='';const L=(CH.femCls||[]).filter(c=>!CH.femHide[c.run_id]);box.hidden=!L.length;if(!L.length)return;
  const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!==undefined)e.textContent=x;return e};
@@ -386,7 +386,7 @@ function updateLoadTag(){const e=$('loadtag');if(!e)return;const lp=S.kind==='be
 function tagLoop(){try{updateLoadTag()}catch(e){}requestAnimationFrame(tagLoop)}
 function boot(){window.MATS=JSON.parse($('mats').textContent);{const m=$('msgs');m.addEventListener('scroll',()=>{MSG.follow=m.scrollHeight-m.scrollTop-m.clientHeight<48;if(MSG.follow)$('newmsg').hidden=true});$('newmsg').onclick=stickMsgs}V1=new window.PhysViewer($('cv'),{onPick,onHover,measure:true});initLookUi();window.__phys={restoreSession,sharedMax,commitConditions,S,get V1(){return V1},get V2(){return V2},solveMs:()=>lastSolveMs,VIEWSET,applyLookSet,CH,JOB,loadCad,setKind,cancelJob,saveSession,paintFem,femRecompute,RUN,SV,contract};
  if(!V1.ok){$('nogl').hidden=false;return}tagLoop();$('glinfo').textContent=V1.glInfo();
- for(const b of document.querySelectorAll('#cases button'))b.onclick=()=>setKind(b.dataset.kind);
+ for(const b of document.querySelectorAll('#cases button'))b.onclick=()=>{SV.nav++;setKind(b.dataset.kind)};
  addEventListener('keydown',ev=>{if(ev.key==='Escape'&&S.sel>=0&&S.data)clearSel()});$('camSel').onchange=()=>V1.preset($('camSel').value);
  $('play').onclick=()=>play(!S.playing);$('seek').oninput=()=>{play(false);setFrame(+$('seek').value)};$('speed').onchange=()=>{S.speed=$('speed').value==='fit'?'fit':+$('speed').value;paintRate()};
  $('clipon').onchange=()=>{S.clip.on=$('clipon').checked;syncClip()};$('axis').onchange=()=>{S.clip.axis=+$('axis').value;syncClip()};$('cpos').oninput=()=>{S.clip.pos=+$('cpos').value;syncClip()};$('cflip').onchange=()=>{S.clip.flip=$('cflip').checked;syncClip()};
