@@ -45,7 +45,7 @@ models:
     quality_eval: '미실행: 전문 품질 평가 없음(studio_eval은 형식·거절 점검)'
     screen: Studio 대화에 연결(U1~U4)
   functions:
-  - cont.llm.get_provider / Provider.complete (src/cont_models/llm)
+  - cont_models.llm.get_provider / Provider.complete (src/cont_models/llm)
   - cont.dialogue.context.build_messages
   - cont.dialogue.studio_chat.StudioSession.say
   input_schema: 'llm.Message(role, content: str)만 받는다. 이미지·파일 입력 없음'
@@ -172,8 +172,8 @@ models:
     quality_eval: '사람이 본 한계를 기록함(docs/style_timing_20261129.md): 톤·배경·시점 일관성은 좋아졌고 관 수축·보 처짐 같은 현상 충실도는 좋아지지 않음. 자동 평가 없음'
     screen: Studio 이미지 생성에 연결(U1~U4)
   functions:
-  - cont.generation.get_generator / Generator.generate
-  - cont.generation.base.ImageRequest·ImageRef·ImageMask·ensure_supported·request_record
+  - cont_models.generation.get_generator / Generator.generate
+  - cont_models.generation.base.ImageRequest·ImageRef·ImageMask·ensure_supported·request_record
   - cont.objspec.image.image_prompt / generate_image
   input_schema: ImageRequest(prompt, width, height, seed, steps, negative_prompt, mode, references, mask, target, style)
   output_schema: ImageResult(png, model, weights, seed, real, params) + record()에 sha256
@@ -218,7 +218,7 @@ models:
     quality_eval: 미실행
     screen: 없음
   functions:
-  - cont.generation.base.ensure_supported(미지원 거절)
+  - cont_models.generation.base.ensure_supported(미지원 거절)
   - '(없음) 제안: edit_image()'
   input_schema: ImageRequest(mode='edit', references=(ImageRef(role='subject'),), mask=ImageMask(sha256|rect), prompt)
   output_schema: (제안) 새 이미지 + 부모 hash + 변경 영역 비교. 현재 ImageResult만

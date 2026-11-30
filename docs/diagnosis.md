@@ -120,7 +120,7 @@ python -m cont.dialogue.serve --llm              # LLM으로 답의 말을 다�
 
 ```python
 from cont.dialogue import ask
-from cont.llm import get_provider
+from cont_models.llm import get_provider
 
 ask("유압 쪽은 언제부터 이상했나요?", eq)                  # 규칙으로 만든 답 (LLM 없음)
 ask("유압 쪽은 언제부터 이상했나요?", eq, get_provider())  # LLM이 말을 다듬은 답
