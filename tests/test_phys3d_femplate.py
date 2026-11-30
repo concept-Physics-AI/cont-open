@@ -298,3 +298,50 @@ def test_chat_command_rejects_unsupported_and_leaves_beam_unchanged(hole_plate):
     assert out["ok"] and "하지 않았습니다" in out["reply"] and out["ui"]["fem"]["ok"] is False and "필렛" in out["ui"]["fem"]["reason"]
     out2 = chat.handle("피로 수명과 응력은?", {**state, "features": []})
     assert "fem" not in out2["ui"]                                                   # 수명·피로는 여전히 미지원 안내
+
+
+# ------------------------------------------------------------------ 하중 입력 근거(누락·0 N을 임의 값으로 바꾸지 않는다)
+_HEAT = {"kind": "heat", "params": {"lx": 200, "ly": 100, "thickness": 4, "t_init": 200, "t_edge": 20, "duration": 60, "nx": 31, "material": "steel"}, "holes": [HOLE]}
+
+
+def test_chat_without_load_asks_instead_of_using_a_default(monkeypatch):
+    from cont.view.phys3d import chat
+    called = []
+    monkeypatch.setattr(fp, "solve_plate", lambda *a, **k: called.append(1))
+    out = chat.handle("구멍 판 응력 해석해줘", _HEAT)
+    card = out["ui"]["fem"]
+    assert not called and card["ok"] is False and "하중" in card["reason"] and card["proposed_conditions"]["confirmed_by_user"] is False
+    assert "1000" not in out["reply"] and "하중 값을 알려" in out["reply"] and "edge.x1" in out["reply"]
+
+
+def test_chat_zero_load_is_refused_not_turned_into_1000_N(monkeypatch):
+    from cont.view.phys3d import chat
+    called = []
+    monkeypatch.setattr(fp, "solve_plate", lambda *a, **k: called.append(1))
+    for text in ("구멍 판 응력 해석해줘 0 N", "구멍 판 응력 해석해줘 0kN"):
+        out = chat.handle(text, _HEAT)
+        assert out["ui"]["fem"]["ok"] is False and "0 N" in out["reply"] and "1000" not in out["reply"]
+    assert not called
+
+
+def test_chat_rules_keep_none_and_zero_distinct():
+    from cont.view.phys3d import chat
+    assert chat.rules_parse("구멍 판 응력 해석해줘", _HEAT)[0]["force_n"] is None
+    assert chat.rules_parse("구멍 판 응력 해석해줘 0 N", _HEAT)[0]["force_n"] == 0.0
+    assert chat.rules_parse("구멍 판 응력 해석해줘 2.5kN", _HEAT)[0]["force_n"] == 2500.0
+
+
+def test_chat_negative_or_nonfinite_load_is_not_computed(monkeypatch):
+    from cont.view.phys3d import chat
+    monkeypatch.setattr(fp, "solve_plate", lambda *a, **k: pytest.fail("계산하면 안 됨"))
+    for f in (-500.0, float("nan"), float("inf")):
+        r = chat._fem_hole_plate(_HEAT["params"], {}, [dict(HOLE)], [], f)
+        assert r["card"]["ok"] is False
+
+
+def test_chat_card_marks_load_as_user_input_and_conditions_as_proposed(hole_plate):
+    from cont.view.phys3d import chat
+    out = chat.handle("구멍 판 응력을 계산해줘 5kN", _HEAT)
+    b = out["ui"]["fem"]["detail"]["input_basis"]
+    assert b["load_N"] == 5000.0 and b["load_source"] == "사용자 대화 입력" and b["confirmed_by_user"] is False
+    assert "제안 조건" in out["reply"] and "확인해 주세요" in out["reply"]

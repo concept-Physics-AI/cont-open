@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import re
 import tempfile
@@ -829,17 +830,29 @@ def _fem_hole_plate(params: Mapping[str, Any], sources: Mapping[str, str], holes
         mat = femplate.default_candidate_material()
         if e:
             mat = femplate.PlateMaterial(f"{params.get('material')} 자료값(확인 안 됨)", float(e[0]), 0.3, f"기본 후보: {e[1]}; ν=0.3은 대표값. 사용자 확정 아님", False)
-        P = float(force_n) if force_n else 1000.0
+        if force_n is None:
+            # 하중이 말해지지 않았다: 임의의 기본값으로 계산하지 않고 되묻는다(이 대상에는 사용자가 확정해 저장한 하중이 없다).
+            msg = ("하중이 정해지지 않아 응력 해석을 시작하지 않았습니다. 하중 값을 알려 주세요(예: '구멍 판 응력 해석해줘 10 kN'). "
+                   "계산 전에 확인할 제안 조건: 오른쪽 끝면(edge.x1)에 x 방향 인장 합력을 면 전체에 고르게, 왼쪽 끝면(edge.x0)을 고정. 이 조건이 맞는지도 함께 알려 주세요.")
+            return {"reply": msg, "card": {"ok": False, "reason": "하중 미입력", "reasons": ["하중 미입력: 기본값을 대신 쓰지 않음"], "needs": ["하중(N 또는 kN)"],
+                                           "proposed_conditions": {"load": "edge.x1에 x 방향 인장(면 전체 균일)", "support": "edge.x0 고정", "confirmed_by_user": False}}}
+        P = float(force_n)
+        if not math.isfinite(P) or P <= 0.0:
+            why = ("하중 0 N은 무하중 상태라 응력이 0이므로 해석하지 않았습니다. 0이 아닌 인장 하중을 알려 주세요." if P == 0.0
+                   else "음수·비정상 하중은 아직 지원하지 않습니다(x 방향 인장만). 0보다 큰 인장 하중을 알려 주세요.")
+            return {"reply": why, "card": {"ok": False, "reason": f"하중 {force_n:g} N 지원 밖" if math.isfinite(P) else "하중 값 비정상", "reasons": [why], "needs": ["0보다 큰 인장 하중(N 또는 kN)"]}}
         hs = max(1.0, min(dims["ly"], dims["lx"]) / 50.0)
         req = femplate.tension_request(model, mat, P, far_size_mm=max(4.0 * hs, 5.0), hole_size_mm=hs * 1.5, transition_mm=0.3 * dims["ly"])
         res = femplate.solve_plate(req)
     except femplate.FemError as e:
         return {"reply": f"구멍 판 응력 해석을 하지 않았습니다: {e}", "card": {"ok": False, "reason": str(e), "reasons": getattr(e, "reasons", [str(e)])}}
     card = femplate.evidence_card(res)
+    card["detail"]["input_basis"] = {"load_N": P, "load_source": "사용자 대화 입력", "load_direction_face_support": "제안 조건(x 방향 인장·edge.x1 하중·edge.x0 고정), 사용자 확정 아님", "confirmed_by_user": False}
+    card["conditions"] += " · 하중 값은 사용자 입력, 방향·적용 면·고정 면은 제안 조건(확인 필요)"
     hoop = femplate.hole_edge_hoop_stress(res)
     ref = femplate.hole_plate_reference(model, P)
     cmp = (f" 기준식(Kt={ref['Kt_net']:.4g}) 값 {ref['sigma_max_ref_MPa']:.4g} MPa와 비교하면 {100 * (hoop['value_MPa'] - ref['sigma_max_ref_MPa']) / ref['sigma_max_ref_MPa']:+.1f}%(거친 격자 한 번의 결과라 격자 수렴 전 값이며 판정 기준이 아닙니다)." if ref.get("applicable") else " 기준식 적용 조건(구멍 하나·판 중앙·길이≥폭의 2배)이 맞지 않아 기준식과 비교하지 않았습니다.")
-    reply = (f"구멍 판 선형 탄성 FEM을 계산했습니다(형상 {res['cad_version']}, x 방향 인장 {P:g} N, 한쪽 끝 고정, 재료 {res['material']['name']}). "
+    reply = (f"구멍 판 선형 탄성 FEM을 계산했습니다(형상 {res['cad_version']}, x 방향 인장 {P:g} N(사용자가 입력한 값), 한쪽 끝 고정 — 하중 방향·적용 면·고정 면은 제안 조건이며 사용자 확정이 아니니 맞는지 확인해 주세요, 재료 {res['material']['name']}). "
              f"구멍 벽 θ=90° 후프 응력 {hoop['value_MPa']:.4g} MPa(복원 응력·거친 격자 {res['mesh']['tets']}개 사면체).{cmp} "
              f"힘 평형 잔차 {res['equilibrium']['residual_rel']:.1e}. 정확도 검증(격자 수렴 3단계)은 이 응답에서 하지 않았고 실측 검증도 하지 않았습니다. 재료 값은 사용자 확정이 아닙니다.")
     return {"reply": reply, "card": card}
