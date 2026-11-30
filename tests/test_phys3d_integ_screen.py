@@ -201,13 +201,11 @@ def test_missing_compare_target_is_announced_and_not_silently_renormalized(env, 
     pg = _open(browser, env["base"] + "/")
     sid = _scenario(pg)
     pg.close()
-    f = next((env["dir"]).rglob(f"*{sid}*"), None)
-    assert f is not None and f.suffix == ".json"
-    d = json.loads(f.read_text(encoding="utf-8"))
-    st = d.get("state", d)
-    assert st["view"]["had_prev"] is True and st["saved_result"]["prev"]
-    st["saved_result"]["prev"] = None                                            # 비교 대상 결과가 사라진 상황
-    f.write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
+    from cont.view.phys3d import fem_store, session
+    os.environ["CONT_PHYS3D_DATA"] = str(env["dir"])
+    st = session.load(sid)["state"]
+    assert st["view"]["had_prev"] is True and st["saved_result"]["prev"] and st["result_refs"]["prev"]
+    (fem_store.results_dir() / f"{st['result_refs']['prev']['run_id']}.json").unlink()     # 비교 대상 산출물이 사라진 상황(현재 결과 산출물은 그대로)
     p2 = _open(browser, f"{env['base']}/?session={sid}")
     p2.wait_for_function("window.__phys.S.fromSaved === true", timeout=20000)
     p2.wait_for_function("document.getElementById('msgs').innerText.includes('복원했습니다')", timeout=10000)

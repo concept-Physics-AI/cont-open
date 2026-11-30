@@ -872,7 +872,7 @@ def handle(text: str, state: Mapping[str, Any], provider: Any = None) -> dict[st
         from cont.view.phys3d import fem_store
         fs = ui.get("fem_state") or {"fem_saved": state.get("fem_saved"), "fem_pending": state.get("fem_pending"), "fem_results": state.get("fem_results") or []}
         ui["fem_state"] = fs
-        ui["fem_results"] = fem_store.classify(fs.get("fem_results") or [], fem_store.current_version(out_kind, params, holes if out_kind == "heat" else [], feats), fs.get("fem_saved"))
+        ui["fem_results"] = fem_store.classify(fs.get("fem_results") or [], fem_store.current_version(out_kind, params, holes if out_kind == "heat" else [], feats), fs.get("fem_saved"), aliases=(fem_store.legacy_version(out_kind, params, holes if out_kind == "heat" else [], feats),))
     return {"ok": True, "reply": "\n".join(reply) if reply else "변경 사항이 없습니다.", "kind": out_kind, "params": params, "sources": sources, "changes": changes,
             "payload": now if (changes or out_kind != kind) else None, "ui": ui, "evidence": card, "pending": pending, "engine": engine,
             "change_record": rec, "holes": holes if out_kind == "heat" else [], "features": feats if out_kind == "heat" else [], "prev_features": prev_feats, "prev_holes": prev_holes if holes != prev_holes else state.get("prev_holes"), "step": step, "previous_max_mm": (before["results"]["deflection"]["max_mm"] if before and before["kind"] == "beam" else None)}

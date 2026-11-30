@@ -13,7 +13,7 @@ from typing import Any
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
-from cont.view.phys3d import cadjob, chat, data
+from cont.view.phys3d import cadjob, chat, data, runlog
 from cont.view.phys3d.jobs import JobStore
 from cont.view.phys3d.page import page
 
@@ -58,7 +58,7 @@ def _spec(qs: dict[str, list[str]], mesh: str | None = None, step: bool = False)
     return {"kind": kind, "dims": dims, "holes": _holes(qs) if kind == "plate" else [], "features": _features(qs) if kind == "plate" else [], "mesh": mesh, "step": step}
 
 
-COMPUTE_LOG: list[dict] = []     # 서버가 실제로 해석을 실행한 기록(복원이 계산을 부르지 않는지 확인하는 용도)
+COMPUTE_LOG = runlog.LOG   # 서버가 실제로 계산기에 들어간 기록(계산기 입구에서 남긴다: data.beam_payload·heat_payload, fem_conditions.run_conditions)
 
 
 def make_server(port: int = 8801, build: str = "", provider=None) -> ThreadingHTTPServer:
@@ -85,6 +85,7 @@ def make_server(port: int = 8801, build: str = "", provider=None) -> ThreadingHT
 
         def do_GET(self) -> None:  # noqa: N802
             u = urlsplit(self.path)
+            runlog.set_exec(self.headers.get("X-Exec-Id"), self.headers.get("X-Request-Id"))
             if u.path in ("/", "/index.html"):
                 return self._send(200, html, "text/html; charset=utf-8")
             if u.path == "/favicon.ico":
@@ -92,13 +93,15 @@ def make_server(port: int = 8801, build: str = "", provider=None) -> ThreadingHT
             if u.path == "/api/info":
                 return self._json(200, {**public_view(ident), "compute_runs": len(COMPUTE_LOG), "llm_provider": getattr(provider, "name", None), "materials": data.MATERIALS,
                                         "scope": {"beam": "양 끝 핀·롤러 단순 지지 · 집중하중 하나 · 해석해", "heat": "2차원 판 · 네 변 온도 고정 · 유한차분(크랭크-니콜슨)"}})
+            if u.path == "/api/compute_log":
+                q = parse_qs(u.query)
+                return self._json(200, runlog.view(int((q.get("since") or ["0"])[0] or 0), (q.get("exec_id") or [None])[0]))
             if u.path in ("/api/beam", "/api/heat"):
                 try:
                     with lock:
                         p = _params(parse_qs(u.query))
                         kind = "beam" if u.path.endswith("beam") else "heat"
                         out = data.beam_payload(p) if kind == "beam" else data.heat_payload(p)
-                        COMPUTE_LOG.append({"kind": kind, "at": time.time()})
                         out["evidence"] = chat.evidence_card(kind, {**chat.DEFAULTS[kind], **p}, out, {})
                         return self._json(200, out)
                 except (data.ViewerDataError, ValueError) as e:
@@ -142,6 +145,7 @@ def make_server(port: int = 8801, build: str = "", provider=None) -> ThreadingHT
 
         def do_POST(self) -> None:  # noqa: N802
             u = urlsplit(self.path)
+            runlog.set_exec(self.headers.get("X-Exec-Id"), self.headers.get("X-Request-Id"))
             if u.path == "/api/cadjob":
                 try:
                     n = int(self.headers.get("Content-Length") or 0)
@@ -156,7 +160,7 @@ def make_server(port: int = 8801, build: str = "", provider=None) -> ThreadingHT
                 try:
                     from cont.view.phys3d import session
                     n = int(self.headers.get("Content-Length") or 0)
-                    if n > session.MAX_BYTES:
+                    if n > session.MAX_REQUEST_BYTES:
                         return self._json(413, {"error": "저장 내용이 너무 큽니다"})
                     b = json.loads(self.rfile.read(n) or b"{}")
                     return self._json(200, session.save(b.get("state"), b.get("id"), b.get("base_revision")))
@@ -179,7 +183,7 @@ def make_server(port: int = 8801, build: str = "", provider=None) -> ThreadingHT
                         new = fem_store.recompute(ptr, st.get("kind", ""), st.get("params") or {}, st.get("holes") or [], st.get("features") or [])
                     results = [new] + [p for p in b["results"]][: fem_store.MAX_POINTERS - 1]
                     ver = fem_store.current_version(st.get("kind", ""), st.get("params") or {}, st.get("holes") or [], st.get("features") or [])
-                    return self._json(200, {"pointer": new, "results": results, "classified": fem_store.classify(results, ver, b.get("saved"), include_cards=True)})
+                    return self._json(200, {"pointer": new, "results": results, "classified": fem_store.classify(results, ver, b.get("saved"), include_cards=True, aliases=(fem_store.legacy_version(st.get("kind", ""), st.get("params") or {}, st.get("holes") or [], st.get("features") or []),))})
                 except (ValueError, KeyError) as e:
                     return self._json(400, {"error": str(e)})
                 except Exception as e:  # 계산기 오류는 기존 결과를 건드리지 않고 알린다

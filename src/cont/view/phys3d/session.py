@@ -17,7 +17,8 @@ from pathlib import Path
 from typing import Any
 
 SCHEMA = "cont.phys3d.session/0.1"
-MAX_BYTES = 400_000
+MAX_BYTES = 400_000                      # 세션 파일(포인터·대화·입력)만의 상한. 무거운 계산 결과는 산출물 파일에 둔다
+MAX_REQUEST_BYTES = 8_000_000            # 저장 요청 본문 상한(열 결과 프레임을 함께 받는다)
 _ID = re.compile(r"^[a-z0-9-]{8,40}$")
 
 
@@ -75,6 +76,7 @@ def save(state: dict[str, Any], sid: str | None = None, base_revision: int | Non
         raise SessionError("저장할 상태에 kind(beam|heat)가 필요합니다")
     sid = sid or new_id()
     _prepare_fem(state)
+    _prepare_results(state)                              # 보·열 결과를 산출물 파일로(실패하면 세션 파일은 건드리지 않아 이전 저장이 남는다)
     st_rec = shape_record(state)
     if st_rec:
         state["shape_record"] = st_rec                   # 저장 시점의 형상 버전·CAD 구현·버전·부피(복원 때 같은 버전으로 다시 만들어졌는지 대조한다)
@@ -83,6 +85,7 @@ def save(state: dict[str, Any], sid: str | None = None, base_revision: int | Non
         cur = _current_revision(p)
         if cur is not None and base_revision != cur:
             raise SessionConflict(cur, base_revision)
+        _backup_legacy(p, sid, cur)                      # 옛 형식(결과를 세션에 직접 담은 파일)은 바꾸기 전에 원본을 따로 남긴다
         rev = (cur or 0) + 1
         body = {"schema": SCHEMA, "id": sid, "revision": rev, "saved_at": time.strftime("%Y-%m-%dT%H:%M:%S"), "state": state}
         raw = json.dumps(body, ensure_ascii=False)
@@ -101,7 +104,133 @@ def save(state: dict[str, Any], sid: str | None = None, base_revision: int | Non
             except OSError:
                 pass
             raise
-    return {"id": sid, "revision": rev, "bytes": len(raw.encode()), "sha256": hashlib.sha256(raw.encode()).hexdigest()}
+    return {"id": sid, "revision": rev, "bytes": len(raw.encode()), "sha256": hashlib.sha256(raw.encode()).hexdigest(),
+            "session_sha256": hashlib.sha256(raw.encode()).hexdigest(),
+            "results": {r: {k: q.get(k) for k in ("run_id", "result_id", "sha256", "calculated_at")} for r, q in (state.get("result_refs") or {}).items()}}
+
+
+ROLES = ("current", "prev", "compare")      # 현재 결과 · 이전(보 비교) 결과 · 비교 B(열)
+
+
+def _split_saved(sr: Any) -> dict[str, dict[str, Any]]:
+    """화면이 보낸 saved_result를 역할별 {payload, conditions, computed_at}로 나눈다."""
+    out: dict[str, dict[str, Any]] = {}
+    if not isinstance(sr, dict) or not isinstance(sr.get("payload"), dict):
+        return out
+    out["current"] = {"payload": sr["payload"], "conditions": sr.get("conditions") or {}, "computed_at": sr.get("computed_at")}
+    for role, key in (("prev", "prev"), ("compare", "compare")):
+        sub = sr.get(key)
+        if isinstance(sub, dict) and isinstance(sub.get("payload"), dict):
+            out[role] = {"payload": sub["payload"], "conditions": sub.get("conditions") or {}, "computed_at": sub.get("computed_at")}
+    return out
+
+
+def _check_complete(kind: str, payload: dict[str, Any], role: str) -> None:
+    """저장하려는 결과가 온전한지 확인한다(일부 프레임만 있는 열 결과는 원래 결과로 저장하지 않는다. 채우거나 보간해 원본처럼 두지 않는다)."""
+    if kind == "heat":
+        t = ((payload.get("results") or {}).get("temperature") or {})
+        times = (payload.get("time") or {}).get("times")
+        fr = t.get("frames")
+        if not (isinstance(times, list) and isinstance(fr, list) and times and len(fr) == len(times) and t.get("nx") and t.get("ny") and all(len(f) == t["nx"] * t["ny"] for f in fr)):
+            raise SessionError(f"열 결과({role})의 프레임이 시간 배열·격자와 맞지 않아 저장하지 않았습니다. 이전 저장은 그대로입니다")
+    elif not ((payload.get("results") or {}).get("deflection") and payload.get("geometry")):
+        raise SessionError(f"보 결과({role})가 온전하지 않아 저장하지 않았습니다. 이전 저장은 그대로입니다")
+
+
+def _solver_of(payload: dict[str, Any]) -> dict[str, Any]:
+    pv = payload.get("provenance") or {}
+    return {"source": pv.get("source"), "method": pv.get("method"), "support_scope": pv.get("support_scope")}
+
+
+def _prepare_results(state: dict[str, Any]) -> None:
+    """보·열 계산 결과를 FEM과 같은 계약(결과 ID·산출물 해시·계산 시각)으로 산출물 파일에 쓰고, 세션에는 포인터(result_refs)만 둔다.
+    화면이 결과 본문 없이 포인터만 다시 보내면(저장 결과를 읽지 못해 입력만 복원한 상태) 포인터를 그대로 보존한다. 세션 ID는 결과 ID로 쓰지 않는다."""
+    from cont.view.phys3d import fem_store
+    sr = state.pop("saved_result", None)
+    refs_in = state.pop("result_refs", None)
+    parts = _split_saved(sr)
+    refs: dict[str, dict[str, Any]] = {}
+    kind = state["kind"]
+    for role, part in parts.items():
+        pay = part["payload"]
+        if pay.get("kind") not in ("beam", "heat") or pay.get("kind") != kind:
+            raise SessionError("저장할 결과의 종류가 세션의 종류와 다릅니다")
+        _check_complete(kind, pay, role)
+        refs[role] = fem_store.put_result(kind, pay, conditions=part["conditions"], version=pay.get("version"), solver=_solver_of(pay), units=pay.get("units") or {},
+                                          calculated_at=part["computed_at"], role=role, produced=("calculated" if role != "current" else str((sr or {}).get("produced") or "calculated")),
+                                          recomputed_from=(sr or {}).get("recomputed_from") if role == "current" else None,
+                                          headline=str((pay.get("results") or {}).get("headline") or ""))
+    if isinstance(refs_in, dict):                         # 포인터만 온 경우: 본문을 받은 역할은 덮어쓰지 않고, 나머지는 허용 키만 남겨 보존
+        for role, q in refs_in.items():
+            if role in ROLES and role not in refs and isinstance(q, dict):
+                refs[role] = {k: q[k] for k in fem_store.POINTER_KEYS if k in q}
+    if refs:
+        state["result_refs"] = refs
+
+
+def _backup_legacy(p: Path, sid: str, cur: int | None) -> None:
+    if cur is None or not p.exists():
+        return
+    try:
+        old = json.loads(p.read_text(encoding="utf-8"))
+    except (ValueError, OSError):
+        return
+    st = old.get("state") or {}
+    if "saved_result" in st and "result_refs" not in st:
+        d = p.parent / "legacy-backup"
+        d.mkdir(exist_ok=True)
+        dst = d / f"{sid}.rev{cur}.json"
+        if not dst.exists():
+            dst.write_bytes(p.read_bytes())
+
+
+def _load_results(st: dict[str, Any]) -> dict[str, Any]:
+    """저장된 결과 포인터를 산출물에서 읽어 검증하고(재계산 없음) 읽힌 본문만 saved_result로 되살린다. 상태를 역할별로 알린다."""
+    from cont.view.phys3d import fem_store
+    refs = st.get("result_refs") or {}
+    legacy = st.get("saved_result") if isinstance(st.get("saved_result"), dict) else None
+    out: dict[str, Any] = {"state": "none", "roles": {}, "messages": []}
+    if not refs:
+        if legacy:
+            out["state"] = "legacy_inline"
+            out["messages"].append("옛 형식으로 저장된 결과입니다(산출물 해시 없음). 이 값은 그대로 표시하지만 무결성은 확인할 수 없습니다. 다시 저장하면 산출물 파일로 옮겨집니다(원본은 따로 보관).")
+        else:
+            out["state"] = "inputs_only"
+            out["messages"].append("입력 복원 가능 · 저장 결과 없음(결과를 저장하기 전의 세션입니다).")
+        return out
+    saved: dict[str, Any] = {}
+    bad: list[str] = []
+    for role in ROLES:
+        q = refs.get(role)
+        if not q:
+            continue
+        status, b = fem_store.read(q)
+        out["roles"][role] = {"status": status, "run_id": q.get("run_id"), "result_id": q.get("result_id"), "sha256": q.get("sha256"), "calculated_at": q.get("calculated_at"), "kind": q.get("kind")}
+        if b is not None and b.get("kind") == st.get("kind"):
+            saved[role] = b
+        else:
+            if b is not None:
+                out["roles"][role]["status"] = "kind_mismatch"
+            bad.append(role)
+    label = {"missing": "산출물 파일이 없습니다", "hash_mismatch": "산출물 해시가 저장된 값과 다릅니다", "unreadable": "산출물을 읽지 못했습니다", "unsupported_schema": "지원하지 않는 산출물 형식입니다", "kind_mismatch": "산출물 종류가 세션과 다릅니다"}
+    if "current" in saved:
+        cur = saved["current"]
+        sr: dict[str, Any] = {"kind": cur["kind"], "computed_at": cur.get("calculated_at"), "conditions": cur.get("conditions"), "payload": cur["payload"],
+                              "run_id": cur["run_id"], "result_id": cur["result_id"], "sha256": refs["current"].get("sha256"), "produced": cur.get("produced")}
+        for role in ("prev", "compare"):
+            if role in saved:
+                sr[role] = {"payload": saved[role]["payload"], "conditions": saved[role].get("conditions"), "computed_at": saved[role].get("calculated_at"), "run_id": saved[role]["run_id"], "sha256": refs[role].get("sha256")}
+        st["saved_result"] = sr
+        out["state"] = "ok"
+        for role in bad:
+            out["messages"].append(f"비교용 결과({role})를 불러오지 못했습니다: {label.get(out['roles'][role]['status'], out['roles'][role]['status'])}. 현재 결과만 표시합니다.")
+            out["state"] = "ok_compare_missing"
+    else:
+        st.pop("saved_result", None)
+        why = label.get(out["roles"].get("current", {}).get("status"), "저장 결과 포인터가 없습니다")
+        out["state"] = "result_unavailable"
+        out["messages"].append(f"입력은 복원했지만 저장 결과가 없습니다({why}). 자동으로 다시 계산하지 않았습니다. 필요하면 [재계산]을 눌러 주세요.")
+    return out
 
 
 def _prepare_fem(state: dict[str, Any]) -> None:
@@ -130,6 +259,8 @@ def load(sid: str) -> dict[str, Any]:
     st = body["state"]
     st["restore_check"] = restore_check(st)
     st["restore_check"]["fem"] = _fem_check(st)
+    st["restore_check"]["results"] = _load_results(st)
+    st["restore_check"]["session_sha256"] = hashlib.sha256(p.read_bytes()).hexdigest()
     return body
 
 
@@ -142,7 +273,7 @@ def _fem_check(st: dict[str, Any]) -> list[dict[str, Any]]:
     p = st.get("params") or {}
     p = p.get(st["kind"], p) if isinstance(p.get(st["kind"]), dict) else p
     ver = fem_store.current_version(st["kind"], p, st.get("holes") or [], st.get("features") or [])
-    return fem_store.classify(fem["results"], ver, fem.get("saved"), include_cards=True)
+    return fem_store.classify(fem["results"], ver, fem.get("saved"), include_cards=True, aliases=(fem_store.legacy_version(st["kind"], p, st.get("holes") or [], st.get("features") or []),))
 
 
 def _plate_dims(st: dict[str, Any]) -> dict[str, float]:

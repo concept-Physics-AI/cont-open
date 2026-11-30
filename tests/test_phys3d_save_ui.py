@@ -144,7 +144,8 @@ def test_restore_shows_saved_fem_result_first_without_recompute_request(browser,
     assert "저장된 계산 결과" in t and "탐색 계산" in t and "확정 결과가 되지 않습니다" in t and "[탐색 계산]" in t and "mm" in t and "MPa" in t
     pg.wait_for_function("document.getElementById('msgs').innerText.includes('복원했습니다')", timeout=20000)
     m = pg.inner_text("#msgs")
-    assert "저장된 산출물을 그대로 표시했습니다" in m and "저장된 결과(저장 시점)" in m and "저장 때와 다릅니다" in m      # 해석식 화면 재계산은 저장값과 달라서 그대로 알린다
+    assert "저장된 산출물을 그대로 표시했습니다" in m and "저장된 결과(저장 시점)" in m                                   # 열 결과가 저장돼 있지 않은 세션: 해석식 화면을 자동으로 다시 계산하지 않는다
+    assert "입력은 복원했지만 저장 결과가 없습니다" in m and "저장 때와 다릅니다" not in m
     assert "POST /api/chat" not in reqs and "POST /api/fem/recompute" not in reqs
     assert errs == []
 
@@ -163,7 +164,7 @@ def test_missing_artifact_is_reported_and_recompute_is_a_separate_user_action(br
     assert item.get_attribute("data-file") == "missing" and "결과 파일이 없습니다" in item.inner_text() and "저장 때 요약만 남아 있습니다" in item.inner_text()
     assert pg.locator(".femclose").count() == 1 and pg.locator(".femre").count() == 1
     assert "POST /api/fem/recompute" not in reqs                                  # 사용자가 고르기 전에는 계산하지 않는다
-    pg.wait_for_function("window.__phys.ready === true", timeout=20000)
+    pg.wait_for_function("window.__phys.ready === true || window.__phys.S.noResult !== null", timeout=20000)    # 열 결과가 없는 세션은 자동 계산 없이 입력만 복원한다
     pg.click(".femre")
     pg.wait_for_function("document.querySelectorAll('.femitem').length === 2", timeout=120000)
     items = pg.locator(".femitem")

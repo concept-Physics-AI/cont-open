@@ -294,6 +294,8 @@ def to_plate_request(resolved: Mapping[str, Any], model: cad.CadModel) -> fp.Pla
 def run_conditions(resolved: Mapping[str, Any], model: cad.CadModel) -> dict[str, Any]:
     """계산 가능한 조건으로 풀고 근거 카드를 만든다. 탐색 계산이면 카드·세션 기록에 '탐색 계산'과 가정이 남는다."""
     req = to_plate_request(resolved, model)
+    from cont.view.phys3d import runlog
+    runlog.record("fem", "fem_conditions.run_conditions")
     res = fp.solve_plate(req)
     mode = "exploratory" if resolved["status"] == "ready_exploratory" else "confirmed"
     res["calc_mode"], res["calc_mode_label"] = mode, MODE_LABEL[mode]

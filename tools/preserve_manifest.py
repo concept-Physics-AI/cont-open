@@ -38,13 +38,22 @@ def build(data: Path, sid: str) -> dict:
         rid = str(ptr.get("run_id", ""))
         if rid:
             add("fem_result", fem_store._artifact_path(rid), rid)          # 결과 필드·격자·조건·계산기 정보가 든 산출물 한 개
-    sr = st.get("saved_result") or {}
-    inline = {"beam_result": bool(sr.get("payload")), "beam_compare_target": bool(sr.get("prev")), "view_scale": bool((st.get("view") or {}).get("scale")),
-              "heat_analytic": bool(st.get("analytic"))}
-    return {"session_id": sid, "session_revision": doc.get("revision"), "files": files, "missing": missing, "inline_in_session": inline,
+    refs = st.get("result_refs") or {}
+    for role, ptr in refs.items():                                              # 보·열 결과(현재·이전·비교 B)도 FEM과 같은 산출물 계약
+        rid = str(ptr.get("run_id", ""))
+        if rid:
+            add("result", fem_store._artifact_path(rid), f"{role}:{rid}")
+    sr = st.get("saved_result") or {}               # 옛 형식(결과를 세션에 직접 담음)만 남아 있을 때의 표시
+    inline = {"beam_result": bool(sr.get("payload")), "beam_compare_target": bool(sr.get("prev")) or "prev" in refs, "view_scale": bool((st.get("view") or {}).get("scale")),
+              "heat_analytic": bool(st.get("analytic")), "legacy_inline_result": bool(sr.get("payload")) and not refs}
+    out = {"session_id": sid, "session_revision": doc.get("revision"), "files": files, "missing": missing, "inline_in_session": inline,
             "result_pointers": [{"run_id": p.get("run_id"), "cad_version": p.get("cad_version"), "calc_mode": p.get("calc_mode"), "artifact_sha256": p.get("artifact_sha256") or p.get("sha256")}
                                 for p in (st.get("fem") or {}).get("results", []) or []],
+            "result_refs": {r: {k: q.get(k) for k in ("run_id", "result_id", "sha256", "calculated_at", "kind")} for r, q in refs.items()},
+            "session_file_sha256": _sha(sp),
             "expected_list_sha256": hashlib.sha256(json.dumps(sorted((f["path"], f["sha256"]) for f in files)).encode()).hexdigest()}
+    out["manifest_sha256"] = hashlib.sha256(json.dumps(out, sort_keys=True, ensure_ascii=False).encode()).hexdigest()   # 세션 파일·결과 본문·산출물 파일 해시와 따로 둔 목록 자체의 해시
+    return out
 
 
 def main() -> int:
