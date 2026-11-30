@@ -868,6 +868,11 @@ def handle(text: str, state: Mapping[str, Any], provider: Any = None) -> dict[st
         reply.append(step["summary"])
     if changes or out_kind != kind:
         now["evidence"] = card
+    if ui.get("fem_state") or state.get("fem_results"):
+        from cont.view.phys3d import fem_store
+        fs = ui.get("fem_state") or {"fem_saved": state.get("fem_saved"), "fem_pending": state.get("fem_pending"), "fem_results": state.get("fem_results") or []}
+        ui["fem_state"] = fs
+        ui["fem_results"] = fem_store.classify(fs.get("fem_results") or [], fem_store.current_version(out_kind, params, holes if out_kind == "heat" else [], feats), fs.get("fem_saved"))
     return {"ok": True, "reply": "\n".join(reply) if reply else "변경 사항이 없습니다.", "kind": out_kind, "params": params, "sources": sources, "changes": changes,
             "payload": now if (changes or out_kind != kind) else None, "ui": ui, "evidence": card, "pending": pending, "engine": engine,
             "change_record": rec, "holes": holes if out_kind == "heat" else [], "features": feats if out_kind == "heat" else [], "prev_features": prev_feats, "prev_holes": prev_holes if holes != prev_holes else state.get("prev_holes"), "step": step, "previous_max_mm": (before["results"]["deflection"]["max_mm"] if before and before["kind"] == "beam" else None)}
@@ -879,7 +884,7 @@ def _fem_hole_plate(params: Mapping[str, Any], sources: Mapping[str, str], holes
     from cont.view.phys3d import fem_conditions as fc, femplate
     dims = {"lx": float(params["lx"]), "ly": float(params["ly"]), "thickness": float(params["thickness"])}
     model = cad.CadModel("plate", dims, [dict(h) for h in holes], [], None, [dict(f) for f in feats])    # 버전은 치수·구멍 해시라 CAD 엔진 없이 구한다
-    keep = {"fem_saved": state.get("fem_saved"), "fem_pending": state.get("fem_pending")}
+    keep = {"fem_saved": state.get("fem_saved"), "fem_pending": state.get("fem_pending"), "fem_results": list(state.get("fem_results") or [])}
     try:
         femplate.check_scope(model)
         if not femplate.available():
@@ -904,7 +909,7 @@ def _fem_hole_plate(params: Mapping[str, Any], sources: Mapping[str, str], holes
         notes = (" " + " ".join(resolved["notes"])) if resolved["notes"] else ""
         reason = "하중 미입력" if "load_value" not in resolved["conditions"] else ("계산 방식 미선택" if st == "needs_mode_choice" else "확정되지 않은 조건")
         reply = ("하중이 정해지지 않아 응력 해석을 시작하지 않았습니다. " if "load_value" not in resolved["conditions"] else "") + " ".join(resolved["questions"]) + notes + "\n제안 조건(edge.x1 하중·edge.x0 고정 포함, 사용자 확정 아님):\n" + listing
-        return {"reply": reply, "card": {**base_card, "reason": reason, "reasons": [reason]}, "state": {"fem_saved": fc.confirmed_record(resolved) if "load_value" in resolved["conditions"] else keep["fem_saved"], "fem_pending": resolved["proposal"]}}
+        return {"reply": reply, "card": {**base_card, "reason": reason, "reasons": [reason]}, "state": {"fem_saved": fc.confirmed_record(resolved) if "load_value" in resolved["conditions"] else keep["fem_saved"], "fem_pending": resolved["proposal"], "fem_results": keep["fem_results"]}}
     out = fc.run_conditions(resolved, model)
     res, card = out["result"], out["card"]
     hoop = femplate.hole_edge_hoop_stress(res)
@@ -917,7 +922,9 @@ def _fem_hole_plate(params: Mapping[str, Any], sources: Mapping[str, str], holes
              + f"구멍 벽 θ=90° 후프 응력 {hoop['value_MPa']:.4g} MPa(복원 응력·거친 격자 {res['mesh']['tets']}개 사면체).{cmp} 힘 평형 잔차 {res['equilibrium']['residual_rel']:.1e}. "
              + "정확도 검증(격자 수렴 3단계)은 이 응답에서 하지 않았고 실측 검증도 하지 않았습니다.")
     card["detail"]["input_basis"] = {"load_N": P, "load_source": resolved["conditions"]["load_value"]["source_label"], "confirmed_by_user": not explor}
-    return {"reply": reply, "card": card, "state": {"fem_saved": fc.confirmed_record(resolved), "fem_pending": None}}
+    from cont.view.phys3d import fem_store
+    ptr = fem_store.store(out)                                     # 결과 산출물(해시)과 세션 포인터: 저장·복원 때 재계산 없이 다시 보여 줄 수 있다
+    return {"reply": reply, "card": card, "state": {"fem_saved": fc.confirmed_record(resolved), "fem_pending": None, "fem_results": [ptr] + keep["fem_results"]}}
 
 
 def _where(r: Mapping[str, Any]) -> str:
