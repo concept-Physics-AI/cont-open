@@ -67,6 +67,7 @@
 | 계획 | 단계·도구·인자 제안과 코드 검증 | LLM + 코드 | `dialogue/plan.py` (체결 대화에만 연결) |
 | 생성 | 이미지, 장면 명세, 4D 타임라인 | 기반 AI 모델(SDXL) + 전용 엔진 | `generation/`, `objspec/`, `view/scene4d.py` |
 | 물리 | 열·구조·유동·진동 계산, 관측 연결, 역산, 잔차 | 물리·수학 모형, 연구모형(PINN) | `packs/`, `fem/`, `learn/` (열·체결·절삭만) |
+| 연구·학습 모형(PINN) | 만드는 일(엔진·학습·가중치·평가·배포본)은 do-intelligence, 여기서는 배포본 선택·입력 변환·결과 표시·버전 기록만 한다. 코드 import 없이 `config/models` 등록부(모형ID@버전·sha256·가중치 위치 환경 변수)로만 참조 | 연구모형(PINN) | `cont.learn` — 학습 함수는 "연구용, 제품 인수 전제 아님" 유지, DI-09 배포 후 제거. 새 학습 루프 추가 금지 |
 | 검증 | 요청 대비 산출물, 수치·단위·지원 범위, 일관성 | 규칙 + 보조 AI | `answer.py`, `studio_eval.py` (일관성 검사 없음) |
 | 저장 | 프로젝트·결과 버전·FLUX 지점 | 코드 | `studio_chat.py`, `studio_flux.py` (U4) |
 
