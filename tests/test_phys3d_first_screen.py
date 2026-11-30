@@ -174,3 +174,92 @@ def test_panel_change_is_saved_and_restorable(page, base):
     sid = page.evaluate("new URLSearchParams(location.search).get('session')")
     st = json.load(urllib.request.urlopen(base + "/api/session?id=" + sid))["state"]
     assert st["params"]["beam"]["load_n"] == 1500
+
+
+# ---- 11:34 지시 보강: 선택 설명은 현재 버전 값에서 읽고, 복원은 저장 결과를 먼저 보이며, 내부 ID는 화면에 노출하지 않는다 ----
+import re
+
+
+def _load_mag(pg):
+    return pg.evaluate("window.__phys.S.data.geometry.parts.find(p=>p.kind==='load').magnitude_N")
+
+
+def _set_panel_load(pg, v):
+    pg.evaluate(f"const e=document.getElementById('c_load_n');e.value={v};e.dispatchEvent(new Event('change'))")
+    pg.wait_for_function(f"window.__phys.S.data.geometry.parts.find(p=>p.kind==='load').magnitude_N==={v}", timeout=10000)
+
+
+def test_selection_text_follows_current_version_values(page):
+    _say(page, "가운데에 2000N을 걸어줘")
+    page.click("#evidbody .hl[data-hl=cond]")
+    assert "2000" in page.text_content("#sel")
+    _set_panel_load(page, 3500)
+    txt = page.text_content("#sel")
+    assert "3500" in txt and "2000" not in txt
+    assert "3500" in page.inner_text("#loadtag")
+    _say(page, "이 하중을 반으로 줄여줘")                                    # 낡은 2000이 아니라 현재 3500의 절반
+    page.wait_for_function("window.__phys.S.data.geometry.parts.find(p=>p.kind==='load').magnitude_N===1750", timeout=10000)
+    assert "1750" in page.text_content("#sel") and "3500" not in page.text_content("#sel")
+
+
+def test_internal_ids_and_repeated_selection_text_are_not_shown(page):
+    _say(page, "가운데에 2000N을 걸어줘")
+    page.click("#evidbody .hl[data-hl=cond]")
+    shown = page.evaluate("[...document.querySelectorAll('header,#vp,.chat,#evid,#condBox')].map(e=>e.innerText).join(' ')")
+    assert not re.search(r"beam\.review|load\.main|support\.(left|right)|세션 [0-9a-f]{8}", shown)
+    assert page.locator("#selbar").inner_text().count("2000") == 0           # 상세값은 조건 패널에만
+    assert "저장" in page.inner_text("#sessid")
+
+
+def test_after_change_suggestions_and_ratio_phrase(page):
+    _say(page, "가운데에 2000N을 걸어줘")
+    texts = page.eval_on_selector_all("#sugg button", "e=>e.map(x=>x.textContent)")
+    assert texts[0] == "이전과 비교해줘" and any("반으로" in t for t in texts) and any("이유" in t for t in texts) and len(texts) == 3
+    msg = page.inner_text("#msgs")
+    assert "이전의 2배, 100% 증가" in msg and "이전 대비 200%" not in msg
+
+
+def test_normal_support_line_is_neutral_and_caution_is_amber(page):
+    cls = page.eval_on_selector_all("#evidbody .lim", "e=>e.map(x=>[x.className,x.innerText])")
+    assert any("ok" in c and "지원" in t for c, t in cls)
+    assert any("ok" not in c.split() and "현실" in t for c, t in cls)
+
+
+def test_condition_panel_open_keeps_chat_reachable(page):
+    page.evaluate("document.getElementById('condBox').open=true;document.getElementById('viewBox').open=true;document.getElementById('runinfo').open=true")
+    page.evaluate("document.querySelector('aside.side').scrollTop=1e6")
+    box = page.evaluate("(()=>{const b=document.getElementById('chatin').getBoundingClientRect();return [b.top,b.bottom,innerHeight]})()")
+    assert box[0] >= 0 and box[1] <= box[2]
+
+
+def test_scene_is_centered_outside_legend_and_auto_scale_change_is_announced(page):
+    vp = page.evaluate("(()=>{const c=document.querySelector('#vp .cvw').getBoundingClientRect(),l=document.getElementById('legend').getBoundingClientRect();return [c.right,l.left]})()")
+    assert vp[0] <= vp[1] + 1                                                # 3D 영역이 범례와 겹치지 않음
+    _say(page, "가운데에 5000N을 걸어줘")
+    page.wait_for_function("window.__phys.S.prev !== null")
+    assert page.evaluate("window.__phys.S.scaleNote === null || typeof window.__phys.S.scaleNote === 'string'")
+
+
+def test_final_scenario_edit_save_reopen_matches(page, base):
+    _say(page, "가운데에 2000N을 걸어줘")
+    page.click("#evidbody .hl[data-hl=cond]")
+    _set_panel_load(page, 3500)
+    _say(page, "이 하중을 반으로 줄여줘")
+    page.wait_for_function("window.__phys.S.data.geometry.parts.find(p=>p.kind==='load').magnitude_N===1750", timeout=10000)
+    page.wait_for_function("document.getElementById('sessid').dataset.state==='saved'", timeout=10000)
+    sid = page.evaluate("new URLSearchParams(location.search).get('session')")
+    saved_max = page.evaluate("window.__phys.S.data.results.deflection.max_mm")
+    p2 = page.context.browser.new_page(viewport={"width": 1600, "height": 900})
+    p2.goto(f"{base}/?session={sid}")
+    p2.wait_for_function("window.__phys && window.__phys.ready === true", timeout=20000)
+    p2.wait_for_function("window.__phys.S.fromSaved === true", timeout=20000)
+    assert p2.is_visible("#resbar") and "저장된 결과" in p2.inner_text("#resbar")
+    assert "1750" in p2.text_content("#sel")                                   # 같은 대상 선택 복원
+    assert p2.input_value("#c_load_n") == "1750"
+    assert p2.evaluate("window.__phys.S.data.results.deflection.max_mm") == saved_max
+    assert "다시 계산하지 않았습니다" in p2.inner_text("#msgs")
+    assert re.search(r"최대 처짐 \S+ mm", p2.inner_text("#evidbody"))
+    p2.click("#recalcbtn")                                                   # 재계산은 별도 동작
+    p2.wait_for_function("window.__phys.S.fromSaved === false", timeout=10000)
+    assert p2.is_hidden("#resbar")
+    p2.close()

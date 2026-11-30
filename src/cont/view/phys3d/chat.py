@@ -828,7 +828,7 @@ def handle(text: str, state: Mapping[str, Any], provider: Any = None) -> dict[st
             reply.append("⚠ " + small_def_warning(now["results"]["deflection"]["max_mm"], now["results"]["deflection"]["inputs"]["L"]))
         if out_kind == "beam" and before and before["kind"] == "beam":
             a0, a1 = before["results"]["deflection"]["max_mm"], now["results"]["deflection"]["max_mm"]
-            reply.append(f"최대 처짐 {_fmt(a0)} → {_fmt(a1)} mm (이전 대비 {a1 / a0 * 100:.0f}%).")
+            reply.append(f"최대 처짐 {_fmt(a0)} → {_fmt(a1)} mm, {_ratio_phrase(a0, a1)}.")
         elif out_kind == "heat":
             reply.append("계산을 다시 해서 시간 변화를 갱신했습니다.")
     rec = None
@@ -914,6 +914,15 @@ def _step_check(kind: str, params: Mapping[str, Any], holes: list[dict[str, floa
 _SENS = {"load_n": "하중에 비례", "e_mpa": "탄성계수에 반비례", "width": "폭에 반비례", "depth": "높이의 3제곱에 반비례", "length": "길이의 3제곱에 비례(가운데 하중 기준)"}
 
 
+def _ratio_phrase(before: float, after: float) -> str:
+    """변화 비율을 '이전의 2배, 100% 증가'로 쓴다('이전 대비 200%'는 증가분과 헷갈려 쓰지 않는다)."""
+    r = after / before
+    pct = (r - 1) * 100
+    if abs(pct) < 0.05:
+        return "이전과 같음"
+    return f"이전의 {r:.3g}배, {abs(pct):.0f}% {'증가' if pct > 0 else '감소'}"
+
+
 def _explain_change(rec: Mapping[str, Any] | None) -> str:
     """직전 조건 변경의 이유와 결과 변화. 값은 계산 결과(기록)에서 읽고, 관계식 설명은 해석식의 비례 관계만 쓴다."""
     if not rec or not rec.get("changes"):
@@ -923,7 +932,7 @@ def _explain_change(rec: Mapping[str, Any] | None) -> str:
     b, a = rec.get("before_max_mm"), rec.get("after_max_mm")
     if rec.get("kind") == "beam" and b and a:
         why = [_SENS[c["param"]] for c in rec["changes"] if c.get("param") in _SENS]
-        out += f" 최대 처짐은 {_fmt(b)} → {_fmt(a)} mm(이전 대비 {a / b * 100:.0f}%)로 바뀌었습니다."
+        out += f" 최대 처짐은 {_fmt(b)} → {_fmt(a)} mm, {_ratio_phrase(b, a)}로 바뀌었습니다."
         if why:
             out += " 보 해석식에서 처짐은 " + ", ".join(why) + "하므로 방향이 맞습니다."
     else:

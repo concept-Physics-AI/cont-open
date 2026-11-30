@@ -48,6 +48,9 @@ details.card.fold h2{margin-top:12px}
 .chatform textarea{width:100%;resize:vertical;min-height:44px;max-height:160px;border:1px solid var(--line);border-radius:8px;padding:7px 10px;font:inherit}
 .lim{border-left:3px solid var(--amber);padding-left:8px;font-size:12px;color:#8a4b0d;margin:4px 0}details.badges>summary{cursor:pointer;font-size:12px;color:var(--sub)}
 h2 #sessid{position:static;display:inline-block;margin:0 6px 0 4px;pointer-events:auto}
+#vp.hasleg:not(.two) .cvw{margin-right:122px}.loadtag{transform:translate(-50%,-100%);pointer-events:none;font-weight:700;color:var(--ink);background:rgba(255,255,255,.92);z-index:3}
+.resbar{font-size:12px;background:#eef3f8;border:1px solid var(--line);border-radius:8px;padding:4px 8px;margin-bottom:6px}.resbar button{font-size:12px;padding:1px 8px}.small{font-size:11px}.lim.ok{border-left-color:var(--line);color:var(--sub)}
+#cond{max-height:34vh;overflow:auto}@media(min-width:1001px){.chat{position:sticky;top:0;z-index:3}.msgs{max-height:26vh}}
 @media(max-width:1000px){.main{grid-template-columns:1fr}.graphs{grid-template-columns:1fr}#vp.two{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
 """
@@ -59,7 +62,7 @@ HTML = """<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name=
 <span class="sp"></span><span id="status" class="status" role="status" aria-live="polite"></span><button id="shot">화면 저장(PNG)</button></header>
 <div class="main"><div class="col">
  <div class="bar"><span id="tabs" role="group" aria-label="표현"></span><span class="sp"></span><span role="group" aria-label="카메라"><label class="i camlab">시점 <select id="camSel" aria-label="시점 선택"><option value="iso">등각</option><option value="front">정면</option><option value="top">위</option><option value="side">측면</option><option value="end">끝면</option></select></label> <button id="fitbtn" type="button" title="대상 전체가 보이도록 맞춤">맞춤</button></span></div>
- <div id="vp"><div id="legend"><div id="lgbar"></div><div class="lgl"><span id="lghi"></span><span id="lgmid"></span><span id="lglo"></span></div></div><div class="cvw"><div id="ready" class="ready">장면을 준비하는 중입니다…</div><canvas id="cv" aria-label="3D 보기: 끌어서 회전, 휠로 확대, Shift 끌기로 이동, 클릭으로 선택"></canvas><div class="chip" id="chipA">A</div><div class="chip defchip" id="defchip" role="status"></div>
+ <div id="vp"><div id="legend"><div id="lgbar"></div><div class="lgl"><span id="lghi"></span><span id="lgmid"></span><span id="lglo"></span></div></div><div class="cvw"><div id="ready" class="ready">장면을 준비하는 중입니다…</div><canvas id="cv" aria-label="3D 보기: 끌어서 회전, 휠로 확대, Shift 끌기로 이동, 클릭으로 선택"></canvas><div class="chip" id="chipA">A</div><div class="chip defchip" id="defchip" role="status"></div><div class="chip loadtag" id="loadtag" hidden></div>
   <div id="tip" hidden></div></div>
   <div class="cvw" id="cv2wrap" hidden><canvas id="cv2" aria-label="비교 B 3D 보기"></canvas><div class="chip">B · 비교 재질 <select id="bmat" aria-label="비교 재질"></select></div></div></div>
  <div class="note" id="lgcap"><b id="lgname"></b> · <span id="lgnote"></span></div>
@@ -75,9 +78,9 @@ HTML = """<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name=
   <div id="selbar" class="selbar" aria-live="polite"></div>
   <div id="msgs" class="msgs" role="log" aria-live="polite"></div>
   <div id="sugg" class="sugg"></div>
-  <form id="chatform" class="chatform"><div class="inwrap"><div id="intarget" class="intarget" aria-live="polite"></div><textarea id="chatin" rows="2" maxlength="500" autocomplete="off" placeholder="예: 이 하중을 반으로 줄여줘 (Enter 전송 · Shift+Enter 줄바꿈)" aria-label="ConT에게 말하기"></textarea></div><button id="chatsend" type="submit">보내기</button></form>
+  <form id="chatform" class="chatform"><div class="inwrap"><div id="intarget" class="intarget" aria-live="polite"></div><textarea id="chatin" rows="2" maxlength="500" autocomplete="off" placeholder="예: 이 하중을 반으로 줄여줘" aria-label="ConT에게 말하기"></textarea><div class="note small" id="inhelp">Enter 전송 · Shift+Enter 줄바꿈</div></div><button id="chatsend" type="submit">보내기</button></form>
  </section>
- <section class="card" id="evid" aria-label="해석 근거"><h2>해석 근거 <span class="note" id="evidfor"></span></h2><div id="evidbody"></div>
+ <section class="card" id="evid" aria-label="해석 근거"><h2>해석 근거 <span class="note" id="evidfor"></span></h2><div id="resbar" class="resbar" role="status" hidden></div><div id="evidbody"></div>
   <details class="more"><summary>상세 근거(입력값·계산 방식·출처)</summary><div id="evidmore" class="kv"></div><div class="kv" id="prov"></div></details></section>
  <details class="card fold" id="condBox"><summary>계산 조건 <span class="note" id="condsum">(바꾸면 다시 계산합니다)</span></summary>
   <div class="kv"><div id="target"></div><div>선택 부품 <b id="sel">없음</b></div><div id="numbers"></div></div>
@@ -89,7 +92,7 @@ HTML = """<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name=
   <label class="i"><input type="checkbox" id="clipon"> 단면 사용</label><label>단면 축 <select id="axis"></select></label><label>단면 위치 <input id="cpos" type="range" min="0" max="1" step="0.005" value="0.5"></label><label class="i"><input type="checkbox" id="cflip"> 반대쪽 제거</label><div class="note" id="clipinfo"></div>
   <label class="i"><input type="checkbox" id="shadow" checked> 그림자</label><label class="i"><input type="checkbox" id="edges" checked> 모서리선</label></details>
  <details class="card fold" id="runinfo"><summary>실행 정보 <span class="note">(코드 버전·AI 해석 방식·그래픽)</span></summary>
-  <div class="kv"><div>실행 SHA <b id="ri_sha">확인 중</b></div><div>시작 <b id="ri_start"></b></div><div>대화 해석 <b id="engine"></b></div><div>화면 구분 <b>검토 화면 · 독립 실행</b></div><div class="note">GL: <span id="glinfo"></span></div></div></details>
+  <div class="kv"><div>대상 <b id="ri_target"></b></div><div>저장 번호 <b id="ri_sid">아직 없음</b></div><div>실행 SHA <b id="ri_sha">확인 중</b></div><div>시작 <b id="ri_start"></b></div><div>대화 해석 <b id="engine"></b></div><div>화면 구분 <b>검토 화면 · 독립 실행</b></div><div class="note">GL: <span id="glinfo"></span></div></div></details>
 </aside></div>
 <div id="nogl" hidden>이 브라우저에서는 WebGL을 쓸 수 없어 3D를 그리지 못합니다.</div>
 <script type="application/json" id="mats">__MATS__</script>
