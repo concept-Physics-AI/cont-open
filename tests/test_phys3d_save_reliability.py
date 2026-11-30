@@ -184,3 +184,33 @@ def test_recompute_endpoint_and_restart_restore(first, tmp_path):
     finally:
         p2.send_signal(signal.SIGTERM) if os.name != "nt" else p2.terminate()
         p2.wait(timeout=15)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows는 SIGBREAK/Ctrl+C 경로를 별도로 확인한다")
+def test_graceful_shutdown_exit_code_zero_then_restart_restore(first, tmp_path):
+    """종료 신호를 받으면 소켓을 닫고 종료 코드 0으로 끝난다(비정상 종료와 구분). 재시작 후 저장본이 그대로 복원된다."""
+    fs = first["ui"]["fem_state"]
+    env = dict(os.environ, CONT_PHYS3D_DATA=str(tmp_path / "data"), CONT_PHYS3D_CAD_ENGINE="gmsh", PYTHONPATH=os.pathsep.join(sys.path))
+
+    def start():
+        p = subprocess.Popen([sys.executable, "-m", "cont.view.phys3d.server", "--port", "0", "--cad-engine", "gmsh"], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        line = p.stdout.readline()
+        assert line.startswith("http://"), line
+        return p, line.split()[0]
+
+    p1, url = start()
+    code, sv = _post(url + "/api/session", {"state": _state(fs)})
+    assert code == 200
+    time.sleep(0.6)                                                            # 계산 직후 0.1초 안의 종료 신호는 아직 기본 동작일 수 있다(서버가 주기적으로 처리기를 다시 건다). 저장이 끝난 뒤의 정상 종료를 확인한다.
+    p1.send_signal(signal.SIGTERM)
+    rc = p1.wait(timeout=15)
+    assert rc == 0, (rc, p1.stdout.read()[-800:])                              # 정상 종료: 종료 코드 0
+    p2, url2 = start()
+    try:
+        with urllib.request.urlopen(f"{url2}/api/session?id={sv['id']}", timeout=60) as r:
+            body = json.loads(r.read())
+        assert body["state"]["restore_check"]["fem"][0]["file_status"] == "ok"
+    finally:
+        time.sleep(0.6)
+        p2.send_signal(signal.SIGTERM)
+        assert p2.wait(timeout=15) == 0

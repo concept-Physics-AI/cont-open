@@ -61,6 +61,27 @@ def _spec(qs: dict[str, list[str]], mesh: str | None = None, step: bool = False)
 COMPUTE_LOG = runlog.LOG   # 서버가 실제로 계산기에 들어간 기록(계산기 입구에서 남긴다: data.beam_payload·heat_payload, fem_conditions.run_conditions)
 
 
+_ARMED = False
+
+
+def arm_signals() -> None:
+    """종료 신호(SIGTERM·Windows 콘솔 중단)를 Ctrl+C와 같은 정상 종료 경로(소켓 닫기, 종료 코드 0)로 보내고, 끊어진 연결(SIGPIPE)은 무시한다. 주 스레드에서만 동작한다."""
+    import signal
+
+    def _graceful(_sig: int, _frm: object) -> None:
+        raise KeyboardInterrupt
+
+    try:
+        for name in ("SIGTERM", "SIGBREAK"):
+            sg = getattr(signal, name, None)
+            if sg is not None:
+                signal.signal(sg, _graceful)
+        if hasattr(signal, "SIGPIPE"):
+            signal.signal(signal.SIGPIPE, signal.SIG_IGN)
+    except (ValueError, OSError):
+        pass
+
+
 def make_server(port: int = 8801, build: str = "", provider=None) -> ThreadingHTTPServer:
     from cont.runtime_identity import capture, public_view
     ident = capture({"port": port, "build": build or "물리 검토 화면(독립 실행)", "scope": "phys3d-review"})
@@ -212,7 +233,11 @@ def make_server(port: int = 8801, build: str = "", provider=None) -> ThreadingHT
         def log_message(self, *_: object) -> None:
             pass
 
-    return ThreadingHTTPServer(("127.0.0.1", port), H)
+    class Srv(ThreadingHTTPServer):
+        def service_actions(self) -> None:                                # serve_forever가 주기적으로(0.1초 간격) 주 스레드에서 부른다
+            if _ARMED:
+                arm_signals()                                              # Gmsh 초기화는 SIGTERM·SIGPIPE 처리를 기본 동작으로 되돌린다(확인함). 계산 뒤에도 정상 종료와 SIGPIPE 무시를 다시 건다.
+    return Srv(("127.0.0.1", port), H)
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -231,9 +256,12 @@ def main(argv: list[str] | None = None) -> None:
         from cont.llm import get_provider
         prov = get_provider(a.llm)
     srv = make_server(a.port, a.build, prov)
+    global _ARMED
+    _ARMED = True
+    arm_signals()
     print(f"http://127.0.0.1:{srv.server_address[1]}  (끝내기: Ctrl+C)")
     try:
-        srv.serve_forever()
+        srv.serve_forever(poll_interval=0.1)
     except KeyboardInterrupt:
         pass
     finally:
