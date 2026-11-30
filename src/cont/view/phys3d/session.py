@@ -74,6 +74,7 @@ def save(state: dict[str, Any], sid: str | None = None, base_revision: int | Non
     if not isinstance(state, dict) or state.get("kind") not in ("beam", "heat"):
         raise SessionError("저장할 상태에 kind(beam|heat)가 필요합니다")
     sid = sid or new_id()
+    _prepare_fem(state)
     st_rec = shape_record(state)
     if st_rec:
         state["shape_record"] = st_rec                   # 저장 시점의 형상 버전·CAD 구현·버전·부피(복원 때 같은 버전으로 다시 만들어졌는지 대조한다)
@@ -103,6 +104,19 @@ def save(state: dict[str, Any], sid: str | None = None, base_revision: int | Non
     return {"id": sid, "revision": rev, "bytes": len(raw.encode()), "sha256": hashlib.sha256(raw.encode()).hexdigest()}
 
 
+def _prepare_fem(state: dict[str, Any]) -> None:
+    """FEM 결과 포인터와 해석식 요약을 저장용으로 정리한다. 수치 배열·근거 카드는 세션에 넣지 않고(산출물 파일에 해시로 연결), 계산 방식은 산출물 값으로 고정한다."""
+    from cont.view.phys3d import fem_store
+    fem = state.get("fem")
+    if isinstance(fem, dict):
+        state["fem"] = {"saved": fem.get("saved"), "pending": fem.get("pending"), "results": fem_store.sanitize(fem.get("results"))}
+    an = state.get("analytic")
+    if isinstance(an, dict):
+        body = {k: an[k] for k in ("kind", "target_id", "version", "values", "units", "method") if k in an}
+        body["sha256"] = hashlib.sha256(json.dumps(body, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+        state["analytic"] = body
+
+
 def load(sid: str) -> dict[str, Any]:
     p = _path(sid)
     if not p.exists():
@@ -115,7 +129,20 @@ def load(sid: str) -> dict[str, Any]:
         raise SessionError(f"알 수 없는 세션 형식입니다: {body.get('schema')!r}")
     st = body["state"]
     st["restore_check"] = restore_check(st)
+    st["restore_check"]["fem"] = _fem_check(st)
     return body
+
+
+def _fem_check(st: dict[str, Any]) -> list[dict[str, Any]]:
+    """저장된 FEM 결과를 산출물에서 읽어(재계산 없이) 현재 형상·조건과 대조한 목록."""
+    from cont.view.phys3d import fem_store
+    fem = st.get("fem") or {}
+    if not fem.get("results"):
+        return []
+    p = st.get("params") or {}
+    p = p.get(st["kind"], p) if isinstance(p.get(st["kind"]), dict) else p
+    ver = fem_store.current_version(st["kind"], p, st.get("holes") or [], st.get("features") or [])
+    return fem_store.classify(fem["results"], ver, fem.get("saved"), include_cards=True)
 
 
 def _plate_dims(st: dict[str, Any]) -> dict[str, float]:

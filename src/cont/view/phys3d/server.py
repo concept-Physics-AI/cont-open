@@ -159,11 +159,31 @@ def make_server(port: int = 8801, build: str = "", provider=None) -> ThreadingHT
                     return self._json(409, {"error": str(e), "current_revision": e.current})
                 except (session.SessionError, ValueError) as e:
                     return self._json(400, {"error": str(e)})
+            if u.path == "/api/fem/recompute":
+                try:
+                    from cont.view.phys3d import fem_store
+                    n = int(self.headers.get("Content-Length") or 0)
+                    if n > 200000:
+                        return self._json(413, {"error": "요청이 너무 깁니다"})
+                    b = json.loads(self.rfile.read(n) or b"{}")
+                    ptr = next((p for p in (b.get("results") or []) if p.get("run_id") == b.get("run_id")), None)
+                    if ptr is None:
+                        return self._json(404, {"error": "다시 계산할 저장 결과를 찾을 수 없습니다"})
+                    st = b.get("state") or {}
+                    with lock:
+                        new = fem_store.recompute(ptr, st.get("kind", ""), st.get("params") or {}, st.get("holes") or [], st.get("features") or [])
+                    results = [new] + [p for p in b["results"]][: fem_store.MAX_POINTERS - 1]
+                    ver = fem_store.current_version(st.get("kind", ""), st.get("params") or {}, st.get("holes") or [], st.get("features") or [])
+                    return self._json(200, {"pointer": new, "results": results, "classified": fem_store.classify(results, ver, b.get("saved"), include_cards=True)})
+                except (ValueError, KeyError) as e:
+                    return self._json(400, {"error": str(e)})
+                except Exception as e:  # 계산기 오류는 기존 결과를 건드리지 않고 알린다
+                    return self._json(500, {"error": f"다시 계산하지 못했습니다: {type(e).__name__}: {str(e)[:200]}"})
             if u.path != "/api/chat":
                 return self._send(404, b"not found", "text/plain")
             try:
                 n = int(self.headers.get("Content-Length") or 0)
-                if n > 20000:
+                if n > 120000:
                     return self._json(413, {"error": "요청이 너무 깁니다"})
                 body = json.loads(self.rfile.read(n) or b"{}")
                 text = str(body.get("text", "")).strip()
