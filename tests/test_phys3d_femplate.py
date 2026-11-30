@@ -281,6 +281,12 @@ def test_pin_outside_geometry_rejected(hole_plate):
 _HEAT = {"kind": "heat", "params": {"lx": 200, "ly": 100, "thickness": 4, "t_init": 200, "t_edge": 20, "duration": 60, "nx": 31, "material": "steel"}, "holes": [HOLE]}
 
 
+def _chat_version():
+    # 대화 경로의 형상 버전은 화면 JSON 표기(정수값 실수 → 정수)로 정규화한 값이다(fem_store.canon). 실수 표기로 만든 fixture 버전과 해시가 다르다.
+    from cont.view.phys3d import fem_store
+    return fem_store.plate_model(_HEAT["params"], [HOLE], []).version
+
+
 def _no_solve(monkeypatch):
     called = []
     monkeypatch.setattr(fp, "solve_plate", lambda *a, **k: called.append(1))
@@ -348,13 +354,13 @@ def test_chat_exploratory_run_keeps_assumptions_and_state(hole_plate):
     assert card["calc_mode"] == "exploratory" and card["result"].startswith("[탐색 계산]") and "탐색 계산 성공" in card["status"]["계산 성공"]
     keys = {a["key"] for a in card["assumptions"]}
     assert {"load_direction", "load_face", "support_face", "material", "mesh"} <= keys and "load_value" not in keys
-    assert card["detail"]["cad_version"] == hole_plate.version and card["detail"]["input_basis"]["confirmed_by_user"] is False
+    assert card["detail"]["cad_version"] == _chat_version() and card["detail"]["input_basis"]["confirmed_by_user"] is False
     assert card["detail"]["loads"][0]["force_n"][0] == 5000.0 and "탐색 계산" in out["reply"] and "확정 조건 계산이 아닙니다" in out["reply"]
     # 세션 저장 데이터에 계산 방식과 가정이 남는다(복원해도 '탐색 계산' 유지)
     rec = card["session_record"]
     sid = session.save({"kind": "heat", "params": _HEAT["params"], "holes": [HOLE], "fem_record": rec})["id"]
     back = session.load(sid)["state"]["fem_record"]
-    assert back["calc_mode"] == "exploratory" and back["assumptions"] and back["cad_version"] == hole_plate.version
+    assert back["calc_mode"] == "exploratory" and back["assumptions"] and back["cad_version"] == _chat_version()
     # 탐색 계산에서 확정된 것은 하중뿐이라 저장된 확정 입력에도 나머지는 없다(탐색 결과가 확정으로 승격되지 않는다)
     assert set(out["ui"]["fem_state"]["fem_saved"]["conditions"]) == {"load_value"}
 
@@ -369,7 +375,7 @@ def test_chat_confirm_then_compute_then_reuse_and_halve(hole_plate):
     assert card["calc_mode"] == "confirmed" and card["assumptions"] == [] and "탐색" not in card["status"]["계산 성공"].split("성공")[0]
     assert card["detail"]["loads"][0]["force_n"][0] == 6000.0
     saved = t2["ui"]["fem_state"]["fem_saved"]
-    assert saved["cad_version"] == hole_plate.version and saved["conditions"]["load_value"] == 6000.0
+    assert saved["cad_version"] == _chat_version() and saved["conditions"]["load_value"] == 6000.0
     st2 = {**_HEAT, **t2["ui"]["fem_state"]}
     t3 = chat.handle("구멍 판 응력 계산해줘", st2)                                       # 같은 대상·버전의 저장 조건 사용, 묻지 않음
     assert t3["ui"]["fem"]["calc_mode"] == "confirmed" and t3["ui"]["fem"]["detail"]["loads"][0]["force_n"][0] == 6000.0
