@@ -139,7 +139,7 @@ function chg(k,v){commitConditions({[k]:v},'panel')}
 function applyData(nd){const k0=nd.kind;$('tip').hidden=true;if(k0==='beam'){S.prev=S.data&&S.data.kind==='beam'?S.data:null;S.t01=1}S.data=nd;
  if(k0==='heat'){S.frame=Math.min(S.frame,nd.time.times.length-1);$('seek').max=nd.time.times.length-1;S.dataB=null;if(S.tab==='compare')loadB()}
  S.probe=k0==='heat'?null:S.probe;rebuild(true);if(k0==='heat')setFrame(S.frame);paintEvidence();paintSel();setStatus('')}
-async function recalc(){const k0=S.kind;try{const nd=await solve(k0,P[k0]);if(k0!==S.kind)return;applyData(nd)}catch(e){if(!e.stale)setStatus(e.message,'err')}}
+async function recalc(){const k0=S.kind;try{const nd=await solve(k0,P[k0]);if(k0!==S.kind)return;applyData(nd);saveSession()}catch(e){if(!e.stale)setStatus(e.message,'err')}}
 async function setKind(k){const old=S.kind;if(old==='heat'&&k!=='heat'&&(CH.holes.length||CH.features.length)){CH.stash={holes:CH.holes,prev:CH.prev,features:CH.features,prevF:CH.prevF}}S.kind=k;showReady('prep');for(const b of document.querySelectorAll('#cases button'))b.setAttribute('aria-pressed',String(b.dataset.kind===k));play(false);S.prev=null;S.cadMesh=null;S.cadPrev=null;CH.holes=[];CH.prev=[];CH.features=[];CH.prevF=[];const kept=(k==='heat'&&CH.stash)?CH.stash:null;if(kept){CH.holes=kept.holes;CH.prev=kept.prev;CH.features=kept.features;CH.prevF=kept.prevF;CH.stash=null}S.probe=null;S.sel=-1;S.marker=false;S.dataB=null;S.t01=1;$('tip').hidden=true;if(k!=='heat')CH.hole=null;$('sel').textContent='없음';if(V1){V1.selPart=-1}
  $('tabs').innerHTML='<span class="grp" title="실물 형상을 볼지, 해석 결과를 입힐지">'+'<button data-tab="struct">실물</button><button data-tab="field">'+(k==='beam'?'해석':'온도 해석')+'</button></span><span class="grp" title="내부를 잘라 봅니다(화면 표현)"><button data-tab="section">단면</button></span><span class="grp" title="'+(k==='beam'?'변형 전후를 겹쳐 비교':'재질 A와 B를 나란히 비교')+'"><button data-tab="compare">'+(k==='beam'?'변형 전후':'비교 A/B')+'</button></span>';
  for(const b of document.querySelectorAll('#tabs button'))b.onclick=()=>setTab(b.dataset.tab);
@@ -161,7 +161,8 @@ function paintSugg(){$('sugg').innerHTML='';for(const t of suggFor().slice(0,3))
 function selRef(){if(S.sel<0||!S.data)return S.kind==='heat'&&S.probe?{type:'point',label:'선택한 위치'}:null;
  if(S.kind==='beam'){const p=S.data.geometry.parts[S.sel];if(!p)return null;const ty=p.kind==='load'?'load':p.kind==='support'?'support':'body';return{type:ty,id:p.id||'',label:p.label||''}}
  if(S.partRef&&S.partRef[S.sel]){const r=S.partRef[S.sel],mm=/^(fillet|chamfer)\.(\d+)\.(.+)$/.exec(r);return mm?{type:'feature',op:mm[1],index:+mm[2],ref:r,label:(mm[1]==='fillet'?'필렛 ':'모따기 ')+mm[2]+' ('+mm[3]+')'}:{type:'feature',op:r.split('.')[0],ref:r,label:r.replace(/\./g,' ')}}if(S.sel>=20&&S.sel<100)return{type:'hole',index:S.sel-20,label:'구멍 '+(S.sel-20)+' 벽'};if(S.sel===10||S.sel===11)return{type:'face',id:S.sel===10?'top':'bottom',label:S.sel===10?'판 윗면':'판 아랫면'};if(S.sel>=1&&S.sel<=4)return{type:'edge',id:'edge.'+S.sel,label:EDGE[S.sel]};return S.probe?{type:'point',label:'선택한 위치'}:{type:'plate',label:'판 전체'}}
-function paintSel(){paintSelCore();paintSugg();const r=selRef();$('intarget').innerHTML=r?'대상: <b>'+esc(r.label||r.type)+'</b>':'대상: 선택 없음(전체)'}
+function paintSel(){paintSelCore();paintSugg();const r=selRef();$('intarget').innerHTML=r?'<b>'+esc(r.label||r.type)+'</b> 선택됨 <button type=\"button\" id=\"selclear\" title=\"선택 해제(Esc)\">해제</button>':'선택 없음 · 전체 대상';const c=$('selclear');if(c)c.onclick=clearSel}
+function clearSel(){S.sel=-1;S.probe=null;if(V1){V1.selPart=-1;V1.dirty=true}$('tip').hidden=true;$('sel').textContent='없음';paintGraphs();paintSel()}
 function paintSelCore(){const r=selRef(),e=$('selbar');if(!r){e.innerHTML='<span>선택된 대상 없음</span>';markEv();return}
  const b=(lab,say,fill)=>'<button type=\"button\" data-'+(say?'say':'fill')+'=\"'+esc(say||fill)+'\">'+lab+'</button>';let h='',pb=P.beam,ph=P.heat;
  if(r.type==='load')h='선택: <b>하중</b> · 아래 방향 '+pb.load_n+' N · 위치 '+pb.load_at+' mm '+b('크기 변경','','이 하중을 ')+b('위치 이동','','하중 위치를 ');
@@ -245,7 +246,7 @@ async function applyChat(j){addMsg(j.ok?'a':'e',j.reply,(j.engine.label||'')+(j.
 function boot(){window.MATS=JSON.parse($('mats').textContent);V1=new window.PhysViewer($('cv'),{onPick,onHover,measure:true});initLookUi();window.__phys={commitConditions,S,get V1(){return V1},get V2(){return V2},solveMs:()=>lastSolveMs,VIEWSET,applyLookSet,CH,JOB,loadCad,setKind,cancelJob,saveSession};
  if(!V1.ok){$('nogl').hidden=false;return}$('glinfo').textContent=V1.glInfo();
  for(const b of document.querySelectorAll('#cases button'))b.onclick=()=>setKind(b.dataset.kind);
- $('camSel').onchange=()=>V1.preset($('camSel').value);
+ addEventListener('keydown',ev=>{if(ev.key==='Escape'&&S.sel>=0&&S.data)clearSel()});$('camSel').onchange=()=>V1.preset($('camSel').value);
  $('play').onclick=()=>play(!S.playing);$('seek').oninput=()=>{play(false);setFrame(+$('seek').value)};$('speed').onchange=()=>{S.speed=$('speed').value==='fit'?'fit':+$('speed').value;paintRate()};
  $('clipon').onchange=()=>{S.clip.on=$('clipon').checked;syncClip()};$('axis').onchange=()=>{S.clip.axis=+$('axis').value;syncClip()};$('cpos').oninput=()=>{S.clip.pos=+$('cpos').value;syncClip()};$('cflip').onchange=()=>{S.clip.flip=$('cflip').checked;syncClip()};
  $('shadow').onchange=()=>{S.shadow=$('shadow').checked;V1.shadow=S.shadow;V1.dirty=true;if(V2){V2.shadow=S.shadow;V2.dirty=true}};$('edges').onchange=()=>{S.edges=$('edges').checked;V1.edges=S.edges;V1.dirty=true;if(V2){V2.edges=S.edges;V2.dirty=true}};

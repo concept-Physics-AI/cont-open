@@ -71,7 +71,12 @@ def test_suggestions_are_three_and_follow_selection(page):
     page.click("#evidbody .hl[data-hl=cond]")                               # 하중 선택
     texts = page.eval_on_selector_all("#sugg button", "e=>e.map(x=>x.textContent)")
     assert len(texts) == 3 and texts[0] == "이 하중을 반으로 줄여줘"
-    assert "하중" in page.inner_text("#intarget")
+    assert "하중" in page.inner_text("#intarget") and "선택됨" in page.inner_text("#intarget")
+    page.click("#selclear")
+    assert "선택 없음" in page.inner_text("#intarget") and page.evaluate("window.__phys.S.sel") == -1
+    page.click("#evidbody .hl[data-hl=cond]")
+    page.keyboard.press("Escape")
+    assert page.evaluate("window.__phys.S.sel") == -1
     page.click("#cases button[data-kind='heat']")
     page.wait_for_function("window.__phys.S.kind==='heat' && window.__phys.ready===true")
     assert page.locator("#sugg button").count() == 3 and "선택 없음" in page.inner_text("#intarget")
@@ -159,3 +164,13 @@ def test_panel_and_chat_use_the_same_change_service(page):
     assert page.evaluate("window.__phys.S.lastChange.origin") == "chat"
     assert page.evaluate("window.__phys.S.lastChange.patch.load_n") == 3000
     assert page.input_value("#c_load_n") == "3000"                           # 조건 패널이 같은 값으로 갱신
+
+
+def test_panel_change_is_saved_and_restorable(page, base):
+    page.evaluate("const e=document.getElementById('c_load_n');e.value=1500;e.dispatchEvent(new Event('change'))")
+    page.wait_for_function("window.__phys.S.data.geometry.parts.some(p=>p.magnitude_N===1500)", timeout=10000)
+    page.wait_for_function("document.getElementById('sessid').dataset.state==='saved'", timeout=10000)
+    import json, urllib.request
+    sid = page.evaluate("new URLSearchParams(location.search).get('session')")
+    st = json.load(urllib.request.urlopen(base + "/api/session?id=" + sid))["state"]
+    assert st["params"]["beam"]["load_n"] == 1500
