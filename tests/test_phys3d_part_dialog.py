@@ -49,25 +49,48 @@ def _post(base, text, req, state=None):
 
 
 def test_stale_request_is_rejected_and_changes_nothing(base):
-    s1, a = _post(base, "지름을 14mm로", {"session": "t1", "seq": 2, "target": "hole.1.wall"})
+    s1, a = _post(base, "지름을 14mm로", {"session": "t1", "client": "c", "seq": 2, "target": "hole.1.wall"})
     assert s1 == 200 and a["holes"][0]["d"] == 14.0
-    s2, b = _post(base, "지름을 20mm로", {"session": "t1", "seq": 1, "target": "hole.1.wall"})       # 더 오래된 순번
+    s2, b = _post(base, "지름을 20mm로", {"session": "t1", "client": "c", "seq": 1, "target": "hole.1.wall"})       # 더 오래된 순번
     assert s2 == 409 and b["reason"] == "stale_request" and b["changes"] == [] and not b["ok"]
-    s3, c = _post(base, "지름을 20mm로", {"session": "t1", "seq": 2, "target": "hole.1.wall"})       # 같은 순번 재전송
+    s3, c = _post(base, "지름을 20mm로", {"session": "t1", "client": "c", "seq": 2, "target": "hole.1.wall"})       # 같은 순번 재전송
     assert s3 == 409 and c["reason"] == "stale_request"
 
 
 def test_base_version_mismatch_is_rejected(base):
-    _, a = _post(base, "지름을 14mm로", {"session": "t2", "seq": 1, "target": "hole.1.wall"})
+    _, a = _post(base, "지름을 14mm로", {"session": "t2", "client": "c", "seq": 1, "target": "hole.1.wall"})
     assert a["geom_version"]
-    ok, _ = _post(base, "지름을 12mm로", {"session": "t2", "seq": 2, "target": "hole.1.wall", "base_version": a["geom_version"]})
+    ok, _ = _post(base, "지름을 12mm로", {"session": "t2", "client": "c", "seq": 2, "target": "hole.1.wall", "base_version": a["geom_version"]})
     assert ok == 200
-    bad, b = _post(base, "지름을 13mm로", {"session": "t2", "seq": 3, "target": "hole.1.wall", "base_version": a["geom_version"]})   # 그 사이 형상이 바뀜
+    bad, b = _post(base, "지름을 13mm로", {"session": "t2", "client": "c", "seq": 3, "target": "hole.1.wall", "base_version": a["geom_version"]})   # 그 사이 형상이 바뀜
     assert bad == 409 and b["reason"] == "base_mismatch"
 
 
+def test_reconnect_with_new_client_can_edit_after_earlier_requests(base):
+    for n, d in enumerate((11, 12, 13), 1):
+        s, _ = _post(base, f"지름을 {d}mm로", {"session": "r1", "client": "winA", "seq": n, "target": "hole.1.wall"})
+        assert s == 200
+    s, a = _post(base, "지름을 16mm로", {"session": "r1", "client": "winA2", "seq": 1, "target": "hole.1.wall"})   # 새로고침: 새 창 식별자, 순번 1부터
+    assert s == 200 and a["holes"][0]["d"] == 16.0
+
+
+def test_second_window_with_old_base_is_rejected_and_shape_unchanged(base):
+    _, a = _post(base, "지름을 14mm로", {"session": "w1", "client": "A", "seq": 1, "target": "hole.1.wall"})
+    _, b = _post(base, "지름을 15mm로", {"session": "w1", "client": "B", "seq": 1, "target": "hole.1.wall"})          # 재접속 직후(base 없음)는 통과
+    assert b["holes"][0]["d"] == 15.0
+    s, c = _post(base, "지름을 17mm로", {"session": "w1", "client": "A", "seq": 2, "target": "hole.1.wall", "base_version": a["geom_version"]})
+    assert s == 409 and c["reason"] == "base_mismatch" and c["changes"] == [] and "holes" not in c
+
+
+def test_same_client_same_seq_is_stale(base):
+    assert _post(base, "지름을 14mm로", {"session": "s9", "client": "A", "seq": 1, "target": "hole.1.wall"})[0] == 200
+    s, b = _post(base, "지름을 14mm로", {"session": "s9", "client": "A", "seq": 1, "target": "hole.1.wall"})
+    assert s == 409 and b["reason"] == "stale_request"
+    assert _post(base, "지름을 14mm로", {"session": "s9", "client": "B", "seq": 1, "target": "hole.1.wall"})[0] == 200   # 다른 창은 별개
+
+
 def test_missing_target_is_rejected(base):
-    s, b = _post(base, "지름을 14mm로", {"session": "t3", "seq": 1, "target": "hole.2.wall"})
+    s, b = _post(base, "지름을 14mm로", {"session": "t3", "client": "c", "seq": 1, "target": "hole.2.wall"})
     assert s == 409 and b["reason"] == "target_missing" and b["changes"] == []
 
 
@@ -146,6 +169,8 @@ def test_hole_dialog_flow_edit_length_step_save_restore(shot, base):
     pg2.wait_for_function("window.__phys && window.__phys.S.sel===21", timeout=30000)
     assert pg2.is_visible("#pdlg")                                                       # 선택과 대화상자가 복원됨
     assert pg2.evaluate("window.__phys.CH.holes[0].d") == 14
+    _dlg_say(pg2, "지름을 16mm로")                                                       # 재접속 뒤 첫 수정이 거절되지 않는다
+    pg2.wait_for_function("window.__phys.CH.holes[0].d===16", timeout=30000)
 
 
 def test_submitted_target_is_not_changed_by_later_selection(shot):

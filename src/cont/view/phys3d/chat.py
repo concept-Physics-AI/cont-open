@@ -657,7 +657,7 @@ def scope_of(text: str, state: Mapping[str, Any]) -> str:
     return "part" if sel else "none"
 
 
-_REQ: dict[str, dict[str, Any]] = {}   # 세션별 마지막으로 받아들인 요청(순번·기준 형상 버전)
+_REQ: dict[str, dict[str, Any]] = {}   # "세션" → 마지막 형상 버전, "세션|창" → 마지막 순번. 서버를 다시 시작하면 비워진다(docs 기록)
 
 
 def geom_version(state: Mapping[str, Any]) -> str:
@@ -667,26 +667,29 @@ def geom_version(state: Mapping[str, Any]) -> str:
 
 
 def check_request(req: Mapping[str, Any] | None, state: Mapping[str, Any]) -> dict[str, Any] | None:
-    """부위 대화 요청 검사. 오래된 요청·기준 버전 불일치(다른 창이 먼저 바꿈)·현재 형상에 없는 대상은 거절한다(None이면 통과)."""
+    """부위 대화 요청 검사. 순번은 같은 (세션, 창) 안에서만 비교한다(새로고침·재접속·다른 창은 순번이 0부터 다시 시작).
+    다른 창·재접속 사이의 낡은 기준은 base_version 불일치로만 판정한다. 재접속 직후처럼 base_version이 없으면(알 수 없음) 그 검사는 건너뛴다."""
     if not req:
         return None
-    sid, seq = str(req.get("session") or ""), int(req.get("seq") or 0)
-    last = _REQ.get(sid) or {"seq": 0, "ver": None}
-    if seq <= last["seq"]:
+    sid, cid, seq = str(req.get("session") or ""), str(req.get("client") or ""), int(req.get("seq") or 0)
+    key = f"{sid}|{cid}"
+    last_seq = (_REQ.get(key) or {}).get("seq", 0)
+    if seq <= last_seq:
         return {"reason": "stale_request", "error": "오래된 요청이라 처리하지 않았습니다(더 새로운 요청이 이미 있습니다)."}
-    if req.get("base_version") and last["ver"] and req["base_version"] != last["ver"]:
+    ver = (_REQ.get(sid) or {}).get("ver")
+    if req.get("base_version") and ver and req["base_version"] != ver:
         return {"reason": "base_mismatch", "error": "화면의 형상이 요청을 만든 뒤 바뀌었습니다. 다시 선택해 요청해 주세요."}
     tid = str(req.get("target") or "")
     hm = re.fullmatch(r"hole\.(\d+)\.wall", tid)
     if hm and not 1 <= int(hm.group(1)) <= len(state.get("holes") or []):
         return {"reason": "target_missing", "error": f"선택한 대상({tid})이 현재 형상에 없어 아무것도 바꾸지 않았습니다."}
-    _REQ[sid] = {"seq": seq, "ver": last["ver"]}
+    _REQ[key] = {"seq": seq}
     return None
 
 
 def note_version(req: Mapping[str, Any] | None, res: Mapping[str, Any]) -> None:
     if req and res.get("ok") and res.get("geom_version"):
-        _REQ.setdefault(str(req.get("session") or ""), {"seq": 0, "ver": None})["ver"] = res["geom_version"]
+        _REQ.setdefault(str(req.get("session") or ""), {})["ver"] = res["geom_version"]
 
 
 def handle(text: str, state: Mapping[str, Any], provider: Any = None) -> dict[str, Any]:
