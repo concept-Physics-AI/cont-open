@@ -131,12 +131,59 @@ def test_lock_of_live_process_is_not_stolen(tmp_path):
         live.wait()
 
 
-def test_holding_longer_than_max_hold_is_stale_even_if_process_lives(tmp_path):
+def test_overdue_live_holder_is_not_stale_and_is_never_taken_over(tmp_path):
+    """시간 초과는 경고(overdue)일 뿐, 소유 프로세스가 살아 있으면 낡은 잠금이 아니다."""
     rec = {"pid": hl.os.getpid(), "host": hl.socket.gethostname(), "acquired_epoch": time.time() - 100, "max_hold_s": 10}
-    assert hl.is_stale(rec)
-    assert not hl.is_stale({**rec, "max_hold_s": 1000})
-    assert not hl.is_stale({**rec, "host": "다른-호스트", "max_hold_s": 1000})        # 다른 호스트는 PID를 믿지 않고 시간만 본다
+    assert hl.is_overdue(rec) and not hl.is_stale(rec)
+    assert not hl.is_stale({**rec, "host": "다른-호스트"})            # 다른 호스트는 확인할 수 없으므로 치우지 않는다
 
+
+def test_manager_dead_but_compute_child_alive_is_not_stale(tmp_path):
+    child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
+    try:
+        rec = {"pid": _dead_pid(), "child_pid": child.pid, "host": hl.socket.gethostname(), "acquired_epoch": time.time(), "max_hold_s": 3600}
+        assert not hl.is_stale(rec)
+        child.kill(); child.wait()
+        assert hl.is_stale(rec)
+    finally:
+        if child.poll() is None:
+            child.kill()
+
+
+def test_second_job_waits_past_max_hold_while_first_compute_still_runs(tmp_path):
+    """실제 계산이 최대 보유 시간(1초)을 넘겨도 두 번째 작업은 첫 계산이 끝난 뒤에야 시작한다."""
+    lock = tmp_path / "heavy.lock"
+    log = tmp_path / "log.txt"
+    script = tmp_path / "job.py"
+    script.write_text(
+        "import sys,time\nn=sys.argv[1]\nopen(sys.argv[2],'a').write(f'start {n} {time.time()}\\n')\n"
+        "time.sleep(float(sys.argv[3]))\nopen(sys.argv[2],'a').write(f'end {n} {time.time()}\\n')\n", encoding="utf-8")
+    def run(n, dur, wait):
+        return subprocess.Popen([sys.executable, str(TOOL), "run", "--lock", str(lock), "--owner", n, "--wait", str(wait), "--max-hold", "1", "--", sys.executable, str(script), n, str(log), str(dur)],
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    a = run("A", 4, 5)
+    time.sleep(1.0)
+    b = run("B", 0.2, 30)
+    a.wait(timeout=60); b.wait(timeout=60)
+    assert a.returncode == 0 and b.returncode == 0
+    ev = [l.split() for l in log.read_text().splitlines()]
+    assert [e[0] + e[1] for e in ev] == ["startA", "endA", "startB", "endB"], ev
+    assert float(ev[2][2]) >= float(ev[1][2])
+
+
+def test_child_pid_is_recorded_in_lock_while_running(tmp_path):
+    lock = tmp_path / "heavy.lock"
+    p = subprocess.Popen([sys.executable, str(TOOL), "run", "--lock", str(lock), "--owner", "X", "--", sys.executable, "-c", "import time; time.sleep(3)"],
+                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    try:
+        for _ in range(50):
+            h = hl.read_holder(lock)
+            if h and h.get("child_pid"):
+                break
+            time.sleep(0.1)
+        assert h and h["child_pid"] > 0 and h["pid"] == p.pid and h["child_pid"] != p.pid
+    finally:
+        p.wait(timeout=30)
 
 def test_status_cli_reports_holder(tmp_path, capsys):
     lock = tmp_path / "heavy.lock"
