@@ -7,6 +7,7 @@
 """
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import os
@@ -74,6 +75,83 @@ def _artifact_path(run_id: str) -> Path:
     return results_dir() / f"{run_id}.json"
 
 
+FIELD_DISPLAY_NOTE = "3D 화면에 입히는 코드가 아직 연결되지 않아 표시하지 않습니다(저장·무결성 검사·불러오기까지만 연결)"
+FIELD_NAMES = {"displacement_mm": "변위(절점 x,y,z)", "von_mises_MPa": "폰 미제스 응력(절점)", "principal_MPa": "주응력(절점, 오름차순)"}
+
+
+def _pack(a: Any, dtype: str) -> dict[str, Any]:
+    """배열을 값 그대로(반올림 없이) 저장한다: 리틀엔디언 바이트의 base64 + 모양 + 배열별 sha256."""
+    import numpy as np
+    arr = np.ascontiguousarray(np.asarray(a), dtype=dtype)
+    raw = arr.tobytes()
+    return {"dtype": arr.dtype.str, "shape": list(arr.shape), "b64": base64.b64encode(raw).decode("ascii"), "sha256": _sha(raw)}
+
+
+def _unpack(spec: Mapping[str, Any]) -> Any:
+    import numpy as np
+    raw = base64.b64decode(str(spec["b64"]).encode("ascii"), validate=True)
+    if _sha(raw) != spec.get("sha256"):
+        raise ValueError("배열 해시가 저장 때와 다름")
+    arr = np.frombuffer(raw, dtype=np.dtype(spec["dtype"]))
+    shape = tuple(int(x) for x in spec["shape"])
+    if int(np.prod(shape, dtype=np.int64)) != arr.size:
+        raise ValueError("배열 모양이 바이트 수와 맞지 않음")
+    return arr.reshape(shape).copy()
+
+
+def pack_mesh_fields(res: Mapping[str, Any]) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+    """solve_plate 결과의 격자(절점·사면체·경계 삼각형 참조)와 결과 필드(변위·응력)를 산출물용으로 묶는다. 내부 배열이 없으면 (None, None)."""
+    if res.get("_p") is None or res.get("_tet") is None or res.get("_uvert") is None:
+        return None, None
+    tri = res.get("_tri_ref") or {}
+    refs = sorted({str(v) for v in tri.values()})
+    idx = {r: i for i, r in enumerate(refs)}
+    keys = sorted(tri)
+    mesh = {"nodes_mm": _pack(res["_p"], "<f8"), "tets": _pack(res["_tet"], "<i4"),
+            "boundary_tris": _pack([list(k) for k in keys], "<i4"),
+            "boundary_tri_ref_index": _pack([idx[str(tri[k])] for k in keys], "<i4"), "boundary_refs": refs,
+            "frame": "해석 좌표(CAD) mm", "order_note": "꼭짓점 절점(2차 요소의 중간 절점은 저장하지 않음)"}
+    fields = {"displacement_mm": _pack(res["_uvert"], "<f8"), "von_mises_MPa": _pack(res["_vm"], "<f8"), "principal_MPa": _pack(res["_pr"], "<f8"),
+              "units": {"displacement_mm": "mm", "von_mises_MPa": "MPa", "principal_MPa": "MPa"},
+              "recovery": str(res.get("stress_recovery") or ""), "note": "계산기 출력 배열을 그대로 저장한 값(반올림·보정 없음)"}
+    return mesh, fields
+
+
+def load_fields(b: Mapping[str, Any]) -> tuple[str, dict[str, Any]]:
+    """읽은 산출물(read가 해시를 확인한 것)에서 격자·필드 배열을 꺼낸다. 상태: ok | not_stored | integrity_failed. 배열별 해시·모양·색인 범위를 모두 검사한다."""
+    m, f = b.get("mesh"), b.get("fields")
+    if not isinstance(m, Mapping) or not isinstance(f, Mapping):
+        return "not_stored", {"reason": "이 결과에는 격자·결과 필드가 저장돼 있지 않음(이전 형식)"}
+    try:
+        import numpy as np
+        p, t = _unpack(m["nodes_mm"]), _unpack(m["tets"])
+        tris, tri_ref = _unpack(m["boundary_tris"]), _unpack(m["boundary_tri_ref_index"])
+        arrays = {k: _unpack(f[k]) for k in FIELD_NAMES}
+        nv = p.shape[0]
+        if p.ndim != 2 or p.shape[1] != 3 or t.ndim != 2 or t.shape[1] != 4 or not (t.size and 0 <= t.min() and t.max() < nv):
+            raise ValueError("절점·사면체 모양 또는 색인이 맞지 않음")
+        if arrays["displacement_mm"].shape != (nv, 3) or arrays["principal_MPa"].shape != (nv, 3) or arrays["von_mises_MPa"].shape != (nv,):
+            raise ValueError("결과 필드 모양이 절점 수와 맞지 않음")
+        if len(tris) != len(tri_ref) or (tris.size and not (0 <= tris.min() and tris.max() < nv)):
+            raise ValueError("경계 삼각형이 맞지 않음")
+        if not all(np.isfinite(a).all() for a in arrays.values()) or not np.isfinite(p).all():
+            raise ValueError("유한하지 않은 값이 있음")
+    except Exception as e:                                       # 형식·해시·범위 어느 하나라도 틀리면 쓰지 않는다
+        return "integrity_failed", {"reason": f"{type(e).__name__}: {str(e)[:160]}"}
+    return "ok", {"nodes_mm": p, "tets": t, "boundary_tris": tris, "boundary_tri_ref_index": tri_ref, "boundary_refs": list(m.get("boundary_refs") or []), **arrays}
+
+
+def fields_status(b: Mapping[str, Any]) -> dict[str, Any]:
+    """분류 결과에 붙일 요약(배열 값은 싣지 않는다). display는 화면 연결 여부를 그대로 알린다."""
+    st, d = load_fields(b)
+    if st != "ok":
+        return {"status": st, "reason": d.get("reason"), "display": FIELD_DISPLAY_NOTE}
+    return {"status": "ok", "nodes": int(d["nodes_mm"].shape[0]), "tets": int(d["tets"].shape[0]), "boundary_tris": int(d["boundary_tris"].shape[0]),
+            "fields": list(FIELD_NAMES), "units": {"displacement_mm": "mm", "von_mises_MPa": "MPa", "principal_MPa": "MPa"},
+            "vm_max_MPa": float(d["von_mises_MPa"].max()), "ux_max_mm": float(abs(d["displacement_mm"][:, 0]).max()), "display": FIELD_DISPLAY_NOTE}
+
+
+
 def store(out: Mapping[str, Any], *, produced: str = "calculated", recomputed_from: str | None = None) -> dict[str, Any]:
     """fem_conditions.run_conditions의 결과를 산출물 파일로 쓰고 세션에 둘 포인터를 돌려준다."""
     res, card = out["result"], out["card"]
@@ -91,6 +169,9 @@ def store(out: Mapping[str, Any], *, produced: str = "calculated", recomputed_fr
               "cad_version": res["cad_version"], "condition_set": cset, "cond_sha": _sha(_canon(cset).encode()), "confirmed_record": fc.confirmed_record(cset) if "conditions" in cset else None,
               "assumptions": fc._json_safe(card.get("assumptions") or []), "solver": solver, "units": UNITS, "validation": validation,
               "calculated_at": time.strftime("%Y-%m-%dT%H:%M:%S"), "card": fc._json_safe(card)}
+    mesh_pack, field_pack = pack_mesh_fields(res)
+    if mesh_pack is not None:
+        bundle["mesh"], bundle["fields"] = mesh_pack, field_pack
     raw = _canon(bundle).encode()
     p = _artifact_path(run_id)
     _write_atomic(p, raw)
@@ -187,6 +268,8 @@ def classify(pointers: list[Mapping[str, Any]], current_version: str | None, cur
         item.update({"assumptions": ((p.get("condition_set") or {}).get("assumptions") or []), "file_status": st, "relation": rel, "relation_label": REL_LABEL[rel], "restored_from_file": st == "ok",
                      "kind_label": p.get("calc_mode_label") or ("탐색 계산" if p.get("calc_mode") == "exploratory" else "확정 계산"),
                      "can_recompute": bool(p.get("condition_set")) and p.get("cad_version") in same})
+        if b is not None and b.get("schema") == SCHEMA:
+            item["fields"] = fields_status(b)
         if include_cards and b is not None:
             item["card"] = b["card"]
         out.append(item)

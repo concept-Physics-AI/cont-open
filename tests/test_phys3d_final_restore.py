@@ -1,0 +1,204 @@
+"""복원 단계 순서(소유권 → 저장 결과 → 장면 → 선택·색 범위·배율·재생 위치·카메라 → 안내)의 최종 통합 시험.
+보: 저장 카메라가 초기 맞춤에 덮이지 않음 · 카메라 없는 과거 세션은 명시적 기본 맞춤 · 늦은 복원 응답이 사용자의 회전·확대/다른 프로젝트를 덮지 않음.
+열: 비교/단일 보기 × 재생 위치(처음·중간·끝) × 색 범위·카메라가 저장 전과 같고, 복원 구간 계산 0.
+소프트웨어 렌더러(SwiftShader)에서의 자동 시험이며 GPU 성능 측정이 아니다."""
+from __future__ import annotations
+
+import json
+import re
+import threading
+
+import pytest
+
+from cont.view.phys3d.server import make_server
+
+sync_api = pytest.importorskip("playwright.sync_api")
+COMPUTE = re.compile(r"/api/(beam|heat)\b")
+CAM_JS = "(()=>{const p=window.__phys,V=p.V1;return {cam:JSON.parse(JSON.stringify(V.cam)),cw:V.cv.clientWidth,ch:V.cv.clientHeight,scale:p.S.scale,auto:p.S.auto,lo:document.getElementById('lglo').textContent,hi:document.getElementById('lghi').textContent}})()"
+
+
+@pytest.fixture()
+def base(tmp_path, monkeypatch):
+    monkeypatch.setenv("CONT_PHYS3D_DATA", str(tmp_path / "data"))
+    srv = make_server(0, "final-restore-test")
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        yield f"http://127.0.0.1:{srv.server_address[1]}"
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+@pytest.fixture()
+def browser():
+    with sync_api.sync_playwright() as p:
+        try:
+            b = p.chromium.launch(args=["--no-sandbox", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
+        except Exception as e:
+            pytest.skip(f"브라우저를 시작할 수 없다: {str(e)[:80]}")
+        yield b
+        b.close()
+
+
+def _open(browser, url):
+    pg = browser.new_page(viewport={"width": 1440, "height": 960})
+    pg.errs = []
+    pg.on("pageerror", lambda e: pg.errs.append(str(e)))
+    pg.goto(url)
+    try:
+        pg.wait_for_function("window.__phys && window.__phys.ready === true", timeout=25000)
+    except Exception:
+        pytest.skip("이 환경의 브라우저에서 3D 장면을 준비하지 못했다(WebGL 없음)")
+    return pg
+
+
+def _say(pg, text):
+    pg.fill("#chatin", text)
+    pg.click("#chatsend")
+    pg.wait_for_function("!document.getElementById('chatsend').disabled", timeout=20000)
+
+
+def _save(pg):
+    pg.evaluate("window.__phys.saveSession()")
+    pg.wait_for_function("document.getElementById('sessid').dataset.state==='saved'", timeout=15000)
+    return pg.evaluate("window.__phys.CH.sid")
+
+
+def _restored(pg):
+    pg.wait_for_function("document.getElementById('msgs').innerText.includes('복원했습니다')", timeout=30000)
+    pg.wait_for_timeout(900)                                                                         # 예약된 맞춤(fit)이 모두 지나가도록
+
+
+def _set_cam(pg, cam):
+    pg.evaluate("c=>{const V=window.__phys.V1;Object.assign(V.cam,c);V.dirty=true}", cam)
+
+
+def _computes(pg):
+    return [r for r in pg.evaluate("window.__reqlog") if COMPUTE.search(r["url"])]
+
+
+def _near(a, b, tol=1e-9):
+    return all(abs(x - y) <= tol * max(1, abs(x)) for x, y in zip(a, b))
+
+
+SAVED_CAM = {"az": 0.9, "el": 0.3, "dist": 1234.5, "fov": 0.62, "t": [210.0, 5.0, -3.0]}
+
+
+def test_saved_camera_is_not_overwritten_by_initial_fit_and_numbers_match(browser, base):
+    a = _open(browser, base + "/")
+    _say(a, "가운데에 2000N을 걸어줘")
+    _set_cam(a, SAVED_CAM)
+    before = a.evaluate(CAM_JS)
+    sid = _save(a)
+    b = _open(browser, f"{base}/?session={sid}")
+    _restored(b)
+    after = b.evaluate(CAM_JS)
+    assert after == before, (before, after)                                                            # 카메라·표시 크기·배율·색 범위 수치가 저장 전과 같다
+    assert b.evaluate("window.__phys.contract().view.cam_restore") == "saved"
+    assert _computes(b) == [] and a.errs == [] and b.errs == []
+
+
+def test_legacy_session_without_camera_uses_explicit_default_fit(browser, base):
+    a = _open(browser, base + "/")
+    _say(a, "가운데에 2000N을 걸어줘")
+    sid = _save(a)
+    legacy = a.evaluate("""async sid=>{const j=await (await fetch('/api/session?id='+sid)).json();const st=j.state;delete st.view.cam;
+      const r=await fetch('/api/session',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({state:{kind:st.kind,params:st.params,messages:st.messages,view:st.view,result_refs:st.result_refs,sources:st.sources,history:st.history}})});return (await r.json()).id}""", sid)
+    b = _open(browser, f"{base}/?session={legacy}")
+    _restored(b)
+    fresh = _open(browser, base + "/")
+    default_cam = fresh.evaluate("JSON.parse(JSON.stringify(window.__phys.V1.cam))")
+    cam = b.evaluate("JSON.parse(JSON.stringify(window.__phys.V1.cam))")
+    assert b.evaluate("window.__phys.contract().view.cam_restore") == "default-fit"
+    assert _near([cam["az"], cam["el"], cam["dist"]], [default_cam["az"], default_cam["el"], default_cam["dist"]], 1e-6)   # 같은 크기 화면의 기본 맞춤과 같다
+    assert "기본 시점" in b.inner_text("#msgs")                                                        # 안내가 최종 상태(기본 맞춤)와 일치한다
+    assert _computes(b) == []
+
+
+def test_user_rotation_while_restore_is_still_settling_is_kept(browser, base):
+    a = _open(browser, base + "/")
+    _say(a, "가운데에 2000N을 걸어줘")
+    _set_cam(a, SAVED_CAM)
+    sid = _save(a)
+    b = browser.new_page(viewport={"width": 1440, "height": 960})
+    b.errs = []
+    b.on("pageerror", lambda e: b.errs.append(str(e)))
+    # 복원의 마지막 단계(예약된 맞춤을 기다리는 구간)를 길게 만들어, 그 사이 사용자가 돌리는 상황을 재현한다
+    b.add_init_script("window.__slowRaf=true;{const r=window.requestAnimationFrame.bind(window);window.requestAnimationFrame=cb=>window.__slowRaf?setTimeout(()=>r(cb),600):r(cb)}")
+    b.goto(f"{base}/?session={sid}")
+    b.wait_for_function("window.__phys && window.__phys.S.data && window.__phys.S.fromSaved === true", timeout=30000, polling=30)
+    box = b.locator("#cv").bounding_box()
+    b.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    b.mouse.down()
+    b.mouse.move(box["x"] + box["width"] / 2 + 140, box["y"] + box["height"] / 2 + 40, steps=6)
+    b.mouse.up()
+    b.wait_for_timeout(60)
+    user_cam = b.evaluate("JSON.parse(JSON.stringify(window.__phys.V1.cam))")
+    assert abs(user_cam["az"] - SAVED_CAM["az"]) > 1e-3 or abs(user_cam["el"] - SAVED_CAM["el"]) > 1e-3
+    b.wait_for_function("document.getElementById('msgs').innerText.includes('복원했습니다')", timeout=30000, polling=50)
+    b.evaluate("window.__slowRaf=false")
+    b.wait_for_timeout(1500)
+    final = b.evaluate("JSON.parse(JSON.stringify(window.__phys.V1.cam))")
+    assert b.evaluate("window.__phys.contract().view.cam_restore") == "user"
+    assert _near([final["az"], final["el"], final["dist"]], [user_cam["az"], user_cam["el"], user_cam["dist"]], 1e-9)       # 저장된 카메라가 사용자의 조작을 덮지 않았다
+    assert abs(final["az"] - SAVED_CAM["az"]) > 1e-3 or abs(final["el"] - SAVED_CAM["el"]) > 1e-3
+    assert _computes(b) == [] and b.errs == []
+
+
+def test_late_response_of_other_project_does_not_overwrite_current_one(browser, base):
+    a = _open(browser, base + "/")
+    _say(a, "가운데에 2000N을 걸어줘")
+    sid_a = _save(a)
+    a2 = _open(browser, base + "/")                                                                    # 다른 프로젝트: 다른 창에서 따로 만든다
+    _say(a2, "가운데에 9000N을 걸어줘")
+    sid_b = _save(a2)
+    assert sid_a != sid_b
+    p = _open(browser, base + "/")
+    held = []
+    p.route(f"**/api/session?id={sid_a}", lambda r: held.append(r))                                   # A의 응답을 늦춘다
+    p.evaluate("sid=>{window.__late=window.__phys.restoreSession(sid)}", sid_a)
+    p.evaluate("sid=>window.__phys.restoreSession(sid)", sid_b)                                       # 그 사이 B를 연다
+    p.wait_for_function("document.getElementById('msgs').innerText.includes('복원했습니다')", timeout=30000)
+    for _ in range(50):
+        if held:
+            break
+        p.wait_for_timeout(100)
+    assert held
+    held[0].continue_()
+    p.wait_for_timeout(1500)
+    st = p.evaluate("(()=>{const q=window.__phys,l=q.S.data.geometry.parts.find(x=>x&&x.kind==='load');return {sid:q.CH.sid,load:l.magnitude_N,url:location.search}})()")
+    assert st["sid"] == sid_b and st["load"] == 9000 and sid_b in st["url"]                           # 늦게 온 A 응답은 버려졌다
+    assert "2000" not in p.evaluate("document.getElementById('legend') ? document.getElementById('legend').innerText : ''")
+    assert p.errs == []
+
+
+def _heat_scenario(pg, tab, frame):
+    pg.evaluate("window.__phys.setKind('heat')")
+    pg.wait_for_function("window.__phys.S.kind === 'heat' && window.__phys.ready === true", timeout=30000)
+    if tab == "compare":
+        pg.evaluate("window.__phys.S.B.material = 'aluminum'")
+        pg.evaluate("document.querySelector('#tabs button[data-tab=compare]').click()")
+        pg.wait_for_function("!!window.__phys.S.dataB", timeout=30000)
+    n = pg.evaluate("window.__phys.S.data.time.times.length - 1")
+    f = {"first": 0, "mid": n // 2, "last": n}[frame]
+    pg.evaluate("f=>{const e=document.getElementById('seek');e.value=f;e.dispatchEvent(new Event('input'))}", f)
+    pg.wait_for_function("f=>window.__phys.S.frame===f", arg=f, timeout=10000)
+
+
+@pytest.mark.parametrize("tab,frame", [("compare", "mid"), ("field", "last"), ("field", "first"), ("compare", "last")])
+def test_heat_restore_keeps_color_range_playback_position_and_camera(browser, base, tab, frame):
+    a = _open(browser, base + "/")
+    _heat_scenario(a, tab, frame)
+    _set_cam(a, {"az": -1.1, "el": 0.5, "dist": 410.0, "fov": 0.62, "t": [50.0, 10.0, 25.0]})
+    before = a.evaluate(CAM_JS)
+    snap = a.evaluate("(()=>{const q=window.__phys;return {frame:q.S.frame,tab:q.S.tab,seek:document.getElementById('seek').value,tread:document.getElementById('tread').textContent,note:document.getElementById('lgnote').textContent,res:q.contract().work.result}})()")
+    sid = _save(a)
+    b = _open(browser, f"{base}/?session={sid}")
+    _restored(b)
+    after = b.evaluate(CAM_JS)
+    snap2 = b.evaluate("(()=>{const q=window.__phys;return {frame:q.S.frame,tab:q.S.tab,seek:document.getElementById('seek').value,tread:document.getElementById('tread').textContent,note:document.getElementById('lgnote').textContent,res:q.contract().work.result}})()")
+    assert after["lo"] == before["lo"] and after["hi"] == before["hi"], (before, after)                  # 색 범위(범례 값)
+    assert after["cam"] == before["cam"] and (after["cw"], after["ch"]) == (before["cw"], before["ch"])  # 카메라·표시 크기
+    assert snap2["frame"] == snap["frame"] and snap2["seek"] == snap["seek"] and snap2["tread"] == snap["tread"] and snap2["tab"] == snap["tab"] and snap2["note"] == snap["note"]   # 재생 위치·시각 표기·범례 설명
+    assert snap2["res"]["result_id"] == snap["res"]["result_id"] and snap2["res"]["sha256"] == snap["res"]["sha256"] and snap2["res"]["state"] == "restored"
+    assert _computes(b) == [] and a.errs == [] and b.errs == []

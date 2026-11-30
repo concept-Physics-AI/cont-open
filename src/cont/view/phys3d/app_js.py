@@ -262,7 +262,7 @@ async function onConflict(j){CH.stale=true;saveState('다른 창에서 변경됨
    복원 중 새 복원이 시작되면(다른 프로젝트로 이동 포함) 이전 응답은 SV.gen으로 폐기한다. 복원 단계는 계산을 호출하지 않는다. */
 function rsLive(R){return R.g===SV.gen}
 function rsFrames(n){return new Promise(res=>{let i=0,done=false;const fin=()=>{if(!done){done=true;res()}},f=()=>{if(++i>=n)fin();else requestAnimationFrame(f)};requestAnimationFrame(f);setTimeout(fin,400)})}
-function camWatch(){const w={moved:false},cv=V1&&V1.cv,ev=['pointerdown','wheel','keydown'],f=()=>{w.moved=true};if(cv)for(const t of ev)cv.addEventListener(t,f,{passive:true});return{moved:()=>w.moved,stop(){if(cv)for(const t of ev)cv.removeEventListener(t,f)}}}
+function camWatch(){const w={moved:false,cam:null},cv=V1&&V1.cv,snap=()=>setTimeout(()=>{if(V1)w.cam={az:V1.cam.az,el:V1.cam.el,dist:V1.cam.dist,fov:V1.cam.fov,t:V1.cam.t.slice()}},0),on=(e)=>{if(e.type==='pointermove'&&!e.buttons)return;w.moved=true;snap()},ev=['pointerdown','pointermove','pointerup','wheel','keydown'];if(cv)for(const t of ev)cv.addEventListener(t,on,{passive:true});return{moved:()=>w.moved,cam:()=>w.cam,stop(){if(cv)for(const t of ev)cv.removeEventListener(t,on)}}}   // 복원 중 사용자가 돌리거나 확대한 마지막 카메라를 기억한다
 function camValid(c){return !!c&&['az','el','dist','fov'].every(k=>Number.isFinite(c[k]))&&c.dist>0&&Array.isArray(c.t)&&c.t.length===3&&c.t.every(Number.isFinite)}
 async function rsOwn(R){   // ① 요청·세션 소유권: 응답이 아직 이 복원의 것일 때만 화면 상태(세션 ID·개정·대화·FEM 목록)를 가져온다
  const r=await fetch('/api/session?id='+encodeURIComponent(R.id));const j=await r.json();if(!r.ok)throw new Error(j.error);if(!rsLive(R))return false;
@@ -296,7 +296,7 @@ async function rsView(R){   // ④ 결과 표시 상태(비교 대상·배율·�
 async function rsCamera(R){   // ④(마지막) 카메라: 앞 단계가 예약한 맞춤(fit)이 끝난 뒤 한 번만 적용. 사용자가 그 사이 돌리거나 확대했으면 그 조작이 우선
  const cm=R.st.view&&R.st.view.cam;S.camRestore=null;if(!V1||S.noResult)return rsLive(R);
  await rsFrames(3);if(!rsLive(R))return false;
- if(R.cw.moved()){S.camRestore='user';return true}
+ if(R.cw.moved()){const uc=R.cw.cam();if(camValid(uc)){Object.assign(V1.cam,uc);if(V2)V2.cam=Object.assign({},V1.cam);V1.dirty=true}S.camRestore='user';return true}   // 복원이 끝나기 전에 사용자가 조작했으면 저장된 카메라가 아니라 사용자의 마지막 카메라를 둔다
  if(camValid(cm)){Object.assign(V1.cam,{az:cm.az,el:cm.el,dist:cm.dist,fov:cm.fov,t:cm.t.slice()});if(V2)V2.cam=Object.assign({},V1.cam);V1.dirty=true;S.camRestore='saved'}
  else{V1.fit(V1.bb);V1.preset('iso');if(V2)V2.cam=Object.assign({},V1.cam);V1.dirty=true;S.camRestore='default-fit'}
  return true}
@@ -325,7 +325,7 @@ function paintFem(){const box=$('femres');if(!box)return;box.innerHTML='';const 
   else if(c.file_status==='missing'||c.file_status==='hash_mismatch'||c.file_status==='unreadable'){d.appendChild(el('div','femwarn',c.file_status==='missing'?'결과 파일이 없습니다. 저장 때 요약만 남아 있습니다: '+(c.headline||''):'결과 파일이 저장 때와 달라(또는 읽을 수 없어) 쓰지 않았습니다. 저장 때 요약: '+(c.headline||'')))}
   else if(card){d.appendChild(el('div','',card.result));d.appendChild(el('div','',card.conditions))}
   else d.appendChild(el('div','',c.headline||''));
-  const sv=(c.solver||{}),tl=(sv.tools||{});d.appendChild(el('div','femmeta','형상 '+c.cad_version+' · 계산기 '+(sv.method||'')+' '+Object.keys(tl).map(k=>k+' '+tl[k]).join(' ')+(sv.mesh&&sv.mesh.tets?' · 격자 '+sv.mesh.tets+' 사면체':'')+' · 단위 '+Object.keys(c.units||{}).map(k=>k+' '+c.units[k]).join(', ')+' · 검증: '+((c.validation||{}).status||'')+' · 결과 ID '+c.result_id+' · 산출물 '+String(c.sha256||'').slice(0,12)+(c.recomputed_from?' · '+String(c.recomputed_from).slice(0,8)+'에서 재계산':'')));
+  const sv=(c.solver||{}),tl=(sv.tools||{});d.appendChild(el('div','femmeta','형상 '+c.cad_version+' · 계산기 '+(sv.method||'')+' '+Object.keys(tl).map(k=>k+' '+tl[k]).join(' ')+(sv.mesh&&sv.mesh.tets?' · 격자 '+sv.mesh.tets+' 사면체':'')+(c.fields?(c.fields.status==='ok'?' · 격자·결과 필드 저장·검증됨(절점 '+c.fields.nodes+' · 사면체 '+c.fields.tets+') · 3D 표시 미연결':c.fields.status==='not_stored'?' · 격자·결과 필드 저장 안 됨(이전 형식)':' · 격자·결과 필드 무결성 실패: 쓰지 않음'):'')+' · 단위 '+Object.keys(c.units||{}).map(k=>k+' '+c.units[k]).join(', ')+' · 검증: '+((c.validation||{}).status||'')+' · 결과 ID '+c.result_id+' · 산출물 '+String(c.sha256||'').slice(0,12)+(c.recomputed_from?' · '+String(c.recomputed_from).slice(0,8)+'에서 재계산':'')));
   const bar=el('div','fembar');
   if(c.can_recompute){const b=el('button','','다시 계산(저장 결과는 그대로 둠)');b.type='button';b.className='femre';b.onclick=()=>femRecompute(c.run_id,b);bar.appendChild(b)}else bar.appendChild(el('span','femnote','현재 형상이 달라 이 조건으로 다시 계산할 수 없습니다. 현재 형상에서 조건을 새로 정해 주세요.'));
   if(c.file_status!=='ok'){const b=el('button','','다시 계산하지 않고 닫기');b.type='button';b.className='femclose';b.onclick=()=>{CH.femHide[c.run_id]=true;paintFem()};bar.appendChild(b)}
@@ -339,9 +339,9 @@ function contract(){const d=S.data,sr=selRefId(),sel=selRef();return{
  selection:{id:sr||(sel&&(sel.id||sel.type))||null,label:sel?sel.label:null,ref:sr},
  save:{state:SV.state,dirty:SV.dirty,revision:CH.rev,stale:CH.stale},
  compute:{state:RUN.state,error:RUN.err,busy:S.busy},
- results:(CH.femCls||[]).map(c=>({run_id:c.run_id,relation:c.relation,mode:c.calc_mode,file:c.file_status,produced:c.produced})),
+ results:(CH.femCls||[]).map(c=>({run_id:c.run_id,relation:c.relation,mode:c.calc_mode,file:c.file_status,produced:c.produced,fields:c.fields?c.fields.status:null})),
  view:{look:Object.assign({},VIEWSET),tab:S.tab,clip:Object.assign({},S.clip),compare:!!CH.cmp,cam:V1&&V1.cam?Object.assign({},V1.cam):null,cam_restore:S.camRestore||null,frame:S.frame}}}
-function setEngine(full,real){$('engine').textContent=full;$('engmode').textContent=real===undefined?'확인 불가':real===null?'확인 중':real?'AI 해석':'테스트 모드';$('engmode').title=real===undefined?'AI 모델 연결 상태를 확인하지 못했습니다':real===null?'AI 모델 연결 상태를 확인하고 있습니다':real?'실제 AI 모델이 해석합니다':'규칙 해석 · AI 모델 미호출'}
+function setEngine(full,real,tag){$('engine').textContent=full;$('engmode').dataset.tag=tag||'';$('engmode').textContent=tag||(real===undefined?'확인 불가':real===null?'확인 중':real?'AI 해석':'테스트 모드');$('engmode').title=real===undefined?'AI 모델 연결 상태를 확인하지 못했습니다':real===null?'AI 모델 연결 상태를 확인하고 있습니다':real?'실제 AI 모델이 해석합니다':'규칙 해석 · AI 모델 미호출'}
 function holesQ(h){return h.map(x=>x.d+':'+x.x+':'+x.y).join(',')}
 function geomQS(h,f){const q=P.heat;return new URLSearchParams({kind:'plate',lx:q.lx,ly:q.ly,thickness:q.thickness,holes:holesQ(h),features:JSON.stringify(f||[])})}
 const VIEWSET={look:'default',dmode:'analysis',light:'studio'};
@@ -370,7 +370,7 @@ async function loadCad(){const q=P.heat,qs=geomQS(CH.holes,CH.features);
   paintLegend();jobBar('done','CAD 형상 반영 완료 · 형상 '+j.version+' · 계산 위치 '+whereTxt(JOB.where))}catch(e){jobBar('failed','CAD 계산 실패: '+e.message+' (마지막 유효 형상을 유지합니다)',true);addMsg('e','CAD 메시를 불러오지 못했습니다: '+e.message)}}
 function showPrev(){if(!S.cadPrev&&!S.cadMesh){return}const m=new window.PhysMesh();if(S.cadPrev)cadParts(S.cadPrev,m);else{const g=S.data.geometry.size_mm;m.box(0,g.lx,0,g.thickness,0,g.ly,0,0)}V1.setGhost(m.finish(),[0.85,0.45,0.2],0.35)}
 function showStep(st){const a=document.createElement('a');a.href=st.url+'&'+geomQS(CH.holes,CH.features);a.textContent='STEP 파일 받기 (sha256 '+st.sha256.slice(0,12)+')';a.download='part.step';const d=addMsg('a','');d.appendChild(a)}
-async function applyChat(j){addMsg(j.ok?'a':'e',j.reply,(j.engine.label||'')+(j.engine.fallback?' · '+j.engine.fallback:''));setEngine(j.engine.mode==='llm'?'실제 AI 해석':'테스트 모드 · AI 모델 미호출',j.engine.mode==='llm');CH.pending=j.pending||null;if(!j.ok)return;if(j.change_record){CH.hist.push(j.change_record);if(CH.hist.length>5)CH.hist.shift()}CH.holes=j.holes||[];CH.prev=j.prev_holes||[];CH.features=j.features||[];CH.prevF=j.prev_features||[];
+async function applyChat(j){addMsg(j.ok?'a':'e',j.reply,(j.engine.label||'')+(j.engine.fallback?' · '+j.engine.fallback:''));{const en=j.engine||{},sub=!!en.substituted,fail=!!en.failed&&!sub;setEngine(sub?'규칙 응답으로 대체됨(AI 출력을 읽지 못해 규칙이 짚은 동작을 확인 후 실행)':fail?'실제 AI: 이번 응답 실패(결과로 쓰지 않음)':en.mode==='llm'?'실제 AI 해석':'테스트 모드 · AI 모델 미호출',en.mode==='llm'&&!fail,sub?'규칙 응답으로 대체됨':fail?'AI 응답 실패':null)}CH.pending=j.pending||null;if(!j.ok)return;if(j.change_record){CH.hist.push(j.change_record);if(CH.hist.length>5)CH.hist.shift()}CH.holes=j.holes||[];CH.prev=j.prev_holes||[];CH.features=j.features||[];CH.prevF=j.prev_features||[];
  if(j.step){showStep(j.step)}
  if(j.kind!==S.kind){P[j.kind]=Object.assign({},P[j.kind],j.params);CH.src[j.kind]=j.sources;await setKind(j.kind)}
  else if(j.payload){commitConditions(j.params,'chat',{noRecalc:true});CH.src[S.kind]=j.sources;fillConditions();applyData(j.payload)}

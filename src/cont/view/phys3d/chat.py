@@ -641,7 +641,7 @@ def handle(text: str, state: Mapping[str, Any], provider: Any = None) -> dict[st
     if pend0.get("op") == "confirm_candidate":
         if _YES.match(text):
             acts = [dict(a) for a in pend0.get("actions") or [] if isinstance(a, dict) and a.get("op") in _SAFE_CANDIDATE]
-            engine = {"mode": "confirm", "label": "사용자 확인 후 실행(AI 출력을 읽지 못한 직전 요청의 후보)"}
+            engine = {"mode": "confirm", "label": "규칙 응답으로 대체됨 · 사용자 확인 후 실행(AI 출력을 읽지 못한 직전 요청의 후보)", "substituted": True, "substituted_reason": "llm_unreadable"}
             state = {**state, "pending": None}
         elif _NO.match(text):
             return {"ok": True, "reply": "알겠습니다. 아무것도 바꾸지 않았습니다. 원하시는 동작을 다시 말씀해 주세요.", "kind": kind, "pending": None, "changes": [], "ui": {}, "engine": engine}
