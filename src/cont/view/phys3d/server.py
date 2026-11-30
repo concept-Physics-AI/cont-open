@@ -222,6 +222,9 @@ def make_server(port: int = 8801, build: str = "", provider=None) -> ThreadingHT
                 if not text:
                     return self._json(400, {"error": "말씀하실 내용을 입력해 주세요"})
                 with lock:
+                    bad = chat.check_request(body.get("req"), body.get("state") or {})
+                    if bad:
+                        return self._json(409, {"ok": False, **bad, "changes": []})   # 거절: 형상·조건·결과는 그대로
                     res = chat.handle(text[:500], body.get("state") or {}, provider)
                     if isinstance(res, dict) and isinstance(res.get("payload"), dict) and res.get("kind") in ("beam", "heat"):
                         from cont.view.phys3d import session

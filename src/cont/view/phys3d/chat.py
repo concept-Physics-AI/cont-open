@@ -645,9 +645,52 @@ def _fem_misrouted(text: str, state: Mapping[str, Any], acts: list[dict[str, Any
     return any(a.get("op") == "switch" or (a.get("op") in ("set", "scale") and a.get("param") in beam_only) for a in acts)
 
 
+_WHOLE = re.compile(r"(판\s*(전체|의)?\s*(길이|가로|폭|세로|두께)|전체\s*(길이|가로|폭|세로|두께)|판\s*전체)")
+_HOLE_WORD = re.compile(r"구멍|지름|직경|홀|이것|이 부분|여기")
+
+
+def scope_of(text: str, state: Mapping[str, Any]) -> str:
+    """선택한 대상과 수정 범위를 따로 정한다. 구멍을 선택한 채 '판 전체 길이'를 말하면 범위는 판 전체다."""
+    sel = state.get("selection") or {}
+    if sel.get("type") == "hole" and _WHOLE.search(text) and not _HOLE_WORD.search(text):
+        return "whole"
+    return "part" if sel else "none"
+
+
+_REQ: dict[str, dict[str, Any]] = {}   # 세션별 마지막으로 받아들인 요청(순번·기준 형상 버전)
+
+
+def geom_version(state: Mapping[str, Any]) -> str:
+    import hashlib
+    g = {"k": state.get("kind"), "p": state.get("params") or {}, "h": state.get("holes") or [], "f": state.get("features") or []}
+    return hashlib.sha1(json.dumps(g, sort_keys=True, default=str).encode()).hexdigest()[:12]
+
+
+def check_request(req: Mapping[str, Any] | None, state: Mapping[str, Any]) -> dict[str, Any] | None:
+    """부위 대화 요청 검사. 오래된 요청·기준 버전 불일치·현재 형상에 없는 대상은 거절한다(None이면 통과)."""
+    if not req:
+        return None
+    sid, seq = str(req.get("session") or ""), int(req.get("seq") or 0)
+    last = _REQ.get(sid)
+    if last and seq <= last["seq"]:
+        return {"reason": "stale_request", "error": "오래된 요청이라 처리하지 않았습니다(더 새로운 요청이 이미 있습니다)."}
+    ver = geom_version(state)
+    if req.get("base_version") and req["base_version"] != ver:
+        return {"reason": "base_mismatch", "error": "화면의 형상이 요청을 만든 뒤 바뀌었습니다. 다시 선택해 요청해 주세요."}
+    tid = str(req.get("target") or "")
+    hm = re.fullmatch(r"hole\.(\d+)\.wall", tid)
+    if hm and not 1 <= int(hm.group(1)) <= len(state.get("holes") or []):
+        return {"reason": "target_missing", "error": f"선택한 대상({tid})이 현재 형상에 없어 아무것도 바꾸지 않았습니다."}
+    _REQ[sid] = {"seq": seq, "ver": ver}
+    return None
+
+
 def handle(text: str, state: Mapping[str, Any], provider: Any = None) -> dict[str, Any]:
     """대화 한 번을 처리한다. state: {kind, params, sources, selection, pending}. 상태 저장은 클라이언트가 한다(서버는 무상태)."""
     kind = state.get("kind", "beam")
+    scope = scope_of(text, state)
+    if scope == "whole":
+        state = {**state, "selection": None, "scope": "whole"}      # 선택(대상)은 유지하되 이번 수정 범위는 판 전체
     engine = {"mode": "rules", "label": "규칙 해석(테스트 모드 · AI 모델 미호출)"}
     acts = None
     pend0 = state.get("pending") or {}
@@ -889,7 +932,8 @@ def handle(text: str, state: Mapping[str, Any], provider: Any = None) -> dict[st
         ui["fem_state"] = fs
         ui["fem_results"] = fem_store.classify(fs.get("fem_results") or [], fem_store.current_version(out_kind, params, holes if out_kind == "heat" else [], feats), fs.get("fem_saved"), aliases=(fem_store.legacy_version(out_kind, params, holes if out_kind == "heat" else [], feats),))
     return {"ok": True, "reply": "\n".join(reply) if reply else "변경 사항이 없습니다.", "kind": out_kind, "params": params, "sources": sources, "changes": changes,
-            "payload": now if (changes or out_kind != kind) else None, "ui": ui, "evidence": card, "pending": pending, "engine": engine,
+            "payload": now if (changes or out_kind != kind) else None, "ui": ui, "evidence": card, "pending": pending, "engine": engine, "scope": scope,
+            "geom_version": geom_version({"kind": out_kind, "params": params, "holes": holes if out_kind == "heat" else [], "features": feats if out_kind == "heat" else []}),
             "change_record": rec, "holes": holes if out_kind == "heat" else [], "features": feats if out_kind == "heat" else [], "prev_features": prev_feats, "prev_holes": prev_holes if holes != prev_holes else state.get("prev_holes"), "step": step, "previous_max_mm": (before["results"]["deflection"]["max_mm"] if before and before["kind"] == "beam" else None)}
 
 
