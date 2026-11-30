@@ -133,7 +133,7 @@ def test_restore_shows_saved_fem_result_first_without_recompute_request(browser,
     assert "저장된 계산 결과" in t and "탐색 계산" in t and "확정 결과가 되지 않습니다" in t and "[탐색 계산]" in t and "mm" in t and "MPa" in t
     pg.wait_for_function("document.getElementById('msgs').innerText.includes('복원했습니다')", timeout=20000)
     m = pg.inner_text("#msgs")
-    assert "저장된 산출물을 그대로 표시했고 다시 계산하지 않았습니다" in m and "저장된 결과(저장 시점)" in m and "저장 때와 다릅니다" in m      # 해석식 화면 재계산은 저장값과 달라서 그대로 알린다
+    assert "저장된 산출물을 그대로 표시했습니다" in m and "저장된 결과(저장 시점)" in m and "저장 때와 다릅니다" in m      # 해석식 화면 재계산은 저장값과 달라서 그대로 알린다
     assert "POST /api/chat" not in reqs and "POST /api/fem/recompute" not in reqs
     assert errs == []
 
