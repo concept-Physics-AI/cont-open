@@ -111,6 +111,9 @@ def rules_parse(text: str, state: Mapping[str, Any]) -> list[dict[str, Any]]:
     kind = state.get("kind", "beam")
     t = text.strip()
     acts: list[dict[str, Any]] = []
+    if kind == "heat" and (state.get("holes") or state.get("hole")) and re.search(r"응력|FEM|유한요소", t) and not re.search(r"안전율|안전\s|수명|피로|좌굴|파괴|항복|진동|충격|공진", t):
+        fm = re.search(_NUM + r"\s*(kN|N)\b", t)
+        return [{"op": "fem_hole_plate", "force_n": (float(fm.group(1)) * (1000.0 if fm.group(2) == "kN" else 1.0)) if fm else None}]
     for kws, why in UNSUPPORTED:
         if any(k in t for k in kws):
             return [{"op": "unsupported", "reason": why}]
@@ -696,6 +699,10 @@ def handle(text: str, state: Mapping[str, Any], provider: Any = None) -> dict[st
             elif op == "export_step":
                 step_req = True
                 reply.append("현재 CAD 솔리드를 STEP으로 내보내고 다시 열어 대조합니다.")
+            elif op == "fem_hole_plate":
+                fem_out = _fem_hole_plate(params, sources, holes, feats, a.get("force_n"))
+                reply.append(fem_out["reply"])
+                ui["fem"] = fem_out["card"]
             elif op == "unsupported":
                 reply.append(a.get("reason", "지원하지 않는 해석입니다."))
             elif op == "ack":
@@ -806,6 +813,36 @@ def handle(text: str, state: Mapping[str, Any], provider: Any = None) -> dict[st
     return {"ok": True, "reply": "\n".join(reply) if reply else "변경 사항이 없습니다.", "kind": out_kind, "params": params, "sources": sources, "changes": changes,
             "payload": now if (changes or out_kind != kind) else None, "ui": ui, "evidence": card, "pending": pending, "engine": engine,
             "change_record": rec, "holes": holes if out_kind == "heat" else [], "features": feats if out_kind == "heat" else [], "prev_features": prev_feats, "prev_holes": prev_holes if holes != prev_holes else state.get("prev_holes"), "step": step, "previous_max_mm": (before["results"]["deflection"]["max_mm"] if before and before["kind"] == "beam" else None)}
+
+
+def _fem_hole_plate(params: Mapping[str, Any], sources: Mapping[str, str], holes: list[dict[str, float]], feats: list[dict[str, Any]], force_n: float | None) -> dict[str, Any]:
+    """구멍 판 선형 탄성 정적 FEM(femplate)을 거친 격자로 한 번 풀어 근거 카드를 돌려준다. 정확도 검증(수렴표)은 하지 않으며 카드에 그렇게 적는다.
+    지원 범위(구멍 판, 형상 연산 없음, 선형 탄성·정적)를 벗어나면 계산하지 않고 이유를 돌려준다. 장면 매핑(map_to_display)은 화면 연결 단계에서 쓴다."""
+    from cont.view.phys3d import femplate
+    dims = {"lx": float(params["lx"]), "ly": float(params["ly"]), "thickness": float(params["thickness"])}
+    model = cad.CadModel("plate", dims, [dict(h) for h in holes], [], None, [dict(f) for f in feats])    # 버전은 치수·구멍 해시라 CAD 엔진 없이 구한다
+    try:
+        femplate.check_scope(model)
+        if not femplate.available():
+            raise femplate.FemError("Gmsh 또는 scikit-fem을 쓸 수 없는 환경입니다")
+        e = _e_of(str(params.get("material", "steel")))
+        mat = femplate.default_candidate_material()
+        if e:
+            mat = femplate.PlateMaterial(f"{params.get('material')} 자료값(확인 안 됨)", float(e[0]), 0.3, f"기본 후보: {e[1]}; ν=0.3은 대표값. 사용자 확정 아님", False)
+        P = float(force_n) if force_n else 1000.0
+        hs = max(1.0, min(dims["ly"], dims["lx"]) / 50.0)
+        req = femplate.tension_request(model, mat, P, far_size_mm=max(4.0 * hs, 5.0), hole_size_mm=hs * 1.5, transition_mm=0.3 * dims["ly"])
+        res = femplate.solve_plate(req)
+    except femplate.FemError as e:
+        return {"reply": f"구멍 판 응력 해석을 하지 않았습니다: {e}", "card": {"ok": False, "reason": str(e), "reasons": getattr(e, "reasons", [str(e)])}}
+    card = femplate.evidence_card(res)
+    hoop = femplate.hole_edge_hoop_stress(res)
+    ref = femplate.hole_plate_reference(model, P)
+    cmp = (f" 기준식(Kt={ref['Kt_net']:.4g}) 값 {ref['sigma_max_ref_MPa']:.4g} MPa와 비교하면 {100 * (hoop['value_MPa'] - ref['sigma_max_ref_MPa']) / ref['sigma_max_ref_MPa']:+.1f}%(거친 격자 한 번의 결과라 격자 수렴 전 값이며 판정 기준이 아닙니다)." if ref.get("applicable") else " 기준식 적용 조건(구멍 하나·판 중앙·길이≥폭의 2배)이 맞지 않아 기준식과 비교하지 않았습니다.")
+    reply = (f"구멍 판 선형 탄성 FEM을 계산했습니다(형상 {res['cad_version']}, x 방향 인장 {P:g} N, 한쪽 끝 고정, 재료 {res['material']['name']}). "
+             f"구멍 벽 θ=90° 후프 응력 {hoop['value_MPa']:.4g} MPa(복원 응력·거친 격자 {res['mesh']['tets']}개 사면체).{cmp} "
+             f"힘 평형 잔차 {res['equilibrium']['residual_rel']:.1e}. 정확도 검증(격자 수렴 3단계)은 이 응답에서 하지 않았고 실측 검증도 하지 않았습니다. 재료 값은 사용자 확정이 아닙니다.")
+    return {"reply": reply, "card": card}
 
 
 def _where(r: Mapping[str, Any]) -> str:
