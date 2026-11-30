@@ -257,7 +257,7 @@ def test_final_scenario_edit_save_reopen_matches(page, base):
     assert "1750" in p2.text_content("#sel")                                   # 같은 대상 선택 복원
     assert p2.input_value("#c_load_n") == "1750"
     assert p2.evaluate("window.__phys.S.data.results.deflection.max_mm") == saved_max
-    assert "다시 계산하지 않았습니다" in p2.inner_text("#msgs")
+    assert "저장된 계산 결과를 표시합니다" in p2.inner_text("#msgs")
     assert re.search(r"최대 처짐 \S+ mm", p2.inner_text("#evidbody"))
     p2.click("#recalcbtn")                                                   # 재계산은 별도 동작
     p2.wait_for_function("window.__phys.S.fromSaved === false", timeout=10000)

@@ -32,7 +32,7 @@ select,input[type=number]{border:1px solid var(--line);border-radius:6px;padding
 .status{font-size:12px;color:var(--sub)}.status.busy{color:var(--teal)}.status.err{color:#b3261e}
 #timebar,#beamplayrow{display:flex;align-items:center;gap:10px;flex-wrap:wrap}#seek,#t01{flex:1;min-width:140px}#tread{font-variant-numeric:tabular-nums;font-size:13px;min-width:170px}
 .note{font-size:12px;color:var(--sub)}#nogl{padding:20px}
-#vp.two #legend{right:calc(50% - 52px);z-index:7}.stat{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px}.stat span{font-size:11px;background:#eef3f8;border:1px solid var(--line);border-radius:6px;padding:1px 6px;color:var(--sub)}.stat b{color:var(--ink);font-weight:600;margin-right:3px}.side{position:sticky;top:8px;align-self:start;max-height:calc(100vh - 16px);overflow:auto}
+#vp.two #legend{right:calc(50% - 52px);z-index:7}.stat{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px}.stat span{font-size:11px;background:#eef3f8;border:1px solid var(--line);border-radius:6px;padding:1px 6px;color:var(--sub)}.stat b{color:var(--ink);font-weight:600;margin-right:3px}.side{align-self:start}.side>*{flex-shrink:0}
 .chat{display:flex;flex-direction:column;gap:8px}.msgs{display:flex;flex-direction:column;gap:8px;max-height:36vh;min-height:120px;overflow:auto;padding-right:2px}
 .m{border-radius:10px;padding:7px 10px;font-size:13px;white-space:pre-wrap;max-width:94%}.m.u{align-self:flex-end;background:var(--ink);color:#fff}.m.a{align-self:flex-start;background:#eef3f8;border:1px solid var(--line)}.m.e{background:#fdecea;border-color:#f3c5c0}.m small{display:block;color:var(--sub);margin-top:3px}.m.u small{color:#cfe0f2}
 .chatform{display:flex;gap:6px}.chatform input{flex:1;min-width:0;border:1px solid var(--line);border-radius:8px;padding:7px 10px}.chatform button{background:var(--teal);color:#fff;border-color:var(--teal)}
@@ -50,7 +50,7 @@ details.card.fold h2{margin-top:12px}
 h2 #sessid{position:static;display:inline-block;margin:0 6px 0 4px;pointer-events:auto}
 #vp.hasleg:not(.two) .cvw{margin-right:122px}.loadtag{transform:translate(-50%,-100%);pointer-events:none;font-weight:700;color:var(--ink);background:rgba(255,255,255,.92);z-index:3}
 .resbar{font-size:12px;background:#eef3f8;border:1px solid var(--line);border-radius:8px;padding:4px 8px;margin-bottom:6px}.resbar button{font-size:12px;padding:1px 8px}.small{font-size:11px}.lim.ok{border-left-color:var(--line);color:var(--sub)}
-#cond{max-height:34vh;overflow:auto}@media(min-width:1001px){.chat{position:sticky;top:0;z-index:3}.msgs{max-height:26vh}}
+.side .chat{min-height:0}.detail{display:flex;flex-direction:column;gap:10px;min-width:0}@media(min-width:1001px) and (min-height:620px){body{height:100vh;display:flex;flex-direction:column;overflow:hidden}.main{flex:1 1 auto;min-height:0;width:100%;overflow:hidden;align-items:stretch}.col:not(.side){overflow:auto;min-height:0}.side{display:flex;flex-direction:column;gap:10px;min-height:0;overflow:hidden;align-self:stretch}.side .chat{flex:11 1 0;min-height:220px;overflow:hidden}.msgs{flex:1 1 0;min-height:60px;max-height:none;overflow:auto}.detail{flex:9 1 0;min-height:0;overflow:auto;padding-right:2px}}@media(max-width:1000px),(max-height:619px){.msgs{max-height:34vh}}
 @media(max-width:1000px){.main{grid-template-columns:1fr}.graphs{grid-template-columns:1fr}#vp.two{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
 """
@@ -81,6 +81,7 @@ HTML = """<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name=
   <div id="sugg" class="sugg"></div>
   <form id="chatform" class="chatform"><div class="inwrap"><div id="intarget" class="intarget" aria-live="polite"></div><textarea id="chatin" rows="2" maxlength="500" autocomplete="off" placeholder="예: 이 하중을 반으로 줄여줘" aria-label="ConT에게 말하기"></textarea><div class="note small" id="inhelp">Enter 전송 · Shift+Enter 줄바꿈</div></div><button id="chatsend" type="submit">보내기</button></form>
  </section>
+ <div class="detail" id="detail">
  <section class="card" id="evid" aria-label="해석 근거"><h2>해석 근거 <span class="note" id="evidfor"></span></h2><div id="resbar" class="resbar" role="status" hidden></div><div id="femres" class="femres" hidden></div><div id="evidbody"></div>
   <details class="more"><summary>상세 근거(입력값·계산 방식·출처)</summary><div id="evidmore" class="kv"></div><div class="kv" id="prov"></div></details></section>
  <details class="card fold" id="condBox"><summary>계산 조건 <span class="note" id="condsum">(바꾸면 다시 계산합니다)</span></summary>
@@ -93,8 +94,8 @@ HTML = """<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name=
   <label class="i"><input type="checkbox" id="clipon"> 단면 사용</label><label>단면 축 <select id="axis"></select></label><label>단면 위치 <input id="cpos" type="range" min="0" max="1" step="0.005" value="0.5"></label><label class="i"><input type="checkbox" id="cflip"> 반대쪽 제거</label><div class="note" id="clipinfo"></div>
   <label class="i"><input type="checkbox" id="shadow" checked> 그림자</label><label class="i"><input type="checkbox" id="edges" checked> 모서리선</label></details>
  <details class="card fold" id="runinfo"><summary>실행 정보 <span class="note">(코드 버전·AI 해석 방식·그래픽)</span></summary>
-  <div class="kv"><div>대상 <b id="ri_target"></b></div><div>저장 번호 <b id="ri_sid">아직 없음</b></div><div>실행 SHA <b id="ri_sha">확인 중</b></div><div>시작 <b id="ri_start"></b></div><div>대화 해석 <b id="engine"></b></div><div>화면 구분 <b>검토 화면 · 독립 실행</b></div><div class="note">GL: <span id="glinfo"></span></div></div></details>
-</aside></div>
+  <div class="kv"><div>대상 <b id="ri_target"></b></div><div>저장 번호 <b id="ri_sid">아직 없음</b></div><div>복원 정보 <b id="ri_restore">없음</b></div><div>실행 SHA <b id="ri_sha">확인 중</b></div><div>시작 <b id="ri_start"></b></div><div>대화 해석 <b id="engine"></b></div><div>화면 구분 <b>검토 화면 · 독립 실행</b></div><div class="note">GL: <span id="glinfo"></span></div></div></details>
+</div></aside></div>
 <div id="nogl" hidden>이 브라우저에서는 WebGL을 쓸 수 없어 3D를 그리지 못합니다.</div>
 <script type="application/json" id="mats">__MATS__</script>
 <script type="application/json" id="looks">__LOOKS__</script>

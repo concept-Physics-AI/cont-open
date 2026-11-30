@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import time
 import os
 import threading
 from typing import Any
@@ -57,6 +58,9 @@ def _spec(qs: dict[str, list[str]], mesh: str | None = None, step: bool = False)
     return {"kind": kind, "dims": dims, "holes": _holes(qs) if kind == "plate" else [], "features": _features(qs) if kind == "plate" else [], "mesh": mesh, "step": step}
 
 
+COMPUTE_LOG: list[dict] = []     # 서버가 실제로 해석을 실행한 기록(복원이 계산을 부르지 않는지 확인하는 용도)
+
+
 def make_server(port: int = 8801, build: str = "", provider=None) -> ThreadingHTTPServer:
     from cont.runtime_identity import capture, public_view
     ident = capture({"port": port, "build": build or "물리 검토 화면(독립 실행)", "scope": "phys3d-review"})
@@ -86,7 +90,7 @@ def make_server(port: int = 8801, build: str = "", provider=None) -> ThreadingHT
             if u.path == "/favicon.ico":
                 return self._send(204, b"", "image/x-icon")
             if u.path == "/api/info":
-                return self._json(200, {**public_view(ident), "llm_provider": getattr(provider, "name", None), "materials": data.MATERIALS,
+                return self._json(200, {**public_view(ident), "compute_runs": len(COMPUTE_LOG), "llm_provider": getattr(provider, "name", None), "materials": data.MATERIALS,
                                         "scope": {"beam": "양 끝 핀·롤러 단순 지지 · 집중하중 하나 · 해석해", "heat": "2차원 판 · 네 변 온도 고정 · 유한차분(크랭크-니콜슨)"}})
             if u.path in ("/api/beam", "/api/heat"):
                 try:
@@ -94,6 +98,7 @@ def make_server(port: int = 8801, build: str = "", provider=None) -> ThreadingHT
                         p = _params(parse_qs(u.query))
                         kind = "beam" if u.path.endswith("beam") else "heat"
                         out = data.beam_payload(p) if kind == "beam" else data.heat_payload(p)
+                        COMPUTE_LOG.append({"kind": kind, "at": time.time()})
                         out["evidence"] = chat.evidence_card(kind, {**chat.DEFAULTS[kind], **p}, out, {})
                         return self._json(200, out)
                 except (data.ViewerDataError, ValueError) as e:
