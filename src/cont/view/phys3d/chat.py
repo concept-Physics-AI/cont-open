@@ -667,22 +667,26 @@ def geom_version(state: Mapping[str, Any]) -> str:
 
 
 def check_request(req: Mapping[str, Any] | None, state: Mapping[str, Any]) -> dict[str, Any] | None:
-    """부위 대화 요청 검사. 오래된 요청·기준 버전 불일치·현재 형상에 없는 대상은 거절한다(None이면 통과)."""
+    """부위 대화 요청 검사. 오래된 요청·기준 버전 불일치(다른 창이 먼저 바꿈)·현재 형상에 없는 대상은 거절한다(None이면 통과)."""
     if not req:
         return None
     sid, seq = str(req.get("session") or ""), int(req.get("seq") or 0)
-    last = _REQ.get(sid)
-    if last and seq <= last["seq"]:
+    last = _REQ.get(sid) or {"seq": 0, "ver": None}
+    if seq <= last["seq"]:
         return {"reason": "stale_request", "error": "오래된 요청이라 처리하지 않았습니다(더 새로운 요청이 이미 있습니다)."}
-    ver = geom_version(state)
-    if req.get("base_version") and req["base_version"] != ver:
+    if req.get("base_version") and last["ver"] and req["base_version"] != last["ver"]:
         return {"reason": "base_mismatch", "error": "화면의 형상이 요청을 만든 뒤 바뀌었습니다. 다시 선택해 요청해 주세요."}
     tid = str(req.get("target") or "")
     hm = re.fullmatch(r"hole\.(\d+)\.wall", tid)
     if hm and not 1 <= int(hm.group(1)) <= len(state.get("holes") or []):
         return {"reason": "target_missing", "error": f"선택한 대상({tid})이 현재 형상에 없어 아무것도 바꾸지 않았습니다."}
-    _REQ[sid] = {"seq": seq, "ver": ver}
+    _REQ[sid] = {"seq": seq, "ver": last["ver"]}
     return None
+
+
+def note_version(req: Mapping[str, Any] | None, res: Mapping[str, Any]) -> None:
+    if req and res.get("ok") and res.get("geom_version"):
+        _REQ.setdefault(str(req.get("session") or ""), {"seq": 0, "ver": None})["ver"] = res["geom_version"]
 
 
 def handle(text: str, state: Mapping[str, Any], provider: Any = None) -> dict[str, Any]:

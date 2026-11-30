@@ -226,6 +226,7 @@ def make_server(port: int = 8801, build: str = "", provider=None) -> ThreadingHT
                     if bad:
                         return self._json(409, {"ok": False, **bad, "changes": []})   # 거절: 형상·조건·결과는 그대로
                     res = chat.handle(text[:500], body.get("state") or {}, provider)
+                    chat.note_version(body.get("req"), res)
                     if isinstance(res, dict) and isinstance(res.get("payload"), dict) and res.get("kind") in ("beam", "heat"):
                         from cont.view.phys3d import session
                         res["payload"]["result_ref"] = session.record_result(res["kind"], dict(res.get("params") or {}), {k: v for k, v in res["payload"].items() if k != "result_ref"})   # 대화가 계산한 결과도 서버가 기록한 참조로
