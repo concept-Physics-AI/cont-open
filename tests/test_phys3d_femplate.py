@@ -277,71 +277,105 @@ def test_pin_outside_geometry_rejected(hole_plate):
         fp.solve_plate(req)
 
 
-# ------------------------------------------------------------------ 대화 명령 연결(최소)
-def test_chat_command_runs_hole_plate_fem(hole_plate):
-    from cont.view.phys3d import chat
-    state = {"kind": "heat", "params": {"lx": 200, "ly": 100, "thickness": 4, "t_init": 200, "t_edge": 20, "duration": 60, "nx": 31, "material": "steel"}, "holes": [HOLE]}
-    out = chat.handle("구멍 판 응력을 계산해줘 5kN", state)
-    assert out["ok"] and "후프 응력" in out["reply"] and "정확도 검증" in out["reply"] and "실측 검증도 하지 않았습니다" in out["reply"]
-    import json
-    json.dumps(out, ensure_ascii=False)                                              # 응답은 JSON으로 보낼 수 있어야 한다(내부 배열 미포함)
-    card = out["ui"]["fem"]
-    assert card["detail"]["cad_version"] == hole_plate.version and card["status"]["현실 검증"].startswith("미수행")
-    assert card["detail"]["loads"][0]["force_n"][0] == 5000.0
+# ------------------------------------------------------------------ 대화 명령 연결(조건 묶음 서비스 경유)
+_HEAT = {"kind": "heat", "params": {"lx": 200, "ly": 100, "thickness": 4, "t_init": 200, "t_edge": 20, "duration": 60, "nx": 31, "material": "steel"}, "holes": [HOLE]}
 
 
-def test_chat_command_rejects_unsupported_and_leaves_beam_unchanged(hole_plate):
+def _no_solve(monkeypatch):
+    called = []
+    monkeypatch.setattr(fp, "solve_plate", lambda *a, **k: called.append(1))
+    return called
+
+
+def test_chat_unsupported_features_rejected_and_lifetime_questions_unchanged(hole_plate):
     from cont.view.phys3d import chat
-    state = {"kind": "heat", "params": {"lx": 200, "ly": 100, "thickness": 4, "t_init": 200, "t_edge": 20, "duration": 60, "nx": 31, "material": "steel"},
-             "holes": [HOLE], "features": [{"op": "fillet", "edges": ["vert.x0y0"], "r": 4}]}
+    state = {**_HEAT, "features": [{"op": "fillet", "edges": ["vert.x0y0"], "r": 4}]}
     out = chat.handle("응력 해석해줘", state)
     assert out["ok"] and "하지 않았습니다" in out["reply"] and out["ui"]["fem"]["ok"] is False and "필렛" in out["ui"]["fem"]["reason"]
     out2 = chat.handle("피로 수명과 응력은?", {**state, "features": []})
     assert "fem" not in out2["ui"]                                                   # 수명·피로는 여전히 미지원 안내
 
 
-# ------------------------------------------------------------------ 하중 입력 근거(누락·0 N을 임의 값으로 바꾸지 않는다)
-_HEAT = {"kind": "heat", "params": {"lx": 200, "ly": 100, "thickness": 4, "t_init": 200, "t_edge": 20, "duration": 60, "nx": 31, "material": "steel"}, "holes": [HOLE]}
-
-
-def test_chat_without_load_asks_instead_of_using_a_default(monkeypatch):
+def test_chat_without_load_asks_and_never_computes(monkeypatch):
     from cont.view.phys3d import chat
-    called = []
-    monkeypatch.setattr(fp, "solve_plate", lambda *a, **k: called.append(1))
-    out = chat.handle("구멍 판 응력 해석해줘", _HEAT)
-    card = out["ui"]["fem"]
-    assert not called and card["ok"] is False and "하중" in card["reason"] and card["proposed_conditions"]["confirmed_by_user"] is False
-    assert "1000" not in out["reply"] and "하중 값을 알려" in out["reply"] and "edge.x1" in out["reply"]
-
-
-def test_chat_zero_load_is_refused_not_turned_into_1000_N(monkeypatch):
-    from cont.view.phys3d import chat
-    called = []
-    monkeypatch.setattr(fp, "solve_plate", lambda *a, **k: called.append(1))
-    for text in ("구멍 판 응력 해석해줘 0 N", "구멍 판 응력 해석해줘 0kN"):
+    called = _no_solve(monkeypatch)
+    for text in ("구멍 판 응력 해석해줘", "구멍 판 응력 해석해줘 제안 조건으로 탐색 계산"):          # 탐색 계산을 골라도 하중은 기본값으로 대신하지 않는다
         out = chat.handle(text, _HEAT)
-        assert out["ui"]["fem"]["ok"] is False and "0 N" in out["reply"] and "1000" not in out["reply"]
+        card = out["ui"]["fem"]
+        assert card["ok"] is False and "하중" in card["reason"] and card["proposed_conditions"]["confirmed_by_user"] is False
+        assert "1000" not in out["reply"] and "하중 값을 알려" in out["reply"] and "edge.x1" in out["reply"]
     assert not called
 
 
-def test_chat_rules_keep_none_and_zero_distinct():
+def test_chat_zero_negative_nonfinite_load_refused(monkeypatch):
+    from cont.view.phys3d import chat
+    called = _no_solve(monkeypatch)
+    for text in ("구멍 판 응력 해석해줘 0 N 탐색 계산", "구멍 판 응력 해석해줘 0kN", "구멍 판 응력 해석해줘 -500 N 탐색 계산"):
+        out = chat.handle(text, _HEAT)
+        assert out["ui"]["fem"]["ok"] is False and "1000" not in out["reply"]
+    assert "0 N" in chat.handle("구멍 판 응력 해석해줘 0 N", _HEAT)["reply"]
+    for f in (float("nan"), float("inf")):
+        r = chat._fem_hole_plate(_HEAT["params"], {}, [dict(HOLE)], [], {"force_n": f}, "구멍 판 응력", {})
+        assert r["card"]["ok"] is False
+    assert not called
+
+
+def test_chat_rules_keep_none_zero_and_modes():
     from cont.view.phys3d import chat
     assert chat.rules_parse("구멍 판 응력 해석해줘", _HEAT)[0]["force_n"] is None
     assert chat.rules_parse("구멍 판 응력 해석해줘 0 N", _HEAT)[0]["force_n"] == 0.0
     assert chat.rules_parse("구멍 판 응력 해석해줘 2.5kN", _HEAT)[0]["force_n"] == 2500.0
+    assert chat.rules_parse("구멍 판 응력 2kN 제안 조건으로 탐색 계산", _HEAT)[0]["mode"] == "exploratory"
+    assert chat.rules_parse("구멍 판 응력 2kN 조건 확정 후 계산", _HEAT)[0]["mode"] == "confirmed"
+    assert "mode" not in chat.rules_parse("구멍 판 응력 해석해줘 5kN", _HEAT)[0]
 
 
-def test_chat_negative_or_nonfinite_load_is_not_computed(monkeypatch):
+def test_chat_load_given_but_no_mode_asks_to_choose_without_computing(monkeypatch):
     from cont.view.phys3d import chat
-    monkeypatch.setattr(fp, "solve_plate", lambda *a, **k: pytest.fail("계산하면 안 됨"))
-    for f in (-500.0, float("nan"), float("inf")):
-        r = chat._fem_hole_plate(_HEAT["params"], {}, [dict(HOLE)], [], f)
-        assert r["card"]["ok"] is False
-
-
-def test_chat_card_marks_load_as_user_input_and_conditions_as_proposed(hole_plate):
-    from cont.view.phys3d import chat
+    called = _no_solve(monkeypatch)
     out = chat.handle("구멍 판 응력을 계산해줘 5kN", _HEAT)
-    b = out["ui"]["fem"]["detail"]["input_basis"]
-    assert b["load_N"] == 5000.0 and b["load_source"] == "사용자 대화 입력" and b["confirmed_by_user"] is False
-    assert "제안 조건" in out["reply"] and "확인해 주세요" in out["reply"]
+    assert not called and out["ui"]["fem"]["reason"] == "계산 방식 미선택"
+    assert "조건 확정 후 계산" in out["reply"] and "탐색 계산" in out["reply"]
+    assert out["ui"]["fem_state"]["fem_pending"]["cad_version"]                          # 제시한 제안은 형상 버전과 함께 보관
+
+
+def test_chat_exploratory_run_keeps_assumptions_and_state(hole_plate):
+    import json
+    from cont.view.phys3d import chat, session
+    out = chat.handle("구멍 판 응력을 계산해줘 5kN 제안 조건으로 탐색 계산", _HEAT)
+    json.dumps(out, ensure_ascii=False)
+    card = out["ui"]["fem"]
+    assert card["calc_mode"] == "exploratory" and card["result"].startswith("[탐색 계산]") and "탐색 계산 성공" in card["status"]["계산 성공"]
+    keys = {a["key"] for a in card["assumptions"]}
+    assert {"load_direction", "load_face", "support_face", "material", "mesh"} <= keys and "load_value" not in keys
+    assert card["detail"]["cad_version"] == hole_plate.version and card["detail"]["input_basis"]["confirmed_by_user"] is False
+    assert card["detail"]["loads"][0]["force_n"][0] == 5000.0 and "탐색 계산" in out["reply"] and "확정 조건 계산이 아닙니다" in out["reply"]
+    # 세션 저장 데이터에 계산 방식과 가정이 남는다(복원해도 '탐색 계산' 유지)
+    rec = card["session_record"]
+    sid = session.save({"kind": "heat", "params": _HEAT["params"], "holes": [HOLE], "fem_record": rec})["id"]
+    back = session.load(sid)["state"]["fem_record"]
+    assert back["calc_mode"] == "exploratory" and back["assumptions"] and back["cad_version"] == hole_plate.version
+    # 탐색 계산에서 확정된 것은 하중뿐이라 저장된 확정 입력에도 나머지는 없다(탐색 결과가 확정으로 승격되지 않는다)
+    assert set(out["ui"]["fem_state"]["fem_saved"]["conditions"]) == {"load_value"}
+
+
+def test_chat_confirm_then_compute_then_reuse_and_halve(hole_plate):
+    from cont.view.phys3d import chat
+    t1 = chat.handle("구멍 판 응력 해석 6kN 조건 확정 후 계산", _HEAT)
+    assert t1["ui"]["fem"]["ok"] is False and t1["ui"]["fem"]["reason"] == "확정되지 않은 조건"
+    st = {**_HEAT, **t1["ui"]["fem_state"]}
+    t2 = chat.handle("이대로 확정", st)
+    card = t2["ui"]["fem"]
+    assert card["calc_mode"] == "confirmed" and card["assumptions"] == [] and "탐색" not in card["status"]["계산 성공"].split("성공")[0]
+    assert card["detail"]["loads"][0]["force_n"][0] == 6000.0
+    saved = t2["ui"]["fem_state"]["fem_saved"]
+    assert saved["cad_version"] == hole_plate.version and saved["conditions"]["load_value"] == 6000.0
+    st2 = {**_HEAT, **t2["ui"]["fem_state"]}
+    t3 = chat.handle("구멍 판 응력 계산해줘", st2)                                       # 같은 대상·버전의 저장 조건 사용, 묻지 않음
+    assert t3["ui"]["fem"]["calc_mode"] == "confirmed" and t3["ui"]["fem"]["detail"]["loads"][0]["force_n"][0] == 6000.0
+    t4 = chat.handle("구멍 판 응력 하중을 반으로 줄여줘", st2)                           # 선택 대상의 확정 하중 기준
+    assert t4["ui"]["fem"]["detail"]["loads"][0]["force_n"][0] == 3000.0
+    assert t4["ui"]["fem_state"]["fem_saved"]["conditions"]["load_value"] == 3000.0
+    changed = {**st2, "holes": [{**HOLE, "d": 24.0}]}                                  # 형상이 바뀌면 이전 확정은 적용하지 않고 하중을 다시 묻는다
+    t5 = chat.handle("구멍 판 응력 계산해줘", changed)
+    assert t5["ui"]["fem"]["ok"] is False and "하중" in t5["ui"]["fem"]["reason"] and "자동 적용하지 않았습니다" in t5["reply"]

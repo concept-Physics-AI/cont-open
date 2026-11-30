@@ -342,12 +342,15 @@ def _rigid_rank(locs: np.ndarray, comp: np.ndarray, dofs: np.ndarray, scale: flo
     return int((s > 1e-8).sum())
 
 
-def _validate(req: PlateRequest) -> None:
-    mt = req.material
+def _validate_material(mt: Material) -> None:
     if not (np.isfinite(mt.e_mpa) and mt.e_mpa > 0):
         raise FemError(f"재료 탄성계수 E={mt.e_mpa!r} MPa는 0보다 큰 유한한 값이어야 합니다")
     if not (np.isfinite(mt.nu) and -1.0 < mt.nu < 0.5):
         raise FemError(f"푸아송비 ν={mt.nu!r}는 -1과 0.5 사이(0.5 제외)여야 합니다")
+
+
+def _validate(req: PlateRequest) -> None:
+    _validate_material(req.material)
     if not req.loads or all(not np.any(np.asarray(l["force_n"], dtype=float)) for l in req.loads):
         raise FemError("하중이 없거나 모두 0입니다")
     if not req.supports and not req.pins:
@@ -705,6 +708,65 @@ def convergence_study(model: cad.CadModel, material: PlateMaterial, force_n: flo
             info["note"] = "마지막 세 단계가 단조롭게 줄어들지 않아 차수·외삽을 계산하지 않음"
         out["quantities"][q] = info
     return out
+
+
+# ------------------------------------------------------------------ 다른 d/W 기준 비교(판정 기준은 결과를 보기 전에 docs/femplate_hole_plate.md에 먼저 적었다)
+PREREG_CRITERIA = {
+    "M1_equilibrium_max": 1e-9,               # 모든 단계 힘·모멘트 잔차
+    "M2_end_ux_last_change_max": 1e-3,        # 끝면 신장 마지막 두 단계 상대 변화
+    "M3_hoop_last_change_max": 2e-2,           # 후프 응력 마지막 두 단계 상대 변화(+ 마지막 세 단계 단조)
+    "M3_order_range": (0.8, 3.0),              # 후프 응력 관찰 차수
+    "M5_global_identity_max": 1e-3,            # 체적 평균 σxx 항등식 상대 차이
+    "M6_reference_investigate_above": 5e-2,    # 기준식 편차(판정 아님): 이 값을 넘으면 '조사 대상' 표시
+}
+
+
+def evaluate_prereg(conv: Mapping[str, Any], ref: Mapping[str, Any] | None, model: cad.CadModel, force_n: float) -> dict[str, Any]:
+    """미리 적어 둔 기준(PREREG_CRITERIA)으로 수렴·평형 지표를 판정하고, 기준식 편차는 보고만 한다."""
+    c = PREREG_CRITERIA
+    rows, q = conv["rows"], conv["quantities"]
+    m1 = max(max(r["force_residual_rel"], r["moment_residual_rel"]) for r in rows)
+    m2 = q["end_ux_mm"]["last_change_rel"]
+    h = q["hoop_90_MPa"]
+    m3c = h["last_change_rel"]
+    order = h.get("observed_order")
+    gm = q["global_sigma_xx_MPa"]["values"][-1]
+    m5 = abs(gm - force_n * model.dims["lx"] / (model.expected_volume * (1.0 - rows[-1]["volume_rel_diff"]))) / gm
+    lo, hi = c["M3_order_range"]
+    out: dict[str, Any] = {
+        "M1_equilibrium": {"value": m1, "limit": c["M1_equilibrium_max"], "pass": bool(m1 <= c["M1_equilibrium_max"])},
+        "M2_end_ux_last_change": {"value": m2, "limit": c["M2_end_ux_last_change_max"], "pass": bool(m2 is not None and m2 <= c["M2_end_ux_last_change_max"])},
+        "M3_hoop_convergence": {"monotone": bool(h["monotone"]), "last_change": m3c, "limit": c["M3_hoop_last_change_max"], "order": order, "order_range": [lo, hi],
+                                "pass": bool(h["monotone"] and m3c is not None and m3c <= c["M3_hoop_last_change_max"] and order is not None and lo <= order <= hi)},
+        "M5_global_identity": {"value": m5, "limit": c["M5_global_identity_max"], "pass": bool(m5 <= c["M5_global_identity_max"])},
+    }
+    last = h["values"][-1]
+    if ref and ref.get("applicable"):
+        dev = last / ref["sigma_max_ref_MPa"] - 1.0
+        out["M6_reference"] = {"judged": False, "label": "보조 비교값·원문 미대조", "hoop_last_MPa": last, "ref_net_MPa": ref["sigma_max_ref_MPa"], "dev_net_rel": dev,
+                               "ref_if_gross_definition_MPa": ref["Kt_net"] * ref["sigma_gross_MPa"], "dev_if_gross_rel": last / (ref["Kt_net"] * ref["sigma_gross_MPa"]) - 1.0,
+                               "investigate": bool(abs(dev) > c["M6_reference_investigate_above"]), "investigate_above": c["M6_reference_investigate_above"]}
+    else:
+        out["M6_reference"] = {"judged": False, "applicable": False, "reasons": (ref or {}).get("reasons")}
+    out["judged_all_pass"] = all(out[k]["pass"] for k in ("M1_equilibrium", "M2_end_ux_last_change", "M3_hoop_convergence", "M5_global_identity"))
+    return out
+
+
+def reference_study(d_over_w: list[float], material: PlateMaterial, force_n: float = 10000.0, levels: int = 4, lx: float = 200.0, ly: float = 100.0, t: float = 4.0,
+                    base_far_mm: float = 10.0, base_hole_mm: float = 2.0, transition_mm: float = 15.0, on_case: Any = None) -> dict[str, Any]:
+    """여러 d/W에서 같은 방식의 격자 수렴·기준 비교·사전 기준 판정을 한다(구멍 하나·판 중앙, 형상 버전은 case마다 따로 기록)."""
+    cases = []
+    for x in d_over_w:
+        d = x * ly
+        model = cad.CadModel("plate", {"lx": lx, "ly": ly, "thickness": t}, [{"d": d, "x": lx / 2, "y": ly / 2}], [], None, [])
+        conv = convergence_study(model, material, force_n, base_far_mm, base_hole_mm, levels=levels, transition_mm=transition_mm, band=(0.75 * lx, lx))
+        ref = hole_plate_reference(model, force_n)
+        case = {"d_over_w": x, "d_mm": d, "cad_version": model.version, "convergence": conv, "reference": ref, "prereg": evaluate_prereg(conv, ref, model, force_n)}
+        cases.append(case)
+        if on_case:
+            on_case(case)
+    return {"criteria": {k: (list(v) if isinstance(v, tuple) else v) for k, v in PREREG_CRITERIA.items()}, "force_N": force_n, "cases": cases,
+            "note": "M6(기준식 편차)은 판정하지 않는 보조 비교값이며 원문 미대조. 허용 오차는 정하지 않았다."}
 
 
 # ------------------------------------------------------------------ 표시 메시 매핑

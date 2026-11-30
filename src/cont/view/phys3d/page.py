@@ -38,7 +38,7 @@ select,input[type=number]{border:1px solid var(--line);border-radius:6px;padding
 .chatform{display:flex;gap:6px}.chatform input{flex:1;min-width:0;border:1px solid var(--line);border-radius:8px;padding:7px 10px}.chatform button{background:var(--teal);color:#fff;border-color:var(--teal)}
 .sugg{display:flex;flex-wrap:wrap;gap:6px}.sugg button{font-size:12px;padding:3px 9px;border-radius:999px;color:var(--sub)}
 .selbar{font-size:12px;color:var(--sub);display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-height:24px}.selbar b{color:var(--ink)}.selbar button{font-size:12px;padding:2px 8px}
-.ev{display:grid;gap:6px}.ev div{font-size:13px;display:grid;grid-template-columns:76px 1fr;gap:6px}.ev b{color:var(--sub);font-weight:600}.ev .hl{cursor:pointer;border-radius:6px;padding:2px 4px}.ev .hl:hover,.ev .hl.on{background:#e6f6f6}
+.femres{display:grid;gap:8px;margin-bottom:8px}.femitem{border:1px solid var(--line);border-radius:8px;padding:6px 8px;font-size:12px;display:grid;gap:3px}.femitem.prev_conditions,.femitem.prev_geometry,.femitem.previous{background:#f6f8fb;color:var(--sub)}.femhead{font-weight:600}.femwarn{color:#b45309}.femmeta,.femnote{color:var(--sub);font-size:11px}.fembar{display:flex;gap:6px;flex-wrap:wrap}.m.e button{margin:4px 4px 0 0;font-size:12px}.ev{display:grid;gap:6px}.ev div{font-size:13px;display:grid;grid-template-columns:76px 1fr;gap:6px}.ev b{color:var(--sub);font-weight:600}.ev .hl{cursor:pointer;border-radius:6px;padding:2px 4px}.ev .hl:hover,.ev .hl.on{background:#e6f6f6}
 details.fold>summary,details.more>summary{cursor:pointer;font-weight:600;color:var(--sub);font-size:13px}details.fold{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 12px}details.fold .graphs{margin-top:8px}
 details.card.fold h2{margin-top:12px}
 [hidden]{display:none!important}.ready{position:absolute;inset:0;z-index:6;display:flex;flex-direction:column;gap:10px;align-items:center;justify-content:center;background:rgba(244,247,250,.92);text-align:center;color:var(--ink,#0f2a4a)}.ready small{color:#b45309}.kv div{margin:2px 0;font-size:13px}.kv b{font-weight:600}
@@ -75,12 +75,13 @@ HTML = """<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name=
 </div>
 <aside class="col side">
  <section class="card chat" aria-label="ConT와 탐구하기"><h2>ConT와 탐구하기 <span id="sessid" class="chip" title="이 대화·형상·보기 상태는 자동 저장되며 주소의 ?session= 으로 복원됩니다"></span><span id="engmode" class="pill"></span></h2><div id="jobbar" class="jobbar" role="status" aria-live="polite" hidden></div>
+  <div id="savebar" class="selbar" role="status" aria-live="polite" hidden></div>
   <div id="selbar" class="selbar" aria-live="polite"></div>
   <div id="msgs" class="msgs" role="log" aria-live="polite"></div>
   <div id="sugg" class="sugg"></div>
   <form id="chatform" class="chatform"><div class="inwrap"><div id="intarget" class="intarget" aria-live="polite"></div><textarea id="chatin" rows="2" maxlength="500" autocomplete="off" placeholder="예: 이 하중을 반으로 줄여줘" aria-label="ConT에게 말하기"></textarea><div class="note small" id="inhelp">Enter 전송 · Shift+Enter 줄바꿈</div></div><button id="chatsend" type="submit">보내기</button></form>
  </section>
- <section class="card" id="evid" aria-label="해석 근거"><h2>해석 근거 <span class="note" id="evidfor"></span></h2><div id="resbar" class="resbar" role="status" hidden></div><div id="evidbody"></div>
+ <section class="card" id="evid" aria-label="해석 근거"><h2>해석 근거 <span class="note" id="evidfor"></span></h2><div id="resbar" class="resbar" role="status" hidden></div><div id="femres" class="femres" hidden></div><div id="evidbody"></div>
   <details class="more"><summary>상세 근거(입력값·계산 방식·출처)</summary><div id="evidmore" class="kv"></div><div class="kv" id="prov"></div></details></section>
  <details class="card fold" id="condBox"><summary>계산 조건 <span class="note" id="condsum">(바꾸면 다시 계산합니다)</span></summary>
   <div class="kv"><div id="target"></div><div>선택 부품 <b id="sel">없음</b></div><div id="numbers"></div></div>
