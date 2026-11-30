@@ -38,23 +38,28 @@ select,input[type=number]{border:1px solid var(--line);border-radius:6px;padding
 .chatform{display:flex;gap:6px}.chatform input{flex:1;min-width:0;border:1px solid var(--line);border-radius:8px;padding:7px 10px}.chatform button{background:var(--teal);color:#fff;border-color:var(--teal)}
 .sugg{display:flex;flex-wrap:wrap;gap:6px}.sugg button{font-size:12px;padding:3px 9px;border-radius:999px;color:var(--sub)}
 .selbar{font-size:12px;color:var(--sub);display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-height:24px}.selbar b{color:var(--ink)}.selbar button{font-size:12px;padding:2px 8px}
-.ev{display:grid;gap:6px}.ev div{font-size:13px}.ev b{display:inline-block;min-width:64px;color:var(--sub);font-weight:600}.ev .hl{cursor:pointer;border-radius:6px;padding:2px 4px}.ev .hl:hover,.ev .hl.on{background:#e6f6f6}
+.ev{display:grid;gap:6px}.ev div{font-size:13px}.ev b{display:inline-block;min-width:76px;color:var(--sub);font-weight:600}.ev .hl{cursor:pointer;border-radius:6px;padding:2px 4px}.ev .hl:hover,.ev .hl.on{background:#e6f6f6}
 details.fold>summary,details.more>summary{cursor:pointer;font-weight:600;color:var(--sub);font-size:13px}details.fold{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 12px}details.fold .graphs{margin-top:8px}
 details.card.fold h2{margin-top:12px}
 [hidden]{display:none!important}.ready{position:absolute;inset:0;z-index:6;display:flex;flex-direction:column;gap:10px;align-items:center;justify-content:center;background:rgba(244,247,250,.92);text-align:center;color:var(--ink,#0f2a4a)}.ready small{color:#b45309}.kv div{margin:2px 0;font-size:13px}.kv b{font-weight:600}
+#tabs{display:inline-flex;gap:10px;flex-wrap:wrap}#tabs .grp{display:inline-flex;gap:2px;padding-left:10px;border-left:2px solid var(--line)}#tabs .grp:first-child{border-left:0;padding-left:0}#tabs .grp button{border-radius:0}#tabs .grp button:first-child{border-radius:8px 0 0 8px}#tabs .grp button:last-child{border-radius:0 8px 8px 0}#tabs .grp button:only-child{border-radius:8px}
+.camlab{display:inline-flex;margin:0}.defchip{left:12px;top:auto;bottom:10px;background:rgba(255,255,255,.94);color:var(--ink);font-variant-numeric:tabular-nums}
+.chatform{align-items:flex-end}.inwrap{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}.intarget{font-size:12px;color:var(--sub)}.intarget b{color:var(--ink)}
+.chatform textarea{width:100%;resize:vertical;min-height:44px;max-height:160px;border:1px solid var(--line);border-radius:8px;padding:7px 10px;font:inherit}
+.lim{border-left:3px solid var(--amber);padding-left:8px;font-size:12px;color:#8a4b0d;margin:4px 0}details.badges>summary{cursor:pointer;font-size:12px;color:var(--sub)}
+h2 #sessid{position:static;display:inline-block;margin:0 6px 0 4px;pointer-events:auto}
 @media(max-width:1000px){.main{grid-template-columns:1fr}.graphs{grid-template-columns:1fr}#vp.two{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
 """
 
 HTML = """<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ConT Physics · 고급 물리 뷰어(검토 화면)</title><style>""" + CSS + """</style></head><body>
-<header><h1>ConT Physics · 고급 물리 뷰어</h1><span class="pill">검토 화면 · 독립 실행</span>
+<title>ConT Physics</title><style>""" + CSS + """</style></head><body>
+<header><h1>ConT Physics</h1>
 <span id="cases" role="group" aria-label="사례"><button data-kind="beam" aria-pressed="true">보 3D</button> <button data-kind="heat" aria-pressed="false">열전달 4D</button></span>
 <span class="sp"></span><span id="status" class="status" role="status" aria-live="polite"></span><button id="shot">화면 저장(PNG)</button></header>
 <div class="main"><div class="col">
- <div class="bar"><span id="tabs" role="group" aria-label="표현"></span><span class="sp"></span><span role="group" aria-label="카메라">
-  <button data-cam="iso">등각</button><button data-cam="front">정면</button><button data-cam="top">위</button><button data-cam="side">측면</button><button data-cam="end">끝면</button><button data-cam="fit" id="fitbtn">맞춤</button></span></div>
- <div id="vp"><div id="legend"><div id="lgbar"></div><div class="lgl"><span id="lghi"></span><span id="lgmid"></span><span id="lglo"></span></div></div><div class="cvw"><div id="ready" class="ready">장면을 준비하는 중입니다…</div><canvas id="cv" aria-label="3D 보기: 끌어서 회전, 휠로 확대, Shift 끌기로 이동, 클릭으로 선택"></canvas><div class="chip" id="chipA">A</div>
+ <div class="bar"><span id="tabs" role="group" aria-label="표현"></span><span class="sp"></span><span role="group" aria-label="카메라"><label class="i camlab">시점 <select id="camSel" aria-label="시점 선택"><option value="iso">등각</option><option value="front">정면</option><option value="top">위</option><option value="side">측면</option><option value="end">끝면</option></select></label> <button id="fitbtn" type="button" title="대상 전체가 보이도록 맞춤">맞춤</button></span></div>
+ <div id="vp"><div id="legend"><div id="lgbar"></div><div class="lgl"><span id="lghi"></span><span id="lgmid"></span><span id="lglo"></span></div></div><div class="cvw"><div id="ready" class="ready">장면을 준비하는 중입니다…</div><canvas id="cv" aria-label="3D 보기: 끌어서 회전, 휠로 확대, Shift 끌기로 이동, 클릭으로 선택"></canvas><div class="chip" id="chipA">A</div><div class="chip defchip" id="defchip" role="status"></div>
   <div id="tip" hidden></div></div>
   <div class="cvw" id="cv2wrap" hidden><canvas id="cv2" aria-label="비교 B 3D 보기"></canvas><div class="chip">B · 비교 재질 <select id="bmat" aria-label="비교 재질"></select></div></div></div>
  <div class="note" id="lgcap"><b id="lgname"></b> · <span id="lgnote"></span></div>
@@ -66,23 +71,25 @@ HTML = """<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name=
  <details id="graphsBox" class="fold"><summary>그래프·수치 <span class="note">(요청하거나 근거를 확인할 때 펼칩니다)</span></summary><div class="graphs"><div class="card"><div id="g1"></div><div class="cap" id="g1t"></div></div><div class="card"><div id="g2"></div><div class="cap" id="g2t"></div></div></div></details>
 </div>
 <aside class="col side">
- <section class="card chat" aria-label="ConT와 탐구하기"><h2>ConT와 탐구하기 <span id="sessid" class="chip" title="이 대화·형상·보기 상태는 자동 저장되며 주소의 ?session= 으로 복원됩니다"></span><span id="engine" class="pill"></span></h2><div id="jobbar" class="jobbar" role="status" aria-live="polite" hidden></div>
+ <section class="card chat" aria-label="ConT와 탐구하기"><h2>ConT와 탐구하기 <span id="sessid" class="chip" title="이 대화·형상·보기 상태는 자동 저장되며 주소의 ?session= 으로 복원됩니다"></span><span id="engmode" class="pill"></span></h2><div id="jobbar" class="jobbar" role="status" aria-live="polite" hidden></div>
   <div id="selbar" class="selbar" aria-live="polite"></div>
   <div id="msgs" class="msgs" role="log" aria-live="polite"></div>
   <div id="sugg" class="sugg"></div>
-  <form id="chatform" class="chatform"><input id="chatin" type="text" maxlength="300" autocomplete="off" placeholder="예: 이 하중을 반으로 줄여줘" aria-label="ConT에게 말하기"><button id="chatsend" type="submit">보내기</button></form>
+  <form id="chatform" class="chatform"><div class="inwrap"><div id="intarget" class="intarget" aria-live="polite"></div><textarea id="chatin" rows="2" maxlength="500" autocomplete="off" placeholder="예: 이 하중을 반으로 줄여줘 (Enter 전송 · Shift+Enter 줄바꿈)" aria-label="ConT에게 말하기"></textarea></div><button id="chatsend" type="submit">보내기</button></form>
  </section>
  <section class="card" id="evid" aria-label="해석 근거"><h2>해석 근거 <span class="note" id="evidfor"></span></h2><div id="evidbody"></div>
-  <details class="more"><summary>자세히</summary><div id="evidmore" class="kv"></div><div class="kv" id="prov"></div></details></section>
- <details class="card fold" id="condBox"><summary>조건·표시 설정 <span class="note">(선택한 대상의 조건)</span></summary>
+  <details class="more"><summary>상세 근거(입력값·계산 방식·출처)</summary><div id="evidmore" class="kv"></div><div class="kv" id="prov"></div></details></section>
+ <details class="card fold" id="condBox"><summary>계산 조건 <span class="note" id="condsum">(바꾸면 다시 계산합니다)</span></summary>
   <div class="kv"><div id="target"></div><div>선택 부품 <b id="sel">없음</b></div><div id="numbers"></div></div>
-  <h2>조건 (바꾸면 다시 계산)</h2><div id="cond"></div>
-  <h2>표시 설정 (계산값은 바뀌지 않음)</h2>
+  <div id="cond"></div></details>
+ <details class="card fold" id="viewBox"><summary>화면 표현 <span class="note">(계산값은 바뀌지 않습니다)</span></summary>
   <div id="scalerow"><label>변형 표시 확대 배율 <span class="row"><input id="scale" type="range" min="0" max="6" step="0.05" value="4.5"><b id="scaleval"></b></span></label><div class="row"><button id="scaleauto">자동</button><button id="scale1">×1 (실제)</button></div><div class="note" id="scaleinfo"></div></div>
   <div id="exprow"><label>부품 분해(표시용) <input id="explode" type="range" min="0" max="1.5" step="0.05" value="0"></label></div>
   <label class="i">외형 <select id="lookSel" aria-label="화면 외형(계산 재질과 별개)"></select></label><label class="i">표시 <select id="dmodeSel" aria-label="표시 방식"></select></label><label class="i">조명 <select id="lightSel" aria-label="조명"></select></label>
   <label class="i"><input type="checkbox" id="clipon"> 단면 사용</label><label>단면 축 <select id="axis"></select></label><label>단면 위치 <input id="cpos" type="range" min="0" max="1" step="0.005" value="0.5"></label><label class="i"><input type="checkbox" id="cflip"> 반대쪽 제거</label><div class="note" id="clipinfo"></div>
-  <label class="i"><input type="checkbox" id="shadow" checked> 그림자</label><label class="i"><input type="checkbox" id="edges" checked> 모서리선</label><div class="note">GL: <span id="glinfo"></span></div></details>
+  <label class="i"><input type="checkbox" id="shadow" checked> 그림자</label><label class="i"><input type="checkbox" id="edges" checked> 모서리선</label></details>
+ <details class="card fold" id="runinfo"><summary>실행 정보 <span class="note">(코드 버전·AI 해석 방식·그래픽)</span></summary>
+  <div class="kv"><div>실행 SHA <b id="ri_sha">확인 중</b></div><div>시작 <b id="ri_start"></b></div><div>대화 해석 <b id="engine"></b></div><div>화면 구분 <b>검토 화면 · 독립 실행</b></div><div class="note">GL: <span id="glinfo"></span></div></div></details>
 </aside></div>
 <div id="nogl" hidden>이 브라우저에서는 WebGL을 쓸 수 없어 3D를 그리지 못합니다.</div>
 <script type="application/json" id="mats">__MATS__</script>
