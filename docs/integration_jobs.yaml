@@ -2186,8 +2186,8 @@ jobs:
   title: "Physics 화면: GPU 성능·재질·조명(독립 후속)"
   track: physics
   owner_role: 화면 담당
-  owner: None
-  planning_state: planned
+  owner: "화면 담당 서브에이전트(Claude, 통합 책임자 조정) — 2026-11-30 배정"
+  planning_state: in_progress
   depends_on: [PC01]
   reuse_paths:
   - src/cont/view/phys3d/renderer_js.py
@@ -2197,6 +2197,7 @@ jobs:
   - 반복 편집 자원 누적 확인
   - 외형 변경이 계산을 다시 하지 않음
   acceptance:
+  - '종료 조건: 측정 스크립트·시험이 저장소에 있고 CI 통과, 노트북 실측 표(프레임 시간 중앙값·p95·선택 지연·자원 누적 전후), 같은 형상·카메라 개선 전후 화면과 조작 영상, 외형 변경이 계산을 다시 실행하지 않는 시험'
   - RTX 5080 노트북에서 측정값과 기준을 함께 기록
   - 물리 재질과 외형 재질이 분리됨
   negative_tests:
@@ -2233,8 +2234,8 @@ jobs:
   title: "Physics 해석: 구멍 있는 판 FEM(독립 후속)"
   track: physics
   owner_role: 해석 담당
-  owner: None
-  planning_state: planned
+  owner: "해석 담당 서브에이전트(Claude, 통합 책임자 조정) — 2026-11-30 배정"
+  planning_state: in_progress
   depends_on: [PC01, PC02]
   reuse_paths:
   - src/cont/view/phys3d/fem.py
@@ -2243,6 +2244,7 @@ jobs:
   - 같은 CAD 형상 버전으로 구멍 판의 평형·기준 비교·격자 수렴 확인
   - 구멍 없는 직사각형 판 결과를 구멍 판에 쓰지 않음
   acceptance:
+  - '종료 조건: 선형 탄성·정적·작은 변형·등방 구멍 판 한정. 같은 CAD 버전의 격자, 선택 면 하중·구속과 재생성 뒤 참조 확인, 평형·기준 문제 비교·3단계 이상 수렴, 근거 카드, CI 통과. 구멍 판 종료 뒤 필렛 브래킷으로 확장(이번 종료 조건 아님)'
   - 평형 잔차와 기준 해(해석해 또는 독립 계산)와의 비교를 근거와 함께 기록
   - 격자 세분화에 따른 수렴 확인 전에는 지오메트리 전용으로 표시
   negative_tests:

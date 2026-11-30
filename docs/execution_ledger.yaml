@@ -718,6 +718,62 @@ entries:
       evidence: []
   blocker: ''
   next_action: 같은 기대 해시를 네 위치(작업 사본·Z:·Y:·별도 복원 경로)에 적용해 검증(bf3bae2·a827204 보존본 4곳 모두 일치, 검증기 sha256 4c3fe99f…586c1). 다음 묶음 종료부터 이 검증기로 보존 직후 Z:·Y:·복원 경로를 검사하고 결과를 새 파일로 남긴다(98e5239·ea1c3e8 보존본은 재검증 통과 기록 있음)
+- job_id: PC04
+  owner: 화면 담당 서브에이전트(Claude) — 통합 책임자 조정
+  prs: []
+  branches:
+  - feat/pc04-view-quality
+  changed_paths: []
+  levels:
+    code:
+      state: none
+      evidence: []
+      note: '2026-11-30 착수(담당 배정, 브랜치·worktree 분리). 병합된 구현 없음'
+    unit_test:
+      state: none
+      evidence: []
+    real_model:
+      state: none
+      evidence: []
+    browser:
+      state: none
+      evidence: []
+    external_deploy:
+      state: none
+      evidence: []
+    user_acceptance:
+      state: none
+      evidence: []
+  blocker: ''
+  next_action: '종료 조건: 프레임 시간 중앙값·p95·선택 지연 실측, 자원 누적 전후, 재질·조명 개선 전후 화면·영상, 외형 변경 시 계산 비재실행 시험, CI 통과. 노트북 GPU 시험은 PC05와 잠금 파일로 순서를 조정하고 실제 동시 실행 여부를 보고한다. CAD 1차 종료 범위에 포함하지 않는다'
+- job_id: PC05
+  owner: 해석 담당 서브에이전트(Claude) — 통합 책임자 조정
+  prs: []
+  branches:
+  - feat/pc05-hole-plate-fem
+  changed_paths: []
+  levels:
+    code:
+      state: none
+      evidence: []
+      note: '2026-11-30 착수(담당 배정, 브랜치·worktree 분리). 병합된 구현 없음'
+    unit_test:
+      state: none
+      evidence: []
+    real_model:
+      state: none
+      evidence: []
+    browser:
+      state: none
+      evidence: []
+    external_deploy:
+      state: none
+      evidence: []
+    user_acceptance:
+      state: none
+      evidence: []
+  blocker: ''
+  next_action: '종료 조건: 선형 탄성·정적·작은 변형·등방 구멍 판. 같은 CAD 버전 격자, 선택 면 하중·구속과 재생성 뒤 참조 확인, 평형·기준 문제 비교·격자 수렴 3단계 이상, 근거 카드, CI 통과. 응력집중 특이점 최대값을 정확도 증거로 쓰지 않는다. 구멍 판 종료 뒤 필렛 브래킷으로 확장. 학습·상용 도구는 선행조건 아님'
 prep_reconciliation:
   prep_package:
     name: ConT_Core_Preparation_v1
