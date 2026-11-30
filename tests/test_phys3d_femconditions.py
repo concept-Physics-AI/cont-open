@@ -216,16 +216,18 @@ def test_prereg_reference_deviation_is_reported_not_judged():
     assert na["M6_reference"]["applicable"] is False
 
 
-def test_full_test_runner_preserves_failure_by_name(tmp_path):
+def test_full_test_runner_preserves_failure_by_name():
+    import json
     import subprocess
     import sys
-    t = tmp_path / "t"
-    t.mkdir()
-    (t / "test_x.py").write_text("def test_ok():\n    pass\n\ndef test_bad():\n    assert 1 == 2\n", encoding="utf-8")
-    out = tmp_path / "out"
-    script = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools", "run_full_tests.py")
-    p = subprocess.run([sys.executable, "-I", script, "--out", str(out), "--", str(t / "test_x.py"), "-p", "no:cacheprovider"], capture_output=True, text=True, cwd=str(tmp_path))
-    import json
-    s = json.loads((out / "summary.json").read_text(encoding="utf-8"))
-    assert p.returncode == 1 and s["exit_code"] == 1 and any(n.endswith("test_bad") for n in s["failed"]) and s["tests"] == 2
-    assert (out / "junit.xml").exists() and (out / "pytest_stdout.txt").exists() and len(s["files_sha256"]) == 3
+    import tempfile
+    from pathlib import Path
+    with tempfile.TemporaryDirectory() as td:                                            # tmp_path 대신: 일부 PC의 pytest 임시 폴더 권한 문제와 무관하게 돈다
+        tmp = Path(td)
+        (tmp / "test_x.py").write_text("def test_ok():\n    pass\n\ndef test_bad():\n    assert 1 == 2\n", encoding="utf-8")
+        out = tmp / "out"
+        script = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools", "run_full_tests.py")
+        p = subprocess.run([sys.executable, "-I", script, "--out", str(out), "--", str(tmp / "test_x.py"), "-p", "no:cacheprovider", f"--basetemp={tmp / 'bt'}"], capture_output=True, text=True, cwd=str(tmp))
+        s = json.loads((out / "summary.json").read_text(encoding="utf-8"))
+        assert p.returncode == 1 and s["exit_code"] == 1 and any(n.endswith("test_bad") for n in s["failed"]) and s["tests"] == 2
+        assert (out / "junit.xml").exists() and (out / "pytest_stdout.txt").exists() and len(s["files_sha256"]) == 3
