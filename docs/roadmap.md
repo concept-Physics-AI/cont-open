@@ -2,6 +2,8 @@
 
 > 상태: 정본
 
+2026-11-30 Physics의 정본/검토본/PR 포함 관계는 [Physics 상태 기록](physics_roadmap.md)의 맨 위와 [실행 원장](execution_ledger.yaml)의 `repository_snapshot`을 따른다. 아래 장기 우선순위와 과거 시험 수치를 현재 구현·인수 상태로 대신하지 않는다.
+
 ## 현재 실행 우선순위 (2026-11-25 대표 확정)
 
 제품 정의는 [ARCHITECTURE.md](../ARCHITECTURE.md)의 여섯 핵심 기능을 따른다. 아래 P1~P6은 현재 실행 순서이며, 뒤의 번호 1~7·A~Z는 기존 작업을 추적하는 식별자다. 산업별 학습·실측 대조가 이 흐름을 막지 않는다.
