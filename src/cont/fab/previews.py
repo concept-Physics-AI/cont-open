@@ -315,7 +315,7 @@ def guidance(item: Mapping[str, Any], params: Mapping[str, Any] | None = None) -
 
 
 def _special(index: int) -> list[Sample]:
-    from cont.packs.diagnosis.demo import synthetic_special
+    from cont.view.diagnosis_demo import synthetic_special
     from cont.view.diagnosis_html import _chart
     s = synthetic_special()[index]; r, t, z = s.charts[0]
     return [{"label": s.heading.split(": ")[-1], "html": _chart(r, t, z), "params": {}, "facts": [("가상 데이터", s.verdict)]}]

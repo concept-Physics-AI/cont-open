@@ -12,7 +12,7 @@ from cont_models.llm.base import LLMResponse
 from cont.structure.calc import beam_deflection
 from cont.structure.scene3d import beam_scene
 from cont.structure.spec import BeamSpec, Load
-from cont.structure.view3d import page
+from cont.view.structure_view3d import page
 
 E = 200000.0
 
