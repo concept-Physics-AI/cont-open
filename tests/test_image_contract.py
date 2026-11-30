@@ -3,8 +3,8 @@ import hashlib
 
 import pytest
 
-from cont.generation import (GenerationError, ImageMask, ImageRef, ImageRequest, UnsupportedRequest, get_generator)
-from cont.generation.base import request_record
+from cont_models.generation import (GenerationError, ImageMask, ImageRef, ImageRequest, UnsupportedRequest, get_generator)
+from cont_models.generation.base import request_record
 
 import struct, zlib
 
@@ -49,7 +49,7 @@ def test_fake_and_sdxl_refuse_reference_and_edit(mode):
 def test_mask_is_refused_even_when_edit_is_declared():
     class EditOnly:
         name, capabilities = "edit_only", frozenset({"create", "reference", "edit"})
-    from cont.generation import ensure_supported
+    from cont_models.generation import ensure_supported
     req = ImageRequest(prompt="x", mode="edit", references=(ref(),), mask=ImageMask(rect=(0.1, 0.1, 0.5, 0.5)))
     with pytest.raises(UnsupportedRequest, match="mask"):
         ensure_supported(EditOnly(), req)

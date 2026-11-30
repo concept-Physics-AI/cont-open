@@ -1,9 +1,9 @@
 """Physics 화면의 대화 명령 계층.
 
-흐름: 말 → 구조화 명령(규칙 해석 또는 `cont.llm` 어댑터의 JSON) → 대상·단위·지원 범위 검증 → 조건 변경 → 계산 →
+흐름: 말 → 구조화 명령(규칙 해석 또는 `cont_models.llm` 어댑터의 JSON) → 대상·단위·지원 범위 검증 → 조건 변경 → 계산 →
 계산 결과에서 읽은 숫자로 답변·근거 카드를 만든다. LLM은 명령 JSON만 만들고 숫자·조건은 항상 계산 결과에서 가져온다.
 요청하지 않은 물리 조건은 넣지 않고, 모자란 값은 짧게 되묻는다. 지원하지 않는 해석은 가능한 범위를 설명한다.
-공급자 SDK는 직접 부르지 않는다(`cont.llm`만 사용).
+공급자 SDK는 직접 부르지 않는다(`cont_models.llm`만 사용).
 """
 from __future__ import annotations
 
@@ -415,7 +415,7 @@ def _hole_clause(c: str, kind: str, sel: Mapping[str, Any], state: Mapping[str, 
     return [a]
 
 
-# ---------------------------------------------------------------- LLM 경로(cont.llm 어댑터만 사용)
+# ---------------------------------------------------------------- LLM 경로(cont_models.llm 어댑터만 사용)
 _PLATE_ALIAS = {"length": "lx", "width": "ly", "depth": "thickness", "height": "thickness"}
 ALLOWED_OPS = {"look", "set", "scale", "ask", "show", "compare_material", "switch", "unsupported", "hole", "edit_hole", "compare_geometry", "export_step", "need", "fillet", "chamfer", "pocket", "step", "edit_feature"}
 CALL_LOG: list[dict[str, Any]] = []
@@ -433,7 +433,7 @@ def _log_call(rec: dict[str, Any]) -> None:
 
 def llm_parse(text: str, state: Mapping[str, Any], provider: Any) -> tuple[list[dict[str, Any]] | None, str, int]:
     """실제 모델에 현재 형상·선택·최근 대화를 주고 명령 JSON을 받는다. (명령 목록 또는 None, 원문, 지연 ms)."""
-    from cont.llm.base import Message
+    from cont_models.llm.base import Message
     ctx = {"kind": state.get("kind"), "params": state.get("params"), "holes": state.get("holes") or ([state["hole"]] if state.get("hole") else []),
            "features": state.get("features") or [], "selection": state.get("selection"), "pending": state.get("pending"), "recent": (state.get("recent") or [])[-6:], "last_change": (state.get("history") or [None])[-1]}
     t0 = time.time()

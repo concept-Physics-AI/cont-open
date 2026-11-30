@@ -115,7 +115,7 @@ render_equipment(eq)
 ```
 python -m cont.dialogue.serve                    # 가상 설비. 브라우저에서 http://127.0.0.1:8765
 python -m cont.dialogue.serve --site site.yaml   # 현장 설정 파일
-python -m cont.dialogue.serve --llm              # LLM으로 답의 말을 다듬는다 (config/llm의 기본 공급자)
+python -m cont.dialogue.serve --llm              # LLM으로 답의 말을 다듬는다 (config/models/llm의 기본 공급자)
 ```
 
 ```python

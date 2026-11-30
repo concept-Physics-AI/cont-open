@@ -8,8 +8,8 @@ import pytest
 
 from cont.dialogue import studio_chat as sc
 from cont.dialogue.serve_studio import make_server
-from cont.generation import get_generator
-from cont.llm.base import LLMResponse
+from cont_models.generation import get_generator
+from cont_models.llm.base import LLMResponse
 
 SCENE = json.dumps({"make_scene": {"template": "hybrid_bonding_stack"}})
 IMG = json.dumps({"make_image": {"prompt": "a steaming cup"}})

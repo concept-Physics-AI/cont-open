@@ -1,4 +1,4 @@
-from cont.llm import Message, get_provider, list_providers, register_type
+from cont_models.llm import Message, get_provider, list_providers, register_type
 
 
 def test_echo_provider_from_config(monkeypatch):
@@ -19,12 +19,12 @@ def test_register_new_type(monkeypatch, tmp_path):
             self.name, self.model = name, model
 
         def complete(self, messages, **opts):
-            from cont.llm import LLMResponse
+            from cont_models.llm import LLMResponse
             return LLMResponse("fixed", self.name, self.model)
 
     register_type("fixed_test", Fixed)
-    (tmp_path / "llm").mkdir()
-    (tmp_path / "llm" / "providers.yaml").write_text(
+    (tmp_path / "models" / "llm").mkdir(parents=True)
+    (tmp_path / "models" / "llm" / "providers.yaml").write_text(
         "default: f\nproviders:\n  f: {type: fixed_test, model: m}\n", encoding="utf-8")
     assert get_provider(config_dir=tmp_path).complete([]).text == "fixed"
 
@@ -41,8 +41,8 @@ def _fake_http(monkeypatch, message):
 
 
 def test_openai_compatible_uses_commentary_tool_call_when_content_is_empty(monkeypatch):
-    from cont.llm.providers import OpenAICompatible
-    from cont.llm import Message
+    from cont_models.llm.providers import OpenAICompatible
+    from cont_models.llm import Message
     p = OpenAICompatible("t", "m", "http://x/v1")
     plan = '{"steps":[]}'
     _fake_http(monkeypatch, {"content": "", "tool_calls": [{"function": {"name": "commentary", "arguments": plan}}]})

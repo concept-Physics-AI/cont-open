@@ -244,7 +244,7 @@ def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--port", type=int, default=8801)
     ap.add_argument("--build", default="")
-    ap.add_argument("--llm", default="", help="cont.llm 공급자 이름(비우면 규칙 해석 · 테스트 모드)")
+    ap.add_argument("--llm", default="", help="cont_models.llm 공급자 이름(비우면 규칙 해석 · 테스트 모드)")
     ap.add_argument("--cad-engine", default="", help="CAD 실행 구현(ocp|gmsh). 비우면 환경 변수 CONT_PHYS3D_CAD_ENGINE, 그것도 없으면 ocp")
     ap.add_argument("--cad-url", default="", help="승인된 CAD 계산 환경(cadworker) 주소. 비우면 이 PC의 OCP를 쓴다")
     a = ap.parse_args(argv)
@@ -253,7 +253,7 @@ def main(argv: list[str] | None = None) -> None:
     cadjob.configure(a.cad_url or cadjob.remote_url(), os.environ.get("CONT_CAD_TOKEN", ""))
     prov = None
     if a.llm:
-        from cont.llm import get_provider
+        from cont_models.llm import get_provider
         prov = get_provider(a.llm)
     srv = make_server(a.port, a.build, prov)
     global _ARMED

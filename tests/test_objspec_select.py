@@ -2,7 +2,7 @@ import dataclasses
 
 import pytest
 
-from cont.generation import get_generator
+from cont_models.generation import get_generator
 from cont.objspec import (ObjectSpecError, Representation, SelectionError, ViewState, check, edit_selection, generate_image,
                           hybrid_bonding_stack, overlaps, select, select_region)
 from cont.view.scene4d import scene_data

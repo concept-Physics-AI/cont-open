@@ -8,7 +8,7 @@ from cont.dialogue import heat_talk
 from cont.dialogue.area import detect
 from cont.dialogue.fastening_chat import Session
 from cont.dialogue.serve_fastening import example, message
-from cont.llm import LLMResponse
+from cont_models.llm import LLMResponse
 
 
 class Fake:

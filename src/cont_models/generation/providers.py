@@ -1,7 +1,7 @@
 """Built-in generator types.
 
 fake: offline stand-in. Draws a deterministic gradient PNG from the request; marked real=False.
-Real image models (diffusers) are added as new types by register_type - see config/generation/README.md.
+Real image models (diffusers) are added as new types by register_type - see config/models/generation/README.md.
 """
 from __future__ import annotations
 
