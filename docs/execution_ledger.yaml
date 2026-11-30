@@ -1,7 +1,7 @@
 # 실행 원장 — 상태: 정본(실행 상태). 정의는 docs/integration_jobs.yaml. 설명은 docs/development_system.md
 schema_version: 1
 kind: execution_ledger
-as_of_sha: ea1c3e8
+as_of_sha: b30c92c
 integration_owner:
   name: Claude(채팅 개발 창)
   role: 통합 책임자(제품 반영 담당)
@@ -719,47 +719,53 @@ entries:
   blocker: ''
   next_action: 같은 기대 해시를 네 위치(작업 사본·Z:·Y:·별도 복원 경로)에 적용해 검증(bf3bae2·a827204 보존본 4곳 모두 일치, 검증기 sha256 4c3fe99f…586c1). 다음 묶음 종료부터 이 검증기로 보존 직후 Z:·Y:·복원 경로를 검사하고 결과를 새 파일로 남긴다(98e5239·ea1c3e8 보존본은 재검증 통과 기록 있음)
 - job_id: PC04
-  owner: 화면 담당 서브에이전트(Claude) — 통합 책임자 조정
+  owner: 화면 담당 서브에이전트(Claude) — 통합 책임자 조정. 에이전트는 로컬 구현 보고 후 종료(작업 중 아님)
   prs: []
   branches:
   - feat/pc04-view-quality
   changed_paths: []
   levels:
     code:
-      state: none
-      evidence: []
-      note: '2026-11-30 착수(담당 배정, 브랜치·worktree 분리). 병합된 구현 없음'
+      state: partial
+      evidence:
+      - '검토 구현: 샌드박스 worktree 로컬 커밋 50e1c70(코드·시험·측정기 7f416f4 + 문서). 원격 브랜치·PR 없음, 정본 미반영(2026-11-30 10:08 푸시 두 번이 도구 권한 분류기에 거절되어 게시 못 함)'
+      note: '구현 범위: GPU 버퍼 해제(반복 편집 누적), 선택 광선 검사 최적화, 조작 중 그림자 단계 축소, 보기 재질·물리 재료 분리 표시, 외형 변경 시 계산 비재실행 시험, 측정기(perf·leak·shots·video). 미구현: 근접 금속 과노출 수정, 곡면·필렛 표현 검증, A/B 비교 화면 비용 측정, 면 선택→대화 대상 일치 점검'
     unit_test:
-      state: none
-      evidence: []
+      state: partial
+      evidence:
+      - '샌드박스 로컬 전체 시험 1060 통과·1 건너뜀(소프트웨어 렌더링, 브라우저 시험 3개는 Playwright 없으면 건너뜀). PR CI 없음'
     real_model:
       state: none
       evidence: []
     browser:
       state: none
       evidence: []
+      note: '소프트웨어 렌더러(llvmpipe) 측정만 있고 노트북 GPU(RTX 5080) 실측은 없음. 소프트웨어 수치를 GPU 결과로 쓰지 않는다'
     external_deploy:
       state: none
       evidence: []
     user_acceptance:
       state: none
       evidence: []
-  blocker: ''
-  next_action: '종료 조건: 프레임 시간 중앙값·p95·선택 지연 실측, 자원 누적 전후, 재질·조명 개선 전후 화면·영상, 외형 변경 시 계산 비재실행 시험, CI 통과. 노트북 GPU 시험은 PC05와 잠금 파일로 순서를 조정하고 실제 동시 실행 여부를 보고한다. CAD 1차 종료 범위에 포함하지 않는다'
+  blocker: '푸시 차단(도구 권한 분류기, 명령 git push -u origin feat/pc04-view-quality, 대상 커밋 7f416f4, 거절 문구 "Permission for this action was denied by the Claude Code auto mode classifier. Reason: [Destructive or Unwanted Actions]"). 이 단계만 차단: 노트북 GPU 실측·PR·CI. 코드 수정·로컬 시험은 계속 가능. 우회하지 않음'
+  next_action: '종료 조건: 푸시 허용 후 PR·CI → 노트북 GPU(프레임 시간 중앙값·p95·선택 지연, 단일·A/B 화면, 반복 편집 자원 전후) 실측, 개선 전후 같은 환경 비교, 목표 성능은 기준 측정 후 고정, 비교 영상. 무거운 측정은 공통 잠금(tools/acceptance/heavy_lock.py) 아래에서 FEM·LLM과 겹치지 않게 실행'
 - job_id: PC05
-  owner: 해석 담당 서브에이전트(Claude) — 통합 책임자 조정
-  prs: []
+  owner: 해석 담당 서브에이전트(Claude) — 통합 책임자 조정. 2026-11-30 10:35 조건 묶음·확정/탐색 계산 범위로 재개
+  prs:
+  - 146
   branches:
   - feat/pc05-hole-plate-fem
   changed_paths: []
   levels:
     code:
-      state: none
-      evidence: []
-      note: '2026-11-30 착수(담당 배정, 브랜치·worktree 분리). 병합된 구현 없음'
+      state: partial
+      evidence:
+      - '검토 브랜치 구현·정본 미반영: PR #146 head 0f46734(6a7f2e7 구현 + 하중 누락·0N 수정). 병합은 도구 권한 분류기가 거절(명령 gh api -X PUT .../pulls/146/merge, 대상 6a7f2e7, 시각은 기록하지 않음)'
+      note: '구현: 구멍 판 선형 탄성 정적 FEM(Gmsh+scikit-fem), 면 참조 하중·구속, 평형 잔차, 4단계 수렴, 근거 카드, 대화 연결. 미구현: 조건 묶음 확정/탐색 경로, 결과의 같은 CAD 화면 매핑 표시(데이터 매핑 함수만), 편심·다중 구멍·모서리 근접'
     unit_test:
-      state: none
-      evidence: []
+      state: partial
+      evidence:
+      - '#146 head 0f46734 CI 4작업 성공(pytest 3.11·3.13·learn·physics-gmsh, femplate 시험은 건너뛰지 않음). 통합본 review/integ-146-147(2d6ba5e) 로컬 전체 1112 통과·1 건너뜀'
     real_model:
       state: none
       evidence: []
@@ -772,8 +778,8 @@ entries:
     user_acceptance:
       state: none
       evidence: []
-  blocker: ''
-  next_action: '종료 조건: 선형 탄성·정적·작은 변형·등방 구멍 판. 같은 CAD 버전 격자, 선택 면 하중·구속과 재생성 뒤 참조 확인, 평형·기준 문제 비교·격자 수렴 3단계 이상, 근거 카드, CI 통과. 응력집중 특이점 최대값을 정확도 증거로 쓰지 않는다. 구멍 판 종료 뒤 필렛 브래킷으로 확장. 학습·상용 도구는 선행조건 아님'
+  blocker: '병합 차단(도구 권한 분류기). 이 단계만 차단: #146의 정본 반영. 개발·시험·PR 수정은 계속'
+  next_action: '종료 조건: 조건 묶음(대상·재료·하중·구속·격자·목적)과 출처 구분, 확정 후 계산·탐색 계산 두 경로, 기준식 원문 대조(현재 amesweb은 순단면, 다른 2차 자료는 총단면으로 표기해 어긋나므로 원문 미대조·보조 비교값 유지), 다른 d/W 비교(지표별 기준을 결과 보기 전에 먼저 문서화), 전체 시험 1건 실패는 식별 불가로 기록하고 다음 실행부터 자동 보존, 결과를 같은 CAD 버전 화면에 표시. 0.39%는 d/W=0.2 한 조건의 비교이며 FEM 일반 정확도가 아니다. 증거 out_6a7f2e7은 6a7f2e7에만 연결(Z:/Y: 보존·독립 복원 통과, 목록 해시 64ea4176831a…)'
 prep_reconciliation:
   prep_package:
     name: ConT_Core_Preparation_v1
