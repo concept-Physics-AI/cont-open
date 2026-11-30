@@ -71,7 +71,7 @@ SYSTEM_PROMPT = (
     '{"op":"ask","topic":"max_location|why_slow|evidence|result|change"} (result=계산 결과·최대 처짐, change=직전 조건 변경의 이유와 결과 변화) · {"op":"show","view":"section|compare|graph|struct|field"} · '
     '{"op":"fillet","edges":[모서리참조],"r":mm} · {"op":"chamfer","edges":[모서리참조],"d":mm} · {"op":"pocket","d":mm,"x":mm,"y":mm,"depth":mm} (막힌 원형 포켓) · {"op":"step","side":"x0|x1","width":mm,"height":mm} (윗면 한쪽 끝 단차) · {"op":"edit_feature","index":연산번호,"r|d|depth|width|height":mm} · '
     '{"op":"look","appearance":외형,"display":"real|analysis|overlay","lighting":조명} (화면 표현만 바꾸며 다시 계산하지 않는다; 외형=' + "|".join(look.LOOKS) + ', 조명=' + "|".join(look.LIGHTS) + ') · '
-    '{"op":"compare_geometry"} (이전 형상과 비교) · {"op":"export_step"} · {"op":"compare_material","material":M} · {"op":"switch","kind":"beam|heat"} · '
+    '{"op":"compare_geometry"} (이전·직전 형상, 바꾸기 전 모양과 비교하거나 겹쳐 보기) · {"op":"export_step"} · {"op":"compare_material","material":M} · {"op":"switch","kind":"beam|heat"} · '
     '{"op":"need","text":"되물을 한국어 한 문장"} · {"op":"unsupported","reason":"한국어 한 문장"}. '
     "허용 P(표준 단위): " + _unit_table() + "; heat의 material=steel|aluminum|copper|glass. "
     "단위를 말하지 않은 값은 표준 단위로 읽고 단위를 되묻지 않는다(unit은 생략 가능). '가운데'는 현재 params.length의 절반(mm)이다. '반으로 줄여줘'는 scale factor 0.5, '두 배'는 2다. "
@@ -121,7 +121,7 @@ def rules_parse(text: str, state: Mapping[str, Any]) -> list[dict[str, Any]]:
         return [{"op": "ask", "topic": "change"}]
     if re.search(r"STEP|스텝|step", t) and re.search(r"저장|내보|만들|파일|뽑", t):
         return [{"op": "export_step"}]
-    if re.search(r"이전\s*(형상|모양|도면|CAD)|전\s*형상|형상.{0,6}비교", t):
+    if re.search(r"(이전|직전|예전|원래)\s*(형상|모양|도면|CAD|버전)|전\s*형상|바꾸기\s*전|수정\s*전|(형상|모양).{0,6}비교", t):
         return [{"op": "compare_geometry"}]
     if re.search(r"필렛|라운드|둥글|모따기|챔퍼|포켓|단차|계단|홈을? ?(파|내)", t):
         got = _feature_clause(t, state.get("selection") or {}, state)
@@ -584,25 +584,59 @@ def _center_stats(p: dict[str, Any]) -> dict[str, float]:
     return out
 
 
+_YES = re.compile(r"^\s*(네|예|응|맞아요?|맞습니다|그래요?|좋아요?|그렇게\s*해(줘|요)?|yes|y)\s*[.!]*\s*$", re.I)
+_NO = re.compile(r"^\s*(아니(요|야)?|아뇨|취소|no|n)\s*[.!]*\s*$", re.I)
+_SAFE_CANDIDATE = {"compare_geometry": "이전 형상을 겹쳐 비교", "export_step": "현재 형상을 STEP으로 저장"}     # 읽지 못한 요청을 확인 질문으로만 제안할 수 있는 동작(형상을 바꾸지 않는 것)
+LLM_MAX_ATTEMPTS = 2
+
+
+def _unreadable_reply(text: str, state: Mapping[str, Any], label: str, kind: str, attempts: int) -> dict[str, Any]:
+    """모델 출력을 명령으로 읽지 못했을 때: 형상은 그대로 두고, 규칙이 안전한 동작 하나를 짚으면 확인 질문으로만 제안한다(자동 실행하지 않는다)."""
+    cand = [a for a in rules_parse(text, state) if isinstance(a, dict)]
+    pending = state.get("pending")
+    if cand and all(a.get("op") in _SAFE_CANDIDATE for a in cand):
+        what = " + ".join(_SAFE_CANDIDATE[a["op"]] for a in cand)
+        reply = (f"AI의 출력을 실행 가능한 명령으로 읽지 못했습니다({attempts}회 시도). 규칙 응답으로 대체하지 않았고 형상은 그대로 두었습니다. "
+                 f"혹시 '{what}'을(를) 원하셨나요? 맞으면 '네'라고 답해 주세요. 아니면 다른 표현으로 다시 말씀해 주세요.")
+        pending = {"op": "confirm_candidate", "actions": cand, "text": text[:200]}
+    else:
+        reply = (f"AI의 출력을 실행 가능한 명령으로 읽지 못했습니다({attempts}회 시도). 규칙 응답으로 대체하지 않았고 형상은 그대로 두었습니다. "
+                 "원하시는 동작(예: 이전 형상과 비교, STEP 저장, 구멍·포켓 수정)을 한 문장으로 다시 말씀해 주세요.")
+    return {"ok": False, "reply": reply, "kind": kind, "pending": pending, "changes": [], "ui": {}, "kept_last_valid_shape": True,
+            "engine": {"mode": "llm", "label": label, "failed": True, "call_id": len(CALL_LOG), "attempts": attempts}}
+
+
 def handle(text: str, state: Mapping[str, Any], provider: Any = None) -> dict[str, Any]:
     """대화 한 번을 처리한다. state: {kind, params, sources, selection, pending}. 상태 저장은 클라이언트가 한다(서버는 무상태)."""
     kind = state.get("kind", "beam")
     engine = {"mode": "rules", "label": "규칙 해석(테스트 모드 · AI 모델 미호출)"}
     acts = None
-    if provider is not None and getattr(provider, "name", "") != "echo":
+    pend0 = state.get("pending") or {}
+    if pend0.get("op") == "confirm_candidate":
+        if _YES.match(text):
+            acts = [dict(a) for a in pend0.get("actions") or [] if isinstance(a, dict) and a.get("op") in _SAFE_CANDIDATE]
+            engine = {"mode": "confirm", "label": "사용자 확인 후 실행(AI 출력을 읽지 못한 직전 요청의 후보)"}
+            state = {**state, "pending": None}
+        elif _NO.match(text):
+            return {"ok": True, "reply": "알겠습니다. 아무것도 바꾸지 않았습니다. 원하시는 동작을 다시 말씀해 주세요.", "kind": kind, "pending": None, "changes": [], "ui": {}, "engine": engine}
+    if acts is None and provider is not None and getattr(provider, "name", "") != "echo":
         label = f"{provider.name} · {getattr(provider, 'model', '')}"
-        t0 = time.time()
-        try:
-            acts, raw, ms = llm_parse(text, state, provider)
-        except Exception as e:      # 모델 오류·시간 초과는 규칙 응답으로 조용히 대체하지 않고 실패로 기록한다
-            _log_call({"ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "provider": provider.name, "model": getattr(provider, "model", ""), "ok": False, "error": f"{type(e).__name__}: {e}", "latency_ms": int((time.time() - t0) * 1000), "user_text": text})
-            return {"ok": False, "reply": f"AI 호출에 실패했습니다({type(e).__name__}: {str(e)[:200]}). 규칙 응답으로 대체하지 않았습니다. 잠시 후 다시 시도해 주세요.", "kind": kind, "pending": state.get("pending"), "changes": [], "ui": {},
-                    "engine": {"mode": "llm", "label": label, "failed": True}}
-        _log_call({"ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "provider": provider.name, "model": getattr(provider, "model", ""), "ok": acts is not None, "latency_ms": ms, "user_text": text,
-                   "raw": raw[:2000], "actions": acts})
+        attempts = 0
+        while True:
+            attempts += 1
+            t0 = time.time()
+            try:
+                acts, raw, ms = llm_parse(text, state, provider)
+            except Exception as e:      # 모델 오류·시간 초과는 규칙 응답으로 조용히 대체하지 않고 실패로 기록한다(재시도하지 않는다)
+                _log_call({"ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "provider": provider.name, "model": getattr(provider, "model", ""), "ok": False, "error": f"{type(e).__name__}: {e}", "latency_ms": int((time.time() - t0) * 1000), "user_text": text, "attempt": attempts})
+                return {"ok": False, "reply": f"AI 호출에 실패했습니다({type(e).__name__}: {str(e)[:200]}). 규칙 응답으로 대체하지 않았습니다. 잠시 후 다시 시도해 주세요.", "kind": kind, "pending": state.get("pending"), "changes": [], "ui": {},
+                        "engine": {"mode": "llm", "label": label, "failed": True}}
+            _log_call({"ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "provider": provider.name, "model": getattr(provider, "model", ""), "ok": acts is not None, "latency_ms": ms, "user_text": text,
+                       "raw": raw[:2000], "actions": acts, "attempt": attempts})
+            if acts is not None or attempts >= LLM_MAX_ATTEMPTS:
+                break                   # 빈 출력·JSON이 아닌 출력은 한 번만 다시 묻는다
         if acts is None:
-            return {"ok": False, "reply": "AI의 출력을 실행 가능한 명령으로 읽지 못했습니다. 규칙 응답으로 대체하지 않았습니다. 다시 말씀해 주세요.", "kind": kind, "pending": state.get("pending"), "changes": [], "ui": {},
-                    "engine": {"mode": "llm", "label": label, "failed": True, "call_id": len(CALL_LOG)}}
+            return _unreadable_reply(text, state, label, kind, attempts)
         engine = {"mode": "llm", "label": label, "provider": provider.name, "latency_ms": ms, "call_id": len(CALL_LOG)}
     acts = _ground_actions(acts, text, state) if acts and engine.get("mode") == "llm" else (acts or rules_parse(text, state))
     params = dict(DEFAULTS[kind]) | dict(state.get("params") or {})
