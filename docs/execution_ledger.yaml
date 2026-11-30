@@ -897,7 +897,7 @@ parallel_tracks:
     job_ids: [GF03, GF04, GF07, GF14, GF01, GF05, GF12, PF05]
     edit_paths:
     - 'src/cont/structure/scene3d.py'
-    - 'src/cont/structure/view3d.py'
+    - 'src/cont/view/structure_view3d.py'
     - 'src/cont/view/(새 어댑터)'
     - 'src/cont_models/llm/(이미지 입력 설계)'
     depends_on:

@@ -4,7 +4,7 @@ import pytest
 from cont import packs
 from cont.packs.diagnosis import baseline, detect, diagnose
 from cont.packs.diagnosis import synthetic as syn
-from cont.packs.diagnosis.demo import main as demo_main
+from cont.view.diagnosis_demo import main as demo_main
 from cont.packs.diagnosis.demo import synthetic_case
 from cont.packs.diagnosis.profile import load_module, load_settings
 from cont.view import render_diagnosis

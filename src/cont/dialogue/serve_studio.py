@@ -230,7 +230,7 @@ def make_handler(app: StudioApp, port: int):
                         return self._json(404, {"error": "3D 보기는 보 구조만 지원합니다(컵·관은 아직 연결되지 않았습니다)"})
                     if m.group(2) == "/scene3d.json":
                         return self._json(200, sc3)
-                    from cont.structure.view3d import page as _v3
+                    from cont.view.structure_view3d import page as _v3
                     bf = sc3["before"]["scene"] if sc3["before"] else None
                     rr = sess.result(m.group(1)) or {}
                     fabinfo = {"project": sess.project_id, "ref_id": m.group(1), "version": rr.get("version", 1), "title": f"{rr.get('name', '보')} (version {rr.get('version', 1)})"}

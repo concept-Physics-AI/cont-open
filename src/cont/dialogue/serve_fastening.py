@@ -18,6 +18,7 @@ import yaml
 from cont.dialogue.area import detect, not_ready_reply
 from cont.dialogue.fastening_chat import Session, Turn, brief
 from cont.dialogue.fastening_talk import screen_intent, suggest, talk
+from cont.packs.fastening.example import example
 from cont.packs.fastening.joint import BoltedJoint, LoadCase, Plate
 from cont.packs.fastening.process import settings as process_settings, tightening
 from cont.view import render_fastening
@@ -27,13 +28,6 @@ from cont.view.fastening_live import render_live, state
 
 MAX_BODY = 4000
 TREE_STATES = 10         # 공개 시연에 미리 계산해 싣는 설계 상태의 수 (파일 크기를 정한다)
-
-
-def example() -> tuple[BoltedJoint, LoadCase]:
-    """시연용 출발 조인트: M10 10.9, 강판 15 mm 두 장."""
-    steel = 205000.0
-    return (BoltedJoint("M10", "10.9", Plate(15.0, steel, 700.0), Plate(15.0, steel, 700.0), outer_diameter=40.0),
-            LoadCase(50.0, 0.12, 0.12, (0.10, 0.14), axial_load_max=6000.0, transverse_load=1500.0, friction_interface=0.15, embedding=0.008))
 
 
 def source_text(t: Turn) -> str:

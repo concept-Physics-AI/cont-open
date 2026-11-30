@@ -41,7 +41,7 @@
 가상 설비(4계통)로 화면 만들기:
 
 ```
-python -m cont.packs.diagnosis.demo --out demo.html
+python -m cont.view.diagnosis_demo --out demo.html
 ```
 
 현장 설정 파일로 설비 한 대 진단하기. 설정 파일이 계통마다 CSV와 "열 이름 → 역할"을 잇는다:
@@ -66,7 +66,7 @@ systems:
 ```
 
 ```
-python -m cont.packs.diagnosis.demo --site site.yaml --out result.html
+python -m cont.view.diagnosis_demo --site site.yaml --out result.html
 ```
 
 현장 데이터와 현장 설정 파일은 저장소에 넣지 않는다 (데이터는 Z:).
@@ -74,7 +74,7 @@ python -m cont.packs.diagnosis.demo --site site.yaml --out result.html
 CSV 두 개(정상 구간, 진단할 구간)로 진단하기:
 
 ```
-python -m cont.packs.diagnosis.demo --normal normal.csv --current now.csv \
+python -m cont.view.diagnosis_demo --normal normal.csv --current now.csv \
     --signal MTR01_A=current --signal VIB01=vibration --condition LOAD_PCT=load --condition RPM=speed \
     --time t --out result.html
 ```
@@ -147,7 +147,7 @@ ask("유압 쪽은 언제부터 이상했나요?", eq, get_provider())  # LLM이
 | 품질 예측 `fit_quality()`, `assess_quality()` | 공정 값으로 본 품질 값이 규격 안인가 | 실제로 잰 품질 값(정답)이 있는 데이터 | 필라멘트 두께 예측 |
 
 ```
-python -m cont.packs.diagnosis.demo --special --out special.html   # 가상 데이터로 세 가지 시연
+python -m cont.view.diagnosis_demo --special --out special.html   # 가상 데이터로 세 가지 시연
 ```
 
 ```python
