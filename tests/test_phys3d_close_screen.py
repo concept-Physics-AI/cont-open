@@ -41,11 +41,14 @@ def browser():
         b.close()
 
 
-def _open(browser, url, w=1440, h=960):
+def _open(browser, url, w=1440, h=960, need_ready=True):
     pg = browser.new_page(viewport={"width": w, "height": h})
     pg.errs = []
     pg.on("pageerror", lambda e: pg.errs.append(str(e)))
     pg.goto(url)
+    if not need_ready:       # 저장 결과가 없는 세션 복원은 '저장 결과 없음' 안내가 장면을 대신하므로 ready가 거짓이다(저장 계약)
+        pg.wait_for_function("!!window.__phys", timeout=20000)
+        return pg
     try:
         pg.wait_for_function("window.__phys && window.__phys.ready === true", timeout=20000)
     except Exception:
@@ -164,7 +167,7 @@ def _prepare(browser, base, state, w, h):
         msgs = [{"cls": "u" if i % 2 == 0 else "a", "text": f"긴 대화 {i}번째 문장입니다. 하중과 처짐에 대해 이야기합니다.", "small": ""} for i in range(60)]
         req = urllib.request.Request(base + "/api/session", data=json.dumps({"id": None, "base_revision": 0, "state": {"kind": "beam", "messages": msgs}}).encode(), headers={"Content-Type": "application/json"}, method="POST")
         sid = json.loads(urllib.request.urlopen(req).read())["id"]
-        pg = _open(browser, f"{base}/?session={sid}", w, h)
+        pg = _open(browser, f"{base}/?session={sid}", w, h, need_ready=False)
         pg.wait_for_function("document.getElementById('msgs').innerText.includes('복원했습니다')", timeout=20000)
         return pg
     pg = _open(browser, base + "/", w, h)
