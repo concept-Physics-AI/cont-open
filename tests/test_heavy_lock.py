@@ -181,7 +181,8 @@ def test_child_pid_is_recorded_in_lock_while_running(tmp_path):
             if h and h.get("child_pid"):
                 break
             time.sleep(0.1)
-        assert h and h["child_pid"] > 0 and h["pid"] == p.pid and h["child_pid"] != p.pid
+        # Windows의 venv 실행기는 실제 인터프리터를 자식으로 띄워 Popen.pid와 기록된 pid가 다를 수 있다
+        assert h and h["child_pid"] > 0 and h["child_pid"] != h["pid"] and hl.pid_alive(h["pid"]) and hl.pid_alive(h["child_pid"])
     finally:
         p.wait(timeout=30)
 
