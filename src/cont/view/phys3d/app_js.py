@@ -64,7 +64,7 @@ function bboxOf(m){const b=[1e9,1e9,1e9,-1e9,-1e9,-1e9];for(let i=0;i<m.pos.leng
 // ---------- 필드 텍스처·범례 ----------
 function u8(vals,lo,hi){const o=new Uint8Array(vals.length),r=(hi-lo)||1;for(let i=0;i<vals.length;i++)o[i]=Math.max(0,Math.min(255,Math.round((vals[i]-lo)/r*255)));return o}
 function loadN(d){const p=d&&d.geometry&&d.geometry.parts?d.geometry.parts.find(q=>q&&q.kind==='load'):null;return p?p.magnitude_N:null}
-function legendRange(){if(S.kind==='beam')return{lo:0,hi:sharedMax(),unit:'mm',name:'처짐 크기 |변위|',ramp:'viridis',note:(S.prev?'현재 '+fmt(loadN(S.data),6)+' N · 비교 '+fmt(loadN(S.prev),6)+' N · 공통 범위(자동으로 줄이지 않음)':'현재 결과 범위')+' · 실제 계산 변위'};
+function legendRange(){if(S.kind==='beam')return{lo:0,hi:sharedMax(),unit:'mm',name:'처짐 크기 |변위|',ramp:'viridis',note:(S.prev&&S.prev.kind==='beam'?(loadN(S.data)!=null&&loadN(S.prev)!=null?'현재 '+fmt(loadN(S.data),6)+' N · 비교 '+fmt(loadN(S.prev),6)+' N · ':'')+'공통 범위(자동으로 줄이지 않음)':'현재 결과 범위')+' · 실제 계산 변위'};
  const a=S.data.results.temperature;let lo=a.min,hi=a.max;if(S.dataB&&S.tab==='compare'){lo=Math.min(lo,S.dataB.results.temperature.min);hi=Math.max(hi,S.dataB.results.temperature.max)}
  return{lo,hi,unit:'°C',name:'온도',ramp:'inferno',note:(S.dataB&&S.tab==='compare'?'A·B 공통 범위':'전체 시간 범위(재생 중 고정)')+' · 계산 프레임 값'}}
 function applyField(v,data,frame){const R=legendRange();v.setRamp(R.ramp);
@@ -278,7 +278,7 @@ function contract(){const d=S.data,sr=selRefId(),sel=selRef();return{
  compute:{state:RUN.state,error:RUN.err,busy:S.busy},
  results:(CH.femCls||[]).map(c=>({run_id:c.run_id,relation:c.relation,mode:c.calc_mode,file:c.file_status,produced:c.produced})),
  view:{look:Object.assign({},VIEWSET),tab:S.tab,clip:Object.assign({},S.clip),compare:!!CH.cmp,cam:V1&&V1.cam?Object.assign({},V1.cam):null,frame:S.frame}}}
-function setEngine(full,real){$('engine').textContent=full;$('engmode').textContent=real?'AI 해석':'테스트 모드';$('engmode').title=real?'실제 AI 모델이 해석합니다':'규칙 해석 · AI 모델 미호출'}
+function setEngine(full,real){$('engine').textContent=full;$('engmode').textContent=real===undefined?'확인 불가':real===null?'확인 중':real?'AI 해석':'테스트 모드';$('engmode').title=real===undefined?'AI 모델 연결 상태를 확인하지 못했습니다':real===null?'AI 모델 연결 상태를 확인하고 있습니다':real?'실제 AI 모델이 해석합니다':'규칙 해석 · AI 모델 미호출'}
 function holesQ(h){return h.map(x=>x.d+':'+x.x+':'+x.y).join(',')}
 function geomQS(h,f){const q=P.heat;return new URLSearchParams({kind:'plate',lx:q.lx,ly:q.ly,thickness:q.thickness,holes:holesQ(h),features:JSON.stringify(f||[])})}
 const VIEWSET={look:'default',dmode:'analysis',light:'studio'};
@@ -333,7 +333,7 @@ function boot(){window.MATS=JSON.parse($('mats').textContent);{const m=$('msgs')
  $('bmat').onchange=()=>{S.B.material=$('bmat').value;loadB()};$('bmat').innerHTML=Object.entries(window.MATS).map(([k,v])=>'<option value="'+k+'"'+(k==='aluminum'?' selected':'')+'>'+v.label+'</option>').join('');
  $('shot').onclick=()=>{const a=document.createElement('a');a.href=V1.shot();a.download='physics_view.png';a.click()};
  addEventListener('resize',()=>{V1.dirty=true;V2&&(V2.dirty=true)});
- $('chatform').onsubmit=ev=>{ev.preventDefault();send($('chatin').value)};$('chatin').onkeydown=ev=>{if(ev.key==='Enter'&&!ev.shiftKey&&!ev.isComposing){ev.preventDefault();$('chatform').requestSubmit()}};setEngine('테스트 모드 · AI 모델 미호출',false);fetch('/api/info').then(r=>r.json()).then(j=>{if(j.llm_provider)setEngine('실제 AI: '+j.llm_provider,true);$('ri_sha').textContent=String(j.sha||j.git_sha||j.code_sha||j.commit||'확인 불가').slice(0,12);$('ri_start').textContent=j.started_utc||j.started_at||j.started||''}).catch(()=>{$('ri_sha').textContent='확인 불가'});
+ $('chatform').onsubmit=ev=>{ev.preventDefault();send($('chatin').value)};$('chatin').onkeydown=ev=>{if(ev.key==='Enter'&&!ev.shiftKey&&!ev.isComposing){ev.preventDefault();$('chatform').requestSubmit()}};setEngine('AI 연결 확인 중',null);fetch('/api/info').then(r=>r.json()).then(j=>{if(j.llm_provider)setEngine('실제 AI: '+j.llm_provider,true);else setEngine('테스트 모드 · AI 모델 미호출',false);$('ri_sha').textContent=String(j.sha||j.git_sha||j.code_sha||j.commit||'확인 불가').slice(0,12);$('ri_start').textContent=j.started_utc||j.started_at||j.started||''}).catch(()=>{setEngine('AI 연결 확인 불가');$('ri_sha').textContent='확인 불가'});
  addMsg('a','말로 조건을 바꾸거나 질문하세요. 3D에서 대상을 클릭하면 그 대상에 대해 말할 수 있고, 숫자는 항상 계산 결과에서 가져옵니다.');
  const sid=new URLSearchParams(location.search).get('session');if(sid){addMsg('a','');$('msgs').innerHTML='';restoreSession(sid)}else setKind('beam')}
 addEventListener('DOMContentLoaded',boot);

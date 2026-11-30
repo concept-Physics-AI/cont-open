@@ -214,3 +214,44 @@ def test_fifteen_combinations_all_controls_reachable_not_covered(browser, base):
         with open(out, "w", encoding="utf-8") as f:
             json.dump(rows, f, ensure_ascii=False, indent=1)
     assert not bad, bad
+
+
+def test_legend_numbers_are_read_from_result_data_and_range_claim_matches_policy(browser, base):
+    pg = _open(browser, base + "/")
+    _say(pg, "가운데에 1200N을 걸어줘")
+    _say(pg, "가운데에 2600N을 걸어줘")
+    note = pg.inner_text("#lgnote")
+    assert "현재 2600 N" in note and "비교 1200 N" in note and "자동으로 줄이지 않음" in note        # 고정 문자열이 아니라 결과 데이터의 하중
+    data = pg.evaluate("(()=>{const S=window.__phys.S,m=Math.max(S.data.results.deflection.max_mm,S.prev.results.deflection.max_mm);return {m,hi:parseFloat(document.getElementById('lghi').textContent)}})()")
+    assert abs(data["hi"] - data["m"]) / data["m"] < 0.01                                          # 안내문과 실제 범위 정책(현재·비교 중 큰 값)이 같다
+    pg.evaluate("window.__phys.S.prev={kind:'heat',results:{}}")
+    for t in ("struct", "field"):                                                                 # 보기 탭을 오가며 범례를 다시 그린다
+        pg.evaluate(f"document.querySelector('#tabs button[data-tab=\"{t}\"]').click()")
+    note2 = pg.evaluate("document.getElementById('lgnote').textContent")
+    assert "자동으로 줄이지 않음" not in note2 and "공통 범위" not in note2                        # 범위 정책과 맞지 않는 비교에는 문구를 붙이지 않는다
+
+
+def test_engine_mode_badge_is_checking_until_known_and_unknown_on_failure(browser, base):
+    pg = browser.new_page(viewport={"width": 1440, "height": 960})
+    held = []
+    pg.route("**/api/info", lambda r: held.append(r))
+    pg.goto(base + "/")
+    pg.wait_for_function("window.__phys && window.__phys.ready === true", timeout=20000)
+    assert pg.inner_text("#engmode") == "확인 중"                                                  # 모드를 모르는 동안 '테스트 모드'로 단정하지 않는다
+    held[0].continue_()
+    pg.wait_for_function("document.getElementById('engmode').textContent==='테스트 모드'", timeout=5000)
+    assert pg.evaluate("getComputedStyle(document.getElementById('engmode')).display") != "none"   # 테스트 모드 배지는 숨기지 않는다
+    pg2 = browser.new_page(viewport={"width": 1440, "height": 960})
+    pg2.route("**/api/info", lambda r: r.abort())
+    pg2.goto(base + "/")
+    pg2.wait_for_function("window.__phys && window.__phys.ready === true", timeout=20000)
+    pg2.wait_for_function("document.getElementById('engmode').textContent==='확인 불가'", timeout=5000)
+
+
+def test_failed_save_state_badge_is_not_hidden(browser, base):
+    pg = _open(browser, base + "/")
+    pg.route("**/api/session*", lambda r: r.abort())
+    _say(pg, "가운데에 2000N을 걸어줘")
+    pg.evaluate("window.__phys.saveSession()")
+    pg.wait_for_function("document.getElementById('sessid').dataset.state==='failed'", timeout=10000)
+    assert pg.evaluate("getComputedStyle(document.getElementById('sessid')).display") != "none" and pg.inner_text("#sessid") != ""
