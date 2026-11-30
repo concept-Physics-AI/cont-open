@@ -63,7 +63,7 @@
 | 층 | 하는 일 | 모형 종류 | 현재 코드 |
 |---|---|---|---|
 | 입력 이해 | 이미지·도면·표·CSV에서 값·단위·원본 위치 추출, 영역 선택 | 기반 AI 모델(VLM)·파서 | CSV 파서만. VLM 호출 경로 없음 |
-| 대화·문맥 | 답변, 확인 질문, 문맥 조립 | 기반 AI 모델(LLM) | `cont.llm`, `dialogue/context.py` (실제 연결) |
+| 대화·문맥 | 답변, 확인 질문, 문맥 조립 | 기반 AI 모델(LLM) | `cont_models.llm`, `dialogue/context.py` (실제 연결) |
 | 계획 | 단계·도구·인자 제안과 코드 검증 | LLM + 코드 | `dialogue/plan.py` (체결 대화에만 연결) |
 | 생성 | 이미지, 장면 명세, 4D 타임라인 | 기반 AI 모델(SDXL) + 전용 엔진 | `generation/`, `objspec/`, `view/scene4d.py` |
 | 물리 | 열·구조·유동·진동 계산, 관측 연결, 역산, 잔차 | 물리·수학 모형, 연구모형(PINN) | `packs/`, `fem/`, `learn/` (열·체결·절삭만) |
@@ -268,7 +268,7 @@ ConT가 다루는 물리는 두 층이다. **보이는 물리**는 직접 측정
 |---|---|---|
 | 대화 | C1 대화·조율 | LLM이 의도·문맥·계획·설명을 다루고 물리 결과 수치는 팩에서 가져온다 |
 | 코드 | C1이 조율 | 답변 묶음의 입력과 형상 명세 (뜻은 아직 정하는 중) |
-| 이미지·도식 | C1 조율, C4 표현 | 생성 이미지는 `cont.generation` 어댑터, 구조·치수 도식은 명세와 렌더러. diffusers 어댑터·SDXL 설정은 있으며 실제 생성 인수는 별도 확인 필요 |
+| 이미지·도식 | C1 조율, C4 표현 | 생성 이미지는 `cont_models.generation` 어댑터, 구조·치수 도식은 명세와 렌더러. diffusers 어댑터·SDXL 설정은 있으며 실제 생성 인수는 별도 확인 필요 |
 | 물리 이미지 | C4 표현 | C3가 계산한 물리장 |
 | 영상·4D | C1 조율, C4 표현, C5 형상 | 설명용 단계·카메라·재생 시퀀스 또는 계산 결과 시퀀스. 물리 수치는 계산·측정 참조가 있을 때만 표시 |
 | 3D CAD | C5 형상 | 치수 → 형상 명세 |
@@ -332,9 +332,9 @@ ConT가 다루는 물리는 두 층이다. **보이는 물리**는 직접 측정
 화면은 `src/cont/view/`(C4 표현)가 답변 묶음과 팩의 상세 결과를 받아 한 파일 HTML로 만든다.
 형상은 `src/cont/shape/`(C5)가 맡는다. 치수에서 도구에 묶이지 않는 형상 명세를 만들고, 화면용 메시와 CAD 파일은 그 명세에서 만든다.
 
-같은 대상을 이미지·3D·4D·그래프가 함께 가리키려면 부품 ID가 필요하다. 이 계약은 `src/cont/objspec/`(공통 대상 명세)가 맡는다. 부품 형상은 기존 `cont.shape.Part`를 그대로 쓰고, 그 위에 부품 ID·층·공정 단계·내용 해시(version)를 더한다. 카메라와 재생 속도는 `ViewState`로 따로 두어 바꿔도 구조 version이 변하지 않는다. 표현이 명세와 어긋나는지(`check`)와, 명세를 고쳤을 때 다시 만들 표현(`affected`)만 정한다. 단계 재생은 `objspec.scene.Timeline`(단계별 자세 보간, 속도는 ViewState)이 정하고, `view/scene4d.py`가 같은 식을 JS로 돌려 3D 장면에서 재생한다. 재생 시간은 설명용이며 물리 시간이 아니다. `objspec/image.py`는 명세의 부품 목록·층 순서로 `cont.generation`의 이미지 요청을 만들고 결과를 같은 부품 ID의 표현으로 기록한다(부품 목록은 프롬프트에 적은 것이며 픽셀 검수가 아니다). `objspec/select.py`는 사용자가 가리킨 것(부품 ID·이름·층·옆면 도식 위 영역)을 부품 ID로 풀고, 선택한 부품만 고친 새 명세와 변경 전후를 돌려준다(모호하면 고르지 않고 후보를 알린다). `service/project.py`는 명세·보기 상태(카메라·단계 속도)·선택·재생 위치·이미지 기록을 한 폴더에 저장하고 다시 연다(P6). 명세와 이미지는 기존 자료 장부로 등록하고, manifest는 임시 파일에 쓴 뒤 바꿔 넣으며 본문 해시를 담는다. 열 때 모델을 부르지 않고, 파일이 없거나 바뀌었으면 숨기지 않고 알리며, 손상된 manifest는 직전 정상 저장으로 연다. 장면 대화의 기록(발화·계획 단계·코드가 만든 답)은 같은 manifest에 담겨 다시 열면 복원되고 다음 요청의 문맥이 된다. 중단된 요청의 재개는 실행 전 요청 기록(`plan_store.save_request`)으로 지원한다: 죽은 뒤 다시 열면 알리고, 사용자가 같은 계획을 다시 실행하거나 버리며, 열었을 때 상태가 다르면 이어 가지 않는다(화면 연결은 아직). `dialogue/scene_chat.py`는 대화 한 마디를 LLM 계획(JSON)으로 받아 `plan.validate`를 통과한 등록 도구(선택·부품 수정·단계 자세·단계 속도·카메라·재생 위치·이미지·비교·저장)만 순서대로 실행한다. 한 요청은 전부 반영되거나 전부 되돌려지며, 사용자에게 보이는 답은 도구 결과로 코드가 만든다(LLM은 답문을 쓰지 않는다). `dialogue/scene_eval.py`는 같은 대화를 실제 공급자에 반복해 계획의 성공·거절·실패·소요시간을 기록하는 측정기다(사례·기대 상태는 `config/dialogue/scene_eval.yaml`). 새 실행·원장 ID를 만들지 않는다. [docs/objspec.md](docs/objspec.md).
+같은 대상을 이미지·3D·4D·그래프가 함께 가리키려면 부품 ID가 필요하다. 이 계약은 `src/cont/objspec/`(공통 대상 명세)가 맡는다. 부품 형상은 기존 `cont.shape.Part`를 그대로 쓰고, 그 위에 부품 ID·층·공정 단계·내용 해시(version)를 더한다. 카메라와 재생 속도는 `ViewState`로 따로 두어 바꿔도 구조 version이 변하지 않는다. 표현이 명세와 어긋나는지(`check`)와, 명세를 고쳤을 때 다시 만들 표현(`affected`)만 정한다. 단계 재생은 `objspec.scene.Timeline`(단계별 자세 보간, 속도는 ViewState)이 정하고, `view/scene4d.py`가 같은 식을 JS로 돌려 3D 장면에서 재생한다. 재생 시간은 설명용이며 물리 시간이 아니다. `objspec/image.py`는 명세의 부품 목록·층 순서로 `cont_models.generation`의 이미지 요청을 만들고 결과를 같은 부품 ID의 표현으로 기록한다(부품 목록은 프롬프트에 적은 것이며 픽셀 검수가 아니다). `objspec/select.py`는 사용자가 가리킨 것(부품 ID·이름·층·옆면 도식 위 영역)을 부품 ID로 풀고, 선택한 부품만 고친 새 명세와 변경 전후를 돌려준다(모호하면 고르지 않고 후보를 알린다). `service/project.py`는 명세·보기 상태(카메라·단계 속도)·선택·재생 위치·이미지 기록을 한 폴더에 저장하고 다시 연다(P6). 명세와 이미지는 기존 자료 장부로 등록하고, manifest는 임시 파일에 쓴 뒤 바꿔 넣으며 본문 해시를 담는다. 열 때 모델을 부르지 않고, 파일이 없거나 바뀌었으면 숨기지 않고 알리며, 손상된 manifest는 직전 정상 저장으로 연다. 장면 대화의 기록(발화·계획 단계·코드가 만든 답)은 같은 manifest에 담겨 다시 열면 복원되고 다음 요청의 문맥이 된다. 중단된 요청의 재개는 실행 전 요청 기록(`plan_store.save_request`)으로 지원한다: 죽은 뒤 다시 열면 알리고, 사용자가 같은 계획을 다시 실행하거나 버리며, 열었을 때 상태가 다르면 이어 가지 않는다(화면 연결은 아직). `dialogue/scene_chat.py`는 대화 한 마디를 LLM 계획(JSON)으로 받아 `plan.validate`를 통과한 등록 도구(선택·부품 수정·단계 자세·단계 속도·카메라·재생 위치·이미지·비교·저장)만 순서대로 실행한다. 한 요청은 전부 반영되거나 전부 되돌려지며, 사용자에게 보이는 답은 도구 결과로 코드가 만든다(LLM은 답문을 쓰지 않는다). `dialogue/scene_eval.py`는 같은 대화를 실제 공급자에 반복해 계획의 성공·거절·실패·소요시간을 기록하는 측정기다(사례·기대 상태는 `config/dialogue/scene_eval.yaml`). 새 실행·원장 ID를 만들지 않는다. [docs/objspec.md](docs/objspec.md).
 Studio 대화는 질문의 물리 영역을 먼저 알아본다 (`cont.dialogue.area`, `config/dialogue/areas.yaml`). 대화로 다룰 수 있는 영역은 지금 체결 하나이고, 절삭가공·설비 이상진단 질문은 계산하지 않고 아직 대화가 없다고 알리며, 맞는 영역을 모르면 추측하지 않는다. 영역을 열 때는 이 파일에 키워드를 더하고 `chat`을 켠다.
-대화는 `src/cont/dialogue/`(C1 대화·조율)가 맡는다. 숫자와 판정은 팩이 내고, LLM은 `cont.llm`을 거쳐 말만 다듬으며, LLM이 없어도 규칙으로 답한다.
+대화는 `src/cont/dialogue/`(C1 대화·조율)가 맡는다. 숫자와 판정은 팩이 내고, LLM은 `cont_models.llm`을 거쳐 말만 다듬으며, LLM이 없어도 규칙으로 답한다.
 
 ## 물리·수학 모형
 
@@ -349,6 +349,28 @@ Studio 대화는 질문의 물리 영역을 먼저 알아본다 (`cont.dialogue.
 - 학습 도구는 **PyTorch**이고 선택 설치다 (`pip install -e .[learn]`). 없어도 기존 기능과 시험은 그대로 돌고, PINN 시험만 건너뛴다. 모델 파일은 저장소에 넣지 않고 설정과 스크립트로 다시 만든다.
 - 관측이 가상이면 "합성"이라고 적는다. 신경 연산자와 대리모형 같은 데이터 기반 학습은 이번 결정에 포함하지 않고 나중으로 둔다.
 
+## 층 구조와 의존 방향 (2026-11-30 대표 확정: 모형 연결 층 분리, 선택지 B)
+
+핵심 AI 모형을 잇는 코드를 따로 두는 것은 새 기능이 아니라 구조 정리다. 이 묶음에서는 화면과 시험 동작을 바꾸지 않는다. 완료 기준은 공급자를 바꿀 때 화면·엔진 코드를 고치지 않아도 되는 것이다. 저장소는 나누지 않는다. 공개 저장소 안에서 독립 패키지(`src/cont_models/`)로 두고, 다른 제품이 실제로 쓰기 시작하거나 연결 규격이 안정되거나 비공개 요소가 생기면 그때 폴더째 `do-intelligence`로 옮긴다.
+
+의존은 위에서 아래로만 흐른다. 아래 층은 위 층을 가져오지 않는다.
+
+| 층 | 이름 | 들어 있는 것 | 위치 |
+|---|---|---|---|
+| 4 | 제품 화면 | `view`, `fab` 화면, `serve*.py` 진입점(`dialogue/serve*.py`, `service/serve.py`) | `src/cont/view/`, `src/cont/fab/`, 진입점 파일 |
+| 3 | 작업 조율 | `dialogue`의 계획·작업·대화(진입점 제외), `service`(진입점 제외), 프로젝트·버전 저장 | `src/cont/dialogue/`, `src/cont/service/` |
+| 2 | 물리 엔진 | `packs`, `fem`, `shape`, `objspec`, `world`, `learn`, `answer`, `tolerance`, `signal`, `structure`(계산·명세·장면) | `src/cont/` 아래 같은 이름 |
+| 1 | 모형 연결 | 언어 모형(`llm`), 이미지 생성(`generation`), 시각 언어 모형(`vlm`, 인터페이스만) | `src/cont_models/` |
+| 0 | 모형 자원 | 가중치, CAD 커널, FEM 솔버, PINN 체크포인트 (저장소 밖) | 환경 변수·설정 경로로만 가리킨다 |
+
+규칙:
+- `cont_models`는 `cont`를 가져오지 않는다(1층은 2~4층을 모른다).
+- 2층은 3·4층을 가져오지 않는다. 3층은 4층을 가져오지 않는다. 예시 데이터·화면을 만드는 호출은 4층에 둔다.
+- `torch`·`diffusers`·`transformers`와 공급자 SDK는 `cont_models` 안에서만 가져온다. 학습 도구는 기존 규칙대로 `cont.learn`에서도 `torch`를 가져올 수 있다.
+- 호환용으로 옛 경로(`cont_models.llm`, `cont_models.generation`)를 다시 내보내는 파일은 두지 않는다(같은 것을 두 곳에서 정의하지 않는다).
+- 모형 설정은 `config/models/`(`llm/`, `generation/`)에 둔다. 설정 파일 이름과 환경 변수(`CONT_LLM_PROVIDER`, `CONT_GEN_MODEL`, `CONT_CONFIG_DIR`)는 바뀌지 않는다.
+- 점검: `tests/test_model_layer_boundary.py`(1층 경계), `tests/test_layer_dependencies.py`(2·3층 방향). 단계: 묶음 1(패키지 분리) → 묶음 2(엔진→화면 역방향 의존 제거) → 묶음 3(실행 등록부와 시각 언어 모형 연결, 앞 두 묶음 병합 뒤).
+
 ## 개념별 책임 모듈 (권위 표)
 
 한 개념은 한 곳에서만 정의하고, 다른 곳은 그것을 가져다 쓴다. 표는 `config/authority.yaml`, 점검은 `tests/test_authority.py`.
@@ -357,17 +379,17 @@ Studio 대화는 질문의 물리 영역을 먼저 알아본다 (`cont.dialogue.
 |---|---|---|
 | 공통 결과 형식 (Quantity, Residual, Field, Confidence, Provenance, PhysicsAnswer) | `src/cont/answer.py` | 같은 이름을 다른 곳에서 다시 정의하지 않는다 |
 | 허용 오차와 편차 계산 (Tolerance, Check) | `src/cont/tolerance.py` | 기본은 판정 없이 편차만 보고한다 |
-| LLM 공급자 SDK와 네트워크 호출 | `src/cont/llm/` | 다른 모듈은 어댑터 인터페이스만 쓴다 |
-| 학습 도구(PyTorch) 호출 | `src/cont/learn/`, `src/cont/generation/` | `torch`는 이 두 패키지 안에서만 가져온다(생성 쪽은 이미지 모델 실행용). 다른 모듈은 `cont.learn`·`cont.generation`의 인터페이스만 쓴다 |
-| 이미지 생성 도구(diffusers 등) 호출 | `src/cont/generation/` | `diffusers`·`transformers`는 이 패키지 안에서만 가져온다. 다른 모듈은 `get_generator`만 쓴다 |
+| LLM 공급자 SDK와 네트워크 호출 | `src/cont_models/llm/` | 다른 모듈은 어댑터 인터페이스만 쓴다 |
+| 학습 도구(PyTorch) 호출 | `src/cont/learn/`, `src/cont_models/` | `torch`는 이 두 곳 안에서만 가져온다(`cont_models` 쪽은 이미지 모델 실행용). 다른 모듈은 `cont.learn`·`cont_models`의 인터페이스만 쓴다 |
+| 이미지 생성 도구(diffusers 등) 호출 | `src/cont_models/generation/` | `diffusers`·`transformers`는 `cont_models` 안에서만 가져온다. 다른 모듈은 `get_generator`만 쓴다 |
 
 위반하면 테스트가 실패한다. 표에 개념을 더하거나 책임 모듈을 옮기려면 이 절을 먼저 고친다. 표가 막는 것은 중복 정의와 SDK 직접 호출뿐이며, 물리 값이 엔진에서만 나오는지는 이 점검이 보지 못한다.
 
 ## 설정으로 바뀌는 것 (코드에 고정하지 않음)
 
 - **허용 오차**: `config/tolerances/` 프로파일. 기본값은 *판정 없음(편차만 보고)*. 환경마다 프로파일을 만들어 `CONT_TOLERANCE_PROFILE`로 고른다.
-- **LLM 공급자**: `config/llm/` + `src/cont/llm/`. 외부 API와 자체 모델(Ollama 등)을 같은 인터페이스로. `CONT_LLM_PROVIDER`로 고른다.
-- **이미지 생성 모델**: `config/generation/` + `src/cont/generation/`. 용도(draft·general·text_heavy)에 모델을 연결한다. `CONT_GEN_MODEL`로 고른다. 가중치는 저장소 밖.
+- **LLM 공급자**: `config/models/llm/` + `src/cont_models/llm/`. 외부 API와 자체 모델(Ollama 등)을 같은 인터페이스로. `CONT_LLM_PROVIDER`로 고른다.
+- **이미지 생성 모델**: `config/models/generation/` + `src/cont_models/generation/`. 용도(draft·general·text_heavy)에 모델을 연결한다. `CONT_GEN_MODEL`로 고른다. 가중치는 저장소 밖.
 - **진단 기준값**: `config/diagnosis/`. `CONT_DIAGNOSIS_PROFILE`로 현장별 설정을 고른다.
 - **데이터 위치**: Z: 경로는 `CONT_DATA_ROOT` 등 환경 변수로만.
 
