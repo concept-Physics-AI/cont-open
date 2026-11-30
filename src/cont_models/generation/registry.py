@@ -17,7 +17,19 @@ def register_type(type_name: str, factory: Callable[..., Any]) -> None:
     _TYPES[type_name] = factory
 
 
+def _check_legacy_local(base: Path) -> None:
+    """옮기기 전 위치(config/generation/models.local.yaml)에 개인 설정이 남아 있고 새 위치에 없으면, 조용히 무시하지 않고 멈춘다.
+    무시하면 기본 공급자·모델로 바뀐 채 실행되기 때문이다. 파일은 읽거나 옮기지 않는다(내용에 비밀값 이름이 있을 수 있다)."""
+    old = base / "generation" / "models.local.yaml"
+    new = base / "models" / "generation" / "models.local.yaml"
+    if old.exists() and not new.exists():
+        raise RuntimeError(
+            f"옛 위치의 개인 설정 파일이 있습니다: {old}. config/models/generation/models.local.yaml(새 위치)로 옮긴 뒤 다시 실행하세요. "
+            "옮기기 전에는 기본 설정으로 바뀌어 다른 모형이 선택될 수 있어 실행하지 않습니다.")
+
+
 def _load(config_dir: Path | None = None) -> dict[str, Any]:
+    _check_legacy_local(config_dir or CONFIG_DIR)
     d = (config_dir or CONFIG_DIR) / "models" / "generation"
     merged: dict[str, Any] = {"default": None, "purposes": {}, "models": {}}
     for f in (d / "models.yaml", d / "models.local.yaml"):
