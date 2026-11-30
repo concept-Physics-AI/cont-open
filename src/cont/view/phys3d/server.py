@@ -103,6 +103,8 @@ def make_server(port: int = 8801, build: str = "", provider=None) -> ThreadingHT
                         kind = "beam" if u.path.endswith("beam") else "heat"
                         out = data.beam_payload(p) if kind == "beam" else data.heat_payload(p)
                         out["evidence"] = chat.evidence_card(kind, {**chat.DEFAULTS[kind], **p}, out, {})
+                        from cont.view.phys3d import session
+                        out["result_ref"] = session.record_result(kind, p, out)      # 서버가 만든 결과의 참조(세션은 이 참조만 저장한다)
                         return self._json(200, out)
                 except (data.ViewerDataError, ValueError) as e:
                     return self._json(400, {"error": str(e)})
@@ -199,7 +201,11 @@ def make_server(port: int = 8801, build: str = "", provider=None) -> ThreadingHT
                 if not text:
                     return self._json(400, {"error": "말씀하실 내용을 입력해 주세요"})
                 with lock:
-                    return self._json(200, chat.handle(text[:500], body.get("state") or {}, provider))
+                    res = chat.handle(text[:500], body.get("state") or {}, provider)
+                    if isinstance(res, dict) and isinstance(res.get("payload"), dict) and res.get("kind") in ("beam", "heat"):
+                        from cont.view.phys3d import session
+                        res["payload"]["result_ref"] = session.record_result(res["kind"], dict(res.get("params") or {}), {k: v for k, v in res["payload"].items() if k != "result_ref"})   # 대화가 계산한 결과도 서버가 기록한 참조로
+                    return self._json(200, res)
             except (ValueError, KeyError) as e:
                 return self._json(400, {"error": f"요청을 읽지 못했습니다: {e}"})
 

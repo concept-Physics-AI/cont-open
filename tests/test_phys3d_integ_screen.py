@@ -340,7 +340,7 @@ def test_race6_server_aborting_mid_save_keeps_previous_session_and_no_partial_fi
     sid = _first_saved(pg)
     before = _server_load(env["base"], sid)
     real = os.replace
-    monkeypatch.setattr(os, "replace", lambda a, b: (_ for _ in ()).throw(OSError("저장 도중 중단")))
+    monkeypatch.setattr(os, "replace", lambda a, b: (_ for _ in ()).throw(OSError("저장 도중 중단")) if "sessions" in str(b).replace(os.sep, "/") else real(a, b))   # 세션 파일 교체만 중단(결과 산출물 기록은 별도 단계)
     _panel_set(pg, 1900)
     pg.wait_for_function("document.getElementById('sessid').dataset.state==='failed'", timeout=10000)
     monkeypatch.setattr(os, "replace", real)

@@ -77,8 +77,8 @@ def _server_exec(pg, base, exec_id):
 
 def test_beam_restore_shows_saved_result_and_compare_with_zero_compute(browser, base):
     a = _page(browser, base + "/")
-    _recalc(a, {"load": 3500})
-    _recalc(a, {"load": 8000})
+    _recalc(a, {"load_n": 3500})
+    _recalc(a, {"load_n": 8000})
     prev_max = a.evaluate("window.__phys.S.prev.results.deflection.max_mm")
     cur_max = a.evaluate("window.__phys.S.data.results.deflection.max_mm")
     sid = _saved(a)
@@ -121,7 +121,7 @@ def test_heat_restore_keeps_time_frame_and_compare_without_any_heat_solve(browse
 
 def test_missing_current_result_restores_inputs_without_auto_compute_and_recalc_runs_once(browser, base):
     a = _page(browser, base + "/")
-    _recalc(a, {"load": 5000})
+    _recalc(a, {"load_n": 5000})
     sid = _saved(a)
     old = _server_json(a, sid)["state"]["result_refs"]["current"]
     (fem_store.results_dir() / f"{old['run_id']}.json").unlink()
@@ -145,3 +145,20 @@ def test_missing_current_result_restores_inputs_without_auto_compute_and_recalc_
 
 def _server_json(pg, sid):
     return pg.evaluate("(id) => fetch('/api/session?id=' + id).then(r => r.json())", sid)
+
+
+def test_browser_cannot_save_result_values_or_another_conditions_result(browser, base):
+    a = _page(browser, base + "/")
+    _recalc(a, {"load_n": 3500})
+    r3500 = a.evaluate("window.__phys.S.data.result_ref")
+    _recalc(a, {"load_n": 8000})
+    r8000 = a.evaluate("window.__phys.S.data.result_ref")
+    assert r3500["run_id"] != r8000["run_id"] and r8000["result_id"] != a.evaluate("window.__phys.CH.sid")
+    post = "(b) => fetch('/api/session', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(b)}).then(async r => ({status: r.status, body: await r.json()}))"
+    base_state = {"kind": "beam", "params": {"beam": {"load_n": 8000, "length": 400, "width": 20, "depth": 30, "load_at": 200, "e_mpa": 200000}}}
+    forged = a.evaluate(post, {"state": dict(base_state, saved_result={"kind": "beam", "payload": a.evaluate("window.__phys.S.data")})})
+    assert forged["status"] == 400 and "화면이 보내지 않습니다" in forged["body"]["error"]                    # 값을 실어 보내면 거절
+    wrong = a.evaluate(post, {"state": dict(base_state, result_refs={"current": r3500})})
+    assert wrong["status"] == 400 and "현재 조건의 결과가 아닙니다" in wrong["body"]["error"]               # 다른 조건의 결과 ID는 현재 결과가 아니다
+    ok = a.evaluate(post, {"state": dict(base_state, result_refs={"current": r8000, "prev": r3500})})
+    assert ok["status"] == 200 and ok["body"]["results"]["prev"]["run_id"] == r3500["run_id"]               # 이전 결과를 비교 대상으로 참조하는 것은 정상
