@@ -42,3 +42,14 @@
 - 현재 결과 산출물이 없거나 해시가 다르면 입력만 복원하고(“입력은 복원했지만 저장 결과가 없습니다”) 자동 계산하지 않는다. 포인터는 지우지 않고 그대로 다시 저장한다. 비교용 결과만 없으면 현재 결과를 유지하고 이유를 알린다. 알 수 없는 형식의 산출물은 건드리지 않는다.
 - 옛 형식(결과를 세션에 직접 담음)은 읽을 수 있고 “옛 형식” 표시가 붙는다. 다시 저장할 때 원본을 `sessions/legacy-backup/`에 보관한 뒤 산출물로 옮긴다. 결과가 없던 세션은 “입력 복원 가능 · 저장 결과 없음”으로 표시한다.
 - 계산 실행 기록(`runlog`, `GET /api/compute_log?exec_id=`)은 실제 계산기(보 해석해·열 해석·FEM)에 들어간 때만 센다. 화면은 복원·재계산마다 `X-Exec-Id`를 붙이고, 브라우저 요청 기록은 `window.__reqlog`에 있다.
+
+### 최소 공통 계약 (서버 기준 결과, 2026-11-30 14:20 지시 반영)
+화면은 아래 이름만 쓰고 추측하지 않는다. 결과 본문은 서버만 만든다(서버 계산 → 산출물 기록·검증 → 결과 참조 반환 → 화면 표시 → 세션이 결과 참조만 담음).
+
+1. 저장 요청 `POST /api/session` `{id?, base_revision?, request_id, state}`: `state`에 입력(params·holes·features·대화·선택·보기 `view`)과 결과 참조 `result_refs{current|prev|compare: {run_id, sha256, …}}`만 둔다. 결과 값(처짐·온도·응력)·`saved_result`는 보내지 않는다(보내면 거절). 응답 `{id(세션), revision, session_sha256, results{role:{run_id,result_id,sha256,calculated_at}}}`는 세션과 모든 참조 결과를 다시 읽을 수 있을 때만 돌려준다 = '저장 완료'. 프로젝트 ID는 세션 ID와 다르며 세션 ID는 결과 ID 자리에 쓰지 않는다.
+2. 결과 생성: `GET /api/beam|heat?…` 응답에 `result_ref`(run_id·result_id·sha256·calculated_at·kind)가 붙는다. 서버가 계산하고 산출물(`results/<run_id>.json`)을 쓴 뒤 돌려준다. 결과 조회(저장된 것 읽기)는 `GET /api/session?id=`의 `restore_check.results`이며 계산기를 부르지 않는다. 실제 계산 실행은 `GET /api/compute_log?exec_id=`에만 남는다(복원 구간 0).
+3. 저장 검증(서버): 참조가 읽히고 해시가 맞아야 하며, 종류가 세션 종류와 같아야 하고, `current`는 세션 입력(`params[kind]`)과 같은 조건의 결과여야 한다(다르면 거절). `prev`(비교 대상)·`compare`(열 B)는 이전/다른 조건의 정상 참조다. 클라이언트가 보낸 값은 서버 산출물을 덮지 못한다(참조 필드는 산출물 값으로 다시 쓴다). 저장 때 계산을 다시 하지 않는다.
+4. 복원 상태 `restore_check.results.status`: `ok` · `ok_compare_missing`(현재는 정상, 비교만 없음) · `inputs_only`(입력 복원 가능·저장 결과 없음) · `no_result`(산출물 없음) · `integrity_failed`(해시 불일치·읽기 불가·알 수 없는 형식) · `legacy_unverified`(옛 형식, 서버 검증 결과 아님). 화면의 '복원 중'은 응답 전 단계다. `no_result`·`integrity_failed`·`inputs_only`는 자동 계산 0이며 포인터를 그대로 다시 저장할 수 있다.
+5. 충돌: revision이 다르면 409 `{current}`와 함께 서버 저장본은 그대로 두고, 창의 미저장 변경은 화면에 남는다(최신 불러오기 또는 최신 위에 다시 적용을 사용자가 고른다). 결과 산출물이 먼저 쓰였더라도 다른 창 저장본을 덮지 않으며, 참조되지 않은 산출물은 `runs/results.jsonl` 색인에서 `referenced:false`로 식별된다(자동 삭제 없음).
+6. 선택·보기 출처: `view.sel_ref`(CAD 면 참조)·`sel_stable`(부품 ID)·`cam`·`frame`·`scale`·`tab`은 화면이 보낸 값이며 서버는 저장·복원만 하고 선택 유효성(`restore_check.selection`)만 판정한다.
+7. 복원 단계 기준(화면 작성 순서): ① 요청·세션 소유권 ② 저장 결과 조회·검증(`restore_check`) ③ 장면·뷰포트 준비 ④ 선택·카메라·색 범위·배율·재생 위치 적용 ⑤ 최종 안내. 1~5단계에서 물리 계산 호출 0.
