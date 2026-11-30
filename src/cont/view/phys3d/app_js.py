@@ -163,7 +163,7 @@ function selRef(){if(S.sel<0||!S.data)return S.kind==='heat'&&S.probe?{type:'poi
  if(S.partRef&&S.partRef[S.sel]){const r=S.partRef[S.sel],mm=/^(fillet|chamfer)\.(\d+)\.(.+)$/.exec(r);return mm?{type:'feature',op:mm[1],index:+mm[2],ref:r,label:(mm[1]==='fillet'?'필렛 ':'모따기 ')+mm[2]+' ('+mm[3]+')'}:{type:'feature',op:r.split('.')[0],ref:r,label:r.replace(/\./g,' ')}}if(S.sel>=20&&S.sel<100)return{type:'hole',index:S.sel-20,label:'구멍 '+(S.sel-20)+' 벽'};if(S.sel===10||S.sel===11)return{type:'face',id:S.sel===10?'top':'bottom',label:S.sel===10?'판 윗면':'판 아랫면'};if(S.sel>=1&&S.sel<=4)return{type:'edge',id:'edge.'+S.sel,label:EDGE[S.sel]};return S.probe?{type:'point',label:'선택한 위치'}:{type:'plate',label:'판 전체'}}
 function paintSel(){paintSelCore();paintSugg();const r=selRef();$('intarget').innerHTML=r?'<b>'+esc(r.label||r.type)+'</b> 선택됨 <button type=\"button\" id=\"selclear\" title=\"선택 해제(Esc)\">해제</button>':'선택 없음 · 전체 대상';const c=$('selclear');if(c)c.onclick=clearSel}
 function clearSel(){S.sel=-1;S.probe=null;if(V1){V1.selPart=-1;V1.dirty=true}$('tip').hidden=true;$('sel').textContent='없음';paintGraphs();paintSel()}
-function paintSelCore(){const r=selRef(),e=$('selbar');if(!r){e.innerHTML='<span>선택된 대상 없음</span>';markEv();return}
+function paintSelCore(){const r=selRef(),e=$('selbar');if(!r){e.innerHTML='';markEv();return}
  const b=(lab,say,fill)=>'<button type=\"button\" data-'+(say?'say':'fill')+'=\"'+esc(say||fill)+'\">'+lab+'</button>';let h='',pb=P.beam,ph=P.heat;
  if(r.type==='load')h='선택: <b>하중</b> · 아래 방향 '+pb.load_n+' N · 위치 '+pb.load_at+' mm '+b('크기 변경','','이 하중을 ')+b('위치 이동','','하중 위치를 ');
  else if(r.type==='support')h='선택: <b>지지</b> · 양 끝 핀/롤러(단순지지만 지원)';
