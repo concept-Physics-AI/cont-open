@@ -231,3 +231,16 @@ def test_full_test_runner_preserves_failure_by_name():
         s = json.loads((out / "summary.json").read_text(encoding="utf-8"))
         assert p.returncode == 1 and s["exit_code"] == 1 and any(n.endswith("test_bad") for n in s["failed"]) and s["tests"] == 2
         assert (out / "junit.xml").exists() and (out / "pytest_stdout.txt").exists() and len(s["files_sha256"]) == 3
+
+
+def test_hole_straddling_edge_is_rejected_before_calculation_and_keeps_previous_result(monkeypatch):
+    """구멍이 가장자리에 걸치면 계산 전에 이유와 함께 거절하고(예외로 서버를 멈추지 않고), 이전에 저장한 확정 입력·결과 포인터는 그대로 둔다."""
+    from cont.view.phys3d import chat, femplate
+    called = []
+    monkeypatch.setattr(femplate, "solve_plate", lambda *a, **k: called.append(1))
+    prev = {"fem_saved": {"cad_version": "old", "conditions": {"load_value": 3000}}, "fem_results": [{"run_id": "abcdef1234567890"}]}
+    st = {"kind": "heat", "params": {"lx": 200, "ly": 100, "thickness": 4, "t_init": 200, "t_edge": 20, "duration": 60, "nx": 31, "material": "steel"},
+          "holes": [{"d": 20, "x": 5, "y": 50}], **prev}
+    out = chat.handle("구멍 판 응력 해석해줘 5kN 제안 조건으로 탐색 계산", st)
+    assert out["ok"] and not called and out["ui"]["fem"]["ok"] is False and "가장자리" in out["ui"]["fem"]["reason"]
+    assert out["ui"]["fem_state"]["fem_results"] == prev["fem_results"] and out["ui"]["fem_state"]["fem_saved"] == prev["fem_saved"]

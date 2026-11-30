@@ -887,10 +887,12 @@ def _fem_hole_plate(params: Mapping[str, Any], sources: Mapping[str, str], holes
     model = fem_store.plate_model(params, holes, feats)    # 버전은 치수·구멍 해시라 CAD 엔진 없이 구한다(숫자 표기는 화면 JSON과 같게 맞춘다)
     keep = {"fem_saved": state.get("fem_saved"), "fem_pending": state.get("fem_pending"), "fem_results": list(state.get("fem_results") or [])}
     try:
+        from cont.view.phys3d import cad as _cad
+        _cad.check_holes(model.dims, model.holes)          # 가장자리에 걸치거나 겹치는 구멍은 계산 전에 이유와 함께 거절한다(격자·구속점 오류로 이어지지 않게)
         femplate.check_scope(model)
         if not femplate.available():
             raise femplate.FemError("Gmsh 또는 scikit-fem을 쓸 수 없는 환경입니다")
-    except femplate.FemError as e:
+    except (femplate.FemError, _cad.CadError) as e:
         return {"reply": f"구멍 판 응력 해석을 하지 않았습니다: {e}", "card": {"ok": False, "reason": str(e), "reasons": getattr(e, "reasons", [str(e)])}, "state": keep}
     e = _e_of(str(params.get("material", "steel")))
     mat_data = {"name": f"{params.get('material')} 자료값", "E_MPa": float(e[0]), "nu": 0.3, "source": f"{e[1]}; ν=0.3은 대표값"} if e else None
@@ -911,7 +913,10 @@ def _fem_hole_plate(params: Mapping[str, Any], sources: Mapping[str, str], holes
         reason = "하중 미입력" if "load_value" not in resolved["conditions"] else ("계산 방식 미선택" if st == "needs_mode_choice" else "확정되지 않은 조건")
         reply = ("하중이 정해지지 않아 응력 해석을 시작하지 않았습니다. " if "load_value" not in resolved["conditions"] else "") + " ".join(resolved["questions"]) + notes + "\n제안 조건(edge.x1 하중·edge.x0 고정 포함, 사용자 확정 아님):\n" + listing
         return {"reply": reply, "card": {**base_card, "reason": reason, "reasons": [reason]}, "state": {"fem_saved": fc.confirmed_record(resolved) if "load_value" in resolved["conditions"] else keep["fem_saved"], "fem_pending": resolved["proposal"], "fem_results": keep["fem_results"]}}
-    out = fc.run_conditions(resolved, model)
+    try:
+        out = fc.run_conditions(resolved, model)
+    except femplate.FemError as e:                              # 격자·구속점 등 계산 중 지원 범위 오류: 서버를 멈추지 않고 이유를 알리며 마지막 유효 결과(fem_results)는 그대로 둔다
+        return {"reply": f"구멍 판 응력 해석을 하지 않았습니다: {e} 이전 저장 결과는 그대로 유지했습니다.", "card": {**base_card, "reason": str(e), "reasons": [str(e)]}, "state": keep}
     res, card = out["result"], out["card"]
     hoop = femplate.hole_edge_hoop_stress(res)
     P = float(resolved["conditions"]["load_value"]["value"])
