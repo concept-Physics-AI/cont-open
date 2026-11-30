@@ -12,7 +12,7 @@
 `{schema, target_id, version, kind, units, geometry, results, time, provenance}`. 렌더러는 계산·저장 코드를 부르지 않는다. 서버(`phys3d.server`)는 같은 계약을 만들어 주는 무상태 계산 창구이며, 나중에 Studio 결과 카드·Physics·FAB은 같은 계약을 넘기면 된다.
 
 ## 렌더링 기술 선택(짧은 비교)
-- 기존 보 뷰어(`structure/view3d.py`): Canvas 2D 소프트웨어 투영. 재질 반사·그림자·단면 내부면은 표현하기 어렵다.
+- 기존 보 뷰어(`view/structure_view3d.py`): Canvas 2D 소프트웨어 투영. 재질 반사·그림자·단면 내부면은 표현하기 어렵다.
 - 기존 WebGL 뷰어(`view/viewer3d.py`): 체결 장면용 소형. 단색 조명이며 단면·선택·물리량 색 층이 없다.
 - 결정: 기존 두 뷰어는 그대로 둔다. 재질·조명·그림자·단면·선택이 필요하므로 WebGL 렌더링 계층(`phys3d`)을 별도로 두고, 계산·저장 코드는 건드리지 않는다. 전체 아키텍처는 바꾸지 않는다.
 
