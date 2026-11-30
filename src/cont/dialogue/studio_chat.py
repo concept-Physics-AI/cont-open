@@ -24,7 +24,7 @@ from typing import Any, Callable, Mapping
 
 from cont.dialogue.context import ContextLimits, build_messages, configured_limits
 from cont.dialogue.studio_jobs import Cancelled, NoJob
-from cont.generation import GenerationCancelled, GenerationError, ImageRequest, apply_style
+from cont_models.generation import GenerationCancelled, GenerationError, ImageRequest, apply_style
 from cont.dialogue.studio_flux import FluxError, FluxPoints
 from cont.objspec import ObjectSpec, ObjectSpecError, ViewState, hybrid_bonding_stack
 from cont.dialogue import studio_structure as sst
@@ -461,7 +461,7 @@ class StudioSession:
         tm["save_s"] = round(time.perf_counter() - t_save, 4)
         rec = {**res.record(), "id": iid, "prompt": prompt, "saved": saved, "version": 1, "parent": None, "root": iid, "timings": dict(tm)}
         if styled is not None:
-            rec["style"] = styled.record()           # 스타일은 식별자·최종 프롬프트·규칙 지문으로 남긴다(적용 규칙은 config/generation/styles.yaml)
+            rec["style"] = styled.record()           # 스타일은 식별자·최종 프롬프트·규칙 지문으로 남긴다(적용 규칙은 config/models/generation/styles.yaml)
         reply = f"이미지를 만들었습니다({res.model}, seed {res.seed}). " + IMAGE_NOTE + ("" if res.real else "\n" + FAKE_NOTE)
         return self._append(StudioTurn(text, "image", reply, {"image": rec}))
 

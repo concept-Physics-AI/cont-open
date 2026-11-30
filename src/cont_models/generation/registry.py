@@ -18,7 +18,7 @@ def register_type(type_name: str, factory: Callable[..., Any]) -> None:
 
 
 def _load(config_dir: Path | None = None) -> dict[str, Any]:
-    d = (config_dir or CONFIG_DIR) / "generation"
+    d = (config_dir or CONFIG_DIR) / "models" / "generation"
     merged: dict[str, Any] = {"default": None, "purposes": {}, "models": {}}
     for f in (d / "models.yaml", d / "models.local.yaml"):
         if f.exists():
@@ -42,10 +42,10 @@ def get_generator(name: str | None = None, purpose: str | None = None, config_di
     """Pick by name, else CONT_GEN_MODEL, else the model mapped to `purpose`, else the default."""
     cfg = _load(config_dir)
     if purpose is not None and purpose not in cfg["purposes"]:
-        raise KeyError(f"purpose '{purpose}' not in config/generation/models*.yaml (known: {sorted(cfg['purposes'])})")
+        raise KeyError(f"purpose '{purpose}' not in config/models/generation/models*.yaml (known: {sorted(cfg['purposes'])})")
     name = name or os.environ.get("CONT_GEN_MODEL") or (cfg["purposes"][purpose] if purpose else None) or cfg["default"]
     if not name or name not in cfg["models"]:
-        raise KeyError(f"generation model '{name}' not in config/generation/models*.yaml")
+        raise KeyError(f"generation model '{name}' not in config/models/generation/models*.yaml")
     spec = dict(cfg["models"][name])
     t = spec.pop("type")
     if t not in _TYPES:

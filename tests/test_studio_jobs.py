@@ -10,8 +10,8 @@ import pytest
 from cont.dialogue import studio_chat as sc
 from cont.dialogue import studio_jobs as sj
 from cont.dialogue.serve_studio import make_server
-from cont.generation import GenerationCancelled, get_generator
-from cont.llm.base import LLMResponse
+from cont_models.generation import GenerationCancelled, get_generator
+from cont_models.llm.base import LLMResponse
 
 IMG = json.dumps({"make_image": {"prompt": "a steaming cup"}})
 
@@ -341,8 +341,8 @@ def test_job_file_problems_are_reported_not_hidden(tmp_path):
 
 
 def test_diffusers_stops_between_steps_when_asked(tmp_path):
-    from cont.generation.diffusers_gen import Diffusers
-    from cont.generation import ImageRequest
+    from cont_models.generation.diffusers_gen import Diffusers
+    from cont_models.generation import ImageRequest
 
     class Pipe:
         def __call__(self, **kw):

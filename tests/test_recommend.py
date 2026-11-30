@@ -4,7 +4,7 @@ import pytest
 
 from cont.dialogue.fastening_chat import Session, parse_choice, parse_targets
 from cont.dialogue.serve_fastening import example
-from cont.llm import LLMResponse
+from cont_models.llm import LLMResponse
 from cont.packs.fastening import vdi2230
 from cont.packs.fastening.recommend import recommend, settings
 

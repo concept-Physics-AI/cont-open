@@ -94,7 +94,7 @@
 
 ```
 python -m cont.dialogue.serve_fastening                  # 브라우저에서 http://127.0.0.1:8766
-python -m cont.dialogue.serve_fastening --llm            # 말 읽기에 LLM을 쓴다 (config/llm의 기본 공급자)
+python -m cont.dialogue.serve_fastening --llm            # 말 읽기에 LLM을 쓴다 (config/models/llm의 기본 공급자)
 python -m cont.dialogue.serve_fastening --out demo.html  # 추천 문구를 따라갈 수 있는 시연을 파일 하나로
 ```
 

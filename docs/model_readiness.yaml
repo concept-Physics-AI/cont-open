@@ -24,9 +24,9 @@ models:
   - GF02
   - GF03
   reuse_paths:
-  - src/cont/llm
+  - src/cont_models/llm
   - src/cont/dialogue/context.py
-  config_ref: config/llm/providers.yaml
+  config_ref: config/models/llm/providers.yaml
   new_training_required: false
   owner: null
   runtime_acceptance: pending
@@ -45,12 +45,12 @@ models:
     quality_eval: '미실행: 전문 품질 평가 없음(studio_eval은 형식·거절 점검)'
     screen: Studio 대화에 연결(U1~U4)
   functions:
-  - cont.llm.get_provider / Provider.complete (src/cont/llm)
+  - cont.llm.get_provider / Provider.complete (src/cont_models/llm)
   - cont.dialogue.context.build_messages
   - cont.dialogue.studio_chat.StudioSession.say
   input_schema: 'llm.Message(role, content: str)만 받는다. 이미지·파일 입력 없음'
   output_schema: llm.LLMResponse(text, provider, model, usage)
-  engine: config/llm/providers.yaml의 공급자(기본 ollama_local)
+  engine: config/models/llm/providers.yaml의 공급자(기본 ollama_local)
   unsupported: 이미지 입력, 도구 호출 형식 강제, 장기 검색 문맥(현재는 분기 체인+ContextLimits)
   failure_handling: 공급자 오류는 턴 실패로 기록하고 기존 결과를 보존(StudioSession). 시간초과·취소는 작업(job) 상태로 표시
   evidence_sha_code:
@@ -71,7 +71,7 @@ models:
   reuse_paths:
   - src/cont/dialogue/plan.py
   - src/cont/dialogue/plan_tools.py
-  config_ref: config/llm/providers.yaml
+  config_ref: config/models/llm/providers.yaml
   new_training_required: false
   owner: null
   runtime_acceptance: pending
@@ -110,9 +110,9 @@ models:
   job_refs:
   - GF12
   reuse_paths:
-  - src/cont/llm
+  - src/cont_models/llm
   - src/cont/signal/csvio.py
-  config_ref: config/llm/providers.yaml
+  config_ref: config/models/llm/providers.yaml
   new_training_required: false
   owner: null
   runtime_acceptance: pending
@@ -151,9 +151,9 @@ models:
   - GF01
   - GF05
   reuse_paths:
-  - src/cont/generation
+  - src/cont_models/generation
   - src/cont/objspec/image.py
-  config_ref: config/generation/models.yaml
+  config_ref: config/models/generation/models.yaml
   new_training_required: false
   owner: null
   runtime_acceptance: pending
@@ -197,9 +197,9 @@ models:
   - GF08
   - GF09
   reuse_paths:
-  - src/cont/generation/base.py
-  - src/cont/generation/registry.py
-  config_ref: config/generation/models.yaml
+  - src/cont_models/generation/base.py
+  - src/cont_models/generation/registry.py
+  config_ref: config/models/generation/models.yaml
   new_training_required: false
   owner: null
   runtime_acceptance: pending
@@ -243,7 +243,7 @@ models:
   reuse_paths:
   - src/cont/objspec
   - src/cont/view/scene4d.py
-  config_ref: config/llm/providers.yaml
+  config_ref: config/models/llm/providers.yaml
   new_training_required: false
   owner: null
   runtime_acceptance: pending
@@ -285,8 +285,8 @@ models:
   job_refs:
   - GF12
   reuse_paths:
-  - src/cont/llm
-  config_ref: config/llm/providers.yaml
+  - src/cont_models/llm
+  config_ref: config/models/llm/providers.yaml
   new_training_required: false
   owner: null
   runtime_acceptance: pending

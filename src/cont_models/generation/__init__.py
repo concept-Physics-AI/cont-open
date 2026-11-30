@@ -1,7 +1,7 @@
 """One door for every image model.
 
 Other modules call only:  get_generator(purpose="general").generate(ImageRequest(...))
-Model list and purpose mapping live in config/generation/models.yaml (+ models.local.yaml, not in git).
+Model list and purpose mapping live in config/models/generation/models.yaml (+ models.local.yaml, not in git).
 Pick a model with CONT_GEN_MODEL=<name>. Weights stay outside the repository.
 A result with real=False is a stand-in and never counts as a real generation.
 """

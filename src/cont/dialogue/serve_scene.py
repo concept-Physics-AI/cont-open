@@ -17,7 +17,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from cont.dialogue.scene_chat import SceneSession
-from cont.generation import get_generator
+from cont_models.generation import get_generator
 from cont.objspec import ObjectSpecError, SelectionError, hybrid_bonding_stack
 from cont.view.scene4d import scene4d_page
 
@@ -161,7 +161,7 @@ def main(argv: list[str] | None = None) -> None:
     a = ap.parse_args(argv)
     provider = None
     if a.llm is not None:
-        from cont.llm import get_provider
+        from cont_models.llm import get_provider
         provider = get_provider(a.llm or None)
     session = open_or_new(a.root, provider, a.generator)
     srv = make_server(session, a.port)

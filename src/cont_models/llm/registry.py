@@ -18,7 +18,7 @@ def register_type(type_name: str, factory: Callable[..., Any]) -> None:
 
 
 def _load(config_dir: Path | None = None) -> dict[str, Any]:
-    d = (config_dir or CONFIG_DIR) / "llm"
+    d = (config_dir or CONFIG_DIR) / "models" / "llm"
     merged: dict[str, Any] = {"default": None, "providers": {}}
     for f in (d / "providers.yaml", d / "providers.local.yaml"):
         if f.exists():
@@ -37,7 +37,7 @@ def get_provider(name: str | None = None, config_dir: Path | None = None):
     cfg = _load(config_dir)
     name = name or os.environ.get("CONT_LLM_PROVIDER") or cfg["default"]
     if not name or name not in cfg["providers"]:
-        raise KeyError(f"LLM provider '{name}' not in config/llm/providers*.yaml")
+        raise KeyError(f"LLM provider '{name}' not in config/models/llm/providers*.yaml")
     spec = dict(cfg["providers"][name])
     t = spec.pop("type")
     if t not in _TYPES:

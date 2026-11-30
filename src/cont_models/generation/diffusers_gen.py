@@ -1,6 +1,6 @@
 """Real image models through diffusers (the only module that imports it).
 
-Config (config/generation/models.yaml):
+Config (config/models/generation/models.yaml):
   sdxl:
     type: diffusers
     model: stabilityai/stable-diffusion-xl-base-1.0   # Hugging Face id, or a local folder (models.local.yaml)
