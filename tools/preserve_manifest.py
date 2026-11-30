@@ -61,8 +61,12 @@ def main() -> int:
     ap.add_argument("--data", required=True)
     ap.add_argument("--session", required=True)
     ap.add_argument("--out")
+    ap.add_argument("--expect-revision", type=int, help="보존하려는 화면 상태의 세션 리비전. 다르면 목록을 쓰지 않고 3으로 끝낸다(다른 시점의 상태를 보존하는 실수 방지)")
     a = ap.parse_args()
     m = build(Path(a.data), a.session)
+    if a.expect_revision is not None and m.get("session_revision") != a.expect_revision:
+        print(f"세션 리비전이 다릅니다: 기대 {a.expect_revision}, 실제 {m.get('session_revision')}. 비교·보존 대상 시점을 확인하세요.", file=sys.stderr)
+        return 3
     txt = json.dumps(m, ensure_ascii=False, indent=1)
     if a.out:
         Path(a.out).write_text(txt, encoding="utf-8")
