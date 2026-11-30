@@ -70,8 +70,8 @@ def test_no_clears_the_candidate_and_changes_nothing():
 
 def test_other_text_ignores_the_candidate_and_is_handled_normally():
     first = chat.handle(FAILED_CASE_TEXT, STATE, Scripted("", ""))
-    p = Scripted('{"physics":{"actions":[{"op":"export_step"}]}}')
-    r = chat.handle("STEP으로 저장해줘", {**STATE, "pending": first["pending"]}, p)
+    p = Scripted('{"physics":{"actions":[{"op":"compare_geometry"}]}}')
+    r = chat.handle("이전 형상이랑 겹쳐 보여줘", {**STATE, "pending": first["pending"]}, p)
     assert p.calls == 1 and r["engine"]["mode"] == "llm"
 
 
