@@ -20,9 +20,20 @@ from cont.view.phys3d import cadjob, cadgmsh, chat, fem_store, femplate as fp, s
 _REQUIRED = os.environ.get("CONT_REQUIRE_GMSH") == "1"
 pytestmark = [] if _REQUIRED else pytest.mark.skipif(not (fp.available() and cadgmsh.available()), reason="gmsh/scikit-fem 없음")
 
-HOLE = {"d": 20.0, "x": 100.0, "y": 50.0}
+HOLE = {"d": 20, "x": 100, "y": 50}          # 화면(JSON)이 보내는 표기와 같게 정수
 HEAT = {"kind": "heat", "params": {"lx": 200, "ly": 100, "thickness": 4, "t_init": 200, "t_edge": 20, "duration": 60, "nx": 31, "material": "steel"}, "holes": [HOLE]}
 REQUIRED_FIELDS = ("cad_version", "condition_set", "calc_mode", "result_id", "solver", "units", "validation", "sha256", "confirmed_record", "run_id")
+
+
+@pytest.fixture(autouse=True)
+def _keep_sigpipe_ignored():
+    """Gmsh 초기화가 SIGPIPE를 기본 동작으로 되돌려, 이후 브라우저·하위 프로세스 파이프가 닫히면 시험 프로세스가 조용히 죽는다(종료 코드 141). 시험마다 무시로 되돌린다."""
+    import signal
+    if hasattr(signal, "SIGPIPE"):
+        signal.signal(signal.SIGPIPE, signal.SIG_IGN)
+    yield
+    if hasattr(signal, "SIGPIPE"):
+        signal.signal(signal.SIGPIPE, signal.SIG_IGN)
 
 
 @pytest.fixture(autouse=True)
@@ -113,7 +124,7 @@ def test_recompute_is_separate_new_run_keeps_mode_and_old_result(first):
     assert new["calc_mode"] == "exploratory" and new["condition_set"] == old["condition_set"]
     assert (fem_store.results_dir() / f"{old['run_id']}.json").read_bytes() == old_bytes          # 이전 결과 파일은 그대로
     with pytest.raises(ValueError, match="형상 버전"):
-        fem_store.recompute(old, "heat", HEAT["params"], [HOLE, {"d": 6.0, "x": 30.0, "y": 30.0}], [])
+        fem_store.recompute(old, "heat", HEAT["params"], [HOLE, {"d": 6, "x": 30, "y": 30}], [])
     bad = dict(old, condition_set={**old["condition_set"], "status": "ready_confirmed"})          # 조건 묶음을 바꿔 확정으로 만들 수 없다
     with pytest.raises(ValueError, match="조건 묶음"):
         fem_store.recompute(bad, "heat", HEAT["params"], [HOLE], [])

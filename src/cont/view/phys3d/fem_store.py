@@ -27,7 +27,7 @@ REL_LABEL = {"current": "현재 조건의 결과", "prev_conditions": "이전 �
 
 
 def _canon(o: Any) -> str:
-    return json.dumps(o, sort_keys=True, ensure_ascii=False, separators=(",", ":"), default=float)
+    return json.dumps(canon(o), sort_keys=True, ensure_ascii=False, separators=(",", ":"), default=float)   # 화면을 오가며 8000.0이 8000이 돼도 같은 해시
 
 
 def _sha(b: bytes) -> str:
@@ -146,7 +146,7 @@ def classify(pointers: list[Mapping[str, Any]], current_version: str | None, cur
 
 
 def canon(o: Any) -> Any:
-    """형상 입력의 숫자 표기를 화면(JSON)과 같게 맞춘다: 정수값 실수(20.0)는 20으로. 같은 형상이 표기 차이로 다른 버전 해시가 되지 않게 한다."""
+    """조건 묶음 해시용 숫자 정규화: 화면(JSON)을 오가며 8000.0이 8000이 돼도 같은 해시가 되게 정수값 실수는 정수로. 형상 버전 계산에는 쓰지 않는다."""
     if isinstance(o, float) and o.is_integer():
         return int(o)
     if isinstance(o, dict):
@@ -157,8 +157,9 @@ def canon(o: Any) -> Any:
 
 
 def plate_model(params: Mapping[str, Any], holes: list[Mapping[str, Any]], feats: list[Mapping[str, Any]]) -> cad.CadModel:
-    dims = canon({"lx": float(params["lx"]), "ly": float(params["ly"]), "thickness": float(params["thickness"])})
-    return cad.CadModel("plate", dims, canon([dict(h) for h in holes or []]), [], None, canon([dict(f) for f in feats or []]))
+    """FEM·복원이 같은 형상 버전을 얻도록 한곳에서 모델을 만든다(치수·구멍·연산을 받은 그대로 쓴다: 버전은 CAD와 같은 해시)."""
+    dims = {"lx": float(params["lx"]), "ly": float(params["ly"]), "thickness": float(params["thickness"])}
+    return cad.CadModel("plate", dims, [dict(h) for h in holes or []], [], None, [dict(f) for f in feats or []])
 
 
 def current_version(kind: str, params: Mapping[str, Any], holes: list[Mapping[str, Any]], feats: list[Mapping[str, Any]]) -> str | None:
