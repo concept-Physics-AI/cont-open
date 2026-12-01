@@ -1113,3 +1113,27 @@ model_scope_handoff:   # 담당 E(실제 모델 경로 수정 범위 해석) 인
     - 서버 8841 종료는 Stop-Process -Force(강제 종료)였고 정상 종료 시험이 아니다
   evidence: /tmp/ev-model-scope/ (prefix_ae01b47.txt 수정 전 실패, real_model_7ddbdbf.txt, impact_summary.txt). 노트북 원본은 저장소에 올리지 않음
   integration_conflicts: chat.py 의 handle()에서 acts 결정 직후 한 곳과 _REQ 앞의 상수·함수 블록만 추가. STEP 담당(D)의 server.py·산출물 변경과는 겹치지 않을 것으로 보이나 chat.py를 함께 고치면 handle() 부근을 확인
+
+result_validity_handoff:   # 담당 I(결과 유효성 §4) 인계. 병합·노트북 실행·사용자 화면 승인은 하지 않았다
+  task_id: result-validity
+  branch: fix/result-validity
+  base_sha: 4036b83
+  code_sha: 164188a   # 이 인계 기록 커밋은 그 바로 뒤
+  changed_files:
+    - "src/cont/view/phys3d/session.py: _load_results_core의 이전 조건 판정을 current_prior뿐 아니라 current에도 적용(저장 뒤 입력이 달라진 세션이 ok로 복원되던 결함), 파일 끝에 결과 유효성 판정 블록 신규(_judge_inputs·_result_validity·_fem_validity·result_validity), load()에 restore_check.validity 한 줄"
+    - "tests/test_phys3d_result_validity.py: 신규 14건"
+  common_contract: "restore_check.validity = {recompute_on_restore:false, result:{kind,state(valid|stale|unknown|none),relation(current|prev_conditions|unknown|none),depends_on,display_only,not_used,scope_note,solver_inputs_changed,display_inputs_changed,unknown_keys,affects_result,recompute_needed,messages}, fem:[{state(valid|older_run|stale_conditions|stale_geometry|unknown|unavailable),relation,depends_on,recompute_needed,messages}]}. relation 어휘는 기존 fem_store.REL_LABEL 재사용, 새 저장 필드·새 결과 ID 없음(저장값에서 판정). 복원은 판정만 하고 계산·모델 호출·CAD 재생성을 하지 않는다"
+  runs:
+    - "sha: 164188a, env: 샌드박스 소프트웨어 렌더러·테스트 모드(실제 AI·GPU 아님), cmd: pytest tests/test_phys3d_result_validity.py, result: 14 통과(수정 전 코드 4036b83에서는 14건 모두 실패: validity 없음, 낡은 current가 state=ok로 복원)"
+    - "sha: 164188a, cmd: pytest -k phys3d tests, result: 408 통과 0 실패(873초, 종료 코드 0). 전체 tests/는 이 SHA에서 돌리지 않았다(통합 단계)"
+  resolved: "확인된 결함: 입력(lx 200→120)이 바뀐 세션이 current 참조를 가진 채 저장돼 있으면 복원 state가 ok(현재 조건의 결과)로 나왔다. 수정 후 ok_prior_conditions·validity.stale. 열·보는 구멍을 입력으로 쓰지 않아(heat_payload·beam_payload 입력 목록, geometry.cad=False) 구멍 수정 뒤 current가 그대로인 것은 정상이며, 대신 '구멍·형상 연산은 이 계산에 반영되지 않음'을 validity.scope_note로 남긴다. FEM은 cad_version·조건 해시 대조(fem_store.classify)로 이전 형상/이전 조건을 이미 구분했고 그 판정을 validity.fem에 같은 어휘로 노출한다"
+  limits:
+    - "열 두께는 계산에 쓰이지 않는 표시용 입력으로 판정(근거: 온도장이 두께와 무관함을 시험으로 확인)하지만, 기존 규칙상 두께만 달라도 state는 ok_prior_conditions로 남는다(보수적). validity에서만 recompute_needed=false로 구분한다"
+    - "화면 표시(복원 안내에 validity.messages 연결)는 하지 않았다. 담당 J의 누락 결과 안내 화면과 통합 때 연결. 결과 카드·FEM 카드의 '이전 형상' 표시는 기존 relation_label 그대로"
+    - "서버 재시작 시험은 같은 프로세스에서 새 서버 객체를 띄워 같은 판정을 확인한 것이며, 판정은 저장 파일·산출물만으로 결정된다. 별도 프로세스 재시작·노트북 서버·실제 모델·GPU 화면 확인 없음. 실제 모델 FEM 명령은 연결되어 있지 않다"
+    - "한쪽에만 있는 입력 키는 '확인 필요(unknown)'로 두며 이 상태는 기존 state(ok)를 바꾸지 않고 validity에서만 구분한다"
+  integration_conflicts:
+    - "session.py: 파일 끝에 블록을 추가했고 load()에 validity 한 줄을 넣었다. 담당 H가 runs 필드를 load()·_load_results_core 근처에 추가하면 load() 안 인접 줄이 충돌할 수 있다(양쪽 보존)"
+    - "session.py _load_results_core 295행 부근(current_prior→current 포함)은 이 작업만 변경"
+    - "app_js.py는 변경하지 않았다. 담당 J의 복원 안내(rsNotice) 변경과 충돌 없음, 표시 연결은 통합 때"
+  evidence: "/tmp/ev-validity/ (prefix_4036b83.txt 수정 전, impact.txt 영향 시험)"
