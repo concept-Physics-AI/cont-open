@@ -1113,3 +1113,35 @@ model_scope_handoff:   # 담당 E(실제 모델 경로 수정 범위 해석) 인
     - 서버 8841 종료는 Stop-Process -Force(강제 종료)였고 정상 종료 시험이 아니다
   evidence: /tmp/ev-model-scope/ (prefix_ae01b47.txt 수정 전 실패, real_model_7ddbdbf.txt, impact_summary.txt). 노트북 원본은 저장소에 올리지 않음
   integration_conflicts: chat.py 의 handle()에서 acts 결정 직후 한 곳과 _REQ 앞의 상수·함수 블록만 추가. STEP 담당(D)의 server.py·산출물 변경과는 겹치지 않을 것으로 보이나 chat.py를 함께 고치면 handle() 부근을 확인
+restore_ui_handoff:   # 담당 J(복원 누락 안내·409 동기화·변경 내역/범위) 인계. 병합·노트북 실행·사용자 화면 승인은 하지 않았다
+  base_sha: 4036b83
+  branch: fix/restore-ui
+  code_sha: e176f58
+  changed_files:
+    - src/cont/view/phys3d/chat.py (edit_hole·hole 명령이 서버가 확정한 전후 값으로 changes 생성, 모든 변경 항목에 target_id·scope, 구멍 형상 변경은 payload를 만들지 않음, change_record에 applies_to·target_ids)
+    - src/cont/view/phys3d/session.py (_unavailable·notice 추가: 역할별 구조화 unavailable, restore_check.notice)
+    - src/cont/view/phys3d/app_js.py (chatConflict: 409 뒤 서버 최신 상태 동기화·입력 보존·재조회 실패 표시, 복원 정보 줄의 사용할 수 없는 결과, 복원 직후 부위 상자의 마지막 확정 실행 범위)
+    - tests/test_phys3d_restore_ui.py (신규 11개)
+  common_contract:
+    - "응답 changes 항목: target_id, param, label, old, new, unit, scope(part|whole|conditions), geometry(구멍 형상 변경이면 true). 구멍 수정은 payload를 만들지 않는다(계산 결과 갱신으로 위장 금지)"
+    - "복원 응답 restore_check.results.unavailable[{role,name,status,reason,still_possible}] 와 restore_check.notice(요약, 정상이면 빈 문자열). 기존 results.messages 첫 문장은 그대로"
+    - "409(낡은 기준·대상 없음) 뒤 화면은 GET /api/session으로 최신 상태를 다시 읽고 restoreSession으로 맞추되 거절된 명령을 다시 보내지 않는다"
+  tests:
+    - "sha: e176f58, env: 샌드박스 소프트웨어 렌더러·테스트 모드(실제 AI·GPU 아님), cmd: pytest -k phys3d tests (-v -X faulthandler), result: 405 통과 0 실패(701초, 종료 코드 0)"
+    - "sha: e176f58, cmd: pytest tests/test_phys3d_restore_ui.py, result: 11 통과. 수정 전 코드(4036b83)에서 9개 실패·2개 통과(2개는 회귀 방지용)"
+    - "같은 -k phys3d 묶음의 앞선 두 실행은 pytest가 53%·71% 지점에서 종료 코드 141(신호 종료)로 끝나 결과가 없다. 원인 미확인이며 기존 -13/141 이력과 같은 종류로 분류하고, 완주한 세 번째 실행만 인정한다"
+  resolved:
+    - "구멍 수정 응답의 changes가 비던 것(edit_hole·hole가 changes에 항목을 넣지 않았음)"
+    - "ok_compare_missing 등에서 restore_check 쪽 안내가 비던 것: 현재 결과 누락과 이전·비교 결과 누락을 역할별로 구분하고 계속 가능한 작업을 알림"
+    - "낡은 창의 409 뒤 화면이 옛 값에 머물던 것(서버 최신 값으로 동기화, 입력 보존, 자동 재전송 없음)"
+    - "복원 직후 부위 상자의 적용 범위가 답변 후 표시로만 나오던 것(마지막 확정 실행의 범위 또는 기록 없음)"
+  limits:
+    - "구멍 지름 수정 뒤 current 결과 참조·결과 유효성은 이번 범위가 아니다(결과 유효성 판정은 별도 담당)"
+    - "FEM 실행 경로의 changes·적용 범위는 확인하지 않았다"
+    - "화면 시험은 테스트 모드 소프트웨어 렌더러이며 실제 GPU·실제 AI·노트북 서버·사용자 화면 확인은 없다"
+    - "이 창에 저장 안 된 변경이 있을 때의 409는 기존 충돌 선택 화면(onConflict)을 쓰며 자동 동기화하지 않는다"
+  evidence: /tmp/ev-restore-ui/ (prefix_4036b83_result.txt 수정 전 결과, impact_*.txt, 화면 캡처). 저장소에는 올리지 않음
+  integration_conflicts:
+    - "chat.py: handle()의 edit_hole·hole 분기(changes 추가)와 changes 필터 직후·반환 dict의 payload 조건(param_changes). 담당 H가 실행 레코드 훅을 같은 함수에 넣으면 반환 dict 근처 확인"
+    - "session.py: _load_results 바로 위의 _unavailable 추가와 load()의 restore_check.notice 한 줄. 담당 I의 유효성 수정이 _load_results_core를 건드리면 함수 단위로 합칠 것"
+    - "app_js.py: send() 앞부분(PD.restored=false)과 409 분기, chatConflict, pdSync·pdLastScope, rsNotice의 ri_restore 줄"
