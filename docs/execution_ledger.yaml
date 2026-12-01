@@ -1094,3 +1094,22 @@ step_artifact_handoff:   # 담당 D(STEP 산출물 일치) 인계. 병합·노�
   integration_conflicts:
     - "chat.py: _step_check 함수 안(반환 dict 한 줄과 import 한 줄). 담당 E가 chat.py 모델 경로를 고치면 다른 영역이라 충돌 가능성은 낮지만 같은 파일"
     - "app_js.py: showStep 한 줄. test_phys3d_part_ui.py: _assert_saved_step_matches_ui 단언 추가"
+model_scope_handoff:   # 담당 E(실제 모델 경로 수정 범위 해석) 인계. 병합·사용자 화면 승인은 하지 않았다
+  base_sha: ae01b47
+  branch: fix/model-scope
+  code_sha: 7ddbdbf
+  changed_files:
+    - src/cont/view/phys3d/chat.py (_scope_violation 추가, handle()에서 규칙·모델 명령 모두 실행 전에 같은 범위 검사)
+    - tests/test_phys3d_model_scope.py (신규, 고정 응답 시험 12개 — 실제 모델 시험 아님)
+  common_contract: 모델 명령도 규칙 명령과 같은 흐름(범위 검사 → 변경 실행 → 서버의 check_base 기준·대상 검사)을 거친다. 어긋난 명령은 실행하지 않고 engine.blocked=scope_mismatch, changes=[]로 되돌린다(다른 해석으로 대체하지 않음).
+  tests: "고정 응답 시험 12개: 수정 전 코드(ae01b47)에서 틀린 범위 시험 5개와 대체 방지 시험 1개가 실패 확인, 수정 후 12 통과. 영향 시험 -k phys3d 386 통과(7ddbdbf 코드, 작업트리)"
+  real_model_dev_check:
+    - 'sha: 7ddbdbf, env: 노트북 격리 포트 8841, ollama_local gpt-oss:20b(engine.mode=llm), 문장 3개 × 3회: 9/9가 기대 범위(S1 구멍 d 20→14·판 유지, S2 판 길이 200→120·구멍 유지, S3 구멍 d 20→16·판 유지), 차단 0건'
+  limits:
+    - 개발 검증이며 최종 인수 증거가 아니다(최종 후보 SHA에서 다시 실행해야 함)
+    - 배포 해시(sha256)는 로컬 ollama 모델이라 확인하지 못했다(추정하지 않음)
+    - 모델 경로는 선택 해제(whole)와 유지 절 문구만 전달한다. 한 문장에 여러 구멍·형상 요소가 섞인 표현, 구멍 둘 이상 선택은 시험하지 않았다
+    - 범위 판정은 정규식 기반 절 분리라 표현이 다양해지면 안전 쪽(거절)으로 틀릴 수 있다
+    - 서버 8841 종료는 Stop-Process -Force(강제 종료)였고 정상 종료 시험이 아니다
+  evidence: /tmp/ev-model-scope/ (prefix_ae01b47.txt 수정 전 실패, real_model_7ddbdbf.txt, impact_summary.txt). 노트북 원본은 저장소에 올리지 않음
+  integration_conflicts: chat.py 의 handle()에서 acts 결정 직후 한 곳과 _REQ 앞의 상수·함수 블록만 추가. STEP 담당(D)의 server.py·산출물 변경과는 겹치지 않을 것으로 보이나 chat.py를 함께 고치면 handle() 부근을 확인
