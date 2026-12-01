@@ -1000,15 +1000,15 @@ part_dialog_ui_handoff:   # 담당 B(화면·시험 ④⑤) 인계. 요약 대�
   base_sha: c5db5b1
   code_sha: 2b81259   # 이 인계 기록 커밋은 그 바로 뒤
   changed_files:
-    - {path: src/cont/view/phys3d/app_js.py, change: 부위 상자 UI만(pdBuild 머리의 적용 범위 표시 pds, pdSay/pdSync/pdScopeText 추가, send 앞부분 재전송 차단·대상 이름 고정(tgt0/tgtName)·답변 앞 [대상 · 적용 범위] 표기, 보내는 동안 pdgo 비활성)}
-    - {path: src/cont/view/phys3d/page.py, change: '#pdlg .pds 스타일 한 줄'}
-    - {path: tests/test_phys3d_part_ui.py, change: 신규 12건(실제 캔버스 클릭, 회전·이동 드래그, STEP 재독 수치 대조, 3화면 접근성, 답변 소유, 재전송·Esc, 적용 범위 표시, 사용자 흐름 1건)}
-    - {path: tests/test_phys3d_part_dialog.py, change: _open 의 넓은 skip을 좁힘(브라우저·WebGL 없음만 skip, 장면 준비 실패는 실패) — 다른 검사는 약화·삭제 없음}
+    - 'path: src/cont/view/phys3d/app_js.py, change: 부위 상자 UI만(pdBuild 머리의 적용 범위 표시 pds, pdSay/pdSync/pdScopeText 추가, send 앞부분 재전송 차단·대상 이름 고정(tgt0/tgtName)·답변 앞 [대상 · 적용 범위] 표기, 보내는 동안 pdgo 비활성)'
+    - 'path: src/cont/view/phys3d/page.py, change: ''#pdlg .pds 스타일 한 줄'''
+    - 'path: tests/test_phys3d_part_ui.py, change: 신규 12건(실제 캔버스 클릭, 회전·이동 드래그, STEP 재독 수치 대조, 3화면 접근성, 답변 소유, 재전송·Esc, 적용 범위 표시, 사용자 흐름 1건)'
+    - 'path: tests/test_phys3d_part_dialog.py, change: _open 의 넓은 skip을 좁힘(브라우저·WebGL 없음만 skip, 장면 준비 실패는 실패) — 다른 검사는 약화·삭제 없음'
   common_contract_used: 서버 응답의 scope('whole'|'part')를 읽고, scope_label 이 있으면 그것을 우선 표시한다(A가 줄 수 있는 필드). 요청 req 필드 구성은 변경하지 않았다
   integration_conflicts: app_js.py 의 send() 첫 줄·tgt0 줄(req 구성, A가 base_version 승계로 바꿀 줄과 겹침)과 pdBuild/pdSay/pdShow/paintSel 의 pd* 줄. pd* 줄은 B 소유, req 구성 줄은 A 값을 우선
   runs:
-    - {sha: 2b81259, env: 샌드박스 SwiftShader·Chromium 소프트웨어 렌더러, 테스트 모드(실제 AI·실제 GPU 아님), cmd: pytest tests/test_phys3d_part_dialog.py tests/test_phys3d_part_ui.py, result: 27 통과 1 실패, file: /tmp/ev-part-ui/result_2b81259.txt}
-    - {sha: c5db5b1+UI 변경(커밋 전 작업 트리), cmd: pytest -k phys3d 339건, result: 339 통과 0 실패 — 이후 사용자 흐름 시험 1건을 추가했고 그 시험이 아래 실패 1건이다}
+    - 'sha: 2b81259, env: 샌드박스 SwiftShader·Chromium 소프트웨어 렌더러, 테스트 모드(실제 AI·실제 GPU 아님), cmd: pytest tests/test_phys3d_part_dialog.py tests/test_phys3d_part_ui.py, result: 27 통과 1 실패, file: /tmp/ev-part-ui/result_2b81259.txt'
+    - 'sha: c5db5b1+UI 변경(커밋 전 작업 트리), cmd: pytest -k phys3d 339건, result: 339 통과 0 실패 — 이후 사용자 흐름 시험 1건을 추가했고 그 시험이 아래 실패 1건이다'
   failing_by_design_until_A: test_user_flow_click_edit_keep_hole_step_reread_save_reconnect_edit — '구멍은 그대로 두고 판 전체 길이를 120mm로'가 서버 범위 판정(chat.scope_of)에서 부분 수정으로 분류돼 판 길이가 바뀌지 않는다(c5db5b1 서버에서 확인). A의 ③ 수정 후 통과해야 하며 skip·약화하지 않았다
   resolved_by_tests: 구멍 1 답변이 구멍 2 상자에 보이던 것(수정 전 코드에서 실패 확인), 응답 중 Enter·버튼 재전송(수정 전 실패 확인)
   confirmed_findings:
