@@ -132,7 +132,9 @@ def make_server(port: int = 8801, build: str = "", provider=None) -> ThreadingHT
             if u.path == "/api/session":
                 try:
                     from cont.view.phys3d import session
-                    return self._json(200, session.load((parse_qs(u.query).get("id") or [""])[0]))
+                    body = session.load((parse_qs(u.query).get("id") or [""])[0])
+                    body["geom_version"] = chat.saved_version(body["state"])        # 서버가 저장본에서 확인한 기준(첫 수정부터 이 값을 쓴다)
+                    return self._json(200, body)
                 except session.SessionError as e:
                     return self._json(404, {"error": str(e)})
             if u.path == "/api/cad/mesh":
@@ -186,7 +188,10 @@ def make_server(port: int = 8801, build: str = "", provider=None) -> ThreadingHT
                     if n > session.MAX_REQUEST_BYTES:
                         return self._json(413, {"error": "저장 내용이 너무 큽니다"})
                     b = json.loads(self.rfile.read(n) or b"{}")
-                    return self._json(200, session.save(b.get("state"), b.get("id"), b.get("base_revision")))
+                    with chat.session_lock(str(b.get("id") or "")):
+                        out = session.save(b.get("state"), b.get("id"), b.get("base_revision"))
+                        out["geom_version"] = chat.note_saved(out["id"], b["state"])  # 저장된 상태에서 만든 기준
+                    return self._json(200, out)
                 except session.SessionConflict as e:
                     return self._json(409, {"error": str(e), "current_revision": e.current})
                 except (session.SessionError, ValueError) as e:
@@ -221,12 +226,16 @@ def make_server(port: int = 8801, build: str = "", provider=None) -> ThreadingHT
                 text = str(body.get("text", "")).strip()
                 if not text:
                     return self._json(400, {"error": "말씀하실 내용을 입력해 주세요"})
-                with lock:
-                    bad = chat.check_request(body.get("req"), body.get("state") or {})
+                req, st0 = body.get("req"), body.get("state") or {}
+                with chat.session_lock(str((req or {}).get("session") or "")), lock:
+                    bad = chat.check_seq(req)
                     if bad:
-                        return self._json(409, {"ok": False, **bad, "changes": []})   # 거절: 형상·조건·결과는 그대로
-                    res = chat.handle(text[:500], body.get("state") or {}, provider)
-                    chat.note_version(body.get("req"), res)
+                        return self._json(409, {"ok": False, **bad, "changes": []})
+                    res = chat.handle(text[:500], st0, provider)
+                    bad = chat.check_base(req, st0, res)                            # 변경 요청만: 기준·대상·선택 검사(질문·조회는 건너뜀)
+                    if bad:
+                        return self._json(409, {"ok": False, **bad, "changes": []})   # 거절: 형상·조건·결과는 그대로(계산 결과도 기록하지 않는다)
+                    chat.commit_request(req, st0, res)
                     if isinstance(res, dict) and isinstance(res.get("payload"), dict) and res.get("kind") in ("beam", "heat"):
                         from cont.view.phys3d import session
                         res["payload"]["result_ref"] = session.record_result(res["kind"], dict(res.get("params") or {}), {k: v for k, v in res["payload"].items() if k != "result_ref"})   # 대화가 계산한 결과도 서버가 기록한 참조로

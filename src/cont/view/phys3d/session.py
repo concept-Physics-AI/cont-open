@@ -344,6 +344,19 @@ def _prepare_fem(state: dict[str, Any]) -> None:
         state["analytic"] = body
 
 
+def read_state(sid: str) -> dict[str, Any] | None:
+    """저장된 세션의 입력 상태만 가볍게 읽는다(검증·복원 확인 없음). 없거나 읽을 수 없으면 None. 서버 재시작 뒤 요청 기준 계산용."""
+    if not _ID.match(sid or ""):
+        return None
+    p = _path(sid)
+    try:
+        body = json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    st = body.get("state") if body.get("schema") == SCHEMA else None
+    return st if isinstance(st, dict) else None
+
+
 def load(sid: str) -> dict[str, Any]:
     p = _path(sid)
     if not p.exists():
