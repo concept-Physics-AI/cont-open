@@ -241,6 +241,7 @@ def test_restore_shows_last_confirmed_scope_or_no_record(base):
         r = b.new_page(viewport={"width": 1440, "height": 960})
         r.goto(base + f"/?session={sid}")
         r.wait_for_function("window.__phys && window.__phys.S.sel===21 && document.getElementById('pdlg')&&!document.getElementById('pdlg').hidden", timeout=30000)
+        r.wait_for_function("!document.getElementById('pds').innerText.includes('답변 후 표시')", timeout=15000)   # 복원 완료(적용 범위 문구 갱신) 뒤에 읽는다: 선택·창 표시가 먼저 끝나는 경합 방지
         assert "답변 후 표시" not in r.inner_text("#pds") and "마지막으로 확정된 실행" in r.inner_text("#pds") and "구멍 1" in r.inner_text("#pds")
         _shot(r, "restore_scope_last")
         # 변경 기록이 없는 저장본(옛 저장본 등)은 추정하지 않고 '기록 없음'
@@ -256,6 +257,7 @@ def test_restore_shows_last_confirmed_scope_or_no_record(base):
             pytest.fail(f"새 저장본을 만들지 못했다: {e.code} {e.read()[:200]}")
         c.goto(base + f"/?session={nid}")
         c.wait_for_function("window.__phys && window.__phys.S.sel===21 && document.getElementById('pdlg')&&!document.getElementById('pdlg').hidden", timeout=30000)
+        c.wait_for_function("!document.getElementById('pds').innerText.includes('답변 후 표시')", timeout=15000)
         assert "기록 없음" in c.inner_text("#pds") and "구멍 1" in c.inner_text("#pdn")
         _shot(c, "restore_scope_none")
         b.close()
