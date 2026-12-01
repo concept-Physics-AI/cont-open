@@ -3205,6 +3205,28 @@ final_defects_handoff:   # 담당 M(최종 인수 전 남은 결함 묶음) 인�
     - "화면 시험은 테스트 모드 소프트웨어 렌더러이며 실제 GPU·실제 AI·노트북 서버·사용자 화면 확인은 없다"
   evidence: "수정 전(44d46e0)에 같은 시험 파일을 돌려 16개 실패·1개 통과(전제 시험)를 확인. 수정 후 통과 수는 최종 보고의 검증 SHA에만 연결"
 
+scope_block_handoff:   # 담당 M2(범위 차단 뒤 구멍 목록 소실·다른 구멍 값 누출) 인계. 병합·노트북 실행·사용자 화면 승인은 하지 않았다
+  owner: M2
+  branch: fix/scope-block-holes
+  base: 501762c (origin/review/integ-part-dialog-4). 노트북 최종 인수(담당 P)가 실제 모델 gpt-oss:20b로 확인한 코드 결함 2건
+  code_sha: 이 블록을 담은 커밋의 부모(원장만 바뀐 커밋이 뒤따르면 그 직전 코드 커밋). 시험 통과 수는 최종 보고의 검증 SHA에만 연결한다
+  changed_files:
+    - src/cont/view/phys3d/app_js.py (applyChat: 응답에 없는 holes·prev_holes·features·prev_features 필드는 화면 상태를 그대로 둔다)
+    - src/cont/view/phys3d/chat.py (handle이 형상 필드가 없는 응답에 요청이 보낸 현재 형상을 되돌려 싣는다; _ground_actions가 다른 구멍 번호를 선택으로 바꿀 때 그 구멍용 값을 버린다)
+    - tests/test_phys3d_scope_block_holes.py (신규 12개: 서버 함수 10, HTTP 1, 화면 1)
+  problems_and_fixes:
+    - problem: "범위 차단(scope_mismatch) 응답 뒤 화면의 구멍 목록과 저장 세션의 구멍이 []로 비었다"
+      cause: "차단·되묻기·오류 응답(ok=true/false, changes=[])에는 holes 키가 없는데 applyChat가 j.holes||[] 로 읽어 CH.holes를 덮었다(prev_holes·features·prev_features도 같은 패턴). 이후 saveSession이 빈 목록을 저장"
+      fix: "화면: 응답에 필드가 있을 때만 갱신(undefined는 유지, null은 빈 목록). 서버: 변경 없는 응답에는 요청이 보낸 현재 holes·features·prev_*를 그대로 싣는다"
+      other_paths: "409(stale_request·base_*·target_*)는 ok=false로 applyChat에 들어가지 않고(send가 chatConflict로 분기) holes 필드도 없다. 질문(need)·조회·유지만 있는 문장·AI 실패·읽지 못한 출력은 같은 applyChat 경로라 같은 수정으로 덮였다"
+    - problem: "선택 구멍 1이 있는데 모델이 index 2·x25·y15를 내면 번호만 1로 바뀌고 x·y는 구멍 2용으로 남아 겹침 검사에 걸림"
+      fix: "번호가 바뀐 경우 d·x·y는 사용자 문장에 그 숫자가 있을 때만 남기고 나머지는 버린다. 남는 값이 없으면 수정하지 않고 무엇을 바꿀지 되묻는다. 번호가 같으면 그대로. target_geo(번호 재정렬 보호)는 서버 기준 검사 쪽이라 영향 없음"
+  limits:
+    - "'문장에 그 숫자가 있음'은 숫자 값 일치로 판단하는 단순 규칙이다. 문장에 같은 숫자가 다른 뜻으로 있으면 남을 수 있다"
+    - "서버 시험의 모델은 고정 응답(테스트용 응답)이다. 실제 모델(gpt-oss:20b) 재확인은 노트북 인수에서 해야 한다"
+    - "화면 시험은 테스트 모드 소프트웨어 렌더러이며 실제 GPU·실제 AI·노트북 서버·사용자 화면 확인은 없다"
+  evidence: "수정 전(501762c의 src)에서 새 시험 12개 중 7개 실패(차단 응답에 holes 없음 KeyError, 화면 holes [] 재현)를 확인. 수정 후 통과 수는 최종 보고의 검증 SHA에만 연결"
+
 image_understanding_confirmed_design:
   status: 확정(대표 지시 2026-12-01). 설계 확정이며 구현 전. U1 소단위 명세에 반영
   result_states:

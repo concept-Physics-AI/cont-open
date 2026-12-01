@@ -466,7 +466,17 @@ def _ground_actions(acts: list[dict[str, Any]], text: str, state: Mapping[str, A
     for a in acts:
         if a.get("op") == "edit_hole":
             if sel.get("type") == "hole" and sel.get("index"):
+                moved = a.get("index") not in (None, "") and int(a["index"]) != int(sel["index"])
                 a = {**a, "index": int(sel["index"]), "grounded": f"선택한 구멍 {int(sel['index'])}"}
+                if moved:           # 모델이 다른 구멍 번호를 냈으면 그 구멍용 값(지름·위치)이 선택 구멍으로 새지 않게, 사용자가 문장에서 말한 값만 남긴다
+                    said = [float(x) for x in re.findall(_NUM, text)]
+                    dropped = [k for k in ("d", "x", "y") if a.get(k) is not None and not any(abs(float(a[k]) - v) < 1e-9 for v in said)]
+                    if dropped:
+                        a = {k: v for k, v in a.items() if k not in dropped}
+                        a["grounded"] += f"(모델이 낸 {'·'.join(dropped)} 값은 문장에 없어 버림)"
+                    if not any(a.get(k) is not None for k in ("d", "x", "y")):
+                        out.append({"op": "need", "what": "hole_field", "pending": {"op": "edit_hole", "index": int(sel["index"])}, "text": f"구멍 {int(sel['index'])}의 무엇을 바꿀까요? 지름(mm) 또는 위치(x, y)를 말씀해 주세요."})
+                        continue
             elif deictic and len(holes) > 1:
                 out.append({"op": "need", "what": "hole_index", "pending": {"op": "edit_hole", "index": None}, "text": f"구멍이 {len(holes)}개입니다. 화면에서 바꿀 구멍의 벽을 눌러 선택한 뒤 다시 말씀해 주세요."})
                 continue
@@ -880,7 +890,23 @@ def _rules_scoped(an: Mapping[str, Any], text: str, state: Mapping[str, Any]) ->
     return rules_parse(an["text"], state)
 
 
+_STATE_ECHO = (("holes", "holes"), ("features", "features"), ("prev_holes", "prev_holes"), ("prev_features", "prev_features"))
+
+
 def handle(text: str, state: Mapping[str, Any], provider: Any = None) -> dict[str, Any]:
+    """_handle를 부르고, 형상 필드를 싣지 않은 응답(차단·거절·질문·오류)에는 요청이 보낸 현재 형상·구멍 목록을 그대로 되돌려 싣는다.
+    화면은 응답에 없는 필드를 빈 목록으로 읽지 않지만, 서버도 이런 응답이 현재 상태와 일치함을 명시한다."""
+    res = _handle(text, state, provider)
+    if isinstance(res, dict) and not res.get("changes"):
+        for k, sk in _STATE_ECHO:
+            if k not in res and state.get(sk) is not None:
+                res[k] = state.get(sk)
+        if "holes" not in res and state.get("hole"):
+            res["holes"] = [state["hole"]]
+    return res
+
+
+def _handle(text: str, state: Mapping[str, Any], provider: Any = None) -> dict[str, Any]:
     """대화 한 번을 처리한다. state: {kind, params, sources, selection, pending}. 상태 저장은 클라이언트가 한다(서버는 무상태)."""
     kind = state.get("kind", "beam")
     an = analyze_scope(text, state)
