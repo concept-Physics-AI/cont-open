@@ -13,7 +13,7 @@ from typing import Any
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
-from cont.view.phys3d import cadjob, chat, data, runlog, step_store
+from cont.view.phys3d import cadjob, chat, data, run_info, runlog, step_store
 from cont.view.phys3d.jobs import JobStore
 from cont.view.phys3d.page import page
 
@@ -80,6 +80,20 @@ def arm_signals() -> None:
             signal.signal(signal.SIGPIPE, signal.SIG_IGN)
     except (ValueError, OSError):
         pass
+
+
+def _note_runs(provider, text: str, st0: dict, res: dict, req: dict | None, rejected: dict | None) -> list[dict]:
+    """한 대화 요청의 실행 레코드를 만들어 서버에 보관하고 돌려준다(기록 실패가 대화 응답을 막지 않는다)."""
+    try:
+        ver_in = chat.geom_version(st0)
+        ver_out = chat.geom_version({"kind": res.get("kind"), "params": res.get("params"), "holes": res.get("holes"), "features": res.get("features")}) if res.get("ok") and not rejected else None
+        runs = run_info.build_for_request(text=text[:500], state=st0, res=res, req=req, provider=provider, ver_in=ver_in, ver_out=ver_out, rejected=rejected)
+        run_info.put_pending(runs)
+        return runs
+    except Exception as e:                                                        # 기록 실패는 대화를 막지 않되 응답에 드러낸다(조용히 없는 척하지 않는다)
+        if isinstance(res, dict):
+            res["run_info_error"] = f"{type(e).__name__}: {str(e)[:160]}"
+        return []
 
 
 def make_server(port: int = 8801, build: str = "", provider=None) -> ThreadingHTTPServer:
@@ -243,11 +257,15 @@ def make_server(port: int = 8801, build: str = "", provider=None) -> ThreadingHT
                     res = chat.handle(text[:500], st0, provider)
                     bad = chat.check_base(req, st0, res)                            # 변경 요청만: 기준·대상·선택 검사(질문·조회는 건너뜀)
                     if bad:
-                        return self._json(409, {"ok": False, **bad, "changes": []})   # 거절: 형상·조건·결과는 그대로(계산 결과도 기록하지 않는다)
+                        runs = _note_runs(provider, text, st0, res, req, bad)                  # 거절된 요청도 실행정보로 남긴다(성공 결과와 구분)
+                        return self._json(409, {"ok": False, **bad, "changes": [], "runs": runs})   # 거절: 형상·조건·결과는 그대로(계산 결과도 기록하지 않는다)
                     chat.commit_request(req, st0, res)
                     if isinstance(res, dict) and isinstance(res.get("payload"), dict) and res.get("kind") in ("beam", "heat"):
                         from cont.view.phys3d import session
                         res["payload"]["result_ref"] = session.record_result(res["kind"], dict(res.get("params") or {}), {k: v for k, v in res["payload"].items() if k != "result_ref"})   # 대화가 계산한 결과도 서버가 기록한 참조로
+                    if isinstance(res, dict):
+                        res["runs"] = _note_runs(provider, text, st0, res, req, None)         # 실행정보(해석 → CAD 수정 → 계산 → 내보내기): 서버가 만들고 세션 저장 때 서버 레코드로 채운다
+                        res["run_summary"] = run_info.summary_line(res["runs"])
                     return self._json(200, res)
             except (ValueError, KeyError) as e:
                 return self._json(400, {"error": f"요청을 읽지 못했습니다: {e}"})

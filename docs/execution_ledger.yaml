@@ -2511,3 +2511,89 @@ audit_followup_implement_now:   # 지금 구현할 소단위 최종안. 구현 �
     tests: "새 이름 묶음에서 Git bundle·코드 스냅샷으로 별도 경로 복원 후 화면 이어하기"
     conflicts: "낮음(신규 도구). 새 후보 SHA 확정 후 실행. 기존 보존본 유지"
 audit_followup_deferred: [D 오디오 트랙(보류), C의 viewportQuality·재질(PC04 대조 후)]
+run_info_handoff:   # 담당 H(모형 실행정보 구조화 · 지시 §3) 인계. 병합·노트북 실행·사용자 화면 승인은 하지 않았다
+  base_sha: 4036b83
+  branch: fix/run-info
+  changed_files:
+    - src/cont/view/phys3d/run_info.py (신규: 레코드 계약 cont.run/1, 생성·보관·세션 병합·복원 읽기)
+    - src/cont/view/phys3d/server.py (_note_runs 함수 추가, /api/chat 응답과 409 응답에 runs·run_summary 추가)
+    - src/cont/view/phys3d/session.py (save()에서 run_info.merge_for_save 한 줄, _stored_runs 함수, load()에서 restore_check.run_info 한 줄, import 한 줄)
+    - src/cont/view/phys3d/app_js.py (noteRuns 함수, 저장 상태에 run_ids, 복원 때 CH.runIds, 대화 응답 뒤 한 줄 요약 표시)
+    - tests/test_phys3d_run_info.py (신규 14개, 고정 응답·규칙 해석 테스트 모드)
+  common_contract: "한 요청 = 해석 레코드(root) + 후속 레코드(compute/cad_edit, compute/physics_solve, export/step; parent_run_id=root). 레코드는 서버가 만들어 runs/ex/에 보관하고, 화면은 run_ids만 보낸다. 세션 저장 때 서버 레코드를 state.runs에 넣고(이미 저장된 것은 불변, 화면이 보낸 runs 내용은 무시, 서버가 모르는 id는 run_info_missing으로 센다) 복원은 세션 파일의 runs만 읽는다. 필드: run_id·parent_run_id·kind·subkind·status(success|rejected|failed)·reason·request·provider{name,model_id,version,version_state}·deployment{provider_digest(제공자 보고)·weights_sha256(가중치 파일)를 각각 값·상태·사유}·scene{geom_version_in/out}·scope·outputs{result_ids,result_run_ids,step_artifact_ids}·solver."
+  registry_contract_state: "정의만 반영(구현 아님): deployment.registry.state = not_registered(기존 로컬 실행·출처 해시 미확인·실행 허용) | verified | verification_failed(해시 필수 배포본의 검증 실패·실행하지 않음·미확인으로 낮추거나 다른 모델·테스트 모드로 전환하지 않음). 등록부(모형ID@버전·sha256·가중치 위치 환경 변수 이름) 구현·시험은 별도 작업이다."
+  preservation_impact: "실행정보는 세션 파일 state.runs 안에 들어 있어 기존 preserve_manifest 목록·해시에 그대로 포함된다(도구 변경 없음). 서버 쪽 runs/ex/ 보관 폴더는 세션 저장 전 임시 보관이며 보존 대상이 아니다."
+  tests:
+    - "sha: ca8726d, env: 샌드박스·테스트 모드(실제 AI·GPU 아님), cmd: pytest tests/test_phys3d_run_info.py, result: 14 통과(수정 전 코드에서는 run_info 모듈이 없어 수집 오류로 실패)"
+    - "sha: ca8726d, cmd: pytest 계약·대화·모델범위·보존·복원·중단·STEP 7파일, result: 72 통과"
+    - "sha: ca8726d, cmd: pytest -k phys3d tests, result: 408 통과·0 실패·종료 코드 0(765초). 첫 실행은 종료 코드 141로 중단(기존 -13/141 이력과 같은 종류, 원인 미확인)되어 재실행의 결과만 인정"
+  limits:
+    - "실제 모델(gpt-oss:20b) 실행에서의 레코드 생성은 이 SHA에서 확인하지 않았다(고정 응답·규칙 해석 테스트 모드만). 현재 공급자 어댑터는 digest·버전을 반환하지 않아 실제 실행도 '미확인(null+사유)'으로 기록된다. 제공자 digest를 읽는 일은 등록부·어댑터 작업이다"
+    - "배포 등록부(해시 필수 배포본의 검증 실패 처리)는 구현하지 않았다. 레코드 상태값 정의만 있다"
+    - "물리 계산(보·열)의 '계산' 레코드는 대화 요청 안에서 만든 결과에만 붙는다. 화면의 재계산 버튼(/api/beam·/api/heat 직접 호출)과 FEM 직접 실행은 이번에 레코드를 만들지 않았다(미연결)"
+    - "STEP 내보내기 레코드는 대화의 export_step 요청에서만 만든다. 화면의 STEP 받기 링크 클릭은 레코드를 만들지 않는다"
+    - "실행정보는 대화창에 한 줄 요약으로만 보인다(전용 패널 없음). 사용자 화면 확인 없음"
+    - "기록 실패는 응답의 run_info_error로 드러내지만, 저장 전에 서버가 재시작되면 아직 저장되지 않은 서버 쪽 레코드는 runs/ex/ 파일이 남아 있는 범위에서만 세션에 합쳐진다"
+  integration_conflicts:
+    - "session.py: save()의 refs 계산 바로 앞 한 줄(run_info.merge_for_save)과 load()의 restore_check 설정 한 줄(run_info) — 담당 I(결과 유효성)가 같은 두 함수에 키를 추가하면 인접 줄 충돌 가능. 서로 다른 키(run_info vs 유효성 키)·다른 줄"
+    - "server.py: /api/chat 처리부의 409 반환 줄과 200 반환 직전(runs 추가). chat.py는 수정하지 않았으므로 담당 J(changes 생성)와는 충돌하지 않는다"
+    - "app_js.py: send()의 r.json() 직후 한 줄, 응답 처리 끝(pdSay 뒤), saveNow의 st 객체 한 항목(run_ids), rsOwn의 CH.fem 직전 한 줄 — 담당 B(pd*)·J(changes 표시)와 인접 가능"
+  evidence: "/tmp/impact_runinfo2.txt (샌드박스 임시 경로, 저장소에 올리지 않음)"
+
+
+result_validity_handoff:   # 담당 I(결과 유효성 §4) 인계. 병합·노트북 실행·사용자 화면 승인은 하지 않았다
+  task_id: result-validity
+  branch: fix/result-validity
+  base_sha: 4036b83
+  code_sha: 164188a   # 이 인계 기록 커밋은 그 바로 뒤
+  changed_files:
+    - "src/cont/view/phys3d/session.py: _load_results_core의 이전 조건 판정을 current_prior뿐 아니라 current에도 적용(저장 뒤 입력이 달라진 세션이 ok로 복원되던 결함), 파일 끝에 결과 유효성 판정 블록 신규(_judge_inputs·_result_validity·_fem_validity·result_validity), load()에 restore_check.validity 한 줄"
+    - "tests/test_phys3d_result_validity.py: 신규 14건"
+  common_contract: "restore_check.validity = {recompute_on_restore:false, result:{kind,state(valid|stale|unknown|none),relation(current|prev_conditions|unknown|none),depends_on,display_only,not_used,scope_note,solver_inputs_changed,display_inputs_changed,unknown_keys,affects_result,recompute_needed,messages}, fem:[{state(valid|older_run|stale_conditions|stale_geometry|unknown|unavailable),relation,depends_on,recompute_needed,messages}]}. relation 어휘는 기존 fem_store.REL_LABEL 재사용, 새 저장 필드·새 결과 ID 없음(저장값에서 판정). 복원은 판정만 하고 계산·모델 호출·CAD 재생성을 하지 않는다"
+  runs:
+    - "sha: 164188a, env: 샌드박스 소프트웨어 렌더러·테스트 모드(실제 AI·GPU 아님), cmd: pytest tests/test_phys3d_result_validity.py, result: 14 통과(수정 전 코드 4036b83에서는 14건 모두 실패: validity 없음, 낡은 current가 state=ok로 복원)"
+    - "sha: 164188a, cmd: pytest -k phys3d tests, result: 408 통과 0 실패(873초, 종료 코드 0). 전체 tests/는 이 SHA에서 돌리지 않았다(통합 단계)"
+  resolved: "확인된 결함: 입력(lx 200→120)이 바뀐 세션이 current 참조를 가진 채 저장돼 있으면 복원 state가 ok(현재 조건의 결과)로 나왔다. 수정 후 ok_prior_conditions·validity.stale. 열·보는 구멍을 입력으로 쓰지 않아(heat_payload·beam_payload 입력 목록, geometry.cad=False) 구멍 수정 뒤 current가 그대로인 것은 정상이며, 대신 '구멍·형상 연산은 이 계산에 반영되지 않음'을 validity.scope_note로 남긴다. FEM은 cad_version·조건 해시 대조(fem_store.classify)로 이전 형상/이전 조건을 이미 구분했고 그 판정을 validity.fem에 같은 어휘로 노출한다"
+  limits:
+    - "열 두께는 계산에 쓰이지 않는 표시용 입력으로 판정(근거: 온도장이 두께와 무관함을 시험으로 확인)하지만, 기존 규칙상 두께만 달라도 state는 ok_prior_conditions로 남는다(보수적). validity에서만 recompute_needed=false로 구분한다"
+    - "화면 표시(복원 안내에 validity.messages 연결)는 하지 않았다. 담당 J의 누락 결과 안내 화면과 통합 때 연결. 결과 카드·FEM 카드의 '이전 형상' 표시는 기존 relation_label 그대로"
+    - "서버 재시작 시험은 같은 프로세스에서 새 서버 객체를 띄워 같은 판정을 확인한 것이며, 판정은 저장 파일·산출물만으로 결정된다. 별도 프로세스 재시작·노트북 서버·실제 모델·GPU 화면 확인 없음. 실제 모델 FEM 명령은 연결되어 있지 않다"
+    - "한쪽에만 있는 입력 키는 '확인 필요(unknown)'로 두며 이 상태는 기존 state(ok)를 바꾸지 않고 validity에서만 구분한다"
+  integration_conflicts:
+    - "session.py: 파일 끝에 블록을 추가했고 load()에 validity 한 줄을 넣었다. 담당 H가 runs 필드를 load()·_load_results_core 근처에 추가하면 load() 안 인접 줄이 충돌할 수 있다(양쪽 보존)"
+    - "session.py _load_results_core 295행 부근(current_prior→current 포함)은 이 작업만 변경"
+    - "app_js.py는 변경하지 않았다. 담당 J의 복원 안내(rsNotice) 변경과 충돌 없음, 표시 연결은 통합 때"
+  evidence: "/tmp/ev-validity/ (prefix_4036b83.txt 수정 전, impact.txt 영향 시험)"
+
+restore_ui_handoff:   # 담당 J(복원 누락 안내·409 동기화·변경 내역/범위) 인계. 병합·노트북 실행·사용자 화면 승인은 하지 않았다
+  base_sha: 4036b83
+  branch: fix/restore-ui
+  code_sha: e176f58
+  changed_files:
+    - src/cont/view/phys3d/chat.py (edit_hole·hole 명령이 서버가 확정한 전후 값으로 changes 생성, 모든 변경 항목에 target_id·scope, 구멍 형상 변경은 payload를 만들지 않음, change_record에 applies_to·target_ids)
+    - src/cont/view/phys3d/session.py (_unavailable·notice 추가: 역할별 구조화 unavailable, restore_check.notice)
+    - src/cont/view/phys3d/app_js.py (chatConflict: 409 뒤 서버 최신 상태 동기화·입력 보존·재조회 실패 표시, 복원 정보 줄의 사용할 수 없는 결과, 복원 직후 부위 상자의 마지막 확정 실행 범위)
+    - tests/test_phys3d_restore_ui.py (신규 11개)
+  common_contract:
+    - "응답 changes 항목: target_id, param, label, old, new, unit, scope(part|whole|conditions), geometry(구멍 형상 변경이면 true). 구멍 수정은 payload를 만들지 않는다(계산 결과 갱신으로 위장 금지)"
+    - "복원 응답 restore_check.results.unavailable[{role,name,status,reason,still_possible}] 와 restore_check.notice(요약, 정상이면 빈 문자열). 기존 results.messages 첫 문장은 그대로"
+    - "409(낡은 기준·대상 없음) 뒤 화면은 GET /api/session으로 최신 상태를 다시 읽고 restoreSession으로 맞추되 거절된 명령을 다시 보내지 않는다"
+  tests:
+    - "sha: e176f58, env: 샌드박스 소프트웨어 렌더러·테스트 모드(실제 AI·GPU 아님), cmd: pytest -k phys3d tests (-v -X faulthandler), result: 405 통과 0 실패(701초, 종료 코드 0)"
+    - "sha: e176f58, cmd: pytest tests/test_phys3d_restore_ui.py, result: 11 통과. 수정 전 코드(4036b83)에서 9개 실패·2개 통과(2개는 회귀 방지용)"
+    - "같은 -k phys3d 묶음의 앞선 두 실행은 pytest가 53%·71% 지점에서 종료 코드 141(신호 종료)로 끝나 결과가 없다. 원인 미확인이며 기존 -13/141 이력과 같은 종류로 분류하고, 완주한 세 번째 실행만 인정한다"
+  resolved:
+    - "구멍 수정 응답의 changes가 비던 것(edit_hole·hole가 changes에 항목을 넣지 않았음)"
+    - "ok_compare_missing 등에서 restore_check 쪽 안내가 비던 것: 현재 결과 누락과 이전·비교 결과 누락을 역할별로 구분하고 계속 가능한 작업을 알림"
+    - "낡은 창의 409 뒤 화면이 옛 값에 머물던 것(서버 최신 값으로 동기화, 입력 보존, 자동 재전송 없음)"
+    - "복원 직후 부위 상자의 적용 범위가 답변 후 표시로만 나오던 것(마지막 확정 실행의 범위 또는 기록 없음)"
+  limits:
+    - "구멍 지름 수정 뒤 current 결과 참조·결과 유효성은 이번 범위가 아니다(결과 유효성 판정은 별도 담당)"
+    - "FEM 실행 경로의 changes·적용 범위는 확인하지 않았다"
+    - "화면 시험은 테스트 모드 소프트웨어 렌더러이며 실제 GPU·실제 AI·노트북 서버·사용자 화면 확인은 없다"
+    - "이 창에 저장 안 된 변경이 있을 때의 409는 기존 충돌 선택 화면(onConflict)을 쓰며 자동 동기화하지 않는다"
+  evidence: /tmp/ev-restore-ui/ (prefix_4036b83_result.txt 수정 전 결과, impact_*.txt, 화면 캡처). 저장소에는 올리지 않음
+  integration_conflicts:
+    - "chat.py: handle()의 edit_hole·hole 분기(changes 추가)와 changes 필터 직후·반환 dict의 payload 조건(param_changes). 담당 H가 실행 레코드 훅을 같은 함수에 넣으면 반환 dict 근처 확인"
+    - "session.py: _load_results 바로 위의 _unavailable 추가와 load()의 restore_check.notice 한 줄. 담당 I의 유효성 수정이 _load_results_core를 건드리면 함수 단위로 합칠 것"
+    - "app_js.py: send() 앞부분(PD.restored=false)과 409 분기, chatConflict, pdSync·pdLastScope, rsNotice의 ri_restore 줄"
