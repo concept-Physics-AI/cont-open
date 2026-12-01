@@ -1029,7 +1029,13 @@ part_contract_handoff:   # 담당 A(요청 계약 ①~③) 인계. 병합·노�
   changed_files: [src/cont/view/phys3d/chat.py, src/cont/view/phys3d/server.py, src/cont/view/phys3d/session.py, src/cont/view/phys3d/app_js.py, tests/test_phys3d_part_contract.py, tests/test_phys3d_part_dialog.py]
   tests: "tests/test_phys3d_*.py 351 통과·0 실패·0 skip(소프트웨어 렌더러 자동 측정, 실제 GPU·실제 모델 아님). 새 계약 시험 24개는 수정 전 코드에서 23개 실패 확인. 기존 서버 계약 시험 6개는 '기준 없으면 통과'를 전제로 해서 새 계약(init·서버 확인 기준)에 맞게 입력만 바꿨다(검사는 늘렸고 줄이지 않음)"
   evidence: "작업 환경 /tmp/ev-contract/(impact_result.txt, part_tests.txt). 저장소에는 결과 파일을 올리지 않았다"
-  fixed: [재접속·새 창에서 기준 없음 검사 생략, 대상≠선택 요청 실행, 클라이언트 구멍 개수로 대상 승인, 최신 토큰+옛 입력 승인, 거절된 요청의 순번 소비, '구멍은 그대로 두고 판 전체 길이' 오분류]
+  fixed:
+    - 재접속·새 창에서 기준 없음 검사 생략
+    - 대상≠선택 요청 실행
+    - 클라이언트 구멍 개수로 대상 승인
+    - 최신 토큰+옛 입력 승인
+    - 거절된 요청의 순번 소비
+    - "'구멍은 그대로 두고 판 전체 길이' 오분류"
   remaining_limits:
     - 실제 모델(LLM) 경로의 범위 해석은 미검증(절 분리는 규칙 해석 경로만, 모델 경로는 선택 해제와 유지 절 문구만 전달)
     - 서버 재시작 때 저장되지 않은 작업은 base_unknown으로 거절된다(저장 뒤 요청)
