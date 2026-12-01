@@ -13,7 +13,7 @@ from typing import Any
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
-from cont.view.phys3d import cadjob, chat, data, runlog
+from cont.view.phys3d import cadjob, chat, data, runlog, step_store
 from cont.view.phys3d.jobs import JobStore
 from cont.view.phys3d.page import page
 
@@ -90,9 +90,11 @@ def make_server(port: int = 8801, build: str = "", provider=None) -> ThreadingHT
     lock = threading.Semaphore(2)                                     # 동시 계산을 제한해 서버가 계산 폭주로 멈추지 않게 한다(화면은 서버 계산과 별개로 계속 그려진다)
 
     class H(BaseHTTPRequestHandler):
-        def _send(self, code: int, body: bytes, ctype: str) -> None:
+        def _send(self, code: int, body: bytes, ctype: str, headers: dict[str, str] | None = None) -> None:
             self.send_response(code)
             self.send_header("Content-Type", ctype)
+            for k, v in (headers or {}).items():
+                self.send_header(k, v)
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
@@ -144,10 +146,17 @@ def make_server(port: int = 8801, build: str = "", provider=None) -> ThreadingHT
                 except (ValueError, KeyError) as e:                   # CadError는 ValueError 하위
                     return self._json(400, {"error": str(e)})
             if u.path == "/api/cad/step":
+                q = parse_qs(u.query)
+                aid = (q.get("id") or [""])[0]
                 try:
-                    r = cadjob.run(_spec(parse_qs(u.query), step=True))
-                    import base64
-                    return self._send(200, base64.b64decode(r["step"]["b64"]), "application/step")
+                    if aid:                                           # 보관된 산출물을 그대로 다시 내준다(재생성하지 않는다)
+                        a = step_store.get(aid)
+                    else:                                             # 산출물 ID 없이 형상만 주면 새로 내보내 새 산출물로 보관한다(받는 파일의 해시가 응답 머리에 있다)
+                        a = step_store.get(step_store.put(cadjob.run(_spec(q, step=True))["step"])["artifact_id"])
+                    return self._send(200, a["raw"], "application/step", {"X-Step-Artifact-Id": a["artifact_id"], "X-Step-Sha256": a["sha256"],
+                                                                         "Content-Disposition": 'attachment; filename="part.step"'})
+                except step_store.StepArtifactError as e:
+                    return self._json(404, {"error": str(e)})
                 except (ValueError, KeyError) as e:
                     return self._json(400, {"error": str(e)})
             if u.path == "/api/cad/health":

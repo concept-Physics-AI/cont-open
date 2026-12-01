@@ -17,7 +17,7 @@ import threading
 import time
 from typing import Any, Mapping
 
-from cont.view.phys3d import cad, cadjob, data, look
+from cont.view.phys3d import cad, cadjob, data, look, step_store
 from cont.view.phys3d.data import ViewerDataError
 
 # 파라미터: (표시 이름, 표준 단위, {입력 단위: 표준 단위 환산})
@@ -1174,7 +1174,8 @@ def _step_check(kind: str, params: Mapping[str, Any], holes: list[dict[str, floa
     st = res["step"]
     r, sha = st["reopen"], st["sha256"]
     ok = r["matches_model"]
-    return {"ok": ok, "version": res["version"], "sha256": sha, "reopen": r, "url": f"/api/cad/step?v={res['version']}", "computed_on": res["computed_on"],
+    art = step_store.put(st)                                  # 방금 내보낸 파일을 그대로 보관하고, 표시 해시·내려받는 파일을 이 산출물 하나로 맞춘다
+    return {"ok": ok, "version": res["version"], "sha256": art["sha256"], "artifact_id": art["artifact_id"], "bytes": art["bytes"], "reopen": r, "url": f"/api/cad/step?id={art['artifact_id']}", "computed_on": res["computed_on"],
             "summary": ("STEP 대조 통과: " if ok else "⚠ STEP 대조 불일치: ") + f"솔리드 {r['solids']}개, 부피 {_fmt(r['volume_mm3'])} mm³, 외곽 {' × '.join(_fmt(c) for c in r['extent_mm'])} mm, 구멍 {len(r['holes_found'])}개 위치·지름 {'일치' if r['holes_ok'] else '불일치'} (sha256 {sha[:12]}, 계산 위치 {_where(res)})."}
 
 

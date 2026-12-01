@@ -189,7 +189,10 @@ def _assert_saved_step_matches_ui(pg, tmp_path, lx):
     link_text = pg.evaluate("document.querySelector('#msgs a[download]').textContent")
     ui = pg.evaluate("({holes:window.__phys.CH.holes, size:window.__phys.S.data.geometry.size_mm})")
     raw = urllib.request.urlopen(pg.url.split("?")[0].rstrip("/") + href, timeout=120).read()      # 사용자가 받는 실제 파일
-    # 참고: 받는 파일은 내려받을 때 다시 내보낸 것이라 STEP 머리의 시각이 달라 화면에 표시된 해시와 일치하지 않는다(확인된 사실, 제품 쪽 정리 대상). 그래서 해시가 아니라 파일 내용(치수)으로 대조한다.
+    m = re.search(r"sha256 ([0-9a-f]{12})\)", link_text)
+    assert m, ("링크에 해시가 없다", link_text)
+    import hashlib
+    assert hashlib.sha256(raw).hexdigest().startswith(m.group(1)), "화면에 표시된 해시와 받은 파일의 해시가 다르다"   # 보관된 산출물을 그대로 받는다
     r = _reread_step(raw, tmp_path)
     assert r["unit_mm"], "STEP 길이 단위가 mm가 아니다"
     assert r["n_vol"] == 1
