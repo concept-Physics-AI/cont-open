@@ -3551,3 +3551,12 @@ candidate_501762c_hold:   # 대표 지시(2026-12-01 22:53). 501762c는 실제 �
   not_verified: [화면에서의 FEM 필드 복원, 실제 모델 FEM, 실제 GPU, 배포 해시·가중치 해시, 최종 복원 실행에서 모델 호출 0 직접 확인(D4)]
   fix_branch: fix/scope-block-holes   # 결함 수정 담당. 적층 열 제품 연결 묶음과 별개
   next: 수정 SHA 고정 후 영향·전체 시험, 실제 모델 연속 편집, 두 창 충돌, STEP 재읽기, 새 이름 보존, Z/Y 해시 비교, 독립 복원을 그 SHA·그 실행에만 연결해 수행
+public_ui_connection:   # 담당 W1(공개 UI 기준 화면·API 기준 주소). 대표 지시 2026-12-02. 병합·노트북 실행·사용자 화면 승인은 하지 않았다
+  decision_date: '2026-12-02'
+  spec: ARCHITECTURE.md '공개 UI 기준 화면과 실행 서버 연결'
+  stages:
+    document: true
+    code: false          # phys3d 화면의 기준 주소·연결 필요·SHA 비교 최소판은 가지 feat/public-ui-api-base 에만 있고 정본 반영 전
+    screen: false
+    deploy: false
+  not_built: [공개 배포, CORS, 인증(초대 이메일 최초 인증+유효기간 유지), 사용자별 접근·계산 요청 제한, Studio·FAB 정적 화면의 기준 주소 연결, 공통 상태 공유 대조표]

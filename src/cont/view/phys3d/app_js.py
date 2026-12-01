@@ -3,6 +3,12 @@
 APP_JS = r"""
 (function(){
 window.__reqlog=[];window.__execId=null;{const f0=window.fetch.bind(window);window.fetch=function(u,o){o=Object.assign({},o||{});const h=Object.assign({},o.headers||{});if(window.__execId)h['X-Exec-Id']=window.__execId;o.headers=h;window.__reqlog.push({n:window.__reqlog.length+1,at:new Date().toISOString(),method:o.method||'GET',url:String(u).slice(0,160),exec:window.__execId||null});return f0(u,o)}}
+const CFG=(()=>{try{return JSON.parse(document.getElementById('cfg').textContent)||{}}catch(e){return{}}})();
+const API_BASE=String(CFG.api_base||'').replace(/\/+$/,'');
+const apiUrl=p=>API_BASE+p;{const e=document.getElementById('ri_base');if(e)e.textContent=API_BASE||'같은 출처(기본)'}   // API 기준 주소는 서버가 페이지 생성 때 주입한다(비어 있으면 같은 출처, 요청 문자열이 이전과 같다)
+function connLost(){if(!API_BASE)return;document.body.classList.add('noconn');window.__conn='lost';const b=document.getElementById('connreq');if(b){b.hidden=false}
+ document.querySelectorAll('#chatsend,#chatin,#cases button,#condBox input,#condBox select,#condBox button').forEach(e=>{e.disabled=true});
+ const r=document.getElementById('ready');if(r){r.hidden=false;r.textContent='서버에 연결할 수 없습니다(연결 필요)'}}
 const $=id=>document.getElementById(id),V=window.PhysVec,esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const S={kind:'beam',tab:'struct',data:null,prev:null,dataB:null,sel:-1,probe:null,frame:0,playing:false,speed:'fit',auto:true,scale:1,explode:0,clip:{on:false,axis:2,pos:0,flip:false},shadow:true,edges:true,t01:1,busy:0,B:{material:'aluminum'}};
 const P={beam:{load_n:1000,length:400,width:20,depth:30,load_at:200,e_mpa:200000},heat:{material:'steel',t_init:200,t_edge:20,duration:60,lx:100,ly:60,thickness:10,nx:31,steps:60}};
@@ -14,7 +20,7 @@ const SEQ={},ABT={};
 async function solve(kind,params,chan){chan=chan||'main';const my=(SEQ[chan]||0)+1;SEQ[chan]=my;if(ABT[chan])ABT[chan].abort();const ac=new AbortController();ABT[chan]=ac;
  const q=new URLSearchParams();for(const k in params)q.set(k,params[k]);const t0=performance.now();
  S.busy++;RUN.state='running';RUN.err=null;setStatus('계산 중… 이전 결과는 그대로 보입니다(화면은 계속 조작할 수 있습니다)','busy');if(chan==='main'&&S.data)$('evidfor').textContent='· 재계산 중 — 아래는 이전 조건의 결과';
- try{const r=await fetch('/api/'+kind+'?'+q.toString(),{signal:ac.signal});const j=await r.json();lastSolveMs=performance.now()-t0;
+ try{const r=await fetch(apiUrl('/api/'+kind+'?'+q.toString()),{signal:ac.signal});const j=await r.json();lastSolveMs=performance.now()-t0;
   if(my!==SEQ[chan]){const e=new Error('오래된 응답');e.stale=true;throw e}   // 늦게 온 응답은 현재 대상을 덮지 않는다
   if(!r.ok)throw new Error(j.error||'계산하지 못했습니다');if(j.kind!==kind){const e=new Error('다른 대상의 응답');e.stale=true;throw e}RUN.state='done';return j}
  catch(e){if(e.name==='AbortError'){e.stale=true;RUN.state='canceled'}else if(!e.stale){RUN.state='failed';RUN.err=e.message}throw e}
@@ -165,7 +171,7 @@ async function setKind(k,opt){const old=S.kind;if(old==='heat'&&k!=='heat'&&(CH.
 function setReadyState(scene,res,shown){if(!window.__phys)return;window.__phys.sceneReady=scene;window.__phys.resultState=res;window.__phys.ready=shown}
 function showNone(msg,fem){const e=$('ready');setReadyState(true,'none',false);e.hidden=false;e.innerHTML='<div>입력은 복원했지만 '+(S.kind==='heat'?'열 해석':'보')+' 저장 결과가 없습니다.'+(fem?'<br><small>FEM 결과 '+(+fem)+'건은 따로 보존되어 있습니다(FEM 목록에서 확인).</small>':'')+'<br><small>'+esc(msg||'')+'</small></div><button id="recalcnow" type="button">재계산</button>';$('recalcnow').onclick=recalcFromNone}
 async function recalcFromNone(){const k=S.kind,from=S.recomputedFrom,ex='recalc-'+Date.now().toString(36);window.__execId=ex;try{if(k==='heat'&&(CH.holes.length||CH.features.length))CH.stash={holes:CH.holes,prev:CH.prev,features:CH.features,prevF:CH.prevF,selRef:null,tab:'field',cmp:false};S.produced=from?'recomputed':'calculated';await setKind(k);if(S.data){S.recomputedFrom=from;saveSession()}}finally{if(window.__execId===ex)window.__execId=null}}
-function showReady(st,msg){const e=$('ready');setReadyState(st==='ok','ok'===st?'shown':st==='prep'?'prep':'error',st==='ok');if(st==='ok'){e.hidden=true;return}e.hidden=false;e.innerHTML=st==='prep'?'<div>장면을 준비하는 중입니다…</div>':'<div>장면을 만들지 못했습니다.<br><small>'+esc(msg||'')+'</small></div><button id="retry">다시 시도</button>';const b=$('retry');if(b)b.onclick=()=>setKind(S.kind)}
+function showReady(st,msg){const e=$('ready');setReadyState(st==='ok','ok'===st?'shown':st==='prep'?'prep':'error',st==='ok');if(st==='ok'){e.hidden=true;return}e.hidden=false;if(window.__conn==='lost'){e.textContent='서버에 연결할 수 없습니다(연결 필요)';return}e.innerHTML=st==='prep'?'<div>장면을 준비하는 중입니다…</div>':'<div>장면을 만들지 못했습니다.<br><small>'+esc(msg||'')+'</small></div><button id="retry">다시 시도</button>';const b=$('retry');if(b)b.onclick=()=>setKind(S.kind)}
 function fillAxis(){const a=S.kind==='beam'?['길이 방향 (x)','높이 방향 (y)','폭 방향 (z)']:['길이 방향 (x)','두께 방향 (y)','폭 방향 (z)'];$('axis').innerHTML=a.map((t,i)=>'<option value="'+i+'">'+t+'</option>').join('')}
 
 // ---------- 대화·선택·근거 ----------
@@ -187,7 +193,7 @@ const VB={same_input:'같은 입력 조건으로 계산됨',prior_conditions:'�
 function validityHtml(){const v=S.validity,r=v&&v.result,o=[];   // 서버가 판정한 유효성(restore_check.validity)과 사용할 수 없는 결과(unavailable)를 그대로 보여 준다. 화면이 판정하지 않는다
  if(r&&r.applicability){const a=r.applicability,ib=VB[r.input_basis];if(ib)o.push('<div class="vl"><b>입력</b> '+esc(ib)+' · <b>현재 CAD</b> '+esc(VA[a.state]||a.state)+'</div>');for(const m of r.messages||[])o.push('<div class="vl note">'+esc(m)+'</div>')}
  for(const f of (v&&v.fem)||[]){o.push('<div class="vl"><b>FEM '+esc(String(f.run_id||'').slice(0,8))+'</b> '+esc(VF[f.state]||f.state||'')+'</div>');for(const m of f.messages||[])o.push('<div class="vl note">'+esc(m)+'</div>')}
- for(const x of S.stepChk||[])o.push('<div class="vl"><b>STEP 산출물 '+esc(x.artifact_id)+'</b> · '+(x.status==='ok'?'<a href="/api/cad/step?id='+encodeURIComponent(x.artifact_id)+'" download="part.step">받기</a> (sha256 '+esc(String(x.sha256||'').slice(0,12))+', 보관된 파일과 일치)':'사용할 수 없음: '+esc(x.status==='missing'?'파일이 없습니다':'해시가 보관 당시와 다릅니다')+' (자동으로 다시 내보내지 않았습니다)')+'</div>');
+ for(const x of S.stepChk||[])o.push('<div class="vl"><b>STEP 산출물 '+esc(x.artifact_id)+'</b> · '+(x.status==='ok'?'<a href="'+esc(apiUrl('/api/cad/step?id='+encodeURIComponent(x.artifact_id)))+'" download="part.step">받기</a> (sha256 '+esc(String(x.sha256||'').slice(0,12))+', 보관된 파일과 일치)':'사용할 수 없음: '+esc(x.status==='missing'?'파일이 없습니다':'해시가 보관 당시와 다릅니다')+' (자동으로 다시 내보내지 않았습니다)')+'</div>');
  for(const u of S.unavail||[])o.push('<div class="vl"><b>사용할 수 없는 결과: '+esc(u.name||u.role)+'</b> · '+esc(u.reason||'')+(u.still_possible&&u.still_possible.length?' · 가능한 후속 작업: '+esc(u.still_possible.join(' · ')):'')+'</div>');
  return o.join('')}
 function paintResBar(){const e=$('resbar'),vh=validityHtml();if(!S.fromSaved&&!vh){e.hidden=true;e.innerHTML='';return}e.hidden=false;e.innerHTML=(S.fromSaved?'저장된 결과 · 계산 시각 '+esc(S.dataAt||'기록 없음')+(S.restoredNote?' · '+esc(S.restoredNote):'')+' <button type=\"button\" id=\"recalcbtn\">재계산</button>':'')+vh;const b=$('recalcbtn');if(b)b.onclick=()=>{recalc()}}
@@ -250,7 +256,7 @@ function selRefId(){return (S.partRef&&S.partRef[S.sel])||(S.sel>=20&&S.sel<100?
 function reselect(ref){const hm=/^hole\.(\d+)\.wall$/.exec(ref||'');const nid=hm?String(20+(+hm[1])):Object.keys(S.partRef||{}).find(k=>S.partRef[k]===ref);if(nid&&V1){S.sel=+nid;V1.selPart=+nid;V1.dirty=true;paintSel();return true}return false}
 async function send(text){text=(text||'').trim();if(!text)return;if($('chatsend').disabled){addMsg('e','앞선 요청을 처리하는 중입니다. 끝나면 다시 보내 주세요.');return}addMsg('u',text);$('chatin').value='';const k0=S.kind,my=++CH.seq;PD.restored=false;$('chatsend').disabled=true;if(PD.el)$('pdgo').disabled=true;await saveFlush();const tgt0=selRefId(),tgtName=tgt0?pdName():'',hm0=/^hole\.(\d+)\.wall$/.exec(tgt0||''),hg=hm0&&k0==='heat'?CH.holes[+hm0[1]-1]:null,req={session:CH.sid||PD.sid,client:PD.sid,seq:++CH.rseq,base_version:CH.gver||null,init:!CH.gver&&!CH.sid,target:tgt0,target_geo:hg?{d:hg.d,x:hg.x,y:hg.y}:null};
  const state={kind:k0,params:Object.assign({},P[k0]),sources:CH.src[k0]||{},selection:selRef(),pending:CH.pending,holes:S.kind==='heat'?CH.holes:[],features:S.kind==='heat'?CH.features:[],prev_holes:CH.prev,prev_features:CH.prevF,fem_saved:CH.fem.saved,fem_pending:CH.fem.pending,fem_results:CH.fem.results,recent:CH.log.slice(-9,-1).map(m=>({role:m.cls==='u'?'user':'assistant',text:String(m.text).slice(0,160)})),history:CH.hist};
- try{const r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,state,req})});const j=await r.json();noteRuns(j.runs);if(my!==CH.seq)return;
+ try{const r=await fetch(apiUrl('/api/chat'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,state,req})});const j=await r.json();noteRuns(j.runs);if(my!==CH.seq)return;
   if(!r.ok){if(r.status===409){await chatConflict(j,text,{id:tgt0,name:tgtName});return}addMsg('e',(tgtName?'['+tgtName+'] ':'')+(j.error||'요청을 처리하지 못했습니다'));pdSay(j.error||'요청을 처리하지 못했습니다',true,{id:tgt0,name:tgtName});return}if(j.geom_version)CH.gver=j.geom_version;const txt=j.reply,sc=pdScopeText(j);if(tgt0&&j.ok)j.reply='['+tgtName+(sc?' · '+sc:'')+'] '+txt;await applyChat(j);pdSay(txt,!j.ok,{id:tgt0,name:tgtName,scope:sc})}
  catch(e){addMsg('e','대화 서버에 연결하지 못했습니다: '+e.message)}finally{if(my===CH.seq){$('chatsend').disabled=false;if(PD.el)$('pdgo').disabled=false}}}
 /* 낡은 창의 변경 요청이 409로 거절됐을 때: 요청은 적용하지 않고(자동 재전송 없음) 입력한 문장을 그대로 두며, 서버의 최신 리비전·형상·수치·선택을 다시 읽어 화면을 맞춘다.
@@ -259,7 +265,7 @@ async function chatConflict(j,text,own){const why=j.error||'다른 창에서 먼
  $('chatin').value=text;if(PD.el&&PD.open)$('pdin').value=text;
  const note='[미적용] '+why+' 입력한 문장은 그대로 두었습니다. 자동으로 다시 보내지 않습니다.';
  if(SV.dirty||SV.busy||!CH.sid){pdSay('적용하지 않았습니다(충돌).',true,own);addMsg('e',tag+note);if(CH.sid)await onConflict(j);else{CH.stale=true;saveState('충돌 · 저장된 최신 상태가 없습니다','conflict')}return}
- const sync=async()=>{let ok=false;try{const r=await fetch('/api/session?id='+encodeURIComponent(CH.sid)),q=await r.json();ok=r.ok&&q&&q.state&&q.revision!=null}catch(e){}
+ const sync=async()=>{let ok=false;try{const r=await fetch(apiUrl('/api/session?id='+encodeURIComponent(CH.sid))),q=await r.json();ok=r.ok&&q&&q.state&&q.revision!=null}catch(e){}
   if(ok){await restoreSession(CH.sid);CH.stale=false;$('chatin').value=text;const rv=CH.rev;addMsg('e',tag+note+' 서버의 최신 상태(리비전 '+rv+')를 다시 불러와 화면을 맞췄습니다. 내용을 확인한 뒤 다시 보내 주세요.');pdSay('적용하지 않았습니다. 최신 상태로 맞췄습니다.',true,own);return true}
   CH.stale=true;saveState('충돌 · 최신 상태를 읽지 못했습니다','conflict');return false};
  if(!await sync()){pdSay('적용하지 않았습니다(충돌). 최신 상태를 읽지 못했습니다.',true,own);const d=addMsg('e',tag+note+' 최신 상태를 읽지 못해 이 화면이 최신이 아닐 수 있습니다.');const b=document.createElement('button');b.type='button';b.id='conf_retry';b.textContent='최신 상태 다시 읽기';b.onclick=async()=>{b.disabled=true;if(await sync())d.querySelectorAll('button').forEach(x=>x.remove());else b.disabled=false};d.appendChild(b)}}
@@ -275,7 +281,7 @@ function analyticNow(){const d=S.data;if(!d||!d.results)return null;const pm=d.p
 function anText(a){return Object.keys(a.values||{}).map(k=>k+' = '+fmt(a.values[k],6)+' '+((a.units||{})[k]||'')).join(', ')}
 async function saveNow(){const sid0=CH.sid,gen0=SV.gen,kind0=S.kind,rid=++SV.req;try{saveState('저장 중…','saving');const st={kind:S.kind,params:P,sources:CH.src,holes:CH.holes,features:CH.features,prev_holes:CH.prev,prev_features:CH.prevF,pending:CH.pending,history:CH.hist,messages:CH.log,run_ids:CH.runIds||[],step_refs:CH.steps||[],fem:CH.fem,analytic:S.kind==='heat'?analyticNow():null,
  view:{look:Object.assign({},VIEWSET),b_material:S.kind==='heat'?S.B.material:null,tab:S.tab,pdlg:!!PD.open,sel_ref:(S.partRef&&S.partRef[S.sel])||(S.sel>=20&&S.sel<100?'hole.'+(S.sel-20)+'.wall':null),cam:V1&&V1.cam,frame:S.frame,sel_stable:stableSel(),had_prev:!!S.prev,scale:S.kind==='beam'&&S.data?{auto:!!S.auto,value:S.scale,range_max:sharedMax()}:(S.kind==='heat'&&S.data&&S.data.results&&S.data.results.temperature?{range:(()=>{const r=legendRange();return{lo:r.lo,hi:r.hi}})(),policy:S.dataB&&S.tab==='compare'?'A·B 공통':'전체 시간 범위 고정'}:null)},result_refs:Object.assign({},S.resultRefs||{},refsNow())};
- const r=await fetch('/api/session',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:CH.sid,base_revision:CH.rev,state:st})});const j=await r.json().catch(()=>({}));
+ const r=await fetch(apiUrl('/api/session'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:CH.sid,base_revision:CH.rev,state:st})});const j=await r.json().catch(()=>({}));
  if(gen0!==SV.gen){if(r.ok&&sid0)SV.other[sid0]=j.revision;return}if(rid<SV.done)return;if(r.status===409){await onConflict(j);return}
  if(r.ok){SV.done=rid;if(S.kind!==kind0)SV.again=true;CH.sid=j.id;if(j.geom_version&&S.kind===kind0)CH.gver=j.geom_version;   /* 저장 중에 사용자가 보/열을 바꿨다: 응답(개정·세션 ID)은 그대로 반영하고, 지금 화면은 한 번 더 저장해 '저장됨'이 다른 화면의 것이 되지 않게 한다 */
   if(!(j.revision<CH.rev))CH.rev=j.revision;SV.fail=0;if(!SV.again)SV.dirty=false;history.replaceState(null,'','?session='+j.id);$('ri_sid').textContent=j.id;if(currentPending()){if(S.busy||RUN.state==='running'){SV.dirty=true;saveState('입력은 저장됨 · 결과 계산 중(완료되면 저장)','saving')}else{SV.dirty=false;saveState('저장됨 · 입력은 새 조건, 결과는 이전 조건의 것(재계산 전)','saved')}}else if(!SV.again&&!SV.dirty)saveState('저장됨','saved')}else{throw new Error(j.error||('서버 응답 '+r.status))}}
@@ -284,7 +290,7 @@ function diffText(lat){const lines=[],k=S.kind,a=(P[k]||{}),b=((lat.params||{})[
  if(JSON.stringify(CH.holes)!==JSON.stringify(lat.holes||[]))lines.push('구멍: 이 창 '+CH.holes.length+'개 / 최신 '+(lat.holes||[]).length+'개');if(JSON.stringify(CH.features)!==JSON.stringify(lat.features||[]))lines.push('형상 연산: 이 창 '+CH.features.length+'개 / 최신 '+(lat.features||[]).length+'개');
  const lm=(lat.messages||[]).length;if(lm!==CH.log.length)lines.push('대화: 이 창 '+CH.log.length+'줄 / 최신 '+lm+'줄');const lf=((lat.fem||{}).results||[]).length;if(lf!==CH.fem.results.length)lines.push('FEM 결과: 이 창 '+CH.fem.results.length+'건 / 최신 '+lf+'건');
  return lines.length?lines.join('\n'):'눈에 띄는 조건 차이는 없지만 저장된 시점이 다릅니다.'}
-async function onConflict(j){CH.stale=true;saveState('다른 창에서 변경됨 · 확인 필요','conflict');let lat=null;try{const r=await fetch('/api/session?id='+encodeURIComponent(CH.sid));const q=await r.json();if(r.ok)lat=q}catch(e){}
+async function onConflict(j){CH.stale=true;saveState('다른 창에서 변경됨 · 확인 필요','conflict');let lat=null;try{const r=await fetch(apiUrl('/api/session?id='+encodeURIComponent(CH.sid)));const q=await r.json();if(r.ok)lat=q}catch(e){}
  const d=addMsg('e',(j.error||'다른 창에서 변경했습니다.')+'\n이 창과 저장된 최신 내용의 차이:\n'+(lat?diffText(lat.state):'(최신 내용을 읽지 못했습니다)')+'\n자동으로 덮어쓰지 않았습니다. 아래에서 고르세요.');
  const mk=(id,t,fn)=>{const b=document.createElement('button');b.type='button';b.id=id;b.textContent=t;b.onclick=()=>{d.querySelectorAll('button').forEach(x=>x.disabled=true);fn()};d.appendChild(b)};
  mk('conf_load','최신 내용 불러오기(이 창의 저장 안 된 변경은 버림)',()=>restoreSession(CH.sid));
@@ -297,7 +303,7 @@ function rsFrames(n){return new Promise(res=>{let i=0,done=false;const fin=()=>{
 function camWatch(){const w={moved:false,cam:null},cv=V1&&V1.cv,snap=()=>setTimeout(()=>{if(V1)w.cam={az:V1.cam.az,el:V1.cam.el,dist:V1.cam.dist,fov:V1.cam.fov,t:V1.cam.t.slice()}},0),on=(e)=>{if(e.type==='pointermove'&&!e.buttons)return;w.moved=true;snap()},ev=['pointerdown','pointermove','pointerup','wheel','keydown'];if(cv)for(const t of ev)cv.addEventListener(t,on,{passive:true});return{moved:()=>w.moved,cam:()=>w.cam,stop(){if(cv)for(const t of ev)cv.removeEventListener(t,on)}}}   // 복원 중 사용자가 돌리거나 확대한 마지막 카메라를 기억한다
 function camValid(c){return !!c&&['az','el','dist','fov'].every(k=>Number.isFinite(c[k]))&&c.dist>0&&Array.isArray(c.t)&&c.t.length===3&&c.t.every(Number.isFinite)}
 async function rsOwn(R){   // ① 요청·세션 소유권: 응답이 아직 이 복원의 것일 때만 화면 상태(세션 ID·개정·대화·FEM 목록)를 가져온다
- const r=await fetch('/api/session?id='+encodeURIComponent(R.id));const j=await r.json();if(!r.ok)throw new Error(j.error);if(!rsLive(R))return false;
+ const r=await fetch(apiUrl('/api/session?id='+encodeURIComponent(R.id)));const j=await r.json();if(!r.ok)throw new Error(j.error);if(!rsLive(R))return false;
  const st=j.state;R.st=st;R.rc=st.restore_check||{};
  CH.sid=R.id;CH.rev=j.revision||0;CH.gver=j.geom_version||null;CH.stale=false;SV.dirty=false;CH.log=[];$('msgs').innerHTML='';for(const m of st.messages||[])addMsg(m.cls,m.text,m.small,false);
  CH.steps=(st.step_refs||[]).map(x=>({artifact_id:x.artifact_id,sha256:x.sha256||null}));CH.runIds=(st.runs||[]).map(x=>x.run_id).filter(Boolean);CH.fem=st.fem||{saved:null,pending:null,results:[]};CH.femCls=R.rc.fem||[];CH.femCard={};CH.femHide={};for(const c of CH.femCls)if(c.card)CH.femCard[c.run_id]=c.card;paintFem();
@@ -363,7 +369,7 @@ function paintFem(){const box=$('femres');if(!box)return;box.innerHTML='';const 
   if(c.can_recompute){const b=el('button','','다시 계산(저장 결과는 그대로 둠)');b.type='button';b.className='femre';b.onclick=()=>femRecompute(c.run_id,b);bar.appendChild(b)}else bar.appendChild(el('span','femnote','현재 형상이 달라 이 조건으로 다시 계산할 수 없습니다. 현재 형상에서 조건을 새로 정해 주세요.'));
   if(c.file_status!=='ok'){const b=el('button','','다시 계산하지 않고 닫기');b.type='button';b.className='femclose';b.onclick=()=>{CH.femHide[c.run_id]=true;paintFem()};bar.appendChild(b)}
   d.appendChild(bar);box.appendChild(d)}}
-async function femRecompute(run_id,btn){if(btn)btn.disabled=true;try{const r=await fetch('/api/fem/recompute',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({run_id,results:CH.fem.results,saved:CH.fem.saved,state:{kind:S.kind,params:P[S.kind],holes:CH.holes,features:CH.features}})});const j=await r.json();if(!r.ok)throw new Error(j.error||('서버 응답 '+r.status));
+async function femRecompute(run_id,btn){if(btn)btn.disabled=true;try{const r=await fetch(apiUrl('/api/fem/recompute'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({run_id,results:CH.fem.results,saved:CH.fem.saved,state:{kind:S.kind,params:P[S.kind],holes:CH.holes,features:CH.features}})});const j=await r.json();if(!r.ok)throw new Error(j.error||('서버 응답 '+r.status));
   CH.fem.results=j.results;CH.femCls=j.classified;for(const c of j.classified)if(c.card)CH.femCard[c.run_id]=c.card;paintFem();addMsg('a','저장된 조건 묶음으로 다시 계산했습니다. 새 결과는 「재계산 결과」로 따로 기록했고 이전 결과는 그대로 둡니다'+(j.pointer.calc_mode==='exploratory'?'(탐색 계산은 다시 계산해도 확정 결과가 되지 않습니다).':'.'));saveSession()}
  catch(e){addMsg('e','다시 계산하지 못했습니다: '+e.message+' (기존 결과는 바뀌지 않았습니다)');if(btn)btn.disabled=false}}
 /* 공유 상태 계약(읽기 전용 보기). 이름·의미·갱신 시점은 docs/physics_viewer.md '공유 상태 계약' 절. 화면은 이 값을 읽고, 각자 따로 복사해 두지 않는다. */
@@ -386,11 +392,11 @@ function whereTxt(w){if(!w)return '알 수 없음';const e=w.engine?(' · '+w.en
 function jobBar(st,txt,retry){const b=$('jobbar');if(!b)return;b.hidden=false;b.dataset.state=st;b.innerHTML='';const t=document.createElement('span');t.textContent=txt;b.appendChild(t);
  if(st==='running'){const c=document.createElement('button');c.textContent='취소';c.onclick=()=>cancelJob();b.appendChild(c)}
  if(retry){const c=document.createElement('button');c.textContent='다시 시도';c.onclick=()=>loadCad();b.appendChild(c)}}
-async function cancelJob(){JOB.seq++;const id=JOB.cur;if(id)try{await fetch('/api/cadjob/'+id+'/cancel',{method:'POST'})}catch(e){}jobBar('canceled','CAD 계산을 취소했습니다. 화면은 마지막 유효 형상 그대로입니다.',true)}
+async function cancelJob(){JOB.seq++;const id=JOB.cur;if(id)try{await fetch(apiUrl('/api/cadjob/'+id+'/cancel'),{method:'POST'})}catch(e){}jobBar('canceled','CAD 계산을 취소했습니다. 화면은 마지막 유효 형상 그대로입니다.',true)}
 function cadSpec(h,f){const q=P.heat;return{kind:'plate',dims:{lx:q.lx,ly:q.ly,thickness:q.thickness},holes:h,features:f||[],mesh:'standard',step:false}}
-async function cadJob(spec,seq){const r=await fetch('/api/cadjob',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({spec,seq})});const j0=await r.json();if(!r.ok)throw new Error(j0.error||r.status);JOB.cur=j0.id;
- for(;;){if(seq!==JOB.seq){fetch('/api/cadjob/'+j0.id+'/cancel',{method:'POST'}).catch(()=>{});return null}
-  await new Promise(z=>setTimeout(z,120));const rr=await fetch('/api/cadjob/'+j0.id);const s=await rr.json();if(!rr.ok)throw new Error(s.error||rr.status);
+async function cadJob(spec,seq){const r=await fetch(apiUrl('/api/cadjob'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({spec,seq})});const j0=await r.json();if(!r.ok)throw new Error(j0.error||r.status);JOB.cur=j0.id;
+ for(;;){if(seq!==JOB.seq){fetch(apiUrl('/api/cadjob/'+j0.id+'/cancel'),{method:'POST'}).catch(()=>{});return null}
+  await new Promise(z=>setTimeout(z,120));const rr=await fetch(apiUrl('/api/cadjob/'+j0.id));const s=await rr.json();if(!rr.ok)throw new Error(s.error||rr.status);
   if(seq!==JOB.seq)return null;
   if(s.status==='done')return s.result;if(s.status==='failed')throw new Error(s.error||'CAD 계산 실패');if(s.status==='canceled')return null;
   jobBar('running','CAD 계산 중: '+s.stage+' ('+Math.round(100*s.progress)+'%) · 작업 '+s.id)}}
@@ -447,7 +453,7 @@ function boot(){window.MATS=JSON.parse($('mats').textContent);{const m=$('msgs')
  $('bmat').onchange=()=>{S.B.material=$('bmat').value;loadB()};$('bmat').innerHTML=Object.entries(window.MATS).map(([k,v])=>'<option value="'+k+'"'+(k==='aluminum'?' selected':'')+'>'+v.label+'</option>').join('');
  $('shot').onclick=()=>{const a=document.createElement('a');a.href=V1.shot();a.download='physics_view.png';a.click()};
  addEventListener('resize',()=>{V1.dirty=true;V2&&(V2.dirty=true)});
- $('chatform').onsubmit=ev=>{ev.preventDefault();send($('chatin').value)};$('chatin').onkeydown=ev=>{if(ev.key==='Enter'&&!ev.shiftKey&&!ev.isComposing){ev.preventDefault();$('chatform').requestSubmit()}};setEngine('AI 연결 확인 중',null);fetch('/api/info').then(r=>r.json()).then(j=>{if(j.llm_provider)setEngine('실제 AI: '+j.llm_provider,true);else setEngine('테스트 모드 · AI 모델 미호출',false);$('ri_sha').textContent=String(j.sha||j.git_sha||j.code_sha||j.commit||'확인 불가').slice(0,12);$('ri_start').textContent=j.started_utc||j.started_at||j.started||''}).catch(()=>{setEngine('AI 연결 확인 불가');$('ri_sha').textContent='확인 불가'});
+ $('chatform').onsubmit=ev=>{ev.preventDefault();send($('chatin').value)};$('chatin').onkeydown=ev=>{if(ev.key==='Enter'&&!ev.shiftKey&&!ev.isComposing){ev.preventDefault();$('chatform').requestSubmit()}};setEngine('AI 연결 확인 중',null);fetch(apiUrl('/api/info')).then(r=>{if(API_BASE&&!r.ok)throw new Error('info '+r.status);return r.json()}).then(j=>{if(j.llm_provider)setEngine('실제 AI: '+j.llm_provider,true);else setEngine('테스트 모드 · AI 모델 미호출',false);$('ri_sha').textContent=String(j.sha||j.git_sha||j.code_sha||j.commit||'확인 불가').slice(0,12);$('ri_start').textContent=j.started_utc||j.started_at||j.started||'';window.__conn='ok';const ss=String(CFG.screen_sha||'확인 불가'),vs=String(j.code_sha||j.sha||j.git_sha||'확인 불가');$('ri_screen').textContent=ss.slice(0,12);$('ri_cmp').textContent=ss==='확인 불가'||vs==='확인 불가'?'':(ss===vs?'(서버와 같음)':'(서버와 다름)')}).catch(()=>{setEngine('AI 연결 확인 불가');$('ri_sha').textContent='확인 불가';$('ri_screen').textContent=String(CFG.screen_sha||'확인 불가').slice(0,12);connLost()});
  addMsg('a','말로 조건을 바꾸거나 질문하세요. 3D에서 대상을 클릭하면 그 대상에 대해 말할 수 있고, 숫자는 항상 계산 결과에서 가져옵니다.');
  const sid=new URLSearchParams(location.search).get('session');if(sid){addMsg('a','');$('msgs').innerHTML='';restoreSession(sid)}else setKind('beam')}
 addEventListener('DOMContentLoaded',boot);

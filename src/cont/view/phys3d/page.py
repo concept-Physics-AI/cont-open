@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 
 from cont.view.phys3d.app_js import APP_JS
 from cont.view.phys3d.data import MATERIALS
@@ -55,6 +56,7 @@ h2 #sessid{position:static;display:inline-block;margin:0 6px 0 4px;pointer-event
 @media(max-width:1000px){.main{grid-template-columns:1fr}.graphs{grid-template-columns:1fr}#vp.two{grid-template-columns:1fr}}
 #sessid:empty,#engmode:empty,.pill:empty{display:none}#newmsg{align-self:flex-end;font-size:12px;padding:2px 10px;border-color:var(--teal);color:var(--teal)}
 #pdlg{position:absolute;z-index:6;width:260px;max-width:calc(100% - 12px);background:#fff;border:1px solid var(--teal);border-radius:10px;box-shadow:0 6px 20px rgba(0,0,0,.22);padding:6px 8px;display:grid;gap:4px;font-size:12px}#pdlg[hidden]{display:none}#pdlg .pdh{display:flex;justify-content:space-between;align-items:center}#pdlg .pds{margin-left:6px;margin-right:auto;font-size:11px;color:var(--mut,#666)}#pdlg .pdr{min-height:0;color:var(--ink);max-height:3.2em;overflow:hidden}#pdlg .pdr.bad{color:#a33}#pdlg form{display:flex;gap:4px}#pdlg input{flex:1;min-width:0}#pdlg.pdb{position:fixed;left:6px;right:6px;bottom:6px;top:auto;width:auto;max-width:none}
+body.noconn #condBox,body.noconn #cases,body.noconn #chatform{opacity:.5;pointer-events:none}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
 """
 
@@ -63,6 +65,7 @@ HTML = """<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name=
 <header><h1>ConT Physics</h1>
 <span id="cases" role="group" aria-label="사례"><button data-kind="beam" aria-pressed="true">보 3D</button> <button data-kind="heat" aria-pressed="false">열전달 4D</button></span>
 <span class="sp"></span><span id="status" class="status" role="status" aria-live="polite"></span><button id="shot">화면 저장(PNG)</button></header>
+<div id="connreq" class="jobbar" data-state="failed" role="alert" hidden>서버에 연결할 수 없습니다(연결 필요). 계산·편집은 서버가 연결된 뒤에만 쓸 수 있습니다. <button type="button" onclick="location.reload()">다시 확인</button></div>
 <div class="main"><div class="col">
  <div class="bar"><span id="tabs" role="group" aria-label="표현"></span><span class="sp"></span><span role="group" aria-label="카메라"><label class="i camlab">시점 <select id="camSel" aria-label="시점 선택"><option value="iso">등각</option><option value="front">정면</option><option value="top">위</option><option value="side">측면</option><option value="end">끝면</option></select></label> <button id="fitbtn" type="button" title="대상 전체가 보이도록 맞춤">맞춤</button></span></div>
  <div id="vp"><div id="legend"><div id="lgbar"></div><div class="lgl"><span id="lghi"></span><span id="lgmid"></span><span id="lglo"></span></div></div><div class="cvw"><div id="ready" class="ready">장면을 준비하는 중입니다…</div><canvas id="cv" aria-label="3D 보기: 끌어서 회전, 휠로 확대, Shift 끌기로 이동, 클릭으로 선택"></canvas><div class="chip" id="chipA">A</div><div class="chip defchip" id="defchip" role="status"></div><div class="chip loadtag" id="loadtag" hidden></div>
@@ -97,9 +100,10 @@ HTML = """<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name=
   <label class="i"><input type="checkbox" id="clipon"> 단면 사용</label><label>단면 축 <select id="axis"></select></label><label>단면 위치 <input id="cpos" type="range" min="0" max="1" step="0.005" value="0.5"></label><label class="i"><input type="checkbox" id="cflip"> 반대쪽 제거</label><div class="note" id="clipinfo"></div>
   <label class="i"><input type="checkbox" id="shadow" checked> 그림자</label><label class="i"><input type="checkbox" id="edges" checked> 모서리선</label></details>
  <details class="card fold" id="runinfo"><summary>실행 정보 <span class="note">(코드 버전·AI 해석 방식·그래픽)</span></summary>
-  <div class="kv"><div>대상 <b id="ri_target"></b></div><div>저장 번호 <b id="ri_sid">아직 없음</b></div><div>복원 정보 <b id="ri_restore">없음</b></div><div>실행 SHA <b id="ri_sha">확인 중</b></div><div>시작 <b id="ri_start"></b></div><div>대화 해석 <b id="engine"></b></div><div>화면 구분 <b>검토 화면 · 독립 실행</b></div><div class="note">GL: <span id="glinfo"></span></div></div></details>
+  <div class="kv"><div>대상 <b id="ri_target"></b></div><div>저장 번호 <b id="ri_sid">아직 없음</b></div><div>복원 정보 <b id="ri_restore">없음</b></div><div>실행 SHA(서버) <b id="ri_sha">확인 중</b></div><div>화면 SHA <b id="ri_screen">확인 중</b> <span id="ri_cmp" class="note"></span></div><div>API 기준 주소 <b id="ri_base"></b></div><div>시작 <b id="ri_start"></b></div><div>대화 해석 <b id="engine"></b></div><div>화면 구분 <b>검토 화면 · 독립 실행</b></div><div class="note">GL: <span id="glinfo"></span></div></div></details>
 </div></aside></div>
 <div id="nogl" hidden>이 브라우저에서는 WebGL을 쓸 수 없어 3D를 그리지 못합니다.</div>
+<script type="application/json" id="cfg">__CFG__</script>
 <script type="application/json" id="mats">__MATS__</script>
 <script type="application/json" id="looks">__LOOKS__</script>
 <script>""" + RENDERER_JS + APP_JS + """
@@ -107,6 +111,16 @@ document.addEventListener('DOMContentLoaded',()=>{document.getElementById('fitbt
 </script></body></html>"""
 
 
-def page() -> str:
+def api_base() -> str:
+    """API 기준 주소(환경 변수 CONT_API_BASE). 비어 있으면 같은 출처로 요청한다. 키·비밀은 여기에 넣지 않는다."""
+    return os.environ.get("CONT_API_BASE", "").strip().rstrip("/")
+
+
+def page(api_base_value: str | None = None, screen_sha: str | None = None) -> str:
+    from cont.buildinfo import git_sha
     from cont.view.phys3d import look
-    return HTML.replace("__MATS__", json.dumps(MATERIALS, ensure_ascii=False)).replace("__LOOKS__", json.dumps(look.public(), ensure_ascii=False))
+    cfg = {"api_base": api_base() if api_base_value is None else api_base_value.strip().rstrip("/"),
+           "screen_sha": git_sha() if screen_sha is None else screen_sha}
+    cfg_json = json.dumps(cfg, ensure_ascii=True).replace("<", "\\u003c")
+    return (HTML.replace("__CFG__", cfg_json).replace("__MATS__", json.dumps(MATERIALS, ensure_ascii=False))
+            .replace("__LOOKS__", json.dumps(look.public(), ensure_ascii=False)))
