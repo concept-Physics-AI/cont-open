@@ -1021,3 +1021,23 @@ resume_checkpoint:
   integration_route: 최종 통합 PR을 main 대상으로 검토하고 GPT 보정 PR은 review/integ-final 대상으로 분리한다. 기존 PR을 중복 병합하거나 자동 닫지 않는다.
   next_ready_task: Claude 제품 후속 수정과 GPT 독립 보정을 대조한 최종 SHA에서 시험·코드 리뷰·실행 신원을 일치시킨다
   approvals: 기술 인수·정본 반영·검토 서버 배포·사용자 화면 승인을 각각 기록한다. 이번 GPT 작업은 병합·배포를 실행하지 않는다.
+part_contract_handoff:   # 담당 A(요청 계약 ①~③) 인계. 병합·노트북 실행·사용자 화면 승인은 하지 않았다
+  base_sha: c5db5b1
+  branch: fix/part-contract
+  final_sha: "(푸시 직후 git rev-parse origin/fix/part-contract로 확인)"
+  common_contract: "chat.check_seq → handle → check_base → commit_request. 기준 토큰 geom_version(종류·조건 기본값 병합·구멍·형상 연산의 정규화 해시)을 서버가 저장 응답(POST /api/session)과 복원 응답(GET /api/session)에 담아 준다. 서버 재시작 뒤에는 저장 세션에서 다시 계산(session.read_state). 새 작업은 req.init=true만 기준 없이 허용. 질문·조회는 기준 검사 제외, 변경 요청만 검사(base_missing/base_state_mismatch/base_unknown/base_mismatch/target_selection_mismatch/target_missing/target_changed). 응답에 scope_info{scope, applies_to, target_label, kept}"
+  changed_files: [src/cont/view/phys3d/chat.py, src/cont/view/phys3d/server.py, src/cont/view/phys3d/session.py, src/cont/view/phys3d/app_js.py, tests/test_phys3d_part_contract.py, tests/test_phys3d_part_dialog.py]
+  tests: "tests/test_phys3d_*.py 351 통과·0 실패·0 skip(소프트웨어 렌더러 자동 측정, 실제 GPU·실제 모델 아님). 새 계약 시험 24개는 수정 전 코드에서 23개 실패 확인. 기존 서버 계약 시험 6개는 '기준 없으면 통과'를 전제로 해서 새 계약(init·서버 확인 기준)에 맞게 입력만 바꿨다(검사는 늘렸고 줄이지 않음)"
+  evidence: "작업 환경 /tmp/ev-contract/(impact_result.txt, part_tests.txt). 저장소에는 결과 파일을 올리지 않았다"
+  fixed: [재접속·새 창에서 기준 없음 검사 생략, 대상≠선택 요청 실행, 클라이언트 구멍 개수로 대상 승인, 최신 토큰+옛 입력 승인, 거절된 요청의 순번 소비, '구멍은 그대로 두고 판 전체 길이' 오분류]
+  remaining_limits:
+    - 실제 모델(LLM) 경로의 범위 해석은 미검증(절 분리는 규칙 해석 경로만, 모델 경로는 선택 해제와 유지 절 문구만 전달)
+    - 서버 재시작 때 저장되지 않은 작업은 base_unknown으로 거절된다(저장 뒤 요청)
+    - req 없는 직접 API 호출은 검사하지 않는다(화면은 항상 req를 보냄)
+    - 형상 연산(필렛 등) 대상의 지오메트리 대조(target_geo)는 구멍만 구현
+    - 노트북 서버·실제 GPU·사용자 화면 확인 없음
+  integration_conflicts:
+    - "app_js.py send(): req 구성 줄(init·target_geo·saveFlush 추가, 소유 A) — 담당 B가 send()나 상자 UI를 같은 줄에서 고치면 충돌"
+    - "app_js.py saveNow() 성공 분기의 CH.gver 설정 1줄, rsOwn()의 CH.gver 복원 1줄(소유 A)"
+    - "응답 scope_info를 부위 상자에 표시하는 코드는 B 소유(서버는 값만 제공)"
+    - tests/test_phys3d_part_dialog.py의 서버 계약 시험 구간은 A가 수정, 브라우저 시험은 B 소유

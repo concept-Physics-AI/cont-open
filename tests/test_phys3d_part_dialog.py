@@ -48,49 +48,65 @@ def _post(base, text, req, state=None):
         return e.code, json.loads(e.read())
 
 
+def _after(a, base_state=None):
+    """응답이 만든 형상을 다음 요청의 입력 상태로 쓴다(화면이 응답을 반영한 상태)."""
+    return {**(base_state or STATE), "params": a["params"], "holes": a["holes"], "features": a["features"]}
+
+
+def _first(base, session, text="지름을 14mm로", client="c", seq=1, state=None, target="hole.1.wall"):
+    return _post(base, text, {"session": session, "client": client, "seq": seq, "target": target, "init": True}, state)    # 새 작업의 명시적 초기화
+
+
+def _next(base, session, a, text, seq, client="c", target="hole.1.wall", state=None, **kw):
+    return _post(base, text, {"session": session, "client": client, "seq": seq, "target": target, "base_version": a["geom_version"], **kw}, state or _after(a))
+
+
 def test_stale_request_is_rejected_and_changes_nothing(base):
-    s1, a = _post(base, "지름을 14mm로", {"session": "t1", "client": "c", "seq": 2, "target": "hole.1.wall"})
+    s1, a = _first(base, "t1", seq=2)
     assert s1 == 200 and a["holes"][0]["d"] == 14.0
-    s2, b = _post(base, "지름을 20mm로", {"session": "t1", "client": "c", "seq": 1, "target": "hole.1.wall"})       # 더 오래된 순번
+    s2, b = _next(base, "t1", a, "지름을 20mm로", 1)                                       # 더 오래된 순번
     assert s2 == 409 and b["reason"] == "stale_request" and b["changes"] == [] and not b["ok"]
-    s3, c = _post(base, "지름을 20mm로", {"session": "t1", "client": "c", "seq": 2, "target": "hole.1.wall"})       # 같은 순번 재전송
+    s3, c = _next(base, "t1", a, "지름을 20mm로", 2)                                       # 같은 순번 재전송
     assert s3 == 409 and c["reason"] == "stale_request"
 
 
 def test_base_version_mismatch_is_rejected(base):
-    _, a = _post(base, "지름을 14mm로", {"session": "t2", "client": "c", "seq": 1, "target": "hole.1.wall"})
+    _, a = _first(base, "t2")
     assert a["geom_version"]
-    ok, _ = _post(base, "지름을 12mm로", {"session": "t2", "client": "c", "seq": 2, "target": "hole.1.wall", "base_version": a["geom_version"]})
+    ok, a2 = _next(base, "t2", a, "지름을 12mm로", 2)
     assert ok == 200
-    bad, b = _post(base, "지름을 13mm로", {"session": "t2", "client": "c", "seq": 3, "target": "hole.1.wall", "base_version": a["geom_version"]})   # 그 사이 형상이 바뀜
+    bad, b = _next(base, "t2", a, "지름을 13mm로", 3)             # a의 기준·입력을 그대로 다시 냄: 그 사이 형상이 바뀜
     assert bad == 409 and b["reason"] == "base_mismatch"
 
 
 def test_reconnect_with_new_client_can_edit_after_earlier_requests(base):
-    for n, d in enumerate((11, 12, 13), 1):
-        s, _ = _post(base, f"지름을 {d}mm로", {"session": "r1", "client": "winA", "seq": n, "target": "hole.1.wall"})
+    s, a = _first(base, "r1", "지름을 11mm로", client="winA", seq=1)
+    for n, d in enumerate((12, 13), 2):
+        s, a = _next(base, "r1", a, f"지름을 {d}mm로", n, client="winA")
         assert s == 200
-    s, a = _post(base, "지름을 16mm로", {"session": "r1", "client": "winA2", "seq": 1, "target": "hole.1.wall"})   # 새로고침: 새 창 식별자, 순번 1부터
-    assert s == 200 and a["holes"][0]["d"] == 16.0
+    s, a2 = _next(base, "r1", a, "지름을 16mm로", 1, client="winA2")   # 새로고침: 새 창 식별자, 순번 1부터. 기준은 서버가 확인한 값
+    assert s == 200 and a2["holes"][0]["d"] == 16.0
 
 
 def test_second_window_with_old_base_is_rejected_and_shape_unchanged(base):
-    _, a = _post(base, "지름을 14mm로", {"session": "w1", "client": "A", "seq": 1, "target": "hole.1.wall"})
-    _, b = _post(base, "지름을 15mm로", {"session": "w1", "client": "B", "seq": 1, "target": "hole.1.wall"})          # 재접속 직후(base 없음)는 통과
-    assert b["holes"][0]["d"] == 15.0
-    s, c = _post(base, "지름을 17mm로", {"session": "w1", "client": "A", "seq": 2, "target": "hole.1.wall", "base_version": a["geom_version"]})
+    _, a = _first(base, "w1", client="A")
+    s, b = _next(base, "w1", a, "지름을 15mm로", 1, client="B")          # 다른 창이 최신 기준으로 수정
+    assert s == 200 and b["holes"][0]["d"] == 15.0
+    s, c = _next(base, "w1", a, "지름을 17mm로", 2, client="A")          # A는 옛 기준
     assert s == 409 and c["reason"] == "base_mismatch" and c["changes"] == [] and "holes" not in c
 
 
 def test_same_client_same_seq_is_stale(base):
-    assert _post(base, "지름을 14mm로", {"session": "s9", "client": "A", "seq": 1, "target": "hole.1.wall"})[0] == 200
-    s, b = _post(base, "지름을 14mm로", {"session": "s9", "client": "A", "seq": 1, "target": "hole.1.wall"})
+    s, a = _first(base, "s9")
+    assert s == 200
+    s, b = _next(base, "s9", a, "지름을 14mm로", 1)
     assert s == 409 and b["reason"] == "stale_request"
-    assert _post(base, "지름을 14mm로", {"session": "s9", "client": "B", "seq": 1, "target": "hole.1.wall"})[0] == 200   # 다른 창은 별개
+    assert _next(base, "s9", a, "지름을 15mm로", 1, client="B")[0] == 200   # 다른 창은 별개
 
 
 def test_missing_target_is_rejected(base):
-    s, b = _post(base, "지름을 14mm로", {"session": "t3", "client": "c", "seq": 1, "target": "hole.2.wall"})
+    st = {**STATE, "selection": {"type": "hole", "index": 2, "label": "구멍 2 벽"}}
+    s, b = _first(base, "t3", "판 전체 길이를 120mm로", state=st, target="hole.2.wall")      # 존재하지 않는 구멍 2를 선택한 채 판 전체를 바꾸려는 요청
     assert s == 409 and b["reason"] == "target_missing" and b["changes"] == []
 
 
