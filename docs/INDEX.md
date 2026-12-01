@@ -51,6 +51,7 @@
 | [docs/integration_control_plan.md](integration_control_plan.md) | 정본 |
 | [docs/model_development.md](model_development.md) | 보조 |
 | [docs/model_function_map.md](model_function_map.md) | 보조 |
+| [docs/model_taxonomy_crosswalk.md](model_taxonomy_crosswalk.md) | 참고 |
 | [docs/style_timing_20261129.md](style_timing_20261129.md) | 보조 |
 | [docs/structure_world_min.md](structure_world_min.md) | 보조 |
 | [docs/asset_registry.md](asset_registry.md) | 보조 |

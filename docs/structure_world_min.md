@@ -39,6 +39,8 @@
 
 연결 항목: 대상(구조 참조 포함)·영역·현상(열 전달·유동·굽힘)·조건(값·단위·출처 상태)·시간 종류(none·process_stage·explanatory_playback·physical)·결과 참조(장부 산출물 ID·sha256).
 
+현상 이름(`PHENOMENA` = heat_transfer·fluid_flow·bending)은 선언일 뿐이다. `fluid_flow`가 있다는 사실은 유동 해석기의 설치·실행 증거가 아니며, 이 저장소에 유동 해석 코드는 없다(2026-12-01 대조, [model_function_map.md](model_function_map.md)). 현상 이름을 더하는 일과 풀이기 지원은 따로 확인한다.
+
 - 구조는 복사하지 않고 `StructureRef(kind, spec_kind, version)`로 참조한다. 기존 ObjectSpec은 `kind=objectspec`으로 같은 방식으로 가리킨다.
 - 결과는 world.id만 알고 WorldSpec을 품지 않는다(일방향). 결과를 붙여도 `WorldSpec.version`이 바뀌지 않고, 구조·조건이 바뀌면 옛 결과가 `stale_results()`로 드러난다. 순환 의존을 피하기 위한 규칙이다.
 - 생성 이미지는 대상 ID를 주장(`declared`)할 수 있을 뿐이고 `shape_checked`로 올릴 수 없다. 형상 일치를 검사하는 도구가 아직 없기 때문이다. 명세에서 그린 결과와 계산 결과는 `id_checked` 이상이다.

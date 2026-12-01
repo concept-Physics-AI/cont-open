@@ -1,0 +1,87 @@
+# 열 능력 선언. 상태 값을 쓰지 않는다(README.md). 분류는 config/models/taxonomy.yaml.
+schema_version: 1
+kind: capability_declarations
+family: heat
+capabilities:
+- id: heat.plate_2d
+  title: 2차원 직사각형 판의 비정상 열전도(유한차분)
+  taxonomy: [PHY-10, MATH-03, NUM-01, NUM-03, NUM-04]
+  code:
+    module: cont.packs.heat.fd
+    symbols: [Plate2D, solve_2d]
+  inputs: 판 크기(lx, ly), 확산도, 네 변 온도, 균일 초기 온도, 지속 시간, 격자 수, 시간 걸음 수
+  outputs: 시간별 2차원 온도장(Solution2D)
+  supported_range:
+  - 직사각형 판, 상수 확산도, 네 변이 같은 고정 온도
+  - 중심차분 + 크랭크-니콜슨, 조밀 행렬(작은 격자용)
+  not_supported:
+  - 구멍·적층·대류·복사·내부 열원·온도 의존 물성·3차원
+  connection_note: src_callers_sample은 src 안에서 직접 쓰는 파일의 예(전수 아님, 화면 경로 연결의 증명도 아님)
+  src_callers_sample:
+  - src/cont/view/phys3d/data.py
+  - src/cont/packs/heat/pack.py
+- id: heat.slab_1d
+  title: 1차원 단일 판(슬래브)의 비정상 열전도와 해석해 기준 문제
+  taxonomy: [PHY-10, MATH-03, NUM-01, NUM-03, NUM-04]
+  code:
+    module: cont.packs.heat.fd
+    symbols: [Slab1D, solve_1d]
+  inputs: 길이, 확산도, 왼쪽 온도, 초기 온도 함수, 지속 시간, 오른쪽 온도(또는 대류 계수·주위 온도·열전도율)
+  outputs: 시간별 1차원 온도 분포(Solution1D). 열 팩(cont.packs.heat.pack)은 해석해(sine_1d, step_1d, sine_2d)와의 편차를 보고한다
+  supported_range:
+  - 한 층, 상수 물성
+  not_supported:
+  - 여러 층·계면 열저항(heat.stack_1d), 열원, 상변화
+  connection_note: src_callers_sample은 src 안에서 직접 쓰는 파일의 예(전수 아님)
+  src_callers_sample:
+  - src/cont/packs/heat/pack.py
+  - src/cont/learn/heat1d.py
+- id: heat.stack_1d
+  title: 1차원 적층 열응답 기준 풀이(층별 물성·계면 열저항)
+  taxonomy: [PHY-10, MATH-03, NUM-01, NUM-03, NUM-04]
+  code:
+    module: cont.packs.heat.stack
+    symbols: [Stack, Layer, solve_stack, steady_state, compare_response, convergence]
+  inputs: 층 목록(두께 m, 열전도율, 밀도, 비열, 왼쪽 계면 열저항), 왼쪽 온도 K, 초기 온도 K, 지속 시간 s, 오른쪽 경계(온도 고정 또는 대류 계수+주위 온도)
+  outputs: 시간×위치 온도(StackSolution), 에너지 수지 잔차, 왼쪽 면 열유속, 직렬 열저항 정상 상태, 실측 응답과의 편차(판정 없음)
+  scope_ref:
+    path: config/physics/heat_stack.yaml
+    note: 층 수·물성·경계·격자 한계값의 정본이다. 이 선언에 값을 복제하지 않는다(시험이 복제를 검출한다). 표는 생성기가 이 파일을 읽어 만든다
+  supported_range:
+  - 1차원(층에 수직 방향) 적층 열, 층 사이 접촉 열저항, 왼쪽·오른쪽 경계 조건. 층 수·물성 범위·경계 종류의 한계값은 scope_ref가 가리키는 설정 파일을 따른다
+  not_supported:
+  - 온도 의존 물성, 상변화, 2·3차원 효과, 실제 접합 구조의 물성값, 열응력(docs/heat_stack.md의 범위 밖 항목)
+  connection_note: >-
+    제품 경로에 연결되어 있지 않다. src 안에서 cont.packs.heat.stack을 import하는 파일이 없고(자기 자신 제외), cont.packs.heat.__init__도 이 모듈을 등록하지 않는다.
+    호출처는 tests/test_heat_stack.py뿐이다. 확인 방법: src를 AST로 훑어 import 현황을 대조하는 tests/test_taxonomy_capabilities.py(src_callers가 빈 목록이면 그 시험이 호출처 0을 요구한다)
+  src_callers: []
+- id: heat.pinn_research
+  title: 1차원 열 PINN 연구 코드와 서비스 팩 heat_pinn(학습 모형 + 문지기, 일반 호출은 학습하지 않음)
+  taxonomy: [GEN-08, PHY-10, MATH-03]
+  code:
+    module: cont.learn.pack
+    symbols: [HeatPinnPack, research_train, loaded_model]
+  inputs: '{points: [[x, t], ...] 20개 이하, alpha(선택), profile(선택)}'
+  outputs: PhysicsAnswer(값·method·basis·evidence_level). 올려 둔 모형이 없거나 학습 범위 밖이면 물리 선생(유한차분) 값
+  supported_range:
+  - 1차원 열 문제, 일반 경로는 학습을 실행하지 않는다
+  - research_train은 연구용으로 사람이 직접 부를 때만 학습한다
+  not_supported:
+  - 일반 형상·경계, 열원, 가중치 저장·불러오기, 학습된 모형의 정확도 검증(없음)
+  connection_note: 학습한 모형을 메모리에 올렸다는 사실은 제품 정확도 검증이 아니다. 미학습 출력을 물리 값으로 쓰지 않는다
+  src_callers_sample:
+  - src/cont/view/physics_heat.py
+- id: inverse.heat_biot_research
+  title: 열 Biot 수 역산(최소제곱 기준 + 연구용 PINN, 합성 관측)
+  taxonomy: [MATH-15, MATH-17, GEN-08, PHY-10]
+  code:
+    module: cont.learn.inverse_heat
+    symbols: [least_squares_bi, train, answer, InverseSetup]
+  inputs: InverseSetup(관측 위치·시각·값, 경계값)
+  outputs: 추정 Bi, 민감도 기반 상대 불확도, 정답·물리 선생 최소제곱 추정과의 편차(증거 수준 E0)
+  supported_range:
+  - 1차원 열 문제 한 가지(오른쪽 끝 대류), 센서 값은 합성 값
+  not_supported:
+  - 열 외 물리, 일반 관측 정렬, 실측 관측 검증. 체결 역산(fastening.estimate)과 별개의 능력이다
+  connection_note: 'src 안에서 이 모듈을 쓰는 파일이 없다(시험과 연구 코드 안에서만 호출). 화면 경로에 연결되어 있지 않다'
+  src_callers: []

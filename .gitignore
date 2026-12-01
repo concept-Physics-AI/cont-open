@@ -17,6 +17,7 @@ config/models/generation/models.local.yaml
 # data and models live on Z:, never in git
 data/
 models/
+!config/models/
 runs/
 *.pt
 *.pth

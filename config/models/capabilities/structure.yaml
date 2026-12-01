@@ -1,0 +1,69 @@
+# 구조 능력 선언. 상태 값을 쓰지 않는다(README.md).
+schema_version: 1
+kind: capability_declarations
+family: structure
+capabilities:
+- id: structure.beam
+  title: 단순 지지보 집중하중 처짐(오일러-베르누이 해석식)
+  taxonomy: [PHY-03, MATH-03]
+  code:
+    module: cont.structure.calc
+    symbols: [beam_deflection, shape_curve]
+  inputs: 보 명세(길이·단면 폭·높이·지지·하중 하나, mm·N), 영률 E(MPa)
+  outputs: 최대 처짐(해석적 극값), 처짐 곡선, 계산에 쓴 구조 version과 입력 지문
+  supported_range:
+  - 양 끝 핀·롤러 단순 지지, 집중하중 하나
+  not_supported:
+  - 고정단, 양 끝이 아닌 지지, 하중 둘 이상, 분포하중, 동적·비선형(지원 밖이면 계산하지 않고 이유를 돌려줌)
+  connection_note: src_callers_sample은 src 안에서 직접 쓰는 파일의 예(전수 아님)
+  src_callers_sample:
+  - src/cont/view/phys3d/data.py
+  - src/cont/dialogue/studio_chat.py
+- id: structure.plate_hole_fem
+  title: 구멍 판 선형 탄성 정적 FEM(3D 사면체)
+  taxonomy: [PHY-03, MATH-03, MATH-07, NUM-01]
+  code:
+    module: cont.view.phys3d.femplate
+    symbols: [solve_plate, tension_request, hole_edge_hoop_stress, hole_plate_reference]
+  inputs: 치수 기반 CAD 판 형상(kind·dims·holes), 재료(E, nu; 기본 후보 또는 사용자 확정), 하중 N(edge.x1), 구속(edge.x0), 격자 크기 mm
+  outputs: 변위·반력·복원 응력, 표시 메시 매핑, 근거 카드, 격자 수렴 연구와 사전 기준 비교(판정 아님)
+  supported_range:
+  - 직사각형 판 + 관통 구멍, 균일 인장, 선형 탄성·정적·작은 변형·등방 재료
+  - 길이 mm·힘 N·응력 MPa, 면 참조(edge.x0 등)
+  not_supported:
+  - 비선형·큰 변형·이방성·접촉·동적, 포켓·단차·필렛이 있는 판(지원 밖은 거절)
+  connection_note: src 안의 호출처에는 인수용 스크립트(accept_*)도 있다
+  src_callers_sample:
+  - src/cont/view/phys3d/fem_conditions.py
+  - src/cont/view/phys3d/chat.py
+- id: structure.step_fem
+  title: STEP 솔리드 선형 탄성 정적 FEM
+  taxonomy: [PHY-03, MATH-03, MATH-07, NUM-01]
+  code:
+    module: cont.view.phys3d.fem
+    symbols: [solve, mesh_step, SolveRequest]
+  inputs: STEP 경로, 재료, 격자 크기, 좌표 조건 지지·하중
+  outputs: 변위·반력(dict)
+  supported_range:
+  - 선형 탄성 정적, 2차 사면체 기본
+  not_supported:
+  - 비선형·접촉·동적. 시험의 기준값 본문은 이번에 확인하지 않음
+  connection_note: >-
+    src 안에서 solve·mesh_step·SolveRequest를 쓰는 곳을 찾지 못했다(femplate·accept_dw_study는 이 모듈에서 Material·FemError·RunState·tool_versions만 가져옴).
+    호출처는 tests/test_phys3d_fem.py뿐이다. 화면 경로에서 호출되지 않는다는 뜻이다. 확인 방법은 tests/test_taxonomy_capabilities.py의 AST 검사
+  src_callers: []
+- id: structure.axisym_fem
+  title: 축대칭 선형 탄성 유한요소
+  taxonomy: [PHY-03, MATH-03, MATH-07, NUM-01]
+  code:
+    module: cont.fem.axisym
+    symbols: [solve, elasticity, edge_pressure]
+  inputs: (r, z) 직사각형 격자, 영률, 푸아송비, 절점 힘(각도 1 rad당), 고정 조건
+  outputs: 변위·응력(von Mises 포함, Solution)
+  supported_range:
+  - 축대칭 선형 탄성, 4절점 사각형
+  not_supported:
+  - 접촉(떨어짐·미끄럼), 소성, 큰 변형, 축대칭이 아닌 하중
+  connection_note: 체결 팩이 이 풀이기를 쓴다
+  src_callers_sample:
+  - src/cont/packs/fastening/field.py

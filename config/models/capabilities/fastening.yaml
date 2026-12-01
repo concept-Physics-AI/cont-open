@@ -1,0 +1,84 @@
+# 체결·절삭·신호·진단 능력 선언. 상태 값을 쓰지 않는다(README.md).
+schema_version: 1
+kind: capability_declarations
+family: fastening_machining_signal
+capabilities:
+- id: fastening.joint_vdi2230
+  title: 볼트 조인트 체결력·눌림·응력(VDI 2230 식 + 축대칭 FEM)
+  taxonomy: [PHY-03, PHY-05, MATH-01]
+  code:
+    module: cont.packs.fastening.pack
+    symbols: [FasteningPack, answer]
+  inputs: 볼트 조인트(BoltedJoint)와 하중 조건(LoadCase)
+  outputs: PhysicsAnswer(체결력·눌림·응력 분포 등)
+  supported_range:
+  - 볼트 조인트 하나
+  not_supported:
+  - 접촉 분리·미끄럼, 소성
+  connection_note: src_callers_sample은 src 안에서 직접 쓰는 파일의 예(전수 아님)
+  src_callers_sample:
+  - src/cont/dialogue/fastening_chat.py
+  - src/cont/fab/previews.py
+- id: fastening.estimate
+  title: 볼트 늘어남 관측에서 체결력·마찰계수 역산(체결 한정)
+  taxonomy: [MATH-15, MATH-17, MATH-26, OBS-03, OBS-05, PHY-33]
+  code:
+    module: cont.packs.fastening.estimate
+    symbols: [estimate, ElongationMeasurement, Estimate]
+  inputs: 볼트 조인트, 하중 조건(조임 토크·마찰계수 대표값 포함), 늘어남 측정(반복 측정값 mm와 계기 표준 불확도)
+  outputs: 추정 체결력·마찰계수(지위=추정), 불확실성 범위, 토크 모형 대비 물리잔차, 식별 상태
+  supported_range:
+  - 조인 직후 탄성 범위 안의 볼트, 조이기 전후 같은 온도에서 잰 늘어남
+  not_supported:
+  - 일반 역문제(이 능력은 체결 한정), 항복·온도 차·부분 길이 측정, 일반 공분산 처리
+  connection_note: src_callers_sample은 src 안에서 직접 쓰는 파일의 예(전수 아님)
+  src_callers_sample:
+  - src/cont/fab/previews.py
+  - src/cont/packs/fastening/pack.py
+- id: machining.turning
+  title: 선삭의 절삭력·동력·이론 표면 거칠기(키엔츨레 식)
+  taxonomy: [PHY-05, MATH-01]
+  code:
+    module: cont.packs.machining.kienzle
+    symbols: [calculate, material]
+  inputs: '선삭 조건(TurningCut: 재료·지름 mm·절삭 속도 m/min·이송 mm/rev·절입 mm·절입각 등)'
+  outputs: 주절삭력, 절삭 동력, 주축 회전수, 이론 표면 거칠기
+  supported_range:
+  - 선삭 한 번의 조건
+  not_supported:
+  - 공구 마모·수명, 채터(떨림), 이송·배분력, 열, 경사각·속도 보정
+  connection_note: src_callers_sample은 src 안에서 직접 쓰는 파일의 예(전수 아님)
+  src_callers_sample:
+  - src/cont/packs/machining/pack.py
+- id: signal.analysis
+  title: 신호 스펙트럼·스펙트로그램·분포 요약(신호 분석)
+  taxonomy: [MATH-25, OBS-04]
+  code:
+    module: cont.signal.analysis
+    symbols: [spectrum, peaks, spectrogram, distribution]
+  inputs: 균일 표본 신호 배열과 표본 주파수
+  outputs: 주파수 성분·봉우리, 시간별 주파수 변화, 값의 분포
+  supported_range:
+  - 한 창 푸리에 변환, 짧은 구간 푸리에 변환, 기초 통계
+  not_supported:
+  - '진동 해석기가 아니다: 구조 동역학 풀이·고유진동수·모드·감쇠 계산을 하지 않는다. 푸리에 변환 결과를 진동 해석 지원의 증거로 세지 않는다'
+  connection_note: 시간 정렬·단위 변환은 cont.signal.align, cont.signal.units가 맡는다(별도 모듈)
+  src_callers_sample:
+  - src/cont/fab/signal_views.py
+  - src/cont/fab/own_signal.py
+- id: diagnosis.equipment
+  title: 설비 공통 이상진단(정상 기준선 대비 이탈 검출과 점검 후보)
+  taxonomy: [MATH-13, MATH-25]
+  code:
+    module: cont.packs.diagnosis.pack
+    symbols: [DiagnosisPack, diagnose]
+  inputs: 구성요소별 신호와 운전조건
+  outputs: 관찰 사실과 점검 후보(원인 확정 아님)
+  supported_range:
+  - 조건별 정상 기준선(중앙값·MAD)과의 이탈 검출
+  not_supported:
+  - 원인 확정, 공정별 특화 진단은 별도
+  connection_note: 시연은 가상 설비 데이터로만 했다(config/physics/engines.yaml)
+  src_callers_sample:
+  - src/cont/view/diagnosis_demo.py
+  - src/cont/packs/diagnosis/demo.py

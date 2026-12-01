@@ -2,6 +2,9 @@ schema_version: 1
 kind: model_readiness_plan_not_runtime_registry
 baseline_commit: cd7a63ce705fa0553e2e0682fb8d7a8205638b32
 process_authority: docs/integration_control_plan.md
+taxonomy_ref: config/models/taxonomy.yaml
+capabilities_ref: config/models/capabilities
+taxonomy_capability_checked_sha: 501762cc9b14717a32181ce561c7c90fd47e9a11
 notes:
 - 모형 능력 슬롯과 연산자 목록이다. 13개 독립 거대모형을 학습하는 계획이 아니다.
 - runtime_acceptance는 이 제품 흐름에 대한 인수 상태다. 기존 연구·단위 시험의 존재를 부정하지 않는다.
@@ -12,6 +15,11 @@ notes:
   status_axes에 있다. 설정 파일의 모델은 설치·실행 완료로 세지 않는다. 함수 앞에 ''(없음) 제안''이 붙은 것은 구현이 아니라 제안 API다. 표는 docs/model_function_map.md.'
 - 증거 SHA는 evidence_sha_code(코드·시험이 있는 커밋)와 evidence_sha_real_run(실제 모델·브라우저 실행 커밋)로 나눈다. 이전 실제 실행 SHA를 새 코드의 증거로 쓰지 않는다. 표(docs/model_function_map.md)는 tools/gen_model_map.py로
   이 파일에서 만든 요약이며, 실행·증거 상태의 단일 기록은 docs/execution_ledger.yaml이다.
+- '2026-12-01 분류·능력 참조: 각 역할에 taxonomy_refs(config/models/taxonomy.yaml의 분류 ID)와 capability_refs(config/models/capabilities의 능력 ID)를 더했다. 분류 항목 87개는 모형 개수가 아니며 정의일 뿐이다. 능력 선언은 설치·검증 상태가 아니다. 같은 능력이 여러 분류를 참조해도 능력은 한 번만 센다(tools/gen_model_map.py).'
+- '문서의 값만으로 설치·가용·검증이 되지 않는다. 이 파일과 설정 파일의 true 값(real, available, ready 등)과 모델 이름은 설치·실행·검증의 증거가 아니다. 설치·가용 상태는 실행 환경 조회로, 검증은 실행 증거(docs/execution_ledger.yaml)로 확인한다. 이 파일과 분류·능력 파일에는 설치 상태를 쓰는 키가 없으며 tests/test_taxonomy_capabilities.py가 그런 키의 추가를 막는다.'
+- '2026-12-01 현재 역할 결정(ARCHITECTURE.md 현재 역할 결정)에 따라 kind가 자체 모형 SW인 PINN_* 역할은 2026-11-25 결정 때의 이름이다. 신규 공통 모형의 구조·학습·평가·배포는 인텔리전스 담당이며, 이 저장소의 해당 역할은 기존 열 연구 코드·기준 계산·잔차/관측 연산·호출 계약의 유지와 검증을 가리킨다. 역할 ID는 바꾸지 않는다.'
+- '2026-12-01 계약 결정(대표 확정, 이번 묶음은 계약 코드를 만들지 않고 결정만 기록): 새 계약은 기존 정본을 확장한다. ProblemSpec 별도 클래스를 만들지 않고 WorldSpec의 version 확장과 읽기 어댑터로, 실행 기록은 cont.run/1 기준으로, 결과는 PhysicsAnswer wrapper로 잇는다.'
+- '2026-12-01 대조: WorldSpec의 현상 이름(fluid_flow 등)은 선언일 뿐 유동 해석기의 설치·실행 증거가 아니다. 신호 분석(푸리에 변환)은 진동 해석기가 아니다. 적층 1D 열 기준 풀이(heat.stack_1d)는 코드와 시험이 있으나 src 안에서 쓰는 곳이 없어 제품 경로에 연결되지 않았다(확인: tests/test_taxonomy_capabilities.py).'
 models:
 - id: LLM_CHAT
   area: M01
@@ -27,6 +35,8 @@ models:
   - src/cont_models/llm
   - src/cont/dialogue/context.py
   config_ref: config/models/llm/providers.yaml
+  taxonomy_refs: [GEN-01]
+  capability_refs: [llm.chat]
   new_training_required: false
   owner: null
   runtime_acceptance: pending
@@ -72,6 +82,8 @@ models:
   - src/cont/dialogue/plan.py
   - src/cont/dialogue/plan_tools.py
   config_ref: config/models/llm/providers.yaml
+  taxonomy_refs: [GEN-01]
+  capability_refs: [llm.chat]
   new_training_required: false
   owner: null
   runtime_acceptance: pending
@@ -113,6 +125,8 @@ models:
   - src/cont_models/llm
   - src/cont/signal/csvio.py
   config_ref: config/models/llm/providers.yaml
+  taxonomy_refs: [GEN-01, OBS-01]
+  capability_refs: [vlm.image_understanding]
   new_training_required: false
   owner: null
   runtime_acceptance: pending
@@ -125,7 +139,7 @@ models:
   - 성공·실패·미실행 구분과 재현 명령
   model_kind4: '기반 AI 모델(설정만 있음: qwen3-vl:8b)'
   status_axes:
-    code: '없음: 이미지를 모델에 넘기는 코드 경로가 없다(Message는 문자열만)'
+    code: '인터페이스만 있음: cont_models.vlm.base의 VisionProvider·ImageInput·VisionResponse(Protocol). 이를 구현한 공급자와 이미지를 모델에 넘기는 호출 경로는 src에 없다(llm.Message는 문자열만)'
     provider: '설정만: ollama_vision=qwen3-vl:8b. 개발 PC 설치 목록(2026-11-29 ollama list)에는 qwen3-vl:8b-instruct만 있어 설정명과 설치명이 다르다. 호출한 기록 없음'
     real_run: 미실행
     quality_eval: 미실행
@@ -154,6 +168,8 @@ models:
   - src/cont_models/generation
   - src/cont/objspec/image.py
   config_ref: config/models/generation/models.yaml
+  taxonomy_refs: [GEN-06, GEN-07]
+  capability_refs: [generation.image]
   new_training_required: false
   owner: null
   runtime_acceptance: pending
@@ -200,6 +216,8 @@ models:
   - src/cont_models/generation/base.py
   - src/cont_models/generation/registry.py
   config_ref: config/models/generation/models.yaml
+  taxonomy_refs: [GEN-06]
+  capability_refs: [generation.image]
   new_training_required: false
   owner: null
   runtime_acceptance: pending
@@ -244,6 +262,8 @@ models:
   - src/cont/objspec
   - src/cont/view/scene4d.py
   config_ref: config/models/llm/providers.yaml
+  taxonomy_refs: [MATH-24, GEN-02]
+  capability_refs: [geometry.shape_spec, geometry.cad_plate_beam]
   new_training_required: false
   owner: null
   runtime_acceptance: pending
@@ -269,7 +289,7 @@ models:
   input_schema: ObjectSpec(parts, stages, 재료·치수) JSON
   output_schema: scene_data JSON, scene4d HTML, 장면 version(U4)
   engine: 코드 템플릿·자체 WebGL 뷰어(cont.view.scene4d, 외부 3D 라이브러리 없음). 생성형 3D 모델 아님
-  unsupported: 본딩 외 대상(보는 별도 구조 3D 뷰어 cont.view.structure_view3d 경로), 임의 CAD 형상. WorldSpec은 컵·관·보 구조 계약으로 구현돼 있다(cont.world.spec). 이 장면 경로에는 아직 연결되지 않았다
+  unsupported: 본딩 외 대상(보는 별도 구조 3D 뷰어 cont.view.structure_view3d 경로), 임의 CAD 형상. WorldSpec은 컵·관·보 구조 계약으로 구현돼 있다(cont.world.spec). 이 장면 경로에는 아직 연결되지 않았다. WorldSpec의 현상 이름(heat_transfer·fluid_flow·bending)은 선언일 뿐이며 fluid_flow가 있다는 사실은 유동 해석기의 설치·실행 증거가 아니다
   failure_handling: 알 수 없는 부품·단계는 ObjectSpecError/SelectionError로 거절
   evidence_sha_code:
   - 762ef9a
@@ -287,6 +307,8 @@ models:
   reuse_paths:
   - src/cont_models/llm
   config_ref: config/models/llm/providers.yaml
+  taxonomy_refs: []
+  capability_refs: []
   new_training_required: false
   owner: null
   runtime_acceptance: pending
@@ -329,6 +351,8 @@ models:
   - src/cont/learn/heat2d.py
   - src/cont/learn/pack.py
   config_ref: null
+  taxonomy_refs: [GEN-08, PHY-10, MATH-03]
+  capability_refs: [heat.pinn_research, heat.slab_1d, heat.stack_1d]
   new_training_required: false
   owner: null
   runtime_acceptance: pending
@@ -356,7 +380,7 @@ models:
   input_schema: '{points:[[x,t],...] ≤20, alpha?, profile?} (heat_pinn 팩)'
   output_schema: PhysicsAnswer(quantities, method, basis, evidence_level, validation)
   engine: 올려 둔 PINN이 있고 학습 범위 안이면 PINN, 아니면 유한차분(물리 선생)
-  unsupported: 일반 형상·경계, 열원, 2D 서비스 팩, 학습된 가중치 저장·불러오기
+  unsupported: 일반 형상·경계, 열원, 2D 서비스 팩, 학습된 가중치 저장·불러오기. 기준 풀이로 적층 1D 열(heat.stack_1d, cont.packs.heat.stack, 범위는 config/physics/heat_stack.yaml)이 코드와 시험에 있으나 src 안에서 쓰는 곳이 없어 이 팩과 제품 경로에 연결되어 있지 않다
   failure_handling: 범위 밖은 값을 내지 않거나 물리 선생으로 되돌림. 일반 호출은 학습하지 않는다(이번 변경, tests/test_heat_pinn_pack.py)
   evidence_sha_code:
   - f578820
@@ -375,6 +399,8 @@ models:
   - src/cont/fem
   - src/cont/learn
   config_ref: null
+  taxonomy_refs: [PHY-03, GEN-08]
+  capability_refs: [structure.axisym_fem]
   new_training_required: false
   owner: null
   runtime_acceptance: pending
@@ -387,7 +413,7 @@ models:
   - 성공·실패·미실행 구분과 재현 명령
   model_kind4: 물리 계산기(축대칭 FEM) — 구조 PINN은 코드 없음
   status_axes:
-    code: '부분: 축대칭 FEM만 있음. 구조 PINN 없음'
+    code: '부분: 축대칭 FEM만 이 역할의 기준 계산이다. 구조 PINN 없음. 단순 지지보 처짐 해석식(structure.beam)과 구멍 판 FEM(structure.plate_hole_fem)은 별도 능력으로 존재하며 이 역할의 증거가 아니다'
     provider: 해당 없음
     real_run: '실행함: FEM 단위 시험(체결 계산)'
     quality_eval: '미실행: 실측 검증은 체결 범위 밖 미확인'
@@ -398,7 +424,7 @@ models:
   input_schema: (축대칭) 격자 r,z, 영률, 푸아송비, 절점력
   output_schema: Solution(변위·응력, von Mises)
   engine: 유한요소(학습 없음)
-  unsupported: 봉·보·일반 3D 구조, 구조 PINN
+  unsupported: 구조 PINN. 일반 3D 구조(보·구멍 판·STEP FEM은 capabilities의 별도 능력이며 지원 범위가 좁다)
   failure_handling: 입력 형상 오류는 ValueError
   evidence_sha_code:
   - 6218f17
@@ -416,6 +442,8 @@ models:
   - src/cont/learn
   - src/cont/signal
   config_ref: null
+  taxonomy_refs: [PHY-07, GEN-08]
+  capability_refs: []
   new_training_required: false
   owner: null
   runtime_acceptance: pending
@@ -428,7 +456,7 @@ models:
   - 성공·실패·미실행 구분과 재현 명령
   model_kind4: 물리 계산기(미구현) / 연구모형(미구현)
   status_axes:
-    code: '없음: 진동 해석·PINN 코드 없음(signal은 CSV 입력)'
+    code: '없음: 진동 해석·PINN 코드 없음. cont.signal은 CSV 입력과 푸리에 변환 신호 분석(signal.analysis)이며 구조 동역학 풀이기가 아니므로 진동 해석 지원의 증거가 아니다'
     provider: 해당 없음
     real_run: 미실행
     quality_eval: 미실행
@@ -456,6 +484,8 @@ models:
   - src/cont/learn
   - src/cont/answer.py
   config_ref: null
+  taxonomy_refs: [PHY-11, GEN-08]
+  capability_refs: []
   new_training_required: false
   owner: null
   runtime_acceptance: pending
@@ -468,7 +498,7 @@ models:
   - 성공·실패·미실행 구분과 재현 명령
   model_kind4: 물리 계산기(미구현) / 연구모형(미구현)
   status_axes:
-    code: '없음: 유동 해석·PINN 코드 없음'
+    code: '없음: 유동 해석·PINN 코드 없음. WorldSpec의 fluid_flow는 현상 이름 선언이며 유동 해석기의 증거가 아니다'
     provider: 해당 없음
     real_run: 미실행
     quality_eval: 미실행
@@ -495,6 +525,8 @@ models:
   - src/cont/learn/inverse_heat.py
   - src/cont/learn/gate.py
   config_ref: null
+  taxonomy_refs: [MATH-15, MATH-17, OBS-05]
+  capability_refs: [inverse.heat_biot_research, fastening.estimate]
   new_training_required: false
   owner: null
   runtime_acceptance: pending
@@ -507,7 +539,7 @@ models:
   - 성공·실패·미실행 구분과 재현 명령
   model_kind4: 물리 연산자 + 연구모형(열 역문제 PINN)
   status_axes:
-    code: '부분: 열 Biot 수 역산(최소제곱·PINN)'
+    code: '부분: 열 Biot 수 역산(최소제곱·PINN, 합성 관측, inverse.heat_biot_research). 체결 늘어남→체결력·마찰 역산(fastening.estimate)은 체결 한정이며 일반 역문제 지원이 아니다'
     provider: 해당 없음
     real_run: '실행함: 합성 관측 단위 시험'
     quality_eval: '미실행: 실측 관측 검증 없음'
@@ -518,7 +550,7 @@ models:
   input_schema: InverseSetup(관측 위치·시각·값, bounds)
   output_schema: Fitted·PhysicsAnswer(추정 Bi, 적합도)
   engine: 최소제곱(기준) + PINN(연구)
-  unsupported: 열 외 물리, 일반 관측 정렬, 식별 한계 보고
+  unsupported: 열 외 물리, 일반 관측 정렬, 일반 공분산·식별 한계 보고(체결 역산은 제한된 식별 상태 표시만 있음)
   failure_handling: 범위 밖·데이터 누락은 ValueError
   evidence_sha_code:
   - 56d78ec
@@ -537,6 +569,8 @@ models:
   - src/cont/answer.py
   - src/cont/learn
   config_ref: null
+  taxonomy_refs: [OBS-07, GEN-08]
+  capability_refs: []
   new_training_required: false
   owner: null
   runtime_acceptance: pending

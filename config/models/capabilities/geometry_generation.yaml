@@ -1,0 +1,96 @@
+# 형상·생성·언어 능력 선언. 공급자 설정은 복사하지 않고 경로와 키만 가리킨다. 상태 값을 쓰지 않는다(README.md).
+schema_version: 1
+kind: capability_declarations
+family: geometry_generation_language
+capabilities:
+- id: geometry.cad_plate_beam
+  title: 치수 기반 CAD 최소 경로(판·보 솔리드, 구멍·형상 편집, 표시 메시, STEP 내보내기)
+  taxonomy: [MATH-24, GEN-02]
+  code:
+    module: cont.view.phys3d.cad
+    symbols: [build, add_hole, edit_hole, edit_dimension, tessellate, export_step]
+  inputs: 종류(판 또는 보), 치수 mm, 구멍·형상 연산
+  outputs: CAD 솔리드와 버전, 표시 메시, STEP
+  supported_range:
+  - 직사각형 판·보 기반의 구멍·포켓·필렛 등 정해진 연산
+  not_supported:
+  - 임의 CAD, 생성 메시를 정밀 CAD나 해석 격자로 쓰는 것. 표시 메시는 계산 격자가 아니다
+  connection_note: 규칙 기반 치수 CAD이며 생성형 신경망 모형이 아니다. GEN-02 참조는 '형상·CAD 생성' 과업 분류이다
+  src_callers_sample:
+  - src/cont/view/phys3d/session.py
+  - src/cont/view/phys3d/cadjob.py
+- id: geometry.shape_spec
+  title: 치수에서 부품·조립체 명세와 화면용 메시 생성
+  taxonomy: [MATH-24, GEN-02]
+  code:
+    module: cont.shape.spec
+    symbols: [Part, Assembly]
+  inputs: 치수(매개변수)
+  outputs: 형상 명세, 화면용 메시
+  supported_range:
+  - 볼트 조인트 형상 중심
+  not_supported:
+  - 임의 형상. CAD 파일(STEP) 출력은 cont.shape.step 등 별도 모듈
+  connection_note: src_callers_sample은 src 안에서 직접 쓰는 파일의 예(전수 아님)
+  src_callers_sample:
+  - src/cont/objspec/templates.py
+  - src/cont/view/viewer3d.py
+- id: generation.image
+  title: 텍스트에서 이미지 생성(공급자 어댑터 경유)
+  taxonomy: [GEN-06, GEN-07]
+  code:
+    module: cont_models.generation.base
+    symbols: [ImageRequest, ensure_supported, request_record]
+  inputs: ImageRequest(prompt, 크기, seed, steps, negative_prompt, mode, references, mask, target, style)
+  outputs: ImageResult(png, model, weights, seed, real, params)와 요청 기록
+  supported_range:
+  - 지원 mode는 공급자 클래스의 capabilities 속성(코드)이 정한다. 이 선언에 mode 목록을 복제하지 않는다(시험이 공급자 클래스와 대조한다)
+  provider_modes_source:
+  - src/cont_models/generation/providers.py
+  - src/cont_models/generation/diffusers_gen.py
+  not_supported:
+  - reference·edit·mask(공급자가 선언하지 않으면 로드 전에 거절). 부분 편집은 요청 계약과 공급자 지원을 따로 확인해야 한다
+  - 계산 결과·구조 표현(렌더러 몫). 생성 이미지의 외형은 계산 근거가 아니다
+  provider_config_refs:
+  - {path: config/models/generation/models.yaml, key: models}
+  - {path: config/models/generation/models.yaml, key: purposes}
+  - {path: config/models/generation/styles.yaml, key: styles}
+  connection_note: 과거 SHA의 SDXL 실제 생성·Studio 연결 기록은 docs/model_function_map.md와 원장에 있다. 그 기록을 이 선언의 증거로 쓰지 않는다
+  src_callers_sample:
+  - src/cont/dialogue/studio_chat.py
+  - src/cont/objspec/image.py
+- id: vlm.image_understanding
+  title: 이미지 읽기 모형 인터페이스(VisionProvider)
+  taxonomy: [GEN-01, OBS-01]
+  code:
+    module: cont_models.vlm.base
+    symbols: [VisionProvider, ImageInput, VisionResponse]
+  inputs: 이미지 바이트·형식과 요청 문구
+  outputs: 응답 문장(VisionResponse)
+  supported_range:
+  - 인터페이스(Protocol)와 데이터 클래스만 있다
+  not_supported:
+  - 이 인터페이스를 구현한 공급자 클래스를 src에서 찾지 못했다. 사진·도면·표 이해 전체
+  provider_config_refs:
+  - {path: config/models/llm/providers.yaml, key: providers.ollama_vision}
+  connection_note: 공급자 설정에 항목이 있다는 사실은 구현·설치·호출 기록이 아니다
+  src_callers_sample:
+  - src/cont_models/vlm/__init__.py
+- id: llm.chat
+  title: 대화·계획 문장 생성(LLM 공급자 어댑터 경유)
+  taxonomy: [GEN-01]
+  code:
+    module: cont_models.llm.base
+    symbols: [Message, LLMResponse]
+  inputs: 'Message(role, content: 문자열) 목록'
+  outputs: LLMResponse(text, provider, model, usage)
+  supported_range:
+  - 문자열 메시지. 공급자는 설정으로 고른다
+  not_supported:
+  - 이미지·파일 입력, 도구 호출 형식 강제
+  provider_config_refs:
+  - {path: config/models/llm/providers.yaml, key: providers}
+  connection_note: 물리 수치는 이 능력이 만들지 않는다(계산기가 만든다)
+  src_callers_sample:
+  - src/cont/dialogue/context.py
+  - src/cont/view/phys3d/chat.py

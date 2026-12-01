@@ -3235,9 +3235,10 @@ role_decision_20261201:
   - 현장 데이터와 추가 학습은 필요한 능력에 따라 후속 진행한다
   - 미학습 신경망 출력을 검증된 물리 예측으로 표시하지 않는다
   history_preserved: 2026-11-25의 PINN 무학습 SW 병행 결정은 삭제하지 않고 ARCHITECTURE.md·docs/roadmap.md·CLAUDE.md에 날짜 있는 이력으로 보존했고 현재 결정을 앞에 뒀다
-  not_yet_reconciled:
+  not_yet_reconciled:   # 위 시점(K2)의 기록. 일부는 taxonomy_capabilities_handoff(feat/taxonomy-capabilities)에서 정합 표기를 더했다. 그 가지는 인수 후보에 합치기 전이다
   - docs/integration_jobs.yaml의 PF01~PF08 정의와 docs/model_readiness.yaml은 수정하지 않았다(이번 지시의 수정 허용 파일 밖). 두 파일의 PINN 자체 구현 표현은 이력으로 읽는다
   - README.md와 docs/physics_models.md의 2026-11-25 방향 문장도 수정하지 않았다(허용 파일 밖). 현재 결정은 ARCHITECTURE.md가 우선한다
+  reconciliation_note: feat/taxonomy-capabilities에서 위 네 파일에 현재 결정과 날짜 있는 이력 표기를 더했다(PF 정의 본문의 전면 재작성은 아님, 작업 ID 유지). 이 가지는 정본 main에 병합되지 않았다
 development_axes:
   note: 두 개발 축을 기존 작업 ID(CT·GF·PF·PC·QA)에 연결한다. 새 작업 체계를 만들지 않는다. 증거 SHA·시험은 entries의 해당 작업 항목이 정본이며 여기에 옮겨 쓰지 않고 참조한다. paths_last_touch_sha는 경로의 최근 변경 커밋(참고용, 검증 SHA가 아님). 모르는 것은 미확인으로 적는다. 구현·시험·화면·모형 확인은 서로 다른 상태다
   checked_tree: 이 가지(audit/ledger-merge-2)의 합류 커밋. 경로 존재는 이 트리에서 확인
@@ -3358,7 +3359,7 @@ development_axes:
       - PF08
       cont_side_fact: 'ConT가 현재 쓰는 계산: 열 전도(2차원 판), 보 처짐, 구멍 판 선형 탄성 FEM, 구멍 벽 후프 응력과 응력집중 기준식. 계획 문서 docs/model_readiness.yaml은 계획이며 런타임 등록부가 아니다'
       intelligence_side: 연결 대기
-      note: PF 작업 정의는 2026-11-25 결정 기준이다. 역할 결정(2026-12-01)에 맞춘 재정의는 아직 하지 않았다(role_decision_20261201.not_yet_reconciled)
+      note: PF 작업 정의는 2026-11-25 결정 기준이다. 역할 결정(2026-12-01)에 맞춘 재정의는 정본에서는 아직 하지 않았다(role_decision_20261201.not_yet_reconciled). 검토 가지 feat/taxonomy-capabilities는 각 PF 작업에 role_20261201 해석만 더했다
     - step: M2 입력·출력·단위·적용 범위
       jobs:
       - PF02
@@ -3441,6 +3442,19 @@ development_axes:
       jobs:
       - PC05
       intelligence_model: 연결 대기
+    - id: heat_stack_1d
+      computes: 1차원 적층 열응답(층별 물성·계면 열저항·한쪽 온도 고정·반대쪽 온도 고정 또는 대류)
+      inputs: 층 목록·왼쪽 온도·초기 온도·지속 시간·오른쪽 경계
+      code: src/cont/packs/heat/stack.py solve_stack, steady_state, compare_response, convergence. 한계값 정본은 config/physics/heat_stack.yaml
+      reference_problem: 단일 층 해석해, 직렬 열저항, 격자·시간 수렴, 에너지 수지(tests/test_heat_stack.py 본문의 시험 이름 수준 확인)
+      checked_by: tests/test_heat_stack.py. 통과 결과는 시험한 SHA에만 연결(보고 참조)
+      not_verified:
+      - 제품 연결 없음: src 안에서 이 모듈을 import하는 파일이 없다(501762c, tests/test_taxonomy_capabilities.py가 AST로 확인)
+      - 실측 대조 없음
+      - 온도 의존 물성·상변화·2·3차원은 범위 밖
+      jobs: []
+      job_link_note: 이번 묶음에서는 작업 ID를 배정하지 않았다(변경지도 A08 후속에서 연결)
+      intelligence_model: 연결 대기
     - id: step_fem_linear_static
       computes: STEP 솔리드의 선형 탄성 정적 변위·반력
       inputs: STEP 경로, 재료, 격자 크기, 지지·하중 조건
@@ -3465,3 +3479,53 @@ development_axes:
       jobs:
       - PF01
       intelligence_model: 연결 대기
+taxonomy_capabilities_handoff:   # 담당 T1(첫 병합 묶음: 분류·역할·현재 능력표 정합성, 변경지도 A01·A02·A03·A04·A14) 인계. 병합·노트북 실행·사용자 화면 승인은 하지 않았다. 코드 동작 변경 없음
+  owner: T1
+  branch: feat/taxonomy-capabilities
+  base: 501762cc9b14717a32181ce561c7c90fd47e9a11 (origin/review/integ-part-dialog-4). 노트북 인수·보존 중인 SHA이므로 이 가지는 그 위에 별도로 쌓고 인수 후보에 합치지 않는다
+  single_source_rule: 이 블록은 병렬 정본이 아니다. 작업 정의는 docs/integration_jobs.yaml, 실행·증거는 이 원장의 entries, 분류는 config/models/taxonomy.yaml, 능력은 config/models/capabilities/, 근거 경로 참고표는 docs/model_taxonomy_crosswalk.md가 정본이며 여기서는 연결만 한다. 대응표의 현재근거수준·현재경로·현재한계는 이 원장에 복사하지 않았다
+  count_formula: '87은 분류·검토 항목 수다(독립 모형 수·구현 실적 아님). 산식: 번호 있는 모형군 71(물리 33+수학 26+생성 12) + 첨부 수치해법 8 = 79, + 이번 검토에서 구체화한 관측·검증 8 = 87. 검토 자료의 첨부79항목은 71+수치해법 8을 가리키며 오기로 단정하지 않는다'
+  change_map_links:   # 변경지도(검토 자료 2026-12-01) → 기존 작업 ID. 새 작업 체계를 만들지 않는다
+    A01:
+      area: 문서·역할(README·ARCHITECTURE·CLAUDE·roadmap)
+      job_ids: [CT01, GF14]
+      note: 역할 결정은 role_decision_20261201. 이 가지는 README·roadmap·physics_models·models·hidden_physics의 낡은 PINN 병행 문구에 현재 결정과 날짜 있는 이력을 더했다
+    A02:
+      area: 분류(config/models/taxonomy.yaml)
+      job_ids: [CT01, PF02]
+    A03:
+      area: 능력·상태 표(model_readiness·gen_model_map·model_function_map·engines.yaml)
+      job_ids: [CT01, CT06, PF01]
+    A04:
+      area: 능력 선언(config/models/capabilities/)
+      job_ids: [PF02, PC05, GF05, GF12]
+    A14:
+      area: 작업·증거(integration_jobs·이 원장)
+      job_ids: [CT02, CT03]
+      note: PF01~PF08은 ID·선행·인수 항목을 유지하고 role_20261201 해석만 더했다. PF01·PF02·PF05~PF07은 제목을 현재 역할에 맞게 바꾸고 title_history_20261125에 옛 제목을 보존했다
+  not_in_scope: [A05, A06, A07, A08, A09, A10, A11, A12, A13]   # 계약 타입·코드 동작·화면 변경은 이번 묶음이 아니다
+  contract_decisions:   # 결정만 기록한다. 이번 묶음에서 계약 코드를 만들지 않았다
+    problem: ProblemSpec 별도 클래스를 만들지 않는다. WorldSpec(worldspec@1)의 version 확장과 읽기 어댑터로 잇는다
+    run_record: 실행 기록은 cont.run/1(src/cont/view/phys3d/run_info.py) 기준으로 잇는다
+    result: 결과는 PhysicsAnswer wrapper(version 있는 읽기 어댑터)로 잇는다. 기존 저장 형식을 일괄 재작성하지 않는다
+    contract_code_added: false
+  preserved_bundle_compat:
+    4036b83: 기존 보존본 호환성 시험 등록은 후속 묶음에서 한다(이 묶음에서 생성·검증하지 않음)
+    501762c: 501762c 보존본은 생성 후 등록 예정. 보존본이 실제로 생성·검증되기 전에는 존재/검증됨으로 기록하지 않음
+  facts_checked:   # 501762c 트리에서 직접 확인(코드 본문·AST). 실행하지 않은 것은 실행 완료로 올리지 않았다
+    - 'heat.stack_1d: src/cont/packs/heat/stack.py, tests/test_heat_stack.py, docs/heat_stack.md(상태 보조), config/physics/heat_stack.yaml 존재. src 안에서 이 모듈을 import하는 파일은 자기 자신 외에 없어 구현 있으나 제품 미연결(phys3d·service·화면 경로 없음). 확인 방법: tests/test_taxonomy_capabilities.py의 AST import 검사'
+    - 'structure.step_fem: src/cont/view/phys3d/fem.py solve·mesh_step·SolveRequest의 src 호출처 없음(tests/test_phys3d_fem.py만). femplate·accept_dw_study는 같은 모듈에서 Material·FemError·RunState·tool_versions만 가져온다'
+    - 'world/spec.py PHENOMENA = (heat_transfer, fluid_flow, bending): fluid_flow는 현상 이름 선언이며 유동 해석기 증거가 아니다. src에서 유동·진동 풀이 코드를 검색해 찾지 못했다(검색어와 범위는 docs/model_taxonomy_crosswalk.md PHY-11·PHY-07 행)'
+    - 'answer.py PhysicsAnswer.uncertainty는 문자열(str)'
+    - 'config/models에는 llm/ generation/만 있었다. 이 가지에서 taxonomy.yaml과 capabilities/를 추가했다. 공급자 설정은 복사하지 않고 경로·키만 참조한다'
+    - 'cont_models/vlm/base.py는 Protocol과 데이터 클래스뿐이며 구현 공급자는 src에 없다. 생성 공급자 클래스의 capabilities는 모두 create뿐이다'
+  changed_files:
+    - config/models/taxonomy.yaml, config/models/capabilities/*(신규)
+    - docs/model_taxonomy_crosswalk.md(신규 참고 자료, 근거 상태와 실행 상태를 두 축으로 분리)
+    - docs/model_readiness.yaml, tools/gen_model_map.py, docs/model_function_map.md(생성), config/physics/engines.yaml
+    - README.md, docs/integration_jobs.yaml, docs/physics_models.md, docs/models.md, docs/hidden_physics.md, docs/roadmap.md, docs/structure_world_min.md, docs/signal_analysis.md, docs/INDEX.md, docs/execution_ledger.yaml
+    - tests/test_taxonomy_capabilities.py(신규)
+  limits:
+    - 코드 동작은 바꾸지 않았다. 전체 pytest는 실행하지 않았다(실행 범위와 SHA는 최종 보고)
+    - 대응표 87행 가운데 직접 재확인한 행은 일부이며 나머지 근거는 자료(b3d03c5 기준)의 기재를 그대로 옮겼다
+    - 이 블록은 인수·사용자 화면 승인·노트북 실행 증거가 아니다

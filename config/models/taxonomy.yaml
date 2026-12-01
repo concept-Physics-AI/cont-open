@@ -1,0 +1,586 @@
+# 전 분야 모형 분류 정의 (taxonomy). 정의·원본 별칭·분류 간 참조만 담는다.
+#
+# 반드시 지킬 점
+# - 이 파일의 87개 항목은 '분류·검토 항목'이다. 독립 모형 87개도, 구현 87개도, 설치·검증된 모형 수도 아니다.
+#   산식(대표 확정): 번호 있는 모형군 71 = 물리 33 + 수학 26 + 생성 12. 여기에 첨부 수치해법 8을 더하면 79. 이번 검토에서 구체화한 관측·검증 8을 더하면 87.
+#   (검토 자료의 '첨부79항목'은 71 + 수치해법 8 = 79를 가리키며 오기로 단정하지 않는다. 87은 79에 관측·검증 8이 더해진 분류·검토 항목 수다.)
+# - 구현·설치·검증 상태를 이 파일에 쓰지 않는다. 분류 등록은 구현이 아니고, 능력 선언(config/models/capabilities/)은 설치가 아니며,
+#   설치 상태는 실행 환경 조회, 검증 증거는 docs/execution_ledger.yaml이 정본이다. 이 파일에 상태 키를 넣으면 tests/test_taxonomy_capabilities.py가 실패한다.
+# - 한 구현은 여러 분류를 참조할 수 있다(예: 적층 열 계산기 = PHY-10 + MATH-03 + NUM-01·03·04). 이를 분류 수만큼의 모형으로 세지 않는다.
+# - refs는 분류 사이의 관련을 나타내는 다대다 참조이며 포함·구현·의존 관계가 아니다. 시험이 대칭을 요구한다.
+# - 이름 공간: PHY-*, MATH-*, GEN-*, NUM-*, OBS-*. 기존 제품 기능 M01~M10, 제품 축 P1~P6, 모형 연계 축 M1~M6, 작업 ID(PC·GF·PF·CT 등)와 겹치지 않는다. 원문의 P·M·G 번호는 aliases로 보존한다.
+# - 초탄성은 PHY-03(비선형 탄성)을 주 분류로 하고 점탄성·소성과 결합할 때 PHY-04를 추가 참조한다(원문 P04의 보정).
+# - PHY-32(다중물리)는 모형 사이의 결합 관계, PHY-33(측정·센서)은 관측 변환이기도 하다. 독립 풀이기로 세지 않는다. 생성 과업(GEN-01~06)과 생성 방법(GEN-07~12)은 다대다로 연결한다.
+# - MATH-01~26은 제품 개발용 수학 모형 목록이며 수학 전체의 완전한 분할이나 표준 분류(MSC 등)가 아니다.
+# - 출처 별칭: 원본 검토 자료(2026-12-01)의 대응표. 대응표와 근거 경로는 docs/model_taxonomy_crosswalk.md(참고 자료).
+schema_version: 1
+kind: model_taxonomy_definitions_only
+counts_not_model_counts:
+  PHY: 33
+  MATH: 26
+  GEN: 12
+  NUM: 8
+  OBS: 8
+axes:
+  PHY: 물리 현상·법칙 분류
+  MATH: 수학 모형 분류(제품 개발용)
+  GEN: 생성 과업·생성 방법 분류
+  NUM: 수치해법 분류
+  OBS: 관측·검증 운영 분류(이번 검토에서 구체화)
+items:
+- id: PHY-01
+  axis: PHY
+  name: "보존법칙·연속체 공통 기반"
+  scope: "질량·운동량·각운동량·에너지·전하 보존, 국소·적분형 수지, 구성방정식"
+  aliases: ["P01"]
+  refs: ["MATH-03", "MATH-07", "PHY-10", "PHY-11", "PHY-14"]
+- id: PHY-02
+  axis: PHY
+  name: "입자·강체·다물체 운동"
+  scope: "뉴턴–오일러 운동, 라그랑주·해밀턴 역학, 구속 운동, 관절, 충돌, 강체–유연체 연성"
+  aliases: ["P02"]
+  refs: []
+- id: PHY-03
+  axis: PHY
+  name: "탄성·구조 변형"
+  scope: "선형·비선형 탄성, 등방·이방성, 보·판·쉘·고체, 좌굴, 대변형"
+  aliases: ["P03"]
+  refs: ["MATH-03", "MATH-07", "NUM-01", "PHY-04", "PHY-05", "PHY-07"]
+  note: "초탄성 주 분류를 PHY-04에서 이곳으로 연결"
+- id: PHY-04
+  axis: PHY
+  name: "비탄성·시간 의존 재료"
+  scope: "소성, 점탄성, 점소성, 초탄성, 크리프, 응력 완화, 온도·변형률속도 의존성"
+  aliases: ["P04"]
+  refs: ["MATH-02", "MATH-03", "PHY-03"]
+  note: "원문 초탄성은 PHY-03 주 분류; 비탄성/점탄성 결합은 추가 태그"
+- id: PHY-05
+  axis: PHY
+  name: "접촉·마찰·윤활·마모"
+  scope: "접촉 압력, 분리·재접촉, 정지·미끄럼 마찰, 점착, 거친 표면, 윤활막, 마모"
+  aliases: ["P05"]
+  refs: ["PHY-03", "PHY-06"]
+- id: PHY-06
+  axis: PHY
+  name: "파괴·피로·손상"
+  scope: "균열 발생·진전, 파괴역학, 응집영역, 연속체 손상, 저주기·고주기 피로"
+  aliases: ["P06"]
+  refs: ["PHY-05"]
+- id: PHY-07
+  axis: PHY
+  name: "진동·구조 동역학"
+  scope: "자유·강제 진동, 감쇠, 모드, 공진, 회전체, 비선형 진동, 충격 응답"
+  aliases: ["P07"]
+  refs: ["MATH-02", "MATH-25", "NUM-03", "PHY-03", "PHY-08"]
+- id: PHY-08
+  axis: PHY
+  name: "음향·초음파·탄성파"
+  scope: "음파 전파, 반사·굴절·산란, 구조 전달음, 음향–구조 연성, 초음파 탐상"
+  aliases: ["P08"]
+  refs: ["MATH-03", "MATH-25", "PHY-07"]
+- id: PHY-09
+  axis: PHY
+  name: "열역학·상평형"
+  scope: "상태방정식, 자유에너지, 엔트로피, 열역학적 안정성, 혼합물, 상평형"
+  aliases: ["P09"]
+  refs: []
+- id: PHY-10
+  axis: PHY
+  name: "열전달"
+  scope: "정상·비정상 전도, 대류, 복사, 접촉 열저항, 이동 열원, 잠열, 비푸리에 열전달"
+  aliases: ["P10"]
+  refs: ["MATH-03", "NUM-01", "NUM-03", "NUM-04", "PHY-01"]
+- id: PHY-11
+  axis: PHY
+  name: "유체역학"
+  scope: "비압축·압축 유동, 층류·난류, 뉴턴·비뉴턴 유체, 경계층, 충격파, 미세유동"
+  aliases: ["P11"]
+  refs: ["MATH-03", "NUM-01", "NUM-03", "NUM-04", "PHY-01", "PHY-12"]
+- id: PHY-12
+  axis: PHY
+  name: "다상·자유표면 유동"
+  scope: "기액·액액·고액, 계면 이동, 표면장력, 젖음, 액적·기포, 비등·응축, 공동현상"
+  aliases: ["P12"]
+  refs: ["PHY-11"]
+- id: PHY-13
+  axis: PHY
+  name: "다공성 매질·지반"
+  scope: "Darcy·Brinkman 유동, 불포화 침투, 공극 압력, 다공탄성, 토질·암반 거동"
+  aliases: ["P13"]
+  refs: []
+- id: PHY-14
+  axis: PHY
+  name: "물질 전달·확산"
+  scope: "Fick 확산, 다성분 확산, 이류–확산, 열확산, 막 투과, 흡착·탈착"
+  aliases: ["P14"]
+  refs: ["MATH-03", "PHY-01"]
+- id: PHY-15
+  axis: PHY
+  name: "화학 반응·연소"
+  scope: "반응속도, 화학평형, 반응망, 촉매·표면 반응, 반응–수송, 연소"
+  aliases: ["P15"]
+  refs: []
+- id: PHY-16
+  axis: PHY
+  name: "상변화·조직 진화"
+  scope: "응고·용융, 핵생성, 결정 성장, 재결정, 입자 조대화, 상장 모형"
+  aliases: ["P16"]
+  refs: []
+- id: PHY-17
+  axis: PHY
+  name: "전기·회로"
+  scope: "정전기, 전위·전류 분포, 저항·커패시터·인덕터, 집중정수·분포정수 회로"
+  aliases: ["P17"]
+  refs: []
+- id: PHY-18
+  axis: PHY
+  name: "자기·전자기장"
+  scope: "정자기, 자기 이력, 전자기 유도, 와전류, Maxwell 방정식, 전자기파"
+  aliases: ["P18"]
+  refs: ["MATH-03"]
+- id: PHY-19
+  axis: PHY
+  name: "광학·광자·레이저"
+  scope: "기하광학, 파동광학, 회절·간섭·편광, 복사 전달, 레이저–물질 상호작용"
+  aliases: ["P19"]
+  refs: []
+- id: PHY-20
+  axis: PHY
+  name: "전기화학·이온 수송"
+  scope: "전극 반응, 이온 이동, 전기이중층, 배터리, 연료전지, 전해, 부식·도금"
+  aliases: ["P20"]
+  refs: []
+- id: PHY-21
+  axis: PHY
+  name: "반도체·전자 소자"
+  scope: "Poisson–드리프트–확산, 전하 생성·재결합, 접합, 트랩, 소자 발열, 양자 수송"
+  aliases: ["P21"]
+  refs: []
+- id: PHY-22
+  axis: PHY
+  name: "기능성 재료"
+  scope: "압전, 열전, 자왜, 강유전, 형상기억, 전기·자기·열·기계 결합"
+  aliases: ["P22"]
+  refs: []
+- id: PHY-23
+  axis: PHY
+  name: "분체·입상체·현탁액"
+  scope: "입자 접촉·충돌, 분체 유동, 응집, 침강, 현탁 유변학, 입자–유체 상호작용"
+  aliases: ["P23"]
+  refs: []
+- id: PHY-24
+  axis: PHY
+  name: "원자·분자·표면"
+  scope: "분자동역학, 원자간 퍼텐셜, 분자 결합, 표면 흡착, 원자 확산, 계면 구조"
+  aliases: ["P24"]
+  refs: []
+- id: PHY-25
+  axis: PHY
+  name: "통계역학·운동론"
+  scope: "평형·비평형 통계역학, 분포함수, Boltzmann 방정식, Langevin 운동, 수송계수"
+  aliases: ["P25"]
+  refs: []
+- id: PHY-26
+  axis: PHY
+  name: "양자·응집물질"
+  scope: "Schrödinger·Dirac 방정식, 양자 다체, 전자구조, 밀도범함수, 스핀, 초전도"
+  aliases: ["P26"]
+  refs: []
+- id: PHY-27
+  axis: PHY
+  name: "플라스마·방전"
+  scope: "입자·유체 플라스마, Vlasov 계열, 자기유체역학, 이온화, 방전, 플라스마–표면 반응"
+  aliases: ["P27"]
+  refs: []
+- id: PHY-28
+  axis: PHY
+  name: "핵·입자·방사선"
+  scope: "방사성 붕괴, 핵반응, 입자·중성자·광자 수송, 에너지 침적, 차폐"
+  aliases: ["P28"]
+  refs: []
+- id: PHY-29
+  axis: PHY
+  name: "중력·천체·상대론"
+  scope: "중력장, 궤도·다체 천체 운동, 특수·일반 상대론, 상대론적 유체, 우주론 모형"
+  aliases: ["P29"]
+  refs: []
+- id: PHY-30
+  axis: PHY
+  name: "생물·생체 물리"
+  scope: "생체 조직 역학, 혈류, 생체 열, 막 수송, 전기생리, 반응–확산, 성장·재형성"
+  aliases: ["P30"]
+  refs: []
+- id: PHY-31
+  axis: PHY
+  name: "지구·대기·해양·환경"
+  scope: "대기·해양 순환, 기상, 지진파, 지구 내부, 지하수, 오염물 수송, 복사 수지"
+  aliases: ["P31"]
+  refs: []
+- id: PHY-32
+  axis: PHY
+  name: "다중물리·다중척도"
+  scope: "열–구조, 유체–구조, 전기–열, 반응–유동, 원자–연속체, 미시–거시 균질화"
+  aliases: ["P32"]
+  refs: ["NUM-07"]
+  note: "독립 물리 엔진 개수로 세지 않고 모형 간 결합 관계로 관리"
+- id: PHY-33
+  axis: PHY
+  name: "측정·센서의 물리"
+  scope: "열전·저항·압전·광학·전자기 변환, 센서와 대상의 열·기계적 결합, 공간 평균, 응답 지연"
+  aliases: ["P33"]
+  refs: ["OBS-02", "OBS-03", "OBS-04"]
+  note: "OBS 관측 축과 교차 참조; 중복 구현 수로 세지 않음"
+- id: MATH-01
+  axis: MATH
+  name: "대수 방정식·제약식"
+  scope: "선형·비선형 연립방정식, 다항식, 부등식, 기하·물리 제약"
+  aliases: ["M01"]
+  refs: ["NUM-04"]
+- id: MATH-02
+  axis: MATH
+  name: "상미분방정식"
+  scope: "선형·비선형, 초기값·경계값 문제, 강직계, 매개변수 의존 동역학"
+  aliases: ["M02"]
+  refs: ["NUM-03", "PHY-04", "PHY-07"]
+- id: MATH-03
+  axis: MATH
+  name: "편미분방정식"
+  scope: "타원·포물·쌍곡형, 보존형, 비선형, 이동 경계·자유 경계"
+  aliases: ["M03"]
+  refs: ["GEN-08", "GEN-09", "NUM-01", "NUM-03", "NUM-04", "PHY-01", "PHY-03", "PHY-04", "PHY-08", "PHY-10", "PHY-11", "PHY-14", "PHY-18"]
+- id: MATH-04
+  axis: MATH
+  name: "미분대수방정식"
+  scope: "운동과 구속조건, 회로와 상태의 결합, 일관된 초기조건"
+  aliases: ["M04"]
+  refs: []
+- id: MATH-05
+  axis: MATH
+  name: "적분·적분미분방정식"
+  scope: "적분핵, 기억 효과, 경계적분, 비국소 상호작용"
+  aliases: ["M05"]
+  refs: []
+- id: MATH-06
+  axis: MATH
+  name: "지연·분수차·비국소 모형"
+  scope: "시간 지연, 분수차 미분, 장기 기억, 공간 비국소성"
+  aliases: ["M06"]
+  refs: []
+- id: MATH-07
+  axis: MATH
+  name: "변분·에너지 모형"
+  scope: "에너지 최소화, 약형, 변분부등식, 자유에너지, 소산 원리"
+  aliases: ["M07"]
+  refs: ["GEN-08", "PHY-01", "PHY-03"]
+- id: MATH-08
+  axis: MATH
+  name: "확률 과정·확률 미분방정식"
+  scope: "확산 과정, 점프 과정, SDE·SPDE, 확률장, 상관 구조"
+  aliases: ["M08"]
+  refs: []
+- id: MATH-09
+  axis: MATH
+  name: "이산·사건·하이브리드 모형"
+  scope: "차분식, 셀룰러 오토마타, 상태 전이, Petri net, 연속–이산 결합"
+  aliases: ["M09"]
+  refs: []
+- id: MATH-10
+  axis: MATH
+  name: "그래프·네트워크 모형"
+  scope: "연결 구조, 흐름·수송, 의존성, 네트워크 동역학, 공간 그래프"
+  aliases: ["M10"]
+  refs: []
+- id: MATH-11
+  axis: MATH
+  name: "동역학계·안정성"
+  scope: "평형점, 안정성, 분기, 극한주기, 혼돈, 끌개"
+  aliases: ["M11"]
+  refs: []
+- id: MATH-12
+  axis: MATH
+  name: "확률분포·확률 그래프 모형"
+  scope: "결합·조건부 분포, 혼합분포, Markov 모형, Bayesian network"
+  aliases: ["M12"]
+  refs: []
+- id: MATH-13
+  axis: MATH
+  name: "통계·회귀 모형"
+  scope: "선형·비선형 회귀, 일반화선형모형, 계층 모형, Gaussian process"
+  aliases: ["M13"]
+  refs: []
+- id: MATH-14
+  axis: MATH
+  name: "시계열·상태공간 모형"
+  scope: "AR 계열, 잠재 상태, 상태 관측, 추세·주기·변화점"
+  aliases: ["M14"]
+  refs: []
+- id: MATH-15
+  axis: MATH
+  name: "역문제·시스템 식별"
+  scope: "물성·하중·경계조건·형상 추정, 정규화, Bayesian 역추론"
+  aliases: ["M15"]
+  refs: ["MATH-17", "MATH-26", "OBS-05"]
+- id: MATH-16
+  axis: MATH
+  name: "자료 동화·상태 추정"
+  scope: "관측과 계산 결합, Kalman 계열, 입자 필터, 변분 자료 동화"
+  aliases: ["M16"]
+  refs: []
+- id: MATH-17
+  axis: MATH
+  name: "민감도·관측가능성·식별가능성"
+  scope: "어떤 변수가 결과를 바꾸는지, 무엇을 관측·추정할 수 있는지"
+  aliases: ["M17"]
+  refs: ["MATH-15", "NUM-05", "OBS-05"]
+- id: MATH-18
+  axis: MATH
+  name: "최적화·설계 모형"
+  scope: "연속·정수, 볼록·비볼록, 제약·다목적·강건·확률 최적화, 형상·위상 최적화"
+  aliases: ["M18"]
+  refs: []
+- id: MATH-19
+  axis: MATH
+  name: "제어 모형"
+  scope: "상태 피드백, 최적·강건·적응 제어, 예측 제어, 분산 제어"
+  aliases: ["M19"]
+  refs: []
+- id: MATH-20
+  axis: MATH
+  name: "의사결정·운영 모형"
+  scope: "의사결정 과정, 게임, 대기행렬, 일정·경로·자원 배분"
+  aliases: ["M20"]
+  refs: []
+- id: MATH-21
+  axis: MATH
+  name: "인과 모형"
+  scope: "구조적 인과모형, 개입, 반사실, 교란·원인 후보 구분"
+  aliases: ["M21"]
+  refs: []
+- id: MATH-22
+  axis: MATH
+  name: "정보이론·실험 설계"
+  scope: "엔트로피, 상호정보량, 정보 획득, 측정 위치·조건 선택"
+  aliases: ["M22"]
+  refs: []
+- id: MATH-23
+  axis: MATH
+  name: "신뢰성·수명·위험 모형"
+  scope: "생존·고장률, 열화, 극값, 희귀 사건, 고장 관계"
+  aliases: ["M23"]
+  refs: []
+- id: MATH-24
+  axis: MATH
+  name: "기하·위상·형상 모형"
+  scope: "곡선·곡면, B-rep, NURBS, 암시적 형상, 다양체, 연결성·위상"
+  aliases: ["M24"]
+  refs: ["GEN-02"]
+- id: MATH-25
+  axis: MATH
+  name: "신호·스펙트럼·축소 모형"
+  scope: "Fourier·wavelet 표현, 주파수 응답, 저차원 상태, POD·DMD 기반 표현"
+  aliases: ["M25"]
+  refs: ["GEN-05", "OBS-04", "PHY-07", "PHY-08"]
+- id: MATH-26
+  axis: MATH
+  name: "불확도·오차 모형"
+  scope: "측정·매개변수·모형·수치 오차, 공분산, 구간·분포, 불확도 전파"
+  aliases: ["M26"]
+  refs: ["MATH-15", "OBS-03"]
+- id: GEN-01
+  axis: GEN
+  name: "언어·문제 정식화"
+  scope: "요구조건, 변수, 방정식 후보, 실행 계획"
+  aliases: ["G01"]
+  refs: []
+- id: GEN-02
+  axis: GEN
+  name: "형상·CAD 생성"
+  scope: "치수, 곡선·곡면, 부품, 조립 관계"
+  aliases: ["G02"]
+  refs: ["MATH-24"]
+- id: GEN-03
+  axis: GEN
+  name: "재료·구조 생성"
+  scope: "재료 조합, 격자·다공 구조, 미세조직"
+  aliases: ["G03"]
+  refs: []
+- id: GEN-04
+  axis: GEN
+  name: "조건·시나리오 생성"
+  scope: "하중, 경계조건, 운전 과정, 교란·고장 조건"
+  aliases: ["G04"]
+  refs: []
+- id: GEN-05
+  axis: GEN
+  name: "신호·관측 데이터 생성"
+  scope: "온도·진동·전류·압력·영상 관측"
+  aliases: ["G05"]
+  refs: ["MATH-25", "OBS-02"]
+- id: GEN-06
+  axis: GEN
+  name: "이미지·영상·물리 시각화"
+  scope: "시점, 단면, 장 분포, 시간 변화"
+  aliases: ["G06"]
+  refs: ["GEN-07"]
+- id: GEN-07
+  axis: GEN
+  name: "확률적 생성 모형"
+  scope: "형상·신호·상태의 후보 분포"
+  aliases: ["G07"]
+  refs: ["GEN-06"]
+  note: "생성 과업과 학습/해법 계열을 다대다 연결"
+- id: GEN-08
+  axis: GEN
+  name: "물리 제약 신경망"
+  scope: "물리식과 조건을 만족하는 근사해"
+  aliases: ["G08"]
+  refs: ["MATH-03", "MATH-07", "NUM-05"]
+  note: "생성 과업과 학습/해법 계열을 다대다 연결"
+- id: GEN-09
+  axis: GEN
+  name: "신경 연산자·대리모형"
+  scope: "입력 조건에서 해의 장으로 가는 대응"
+  aliases: ["G09"]
+  refs: ["MATH-03"]
+  note: "생성 과업과 학습/해법 계열을 다대다 연결"
+- id: GEN-10
+  axis: GEN
+  name: "학습 동역학·세계 모형"
+  scope: "상태 변화, 장기 전개, 행동 결과"
+  aliases: ["G10"]
+  refs: []
+  note: "생성 과업과 학습/해법 계열을 다대다 연결"
+- id: GEN-11
+  axis: GEN
+  name: "제어·행동 정책 생성"
+  scope: "제어 입력, 작업 순서, 경로"
+  aliases: ["G11"]
+  refs: []
+  note: "생성 과업과 학습/해법 계열을 다대다 연결"
+- id: GEN-12
+  axis: GEN
+  name: "모형 발견·기호 회귀"
+  scope: "방정식·항·구성관계 후보"
+  aliases: ["G12"]
+  refs: []
+  note: "생성 과업과 학습/해법 계열을 다대다 연결"
+- id: NUM-01
+  axis: NUM
+  name: "공간 이산화"
+  scope: "유한차분·유한요소·유한체적·경계요소·스펙트럴"
+  aliases: ["수치해법 표 1"]
+  refs: ["MATH-03", "NUM-08", "PHY-03", "PHY-10", "PHY-11"]
+  note: "원문의 물리/수학/생성 축과 교차 참조; 독립 모형 수로 합산 금지"
+- id: NUM-02
+  axis: NUM
+  name: "입자·격자 대안"
+  scope: "SPH·DEM·LBM·입자추적·무격자"
+  aliases: ["수치해법 표 2"]
+  refs: []
+  note: "원문의 물리/수학/생성 축과 교차 참조; 독립 모형 수로 합산 금지"
+- id: NUM-03
+  axis: NUM
+  name: "시간 적분"
+  scope: "명시·암시·Runge–Kutta·다단계·심플렉틱"
+  aliases: ["수치해법 표 3"]
+  refs: ["MATH-02", "MATH-03", "NUM-08", "PHY-07", "PHY-10", "PHY-11"]
+  note: "원문의 물리/수학/생성 축과 교차 참조; 독립 모형 수로 합산 금지"
+- id: NUM-04
+  axis: NUM
+  name: "선형·비선형 계산"
+  scope: "직접·반복·Newton·전처리"
+  aliases: ["수치해법 표 4"]
+  refs: ["MATH-01", "MATH-03", "PHY-10", "PHY-11"]
+  note: "원문의 물리/수학/생성 축과 교차 참조; 독립 모형 수로 합산 금지"
+- id: NUM-05
+  axis: NUM
+  name: "미분·민감도 계산"
+  scope: "해석·자동미분·유한차분·수반"
+  aliases: ["수치해법 표 5"]
+  refs: ["GEN-08", "MATH-17"]
+  note: "원문의 물리/수학/생성 축과 교차 참조; 독립 모형 수로 합산 금지"
+- id: NUM-06
+  axis: NUM
+  name: "확률 계산"
+  scope: "Monte Carlo·준 Monte Carlo·MCMC·중요도"
+  aliases: ["수치해법 표 6"]
+  refs: []
+  note: "원문의 물리/수학/생성 축과 교차 참조; 독립 모형 수로 합산 금지"
+- id: NUM-07
+  axis: NUM
+  name: "연성·다중척도"
+  scope: "일체형·분할형·균질화·영역 분할"
+  aliases: ["수치해법 표 7"]
+  refs: ["PHY-32"]
+  note: "원문의 물리/수학/생성 축과 교차 참조; 독립 모형 수로 합산 금지"
+- id: NUM-08
+  axis: NUM
+  name: "적응·오차 제어"
+  scope: "격자·차수·시간 간격 조절·오차 추정"
+  aliases: ["수치해법 표 8"]
+  refs: ["NUM-01", "NUM-03", "OBS-06"]
+  note: "원문의 물리/수학/생성 축과 교차 참조; 독립 모형 수로 합산 금지"
+- id: OBS-01
+  axis: OBS
+  name: "원본·관측 기록"
+  scope: "자료·계기·위치·시각·원본 개정"
+  aliases: []
+  origin: 이번 검토에서 관측 체계를 구체화한 항목(원문 번호 없음)
+  refs: []
+  note: "원문의 물리/수학/생성 축과 교차 참조; 독립 모형 수로 합산 금지"
+- id: OBS-02
+  axis: OBS
+  name: "센서·관측 연산"
+  scope: "상태→측정·공간 평균·응답 지연"
+  aliases: []
+  origin: 이번 검토에서 관측 체계를 구체화한 항목(원문 번호 없음)
+  refs: ["GEN-05", "PHY-33"]
+  note: "원문의 물리/수학/생성 축과 교차 참조; 독립 모형 수로 합산 금지"
+- id: OBS-03
+  axis: OBS
+  name: "잡음·교정·공분산"
+  scope: "계기 오차·교정·상관·분포"
+  aliases: []
+  origin: 이번 검토에서 관측 체계를 구체화한 항목(원문 번호 없음)
+  refs: ["MATH-26", "PHY-33"]
+  note: "원문의 물리/수학/생성 축과 교차 참조; 독립 모형 수로 합산 금지"
+- id: OBS-04
+  axis: OBS
+  name: "시간·공간 정렬"
+  scope: "시계·지연·좌표·단위·결측"
+  aliases: []
+  origin: 이번 검토에서 관측 체계를 구체화한 항목(원문 번호 없음)
+  refs: ["MATH-25", "PHY-33"]
+  note: "원문의 물리/수학/생성 축과 교차 참조; 독립 모형 수로 합산 금지"
+- id: OBS-05
+  axis: OBS
+  name: "식별가능성·실험 설계"
+  scope: "관측/미지수 관계·민감도·측정 선택"
+  aliases: []
+  origin: 이번 검토에서 관측 체계를 구체화한 항목(원문 번호 없음)
+  refs: ["MATH-15", "MATH-17"]
+  note: "원문의 물리/수학/생성 축과 교차 참조; 독립 모형 수로 합산 금지"
+- id: OBS-06
+  axis: OBS
+  name: "기준 문제·수치 검증"
+  scope: "독립 기준·보존·공간/시간 수렴"
+  aliases: []
+  origin: 이번 검토에서 관측 체계를 구체화한 항목(원문 번호 없음)
+  refs: ["NUM-08"]
+  note: "원문의 물리/수학/생성 축과 교차 참조; 독립 모형 수로 합산 금지"
+- id: OBS-07
+  axis: OBS
+  name: "실측 타당성·잔차"
+  scope: "실험·관측 오차·조건·잔차 종류"
+  aliases: []
+  origin: 이번 검토에서 관측 체계를 구체화한 항목(원문 번호 없음)
+  refs: []
+  note: "원문의 물리/수학/생성 축과 교차 참조; 독립 모형 수로 합산 금지"
+- id: OBS-08
+  axis: OBS
+  name: "계보·재현·인수"
+  scope: "코드/모형·입력·실행·산출물·화면·복원"
+  aliases: []
+  origin: 이번 검토에서 관측 체계를 구체화한 항목(원문 번호 없음)
+  refs: []
+  note: "원문의 물리/수학/생성 축과 교차 참조; 독립 모형 수로 합산 금지"
