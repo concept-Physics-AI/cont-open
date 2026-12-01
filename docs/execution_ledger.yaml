@@ -3237,6 +3237,35 @@ scope_block_handoff:   # 담당 M2(범위 차단 뒤 구멍 목록 소실·다�
     - "서버 시험의 모델은 고정 응답(테스트용 응답)이다. 실제 모델(gpt-oss:20b) 재확인은 노트북 인수에서 해야 한다"
     - "화면 시험은 테스트 모드 소프트웨어 렌더러이며 실제 GPU·실제 AI·노트북 서버·사용자 화면 확인은 없다"
   evidence: "수정 전(501762c의 src)에서 새 시험 17개 중 8개 실패(화면 holes [] 재현, 다른 구멍 값 누출, 지름만 바꿈의 위치 변경, 재검증 없음, FEM 표시, ready 정의 시험은 새 필드 부재로 실패하므로 '수정 전 재현'이라기보다 정의 고정이다). 나머지 9개는 서버 응답 계약(차단 응답에 holes 없음)을 고정하는 시험이라 수정 전후 같다를 확인. 수정 후 통과 수는 최종 보고의 검증 SHA에만 연결"
+recover_tool_handoff:   # 담당 R1(복구 도구를 커밋 가능한 상태로 정리 · 대표 지시 6항) 인계. 병합·노트북 실행·사용자 화면 승인은 하지 않았다
+  owner: R1
+  branch: tools/recover-and-resume
+  base: b5f2848 (origin/docs/501762c-hold, 501762c 기반)
+  code_sha: 이 블록을 담은 커밋의 부모(원장만 바뀐 커밋이 뒤따르면 그 직전 코드 커밋). 시험 통과 수는 최종 보고의 검증 SHA에만 연결한다
+  stages:
+    implemented: true
+    automated_tests: true
+    notebook_rerun: false
+    user_acceptance: false
+  source_read:   # 노트북 원본을 읽기만 했다(수정 없음)
+    file: recover_and_resume_501762c.py
+    bytes: 21799
+    sha256: 70A5A6FD8C11CA6ADC522B6B4BED4321EE438AFDF885693A8A156167046EF577
+    sha256_matched: true
+  changed_files:
+    - tools/recover_and_resume.py (신규: 원본에서 PC 경로·SHA·포트·번들명 제거, 전부 인자·환경변수, --help·docstring, 모델 호출 0·계산 0 점검)
+    - tools/restore_screen.py (신규: 후보 전용 화면 점검 보조를 일반화, 인자로 받음)
+    - tests/test_recover_tool.py (신규: 순수 판정 함수 시험)
+  limits:
+    - "통합 실행(서버 기동·heavy.lock·psutil·playwright·CTRL_BREAK 정상 종료)은 Windows 노트북에서만 가능하다. 샌드박스에서는 실행하지 않았고 시험은 순수 함수·인자 해석·하드코딩 부재 점검까지다"
+    - "restore_screen.py는 후보 전용 시험 라이브러리(SNAP·FIND_PX)에 의존하지 않도록 다시 썼으므로 화면 점검 항목이 원본과 같지 않다. 노트북에서 실제로 돌려 확인하지 않았다"
+    - "노트북 재실행은 최종 SHA 고정 후 한 번에 수행한다(이번 범위 아님). 그 전까지 이 도구의 통과 주장은 없다"
+  zero_proof_design:
+    evidence_run_id: "실행 시각|SHA|포트. 결과 JSON·화면 점검 결과가 같은 값을 적어야 같은 실행의 증거"
+    model_calls_zero: "서버를 띄울 때 호출 로그 경로를 지정(기본 <out>/llm_calls.jsonl)하고 기동 전·화면 후·종료 후 상태(없음/줄 수/미확인)를 기록. 기동 전에 이미 있으면 실패, 확인 못하면 미확인"
+    compute_runs_zero_to_zero: "화면 점검 전후 /api/info의 compute_runs를 기록. 0→0이면 통과, 값이 없거나 화면 점검 생략이면 미확인"
+    stale_evidence_block: "산출 폴더가 비어 있지 않으면 실행하지 않고, 화면 점검 결과의 evidence_run_id가 다르면 실패(다른 실행의 증거 불가)"
+    unconfirmed_policy: "unconfirmed는 통과가 아니며 all_checks_ok를 false로 만든다"
 
 image_understanding_confirmed_design:
   status: 확정(대표 지시 2026-12-01). 설계 확정이며 구현 전. U1 소단위 명세에 반영
@@ -3498,3 +3527,27 @@ development_axes:
       jobs:
       - PF01
       intelligence_model: 연결 대기
+candidate_501762c_hold:   # 대표 지시(2026-12-01 22:53). 501762c는 실제 작업·보존·복원 증거가 있는 과거 검토본이다. 최종 인수는 보류한다. 병합·사용자 화면 승인은 하지 않았다
+  code_sha: 501762cc9b14717a32181ce561c7c90fd47e9a11
+  role: 과거 검토본(최종 후보 아님)
+  evidence_kept:
+  - 노트북 실제 모델(gpt-oss:20b) 연속 편집 3문장, 두 창 409, STEP 해시·재읽기 일치, 정상 재시작 복원(이 SHA에 한정)
+  - 보존 번들 ConT_Physics_Part_501762c_20261201 (Z:·Y: 해시 불일치 0), 독립 복원 D4 20개 점검 통과
+  - 호환성 시험 대상으로 쓸 수 있는 검증된 번들(저장소 시험 등록은 아직 하지 않음)
+  final_acceptance_hold_reasons:
+  - id: reject_then_geometry_lost
+    summary: 거절(범위 차단) 응답 뒤 구멍 목록이 [] 로 덮여 화면과 저장 세션의 형상이 사라짐
+    status: 확인된 코드 결함
+  - id: selected_edit_coordinate_residue
+    summary: 선택 구멍으로 대상을 바꾼 뒤 모델이 낸 x,y 가 남아 겹치지 않는 좌표면 구멍이 이동할 수 있음
+    status: 확인된 코드 결함
+  - id: fem_restore_display_mismatch
+    summary: FEM 결과만 있는 세션의 복원 화면이 '저장 결과 없음(열)'로 표시되고 메시지는 'FEM 결과 1건 표시'로 서로 어긋남
+    status: 확인된 코드 결함(표시)
+  open_questions:
+  - 결과 없는 정상 세션에서 window.__phys.ready 가 false 로 남는 것이 의도인지 미확인
+  - 구멍 1 재시도에서 모델이 되묻은 이유 원인 불명
+  not_connected: [구멍 삭제·되돌리기 채팅 연산]
+  not_verified: [화면에서의 FEM 필드 복원, 실제 모델 FEM, 실제 GPU, 배포 해시·가중치 해시, 최종 복원 실행에서 모델 호출 0 직접 확인(D4)]
+  fix_branch: fix/scope-block-holes   # 결함 수정 담당. 적층 열 제품 연결 묶음과 별개
+  next: 수정 SHA 고정 후 영향·전체 시험, 실제 모델 연속 편집, 두 창 충돌, STEP 재읽기, 새 이름 보존, Z/Y 해시 비교, 독립 복원을 그 SHA·그 실행에만 연결해 수행
