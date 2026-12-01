@@ -689,6 +689,38 @@ def _scope_info(an: Mapping[str, Any], state: Mapping[str, Any]) -> dict[str, An
     return {"scope": an["scope"], "applies_to": names[an["scope"]], "target_label": label, "kept": list(an["kept"])}
 
 
+_PART_OPS = {"hole", "edit_hole", "edit_feature", "fillet", "chamfer", "pocket", "step"}     # 선택 부위(구멍·형상 요소)를 바꾸는 명령
+_KEEP_DIMS = re.compile(r"판|길이|가로|세로|폭|두께")        # '나머지·형상·그것'은 바꿀 대상 밖을 가리키는 말이라 여기서 특정하지 않는다
+_KEEP_HOLE = re.compile(r"구멍|홀|지름|직경")
+_DIM_NOUN = re.compile(r"판|길이|가로|세로|폭|두께|전체")
+
+
+def _scope_violation(acts: list[dict[str, Any]], an: Mapping[str, Any], state: Mapping[str, Any]) -> str | None:
+    """실행 전 범위 검증(규칙 경로와 모델 경로가 같이 쓴다). 명령이 말한 범위·유지 대상과 어긋나면 사유를 돌려준다.
+    - 유지하라고 한 대상(판 치수 또는 구멍)을 바꾸는 명령
+    - 판 전체만 말했는데 구멍·형상 요소를 바꾸는 명령
+    - 선택 부위만 말했는데(판 치수 말이 없는데) 판 치수를 바꾸는 명령"""
+    if state.get("kind", "beam") != "heat":
+        return None
+    kept = " ".join(an["kept"])
+    dim_kept = bool(kept) and _KEEP_DIMS.search(kept) is not None
+    part_kept = bool(kept) and _KEEP_HOLE.search(kept) is not None
+    change_text = " ".join(c for c, _ in an["change"])
+    for a in acts:
+        op = a.get("op")
+        is_dim = op in ("set", "scale") and (a.get("param") in ("lx", "ly", "thickness") or a.get("param") in _PLATE_ALIAS)
+        is_part = op in _PART_OPS
+        if is_dim and dim_kept:
+            return "유지하라고 하신 판 치수를 바꾸는 명령"
+        if is_part and part_kept:
+            return "유지하라고 하신 구멍·형상을 바꾸는 명령"
+        if is_part and an["scope"] == "whole":
+            return "판 전체만 바꾸라고 하셨는데 구멍·형상을 바꾸는 명령"
+        if is_dim and an["scope"] == "part" and (state.get("selection") or {}).get("type") in _SEL_SCOPED and not _DIM_NOUN.search(change_text):
+            return "선택한 부위만 바꾸라고 하셨는데 판 치수를 바꾸는 명령"
+    return None
+
+
 _REQ: dict[str, dict[str, Any]] = {}   # "세션" → 마지막으로 서버가 확인한 형상 {ver, geom}, "세션|창" → 마지막 순번. 서버를 다시 시작하면 비워지고, 그때 기준은 저장된 세션에서 다시 만든다
 
 
@@ -890,6 +922,10 @@ def handle(text: str, state: Mapping[str, Any], provider: Any = None) -> dict[st
         if _fem_misrouted(text, state, acts):
             return {"ok": True, "reply": FEM_NOT_CONNECTED, "kind": kind, "pending": state.get("pending"), "changes": [], "ui": {}, "engine": {**engine, "blocked": "fem_not_connected"}, "unsupported": "fem_chat_not_connected"}
     acts = _ground_actions(acts, text, state) if acts and engine.get("mode") == "llm" else (acts or _rules_scoped(an, text, state))
+    bad = _scope_violation(acts, an, state)
+    if bad:      # 잘못된 범위는 그대로 실행하지도, 다른 해석으로 조용히 대체하지도 않는다(규칙·모델 경로 공통)
+        return {"ok": True, "reply": f"요청하신 범위와 맞지 않는 명령이 만들어져({bad}) 아무것도 바꾸지 않았습니다. 바꿀 대상과 그대로 둘 대상을 나눠 다시 말씀해 주세요.", "kind": kind, "pending": state.get("pending"), "changes": [], "ui": {},
+                "engine": {**engine, "blocked": "scope_mismatch"}, "scope": scope, "scope_info": scope_info, "unsupported": "scope_mismatch"}
     params = dict(DEFAULTS[kind]) | dict(state.get("params") or {})
     sources = {k: "기본 제안값" for k in params} | dict(state.get("sources") or {})
     reply: list[str] = []
