@@ -961,10 +961,18 @@ def handle(text: str, state: Mapping[str, Any], provider: Any = None) -> dict[st
                     y = float(a["y"]) if a.get("y") is not None else dims["ly"] / 2
                     r = cadjob.run({"kind": "plate", "dims": dims, "holes": holes, "features": feats, "edit": {"op": "add_hole", "d": float(a["d"]), "x": x, "y": y}})
                     what = f"구멍 {len(r['holes'])}: 지름 {_fmt(a['d'])} mm, 중심 ({_fmt(x)}, {_fmt(y)}) mm"
+                    changes.append({"param": f"hole.{len(r['holes'])}", "target_id": f"hole.{len(r['holes'])}.wall", "label": f"구멍 {len(r['holes'])} 추가", "old": "없음",
+                                    "new": f"지름 {_fmt(r['holes'][-1]['d'])} mm · 중심 ({_fmt(r['holes'][-1]['x'])}, {_fmt(r['holes'][-1]['y'])}) mm", "unit": "", "source": "CAD 이력 재생", "geometry": True})
                 else:
                     kw = {k: a[k] for k in ("d", "x", "y") if a.get(k) is not None}
+                    hole_old = dict(holes[int(a["index"]) - 1]) if 1 <= int(a["index"]) <= len(holes) else {}
                     r = cadjob.run({"kind": "plate", "dims": dims, "holes": holes, "features": feats, "edit": {"op": "edit_hole", "index": int(a["index"]), **kw}})
                     what = f"구멍 {a['index']}을 " + ", ".join(f"{ {'d': '지름', 'x': 'x', 'y': 'y'}[k]} {_fmt(float(v))}" for k, v in kw.items()) + "로 수정"
+                    hole_new = r["holes"][int(a["index"]) - 1] if 1 <= int(a["index"]) <= len(r["holes"]) else {}
+                    for k_ in kw:                      # 변경 내역은 클라이언트 요청값이 아니라 서버(CAD 이력 재생)가 확정한 전후 값으로 만든다
+                        if k_ in hole_old and k_ in hole_new:
+                            changes.append({"param": f"hole.{int(a['index'])}.{k_}", "target_id": f"hole.{int(a['index'])}.wall", "label": f"구멍 {int(a['index'])} " + {"d": "지름", "x": "중심 x", "y": "중심 y"}[k_],
+                                            "old": float(hole_old[k_]), "new": float(hole_new[k_]), "unit": "mm", "source": "CAD 이력 재생", "geometry": True})
                 holes = [dict(h) for h in r["holes"]]
                 feats = [dict(f) for f in r["features"]]
                 v = r["validate"]
@@ -1102,11 +1110,19 @@ def handle(text: str, state: Mapping[str, Any], provider: Any = None) -> dict[st
         return {"ok": False, "reply": str(e), "engine": engine, "kind": out_kind, "pending": None, "changes": [], "ui": {}}
     same = [c for c in changes if c["old"] == c["new"]]
     changes = [c for c in changes if c["old"] != c["new"]]
+    for c in changes:           # 모든 변경 항목에 대상 ID와 적용 범위를 붙인다(서버가 확정한 범위)
+        c.setdefault("target_id", "plate" if c.get("param") in ("lx", "ly", "thickness") else "conditions")
+        c["scope"] = "part" if c.get("geometry") else ("whole" if c["target_id"] == "plate" else "conditions")
+    param_changes = [c for c in changes if not c.get("geometry")]
     if same and not changes:
         reply.append("이미 같은 조건입니다: " + " · ".join(f"{c['label']} {_fmt(float(c['new'])) if not isinstance(c['new'], str) else c['new']}{(' ' + c['unit']) if c['unit'] else ''}" for c in same) + ". 조건을 그대로 두고 결과를 보여드립니다.")
     # 변경 요약과 이전/현재 비교는 계산 결과에서 읽는다
-    if changes:
-        parts = [f"{c['label']} {_fmt(float(c['old'])) if not isinstance(c['old'], str) else c['old']}→{_fmt(float(c['new'])) if not isinstance(c['new'], str) else c['new']}{(' ' + c['unit']) if c['unit'] else ''}" for c in changes]
+    geo_changes = [c for c in changes if c.get("geometry")]
+    if geo_changes:
+        reply.append("변경 내역: " + " · ".join(f"{c['label']} {_fmt(float(c['old'])) if not isinstance(c['old'], str) else c['old']}→{_fmt(float(c['new'])) if not isinstance(c['new'], str) else c['new']}{(' ' + c['unit']) if c['unit'] else ''}" for c in geo_changes)
+                     + f" (적용 범위: {scope_info['applies_to']}).")
+    if param_changes:
+        parts = [f"{c['label']} {_fmt(float(c['old'])) if not isinstance(c['old'], str) else c['old']}→{_fmt(float(c['new'])) if not isinstance(c['new'], str) else c['new']}{(' ' + c['unit']) if c['unit'] else ''}" for c in param_changes]
         reply.append("적용: " + " · ".join(parts) + ".")
         if out_kind == "beam" and now["results"]["deflection"]["max_mm"] / now["results"]["deflection"]["inputs"]["L"] > SMALL_DEFLECTION:
             reply.append("⚠ " + small_def_warning(now["results"]["deflection"]["max_mm"], now["results"]["deflection"]["inputs"]["L"]))
@@ -1117,7 +1133,8 @@ def handle(text: str, state: Mapping[str, Any], provider: Any = None) -> dict[st
             reply.append("계산을 다시 해서 시간 변화를 갱신했습니다.")
     rec = None
     if changes:
-        rec = {"kind": out_kind, "changes": [{k: c[k] for k in ("label", "old", "new", "unit", "param") if k in c} for c in changes],
+        rec = {"kind": out_kind, "changes": [{k: c[k] for k in ("label", "old", "new", "unit", "param", "target_id", "scope") if k in c} for c in changes],
+               "scope": scope_info["scope"], "applies_to": scope_info["applies_to"], "target_ids": sorted({c["target_id"] for c in changes}),
                "before_max_mm": before["results"]["deflection"]["max_mm"] if before and before["kind"] == "beam" else None,
                "after_max_mm": now["results"]["deflection"]["max_mm"] if out_kind == "beam" else None}
     for topic in ui.get("asks", []):
@@ -1135,7 +1152,7 @@ def handle(text: str, state: Mapping[str, Any], provider: Any = None) -> dict[st
         ui["fem_state"] = fs
         ui["fem_results"] = fem_store.classify(fs.get("fem_results") or [], fem_store.current_version(out_kind, params, holes if out_kind == "heat" else [], feats), fs.get("fem_saved"), aliases=(fem_store.legacy_version(out_kind, params, holes if out_kind == "heat" else [], feats),))
     return {"ok": True, "reply": "\n".join(reply) if reply else "변경 사항이 없습니다.", "kind": out_kind, "params": params, "sources": sources, "changes": changes,
-            "payload": now if (changes or out_kind != kind) else None, "ui": ui, "evidence": card, "pending": pending, "engine": engine, "scope": scope, "scope_info": scope_info,
+            "payload": now if (param_changes or out_kind != kind) else None, "ui": ui, "evidence": card, "pending": pending, "engine": engine, "scope": scope, "scope_info": scope_info,
             "geom_version": geom_version({"kind": out_kind, "params": params, "holes": holes if out_kind == "heat" else [], "features": feats if out_kind == "heat" else []}),
             "change_record": rec, "holes": holes if out_kind == "heat" else [], "features": feats if out_kind == "heat" else [], "prev_features": prev_feats, "prev_holes": prev_holes if holes != prev_holes else state.get("prev_holes"), "step": step, "previous_max_mm": (before["results"]["deflection"]["max_mm"] if before and before["kind"] == "beam" else None)}
 
