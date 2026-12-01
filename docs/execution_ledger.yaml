@@ -1138,6 +1138,7 @@ audit_merge_handoff:   # 담당 K(과거 자산 감사 합류 §1·§2·§4 선�
       current_paths: [src/cont_models/vlm/base.py, src/cont/service/ledger.py]
       needed_change: 원본 클래스를 가져오지 않고 현재 VLM 응답·원장 계약에 맞춘 등록 어댑터와 위 5개 규칙 시험을 새로 둔다. 원본의 공급자명·모델명·개정·실행 ID 보존 필드는 현재 실행 정보 계약(cont.run/1)과 이름을 맞춘다
       verification_plan: 테스트 모드 공급자로 규칙 시험(부분 실패 정리·빈 성공·재실행 중복 없음). 어댑터·계약 시험과 실제 모델 인수는 분리 기록
+      confirmed_rule_20261201: "origin_contract의 '빈 성공은 이전 세트를 비움'은 조건 없이 채택하지 않는다. 빈 성공이 해당 원본·개정·분석 범위의 최신 결과로 확정됐을 때만 이전 관측을 정리한다. image_understanding_confirmed_design 참조"
       stages: {implemented: false, auto_test: false, real_model: false, screen: false}
     - asset: B
       name: 열 타임라인 값 계약(유한 값·단위·물리 시간)
@@ -1199,6 +1200,11 @@ audit_merge_handoff:   # 담당 K(과거 자산 감사 합류 §1·§2·§4 선�
     - 위 items의 C·D·E 판단은 후속 반영 전의 현재 구현 쪽 비교이며 audit_asset_variants가 원본 읽기 결과로 보강한다
     - 이 기록은 계획이며 구현 완료로 보고하지 않는다
 audit_followup_merge:
+  status_semantics:   # 2026-12-01 대표 지시로 정정
+    - "이번 감사에서 새로 검증하지 않음(unverified_in_audit)과 현재 제품에 구현·시험·화면이 없음은 다른 상태다. 앞의 것을 뒤의 것으로 쓰지 않는다"
+    - "audit_stages는 이번 감사가 확인한 범위만 뜻한다. product_stages는 기존 원장 entries의 증거에서 가져오며, 감사 합류를 이유로 기존 제품 상태를 낮추거나 초기화하지 않는다"
+    - "기존 작업의 구현·시험 증거(SHA·시험)는 entries에 유지하고, 이 목록은 감사 확인 범위와 남은 연결만 더한다"
+    - "entries에 작업 항목이 없거나 단계 증거가 없으면 '원장에 증거 없음'으로 적으며 이것도 기능이 없다는 단정이 아니다. preserved·independent_restore는 entries에 단계가 없어 모두 원장에 증거 없음"
   note: 후속 감사 48행 합류. 일괄 완료 아님. 조치 구분·검토 깊이·판정은 감사 CSV 값을 그대로 보존. linked_jobs는 담당 K의 추정 연결이며 감사 값이 아니다. 내부 경로는 싣지 않음
   counts_preserved:
     review_depth:
@@ -1226,16 +1232,26 @@ audit_followup_merge:
     review_depth: 본문 일부 대조
     audit_sha: ae01b47
     fixed_candidate_sha: 4036b83
-    verification_sha_and_tests: 없음(감사는 제품 시험·실제 모델 호출을 새로 실행하지 않음)
-    real_user_action: 증거 없음(미실행)
+    verification_sha_and_tests: 이번 감사에서 새로 실행한 시험·실제 모델 호출 없음. 기존 작업의 시험·SHA 증거는 product_stages가 가리키는 entries 항목에 그대로 유지
+    real_user_action: 이번 감사에서는 사용자 동작을 실행하지 않음. 제품의 화면 증거는 product_stages와 entries를 따른다
     remaining_limit: 현재 코드 경로와 원본 자산·해당 SHA 시험·사용자 동작 증거 연결
-    stages:
-      implemented: false
-      auto_test: false
-      real_model: false
-      screen: false
-      preserved: false
-      independent_restore: false
+    audit_stages:   # 감사 검증 단계. unverified_in_audit = 이번 감사에서 새로 검증하지 않음. 제품에 없다는 뜻이 아니다
+      implemented: unverified_in_audit
+      auto_test: unverified_in_audit
+      real_model: unverified_in_audit
+      screen: unverified_in_audit
+      preserved: unverified_in_audit
+      independent_restore: unverified_in_audit
+    audit_checked_scope: "본문 일부 대조"
+    product_stages:   # 제품 단계. 기존 원장 entries의 단계(code→implemented, unit_test→auto_test, browser→screen)에서 가져온 값이며 감사가 초기화하지 않는다. entries에 단계가 없으면 원장에 증거 없음
+      CT01:
+        source: "entries에 이 작업 항목 없음"
+        implemented: "원장에 증거 없음"
+        auto_test: "원장에 증거 없음"
+        real_model: "원장에 증거 없음"
+        screen: "원장에 증거 없음"
+        preserved: "원장에 증거 없음"
+        independent_restore: "원장에 증거 없음"
   - id: A02
     source_asset: 구현 PR · M05/M10, `signal.analysis`
     feature_or_counterexample: NaN·무한대·중복·역순·다차원 시간축, 비정상 주파수, 0 가중치 창을 거부
@@ -1251,16 +1267,26 @@ audit_followup_merge:
     review_depth: 문서 및 파일 목록 대조; 본문/실행 미검증
     audit_sha: ae01b47
     fixed_candidate_sha: 4036b83
-    verification_sha_and_tests: 없음(감사는 제품 시험·실제 모델 호출을 새로 실행하지 않음)
-    real_user_action: 증거 없음(미실행)
+    verification_sha_and_tests: 이번 감사에서 새로 실행한 시험·실제 모델 호출 없음. 기존 작업의 시험·SHA 증거는 product_stages가 가리키는 entries 항목에 그대로 유지
+    real_user_action: 이번 감사에서는 사용자 동작을 실행하지 않음. 제품의 화면 증거는 product_stages와 entries를 따른다
     remaining_limit: 현재 코드 경로와 원본 자산·해당 SHA 시험·사용자 동작 증거 연결
-    stages:
-      implemented: false
-      auto_test: false
-      real_model: false
-      screen: false
-      preserved: false
-      independent_restore: false
+    audit_stages:   # 감사 검증 단계. unverified_in_audit = 이번 감사에서 새로 검증하지 않음. 제품에 없다는 뜻이 아니다
+      implemented: unverified_in_audit
+      auto_test: unverified_in_audit
+      real_model: unverified_in_audit
+      screen: unverified_in_audit
+      preserved: unverified_in_audit
+      independent_restore: unverified_in_audit
+    audit_checked_scope: "문서 및 파일 목록 대조; 본문/실행 미검증"
+    product_stages:   # 제품 단계. 기존 원장 entries의 단계(code→implemented, unit_test→auto_test, browser→screen)에서 가져온 값이며 감사가 초기화하지 않는다. entries에 단계가 없으면 원장에 증거 없음
+      CT01:
+        source: "entries에 이 작업 항목 없음"
+        implemented: "원장에 증거 없음"
+        auto_test: "원장에 증거 없음"
+        real_model: "원장에 증거 없음"
+        screen: "원장에 증거 없음"
+        preserved: "원장에 증거 없음"
+        independent_restore: "원장에 증거 없음"
   - id: A03
     source_asset: 구현 PR · 서비스, `service.runs`
     feature_or_counterexample: 기록 해시와 요청한 실행 ID를 함께 검사. 다른 파일명으로 복사한 정상 기록도 거부
@@ -1276,16 +1302,34 @@ audit_followup_merge:
     review_depth: 본문 일부 대조
     audit_sha: ae01b47
     fixed_candidate_sha: 4036b83
-    verification_sha_and_tests: 없음(감사는 제품 시험·실제 모델 호출을 새로 실행하지 않음)
-    real_user_action: 증거 없음(미실행)
+    verification_sha_and_tests: 이번 감사에서 새로 실행한 시험·실제 모델 호출 없음. 기존 작업의 시험·SHA 증거는 product_stages가 가리키는 entries 항목에 그대로 유지
+    real_user_action: 이번 감사에서는 사용자 동작을 실행하지 않음. 제품의 화면 증거는 product_stages와 entries를 따른다
     remaining_limit: 결과 ID·실행 ID·모형 digest·형상 개정을 같은 기록으로 연결
-    stages:
-      implemented: false
-      auto_test: false
-      real_model: false
-      screen: false
-      preserved: false
-      independent_restore: false
+    audit_stages:   # 감사 검증 단계. unverified_in_audit = 이번 감사에서 새로 검증하지 않음. 제품에 없다는 뜻이 아니다
+      implemented: unverified_in_audit
+      auto_test: unverified_in_audit
+      real_model: unverified_in_audit
+      screen: unverified_in_audit
+      preserved: unverified_in_audit
+      independent_restore: unverified_in_audit
+    audit_checked_scope: "본문 일부 대조"
+    product_stages:   # 제품 단계. 기존 원장 entries의 단계(code→implemented, unit_test→auto_test, browser→screen)에서 가져온 값이며 감사가 초기화하지 않는다. entries에 단계가 없으면 원장에 증거 없음
+      GF02:
+        source: "entries.GF02(증거 SHA·시험·한계는 해당 항목에 유지)"
+        implemented: partial
+        auto_test: partial
+        real_model: partial
+        screen: partial
+        preserved: "원장에 증거 없음"
+        independent_restore: "원장에 증거 없음"
+      GF11:
+        source: "entries.GF11(증거 SHA·시험·한계는 해당 항목에 유지)"
+        implemented: partial
+        auto_test: partial
+        real_model: none
+        screen: partial
+        preserved: "원장에 증거 없음"
+        independent_restore: "원장에 증거 없음"
   - id: A04
     source_asset: 구현 PR · 서비스, `service.runs`
     feature_or_counterexample: ID별 배타 잠금, 파일 flush/fsync, 완성된 임시 파일 게시, 실패 정리
@@ -1301,16 +1345,34 @@ audit_followup_merge:
     review_depth: 본문 일부 대조
     audit_sha: ae01b47
     fixed_candidate_sha: 4036b83
-    verification_sha_and_tests: 없음(감사는 제품 시험·실제 모델 호출을 새로 실행하지 않음)
-    real_user_action: 증거 없음(미실행)
+    verification_sha_and_tests: 이번 감사에서 새로 실행한 시험·실제 모델 호출 없음. 기존 작업의 시험·SHA 증거는 product_stages가 가리키는 entries 항목에 그대로 유지
+    real_user_action: 이번 감사에서는 사용자 동작을 실행하지 않음. 제품의 화면 증거는 product_stages와 entries를 따른다
     remaining_limit: 현재 코드 경로와 원본 자산·해당 SHA 시험·사용자 동작 증거 연결
-    stages:
-      implemented: false
-      auto_test: false
-      real_model: false
-      screen: false
-      preserved: false
-      independent_restore: false
+    audit_stages:   # 감사 검증 단계. unverified_in_audit = 이번 감사에서 새로 검증하지 않음. 제품에 없다는 뜻이 아니다
+      implemented: unverified_in_audit
+      auto_test: unverified_in_audit
+      real_model: unverified_in_audit
+      screen: unverified_in_audit
+      preserved: unverified_in_audit
+      independent_restore: unverified_in_audit
+    audit_checked_scope: "본문 일부 대조"
+    product_stages:   # 제품 단계. 기존 원장 entries의 단계(code→implemented, unit_test→auto_test, browser→screen)에서 가져온 값이며 감사가 초기화하지 않는다. entries에 단계가 없으면 원장에 증거 없음
+      GF02:
+        source: "entries.GF02(증거 SHA·시험·한계는 해당 항목에 유지)"
+        implemented: partial
+        auto_test: partial
+        real_model: partial
+        screen: partial
+        preserved: "원장에 증거 없음"
+        independent_restore: "원장에 증거 없음"
+      GF11:
+        source: "entries.GF11(증거 SHA·시험·한계는 해당 항목에 유지)"
+        implemented: partial
+        auto_test: partial
+        real_model: none
+        screen: partial
+        preserved: "원장에 증거 없음"
+        independent_restore: "원장에 증거 없음"
   - id: A05
     source_asset: 구현(기록·검증·실행 연결, 쓰는 팩은 아직 없음) · C7/서비스
     feature_or_counterexample: 데이터셋 지문, 분할 지문, 학습 실행, 모델 파일 SHA-256, 평가 버전을 실행 결과까지 연결. Z4를 세부화
@@ -1326,16 +1388,26 @@ audit_followup_merge:
     review_depth: 문서 및 파일 목록 대조; 본문/실행 미검증
     audit_sha: ae01b47
     fixed_candidate_sha: 4036b83
-    verification_sha_and_tests: 없음(감사는 제품 시험·실제 모델 호출을 새로 실행하지 않음)
-    real_user_action: 증거 없음(미실행)
+    verification_sha_and_tests: 이번 감사에서 새로 실행한 시험·실제 모델 호출 없음. 기존 작업의 시험·SHA 증거는 product_stages가 가리키는 entries 항목에 그대로 유지
+    real_user_action: 이번 감사에서는 사용자 동작을 실행하지 않음. 제품의 화면 증거는 product_stages와 entries를 따른다
     remaining_limit: 현재 코드 경로와 원본 자산·해당 SHA 시험·사용자 동작 증거 연결
-    stages:
-      implemented: false
-      auto_test: false
-      real_model: false
-      screen: false
-      preserved: false
-      independent_restore: false
+    audit_stages:   # 감사 검증 단계. unverified_in_audit = 이번 감사에서 새로 검증하지 않음. 제품에 없다는 뜻이 아니다
+      implemented: unverified_in_audit
+      auto_test: unverified_in_audit
+      real_model: unverified_in_audit
+      screen: unverified_in_audit
+      preserved: unverified_in_audit
+      independent_restore: unverified_in_audit
+    audit_checked_scope: "문서 및 파일 목록 대조; 본문/실행 미검증"
+    product_stages:   # 제품 단계. 기존 원장 entries의 단계(code→implemented, unit_test→auto_test, browser→screen)에서 가져온 값이며 감사가 초기화하지 않는다. entries에 단계가 없으면 원장에 증거 없음
+      PF01:
+        source: "entries.PF01(증거 SHA·시험·한계는 해당 항목에 유지)"
+        implemented: partial
+        auto_test: partial
+        real_model: none
+        screen: none
+        preserved: "원장에 증거 없음"
+        independent_restore: "원장에 증거 없음"
   - id: A06
     source_asset: '기존 일부 · `learn.split` (PR #72)'
     feature_or_counterexample: 묶음 연결·분할 불가 처리는 구현됨. 실제 현장 키를 연결하고 평가 자료의 누락·유효성을 확장
@@ -1350,16 +1422,20 @@ audit_followup_merge:
     review_depth: 문서 및 파일 목록 대조; 본문/실행 미검증
     audit_sha: ae01b47
     fixed_candidate_sha: 4036b83
-    verification_sha_and_tests: 없음(감사는 제품 시험·실제 모델 호출을 새로 실행하지 않음)
-    real_user_action: 증거 없음(미실행)
+    verification_sha_and_tests: 이번 감사에서 새로 실행한 시험·실제 모델 호출 없음. 기존 작업의 시험·SHA 증거는 product_stages가 가리키는 entries 항목에 그대로 유지
+    real_user_action: 이번 감사에서는 사용자 동작을 실행하지 않음. 제품의 화면 증거는 product_stages와 entries를 따른다
     remaining_limit: 공개 호출 계약·배포 식별자·실행 실패·평가 자료의 제품 연결만 확인
-    stages:
-      implemented: false
-      auto_test: false
-      real_model: false
-      screen: false
-      preserved: false
-      independent_restore: false
+    audit_stages:   # 감사 검증 단계. unverified_in_audit = 이번 감사에서 새로 검증하지 않음. 제품에 없다는 뜻이 아니다
+      implemented: unverified_in_audit
+      auto_test: unverified_in_audit
+      real_model: unverified_in_audit
+      screen: unverified_in_audit
+      preserved: unverified_in_audit
+      independent_restore: unverified_in_audit
+    audit_checked_scope: "문서 및 파일 목록 대조; 본문/실행 미검증"
+    product_stages:   # 제품 단계. 기존 원장 entries의 단계(code→implemented, unit_test→auto_test, browser→screen)에서 가져온 값이며 감사가 초기화하지 않는다. entries에 단계가 없으면 원장에 증거 없음
+      boundary_link: "역할 경계 유지(PF01~PF04의 경계 문구와 대응)"
+      linked_job: "연결 작업 ID 없음(역할 경계 항목)"
   - id: A07
     source_asset: '기존 일부 · `learn.split` (PR #72)'
     feature_or_counterexample: 분할 뒤 시간 창 생성은 구현됨. 실제 시각으로 학습/검증/시험을 분리하고 입력창 끝 < 목표창 시작을 검사
@@ -1374,16 +1450,20 @@ audit_followup_merge:
     review_depth: 문서 및 파일 목록 대조; 본문/실행 미검증
     audit_sha: ae01b47
     fixed_candidate_sha: 4036b83
-    verification_sha_and_tests: 없음(감사는 제품 시험·실제 모델 호출을 새로 실행하지 않음)
-    real_user_action: 증거 없음(미실행)
+    verification_sha_and_tests: 이번 감사에서 새로 실행한 시험·실제 모델 호출 없음. 기존 작업의 시험·SHA 증거는 product_stages가 가리키는 entries 항목에 그대로 유지
+    real_user_action: 이번 감사에서는 사용자 동작을 실행하지 않음. 제품의 화면 증거는 product_stages와 entries를 따른다
     remaining_limit: 공개 호출 계약·배포 식별자·실행 실패·평가 자료의 제품 연결만 확인
-    stages:
-      implemented: false
-      auto_test: false
-      real_model: false
-      screen: false
-      preserved: false
-      independent_restore: false
+    audit_stages:   # 감사 검증 단계. unverified_in_audit = 이번 감사에서 새로 검증하지 않음. 제품에 없다는 뜻이 아니다
+      implemented: unverified_in_audit
+      auto_test: unverified_in_audit
+      real_model: unverified_in_audit
+      screen: unverified_in_audit
+      preserved: unverified_in_audit
+      independent_restore: unverified_in_audit
+    audit_checked_scope: "문서 및 파일 목록 대조; 본문/실행 미검증"
+    product_stages:   # 제품 단계. 기존 원장 entries의 단계(code→implemented, unit_test→auto_test, browser→screen)에서 가져온 값이며 감사가 초기화하지 않는다. entries에 단계가 없으면 원장에 증거 없음
+      boundary_link: "역할 경계 유지(PF01~PF04의 경계 문구와 대응)"
+      linked_job: "연결 작업 ID 없음(역할 경계 항목)"
   - id: A08
     source_asset: 후속 · C6/C7
     feature_or_counterexample: 온도·압력·변위별 단위가 있는 MAE/RMSE와 예측 시계별 지표를 분리
@@ -1398,16 +1478,20 @@ audit_followup_merge:
     review_depth: 문서 및 파일 목록 대조; 본문/실행 미검증
     audit_sha: ae01b47
     fixed_candidate_sha: 4036b83
-    verification_sha_and_tests: 없음(감사는 제품 시험·실제 모델 호출을 새로 실행하지 않음)
-    real_user_action: 증거 없음(미실행)
+    verification_sha_and_tests: 이번 감사에서 새로 실행한 시험·실제 모델 호출 없음. 기존 작업의 시험·SHA 증거는 product_stages가 가리키는 entries 항목에 그대로 유지
+    real_user_action: 이번 감사에서는 사용자 동작을 실행하지 않음. 제품의 화면 증거는 product_stages와 entries를 따른다
     remaining_limit: 공개 호출 계약·배포 식별자·실행 실패·평가 자료의 제품 연결만 확인
-    stages:
-      implemented: false
-      auto_test: false
-      real_model: false
-      screen: false
-      preserved: false
-      independent_restore: false
+    audit_stages:   # 감사 검증 단계. unverified_in_audit = 이번 감사에서 새로 검증하지 않음. 제품에 없다는 뜻이 아니다
+      implemented: unverified_in_audit
+      auto_test: unverified_in_audit
+      real_model: unverified_in_audit
+      screen: unverified_in_audit
+      preserved: unverified_in_audit
+      independent_restore: unverified_in_audit
+    audit_checked_scope: "문서 및 파일 목록 대조; 본문/실행 미검증"
+    product_stages:   # 제품 단계. 기존 원장 entries의 단계(code→implemented, unit_test→auto_test, browser→screen)에서 가져온 값이며 감사가 초기화하지 않는다. entries에 단계가 없으면 원장에 증거 없음
+      boundary_link: "역할 경계 유지(PF01~PF04의 경계 문구와 대응)"
+      linked_job: "연결 작업 ID 없음(역할 경계 항목)"
   - id: A09
     source_asset: '기존 일부 · `learn.m05` (PR #73)'
     feature_or_counterexample: 단계 통계와 물리 잔차+트리의 합성 비교는 구현됨. 선형 복원, 최근값 유지, 추세 외삽을 신경망과 같은 데이터·분할·시계로 확장 비교
@@ -1422,16 +1506,20 @@ audit_followup_merge:
     review_depth: 문서 및 파일 목록 대조; 본문/실행 미검증
     audit_sha: ae01b47
     fixed_candidate_sha: 4036b83
-    verification_sha_and_tests: 없음(감사는 제품 시험·실제 모델 호출을 새로 실행하지 않음)
-    real_user_action: 증거 없음(미실행)
+    verification_sha_and_tests: 이번 감사에서 새로 실행한 시험·실제 모델 호출 없음. 기존 작업의 시험·SHA 증거는 product_stages가 가리키는 entries 항목에 그대로 유지
+    real_user_action: 이번 감사에서는 사용자 동작을 실행하지 않음. 제품의 화면 증거는 product_stages와 entries를 따른다
     remaining_limit: 공개 호출 계약·배포 식별자·실행 실패·평가 자료의 제품 연결만 확인
-    stages:
-      implemented: false
-      auto_test: false
-      real_model: false
-      screen: false
-      preserved: false
-      independent_restore: false
+    audit_stages:   # 감사 검증 단계. unverified_in_audit = 이번 감사에서 새로 검증하지 않음. 제품에 없다는 뜻이 아니다
+      implemented: unverified_in_audit
+      auto_test: unverified_in_audit
+      real_model: unverified_in_audit
+      screen: unverified_in_audit
+      preserved: unverified_in_audit
+      independent_restore: unverified_in_audit
+    audit_checked_scope: "문서 및 파일 목록 대조; 본문/실행 미검증"
+    product_stages:   # 제품 단계. 기존 원장 entries의 단계(code→implemented, unit_test→auto_test, browser→screen)에서 가져온 값이며 감사가 초기화하지 않는다. entries에 단계가 없으면 원장에 증거 없음
+      boundary_link: "역할 경계 유지(PF01~PF04의 경계 문구와 대응)"
+      linked_job: "연결 작업 ID 없음(역할 경계 항목)"
   - id: A10
     source_asset: 기존 일부 · `learn.gate`
     feature_or_counterexample: 범위 확인 외에 추론 실패·비유한 출력·필수 입력 누락 시의 동작을 명시. 물리 선생 사용 이유 기록
@@ -1446,16 +1534,20 @@ audit_followup_merge:
     review_depth: 문서 및 파일 목록 대조; 본문/실행 미검증
     audit_sha: ae01b47
     fixed_candidate_sha: 4036b83
-    verification_sha_and_tests: 없음(감사는 제품 시험·실제 모델 호출을 새로 실행하지 않음)
-    real_user_action: 증거 없음(미실행)
+    verification_sha_and_tests: 이번 감사에서 새로 실행한 시험·실제 모델 호출 없음. 기존 작업의 시험·SHA 증거는 product_stages가 가리키는 entries 항목에 그대로 유지
+    real_user_action: 이번 감사에서는 사용자 동작을 실행하지 않음. 제품의 화면 증거는 product_stages와 entries를 따른다
     remaining_limit: 공개 호출 계약·배포 식별자·실행 실패·평가 자료의 제품 연결만 확인
-    stages:
-      implemented: false
-      auto_test: false
-      real_model: false
-      screen: false
-      preserved: false
-      independent_restore: false
+    audit_stages:   # 감사 검증 단계. unverified_in_audit = 이번 감사에서 새로 검증하지 않음. 제품에 없다는 뜻이 아니다
+      implemented: unverified_in_audit
+      auto_test: unverified_in_audit
+      real_model: unverified_in_audit
+      screen: unverified_in_audit
+      preserved: unverified_in_audit
+      independent_restore: unverified_in_audit
+    audit_checked_scope: "문서 및 파일 목록 대조; 본문/실행 미검증"
+    product_stages:   # 제품 단계. 기존 원장 entries의 단계(code→implemented, unit_test→auto_test, browser→screen)에서 가져온 값이며 감사가 초기화하지 않는다. entries에 단계가 없으면 원장에 증거 없음
+      boundary_link: "역할 경계 유지(PF01~PF04의 경계 문구와 대응)"
+      linked_job: "연결 작업 ID 없음(역할 경계 항목)"
   - id: A11
     source_asset: 후속 · C7
     feature_or_counterexample: 후보·평가·채택·기각 모델을 구분하고 활성 모델은 명시적으로 선택. 모델 위치는 환경 변수
@@ -1470,16 +1562,26 @@ audit_followup_merge:
     review_depth: 본문 일부 대조
     audit_sha: ae01b47
     fixed_candidate_sha: 4036b83
-    verification_sha_and_tests: 없음(감사는 제품 시험·실제 모델 호출을 새로 실행하지 않음)
-    real_user_action: 증거 없음(미실행)
+    verification_sha_and_tests: 이번 감사에서 새로 실행한 시험·실제 모델 호출 없음. 기존 작업의 시험·SHA 증거는 product_stages가 가리키는 entries 항목에 그대로 유지
+    real_user_action: 이번 감사에서는 사용자 동작을 실행하지 않음. 제품의 화면 증거는 product_stages와 entries를 따른다
     remaining_limit: 설치본 digest와 배포본 sha256 구분; 실제 실행 당시 식별값 기록
-    stages:
-      implemented: false
-      auto_test: false
-      real_model: false
-      screen: false
-      preserved: false
-      independent_restore: false
+    audit_stages:   # 감사 검증 단계. unverified_in_audit = 이번 감사에서 새로 검증하지 않음. 제품에 없다는 뜻이 아니다
+      implemented: unverified_in_audit
+      auto_test: unverified_in_audit
+      real_model: unverified_in_audit
+      screen: unverified_in_audit
+      preserved: unverified_in_audit
+      independent_restore: unverified_in_audit
+    audit_checked_scope: "본문 일부 대조"
+    product_stages:   # 제품 단계. 기존 원장 entries의 단계(code→implemented, unit_test→auto_test, browser→screen)에서 가져온 값이며 감사가 초기화하지 않는다. entries에 단계가 없으면 원장에 증거 없음
+      GF01:
+        source: "entries.GF01(증거 SHA·시험·한계는 해당 항목에 유지)"
+        implemented: partial
+        auto_test: partial
+        real_model: partial
+        screen: none
+        preserved: "원장에 증거 없음"
+        independent_restore: "원장에 증거 없음"
   - id: A12
     source_asset: 후속 · M01/M02/C7
     feature_or_counterexample: 평가 전용 문서·질문·답변의 지문을 학습 등록 때 대조
@@ -1493,16 +1595,20 @@ audit_followup_merge:
     review_depth: 문서 및 파일 목록 대조; 본문/실행 미검증
     audit_sha: ae01b47
     fixed_candidate_sha: 4036b83
-    verification_sha_and_tests: 없음(감사는 제품 시험·실제 모델 호출을 새로 실행하지 않음)
-    real_user_action: 증거 없음(미실행)
+    verification_sha_and_tests: 이번 감사에서 새로 실행한 시험·실제 모델 호출 없음. 기존 작업의 시험·SHA 증거는 product_stages가 가리키는 entries 항목에 그대로 유지
+    real_user_action: 이번 감사에서는 사용자 동작을 실행하지 않음. 제품의 화면 증거는 product_stages와 entries를 따른다
     remaining_limit: 공개 호출 계약·배포 식별자·실행 실패·평가 자료의 제품 연결만 확인
-    stages:
-      implemented: false
-      auto_test: false
-      real_model: false
-      screen: false
-      preserved: false
-      independent_restore: false
+    audit_stages:   # 감사 검증 단계. unverified_in_audit = 이번 감사에서 새로 검증하지 않음. 제품에 없다는 뜻이 아니다
+      implemented: unverified_in_audit
+      auto_test: unverified_in_audit
+      real_model: unverified_in_audit
+      screen: unverified_in_audit
+      preserved: unverified_in_audit
+      independent_restore: unverified_in_audit
+    audit_checked_scope: "문서 및 파일 목록 대조; 본문/실행 미검증"
+    product_stages:   # 제품 단계. 기존 원장 entries의 단계(code→implemented, unit_test→auto_test, browser→screen)에서 가져온 값이며 감사가 초기화하지 않는다. entries에 단계가 없으면 원장에 증거 없음
+      boundary_link: "역할 경계 유지(PF01~PF04의 경계 문구와 대응)"
+      linked_job: "연결 작업 ID 없음(역할 경계 항목)"
   - id: A13
     source_asset: 후속 · M01/C7
     feature_or_counterexample: 근거가 있는 제조 추론 사례를 문서·과업·공정별로 구성. 자료 부족은 준비 부족 상태로 남김
@@ -1516,16 +1622,20 @@ audit_followup_merge:
     review_depth: 문서 및 파일 목록 대조; 본문/실행 미검증
     audit_sha: ae01b47
     fixed_candidate_sha: 4036b83
-    verification_sha_and_tests: 없음(감사는 제품 시험·실제 모델 호출을 새로 실행하지 않음)
-    real_user_action: 증거 없음(미실행)
+    verification_sha_and_tests: 이번 감사에서 새로 실행한 시험·실제 모델 호출 없음. 기존 작업의 시험·SHA 증거는 product_stages가 가리키는 entries 항목에 그대로 유지
+    real_user_action: 이번 감사에서는 사용자 동작을 실행하지 않음. 제품의 화면 증거는 product_stages와 entries를 따른다
     remaining_limit: 공개 호출 계약·배포 식별자·실행 실패·평가 자료의 제품 연결만 확인
-    stages:
-      implemented: false
-      auto_test: false
-      real_model: false
-      screen: false
-      preserved: false
-      independent_restore: false
+    audit_stages:   # 감사 검증 단계. unverified_in_audit = 이번 감사에서 새로 검증하지 않음. 제품에 없다는 뜻이 아니다
+      implemented: unverified_in_audit
+      auto_test: unverified_in_audit
+      real_model: unverified_in_audit
+      screen: unverified_in_audit
+      preserved: unverified_in_audit
+      independent_restore: unverified_in_audit
+    audit_checked_scope: "문서 및 파일 목록 대조; 본문/실행 미검증"
+    product_stages:   # 제품 단계. 기존 원장 entries의 단계(code→implemented, unit_test→auto_test, browser→screen)에서 가져온 값이며 감사가 초기화하지 않는다. entries에 단계가 없으면 원장에 증거 없음
+      boundary_link: "역할 경계 유지(PF01~PF04의 경계 문구와 대응)"
+      linked_job: "연결 작업 ID 없음(역할 경계 항목)"
   - id: A14
     source_asset: 후속 · C7
     feature_or_counterexample: 토크나이저, 입력 길이, 모델 개정, 학습 정밀도·장치·시드·최대 메모리를 학습 기록에 연결
@@ -1540,16 +1650,20 @@ audit_followup_merge:
     review_depth: 문서 및 파일 목록 대조; 본문/실행 미검증
     audit_sha: ae01b47
     fixed_candidate_sha: 4036b83
-    verification_sha_and_tests: 없음(감사는 제품 시험·실제 모델 호출을 새로 실행하지 않음)
-    real_user_action: 증거 없음(미실행)
+    verification_sha_and_tests: 이번 감사에서 새로 실행한 시험·실제 모델 호출 없음. 기존 작업의 시험·SHA 증거는 product_stages가 가리키는 entries 항목에 그대로 유지
+    real_user_action: 이번 감사에서는 사용자 동작을 실행하지 않음. 제품의 화면 증거는 product_stages와 entries를 따른다
     remaining_limit: 공개 호출 계약·배포 식별자·실행 실패·평가 자료의 제품 연결만 확인
-    stages:
-      implemented: false
-      auto_test: false
-      real_model: false
-      screen: false
-      preserved: false
-      independent_restore: false
+    audit_stages:   # 감사 검증 단계. unverified_in_audit = 이번 감사에서 새로 검증하지 않음. 제품에 없다는 뜻이 아니다
+      implemented: unverified_in_audit
+      auto_test: unverified_in_audit
+      real_model: unverified_in_audit
+      screen: unverified_in_audit
+      preserved: unverified_in_audit
+      independent_restore: unverified_in_audit
+    audit_checked_scope: "문서 및 파일 목록 대조; 본문/실행 미검증"
+    product_stages:   # 제품 단계. 기존 원장 entries의 단계(code→implemented, unit_test→auto_test, browser→screen)에서 가져온 값이며 감사가 초기화하지 않는다. entries에 단계가 없으면 원장에 증거 없음
+      boundary_link: "역할 경계 유지(PF01~PF04의 경계 문구와 대응)"
+      linked_job: "연결 작업 ID 없음(역할 경계 항목)"
   - id: A15
     source_asset: 구현(체크포인트·재개, 가짜 도구로 시험) · C1/서비스
     feature_or_counterexample: 재개 체크포인트에 대화·계획·도구 결과·대상 개정을 저장. 재개 때 현재 코드·계획·자료 개정 비교
@@ -1565,16 +1679,34 @@ audit_followup_merge:
     review_depth: 본문 일부 대조
     audit_sha: ae01b47
     fixed_candidate_sha: 4036b83
-    verification_sha_and_tests: 없음(감사는 제품 시험·실제 모델 호출을 새로 실행하지 않음)
-    real_user_action: 증거 없음(미실행)
+    verification_sha_and_tests: 이번 감사에서 새로 실행한 시험·실제 모델 호출 없음. 기존 작업의 시험·SHA 증거는 product_stages가 가리키는 entries 항목에 그대로 유지
+    real_user_action: 이번 감사에서는 사용자 동작을 실행하지 않음. 제품의 화면 증거는 product_stages와 entries를 따른다
     remaining_limit: 대화 세션과 계획 재개를 분리해 코드·계획·자료 개정 대조
-    stages:
-      implemented: false
-      auto_test: false
-      real_model: false
-      screen: false
-      preserved: false
-      independent_restore: false
+    audit_stages:   # 감사 검증 단계. unverified_in_audit = 이번 감사에서 새로 검증하지 않음. 제품에 없다는 뜻이 아니다
+      implemented: unverified_in_audit
+      auto_test: unverified_in_audit
+      real_model: unverified_in_audit
+      screen: unverified_in_audit
+      preserved: unverified_in_audit
+      independent_restore: unverified_in_audit
+    audit_checked_scope: "본문 일부 대조"
+    product_stages:   # 제품 단계. 기존 원장 entries의 단계(code→implemented, unit_test→auto_test, browser→screen)에서 가져온 값이며 감사가 초기화하지 않는다. entries에 단계가 없으면 원장에 증거 없음
+      GF03:
+        source: "entries.GF03(증거 SHA·시험·한계는 해당 항목에 유지)"
+        implemented: partial
+        auto_test: partial
+        real_model: partial
+        screen: none
+        preserved: "원장에 증거 없음"
+        independent_restore: "원장에 증거 없음"
+      GF04:
+        source: "entries.GF04(증거 SHA·시험·한계는 해당 항목에 유지)"
+        implemented: partial
+        auto_test: partial
+        real_model: partial
+        screen: partial
+        preserved: "원장에 증거 없음"
+        independent_restore: "원장에 증거 없음"
   - id: A16
     source_asset: 구현(등록 도구는 solve_physics와 체결 3개) · C1
     feature_or_counterexample: 도구 이름·인자·의존성·상태를 가진 작은 작업 그래프. 실제 팩/생성기만 등록
@@ -1589,16 +1721,26 @@ audit_followup_merge:
     review_depth: 문서 및 파일 목록 대조; 본문/실행 미검증
     audit_sha: ae01b47
     fixed_candidate_sha: 4036b83
-    verification_sha_and_tests: 없음(감사는 제품 시험·실제 모델 호출을 새로 실행하지 않음)
-    real_user_action: 증거 없음(미실행)
+    verification_sha_and_tests: 이번 감사에서 새로 실행한 시험·실제 모델 호출 없음. 기존 작업의 시험·SHA 증거는 product_stages가 가리키는 entries 항목에 그대로 유지
+    real_user_action: 이번 감사에서는 사용자 동작을 실행하지 않음. 제품의 화면 증거는 product_stages와 entries를 따른다
     remaining_limit: 현재 코드 경로와 원본 자산·해당 SHA 시험·사용자 동작 증거 연결
-    stages:
-      implemented: false
-      auto_test: false
-      real_model: false
-      screen: false
-      preserved: false
-      independent_restore: false
+    audit_stages:   # 감사 검증 단계. unverified_in_audit = 이번 감사에서 새로 검증하지 않음. 제품에 없다는 뜻이 아니다
+      implemented: unverified_in_audit
+      auto_test: unverified_in_audit
+      real_model: unverified_in_audit
+      screen: unverified_in_audit
+      preserved: unverified_in_audit
+      independent_restore: unverified_in_audit
+    audit_checked_scope: "문서 및 파일 목록 대조; 본문/실행 미검증"
+    product_stages:   # 제품 단계. 기존 원장 entries의 단계(code→implemented, unit_test→auto_test, browser→screen)에서 가져온 값이며 감사가 초기화하지 않는다. entries에 단계가 없으면 원장에 증거 없음
+      GF03:
+        source: "entries.GF03(증거 SHA·시험·한계는 해당 항목에 유지)"
+        implemented: partial
+        auto_test: partial
+        real_model: partial
+        screen: none
+        preserved: "원장에 증거 없음"
+        independent_restore: "원장에 증거 없음"
   - id: A17
     source_asset: 일부 구현(취소 후 늦은 결과 폐기, 중복 방지) · C1/LLM
     feature_or_counterexample: 실행 ID, 취소, 기한, 공급자 오류, 재시도 가능 여부를 한 요청에서 추적
@@ -1614,16 +1756,26 @@ audit_followup_merge:
     review_depth: 문서 및 파일 목록 대조; 본문/실행 미검증
     audit_sha: ae01b47
     fixed_candidate_sha: 4036b83
-    verification_sha_and_tests: 없음(감사는 제품 시험·실제 모델 호출을 새로 실행하지 않음)
-    real_user_action: 증거 없음(미실행)
+    verification_sha_and_tests: 이번 감사에서 새로 실행한 시험·실제 모델 호출 없음. 기존 작업의 시험·SHA 증거는 product_stages가 가리키는 entries 항목에 그대로 유지
+    real_user_action: 이번 감사에서는 사용자 동작을 실행하지 않음. 제품의 화면 증거는 product_stages와 entries를 따른다
     remaining_limit: 현재 코드 경로와 원본 자산·해당 SHA 시험·사용자 동작 증거 연결
-    stages:
-      implemented: false
-      auto_test: false
-      real_model: false
-      screen: false
-      preserved: false
-      independent_restore: false
+    audit_stages:   # 감사 검증 단계. unverified_in_audit = 이번 감사에서 새로 검증하지 않음. 제품에 없다는 뜻이 아니다
+      implemented: unverified_in_audit
+      auto_test: unverified_in_audit
+      real_model: unverified_in_audit
+      screen: unverified_in_audit
+      preserved: unverified_in_audit
+      independent_restore: unverified_in_audit
+    audit_checked_scope: "문서 및 파일 목록 대조; 본문/실행 미검증"
+    product_stages:   # 제품 단계. 기존 원장 entries의 단계(code→implemented, unit_test→auto_test, browser→screen)에서 가져온 값이며 감사가 초기화하지 않는다. entries에 단계가 없으면 원장에 증거 없음
+      GF04:
+        source: "entries.GF04(증거 SHA·시험·한계는 해당 항목에 유지)"
+        implemented: partial
+        auto_test: partial
+        real_model: partial
+        screen: partial
+        preserved: "원장에 증거 없음"
+        independent_restore: "원장에 증거 없음"
   - id: A18
     source_asset: 기존 일부 · `answer`, C1
     feature_or_counterexample: LLM이 결과의 key·단위·실행·개정을 참조하도록 하고 숫자는 엔진 결과에서 렌더링
@@ -1639,16 +1791,26 @@ audit_followup_merge:
     review_depth: 본문 일부 대조
     audit_sha: ae01b47
     fixed_candidate_sha: 4036b83
-    verification_sha_and_tests: 없음(감사는 제품 시험·실제 모델 호출을 새로 실행하지 않음)
-    real_user_action: 증거 없음(미실행)
+    verification_sha_and_tests: 이번 감사에서 새로 실행한 시험·실제 모델 호출 없음. 기존 작업의 시험·SHA 증거는 product_stages가 가리키는 entries 항목에 그대로 유지
+    real_user_action: 이번 감사에서는 사용자 동작을 실행하지 않음. 제품의 화면 증거는 product_stages와 entries를 따른다
     remaining_limit: 구멍 변경 내역과 대상·모형·실행 계보를 구조화
-    stages:
-      implemented: false
-      auto_test: false
-      real_model: false
-      screen: false
-      preserved: false
-      independent_restore: false
+    audit_stages:   # 감사 검증 단계. unverified_in_audit = 이번 감사에서 새로 검증하지 않음. 제품에 없다는 뜻이 아니다
+      implemented: unverified_in_audit
+      auto_test: unverified_in_audit
+      real_model: unverified_in_audit
+      screen: unverified_in_audit
+      preserved: unverified_in_audit
+      independent_restore: unverified_in_audit
+    audit_checked_scope: "본문 일부 대조"
+    product_stages:   # 제품 단계. 기존 원장 entries의 단계(code→implemented, unit_test→auto_test, browser→screen)에서 가져온 값이며 감사가 초기화하지 않는다. entries에 단계가 없으면 원장에 증거 없음
+      GF03:
+        source: "entries.GF03(증거 SHA·시험·한계는 해당 항목에 유지)"
+        implemented: partial
+        auto_test: partial
+        real_model: partial
+        screen: none
+        preserved: "원장에 증거 없음"
+        independent_restore: "원장에 증거 없음"
   - id: A19
     source_asset: 후속 · M02/M09
     feature_or_counterexample: 문서 간 값 충돌을 원문 위치·단위·개정과 함께 반환하고 보류 이유 표시. 어휘가 다른 같은 의미의 질문도 독립 평가
@@ -1662,16 +1824,26 @@ audit_followup_merge:
     review_depth: 문서 및 파일 목록 대조; 본문/실행 미검증
     audit_sha: ae01b47
     fixed_candidate_sha: 4036b83
-    verification_sha_and_tests: 없음(감사는 제품 시험·실제 모델 호출을 새로 실행하지 않음)
-    real_user_action: 증거 없음(미실행)
+    verification_sha_and_tests: 이번 감사에서 새로 실행한 시험·실제 모델 호출 없음. 기존 작업의 시험·SHA 증거는 product_stages가 가리키는 entries 항목에 그대로 유지
+    real_user_action: 이번 감사에서는 사용자 동작을 실행하지 않음. 제품의 화면 증거는 product_stages와 entries를 따른다
     remaining_limit: 현재 코드 경로와 원본 자산·해당 SHA 시험·사용자 동작 증거 연결
-    stages:
-      implemented: false
-      auto_test: false
-      real_model: false
-      screen: false
-      preserved: false
-      independent_restore: false
+    audit_stages:   # 감사 검증 단계. unverified_in_audit = 이번 감사에서 새로 검증하지 않음. 제품에 없다는 뜻이 아니다
+      implemented: unverified_in_audit
+      auto_test: unverified_in_audit
+      real_model: unverified_in_audit
+      screen: unverified_in_audit
+      preserved: unverified_in_audit
+      independent_restore: unverified_in_audit
+    audit_checked_scope: "문서 및 파일 목록 대조; 본문/실행 미검증"
+    product_stages:   # 제품 단계. 기존 원장 entries의 단계(code→implemented, unit_test→auto_test, browser→screen)에서 가져온 값이며 감사가 초기화하지 않는다. entries에 단계가 없으면 원장에 증거 없음
+      GF12:
+        source: "entries.GF12(증거 SHA·시험·한계는 해당 항목에 유지)"
+        implemented: none
+        auto_test: none
+        real_model: none
+        screen: none
+        preserved: "원장에 증거 없음"
+        independent_restore: "원장에 증거 없음"
   - id: A20
     source_asset: 후속 · C1 입력 계층(경계 정의 먼저)
     feature_or_counterexample: PDF 페이지 텍스트와 페이지 이미지, 인용 위치를 원본 지문에 묶음
@@ -1686,16 +1858,26 @@ audit_followup_merge:
     review_depth: 본문 일부 대조
     audit_sha: ae01b47
     fixed_candidate_sha: 4036b83
-    verification_sha_and_tests: 없음(감사는 제품 시험·실제 모델 호출을 새로 실행하지 않음)
-    real_user_action: 증거 없음(미실행)
+    verification_sha_and_tests: 이번 감사에서 새로 실행한 시험·실제 모델 호출 없음. 기존 작업의 시험·SHA 증거는 product_stages가 가리키는 entries 항목에 그대로 유지
+    real_user_action: 이번 감사에서는 사용자 동작을 실행하지 않음. 제품의 화면 증거는 product_stages와 entries를 따른다
     remaining_limit: PDF 페이지·원본 지문·리소스 제한 경로 별도 확인
-    stages:
-      implemented: false
-      auto_test: false
-      real_model: false
-      screen: false
-      preserved: false
-      independent_restore: false
+    audit_stages:   # 감사 검증 단계. unverified_in_audit = 이번 감사에서 새로 검증하지 않음. 제품에 없다는 뜻이 아니다
+      implemented: unverified_in_audit
+      auto_test: unverified_in_audit
+      real_model: unverified_in_audit
+      screen: unverified_in_audit
+      preserved: unverified_in_audit
+      independent_restore: unverified_in_audit
+    audit_checked_scope: "본문 일부 대조"
+    product_stages:   # 제품 단계. 기존 원장 entries의 단계(code→implemented, unit_test→auto_test, browser→screen)에서 가져온 값이며 감사가 초기화하지 않는다. entries에 단계가 없으면 원장에 증거 없음
+      GF12:
+        source: "entries.GF12(증거 SHA·시험·한계는 해당 항목에 유지)"
+        implemented: none
+        auto_test: none
+        real_model: none
+        screen: none
+        preserved: "원장에 증거 없음"
+        independent_restore: "원장에 증거 없음"
   - id: A21
     source_asset: 후속 · 입력 계층
     feature_or_counterexample: OCR로 읽은 표 셀·도면 치수·단위·좌표를 구조화하고 선택한 의미만 계산 입력으로 사용
@@ -1709,16 +1891,26 @@ audit_followup_merge:
     review_depth: 문서 및 파일 목록 대조; 본문/실행 미검증
     audit_sha: ae01b47
     fixed_candidate_sha: 4036b83
-    verification_sha_and_tests: 없음(감사는 제품 시험·실제 모델 호출을 새로 실행하지 않음)
-    real_user_action: 증거 없음(미실행)
+    verification_sha_and_tests: 이번 감사에서 새로 실행한 시험·실제 모델 호출 없음. 기존 작업의 시험·SHA 증거는 product_stages가 가리키는 entries 항목에 그대로 유지
+    real_user_action: 이번 감사에서는 사용자 동작을 실행하지 않음. 제품의 화면 증거는 product_stages와 entries를 따른다
     remaining_limit: 현재 코드 경로와 원본 자산·해당 SHA 시험·사용자 동작 증거 연결
-    stages:
-      implemented: false
-      auto_test: false
-      real_model: false
-      screen: false
-      preserved: false
-      independent_restore: false
+    audit_stages:   # 감사 검증 단계. unverified_in_audit = 이번 감사에서 새로 검증하지 않음. 제품에 없다는 뜻이 아니다
+      implemented: unverified_in_audit
+      auto_test: unverified_in_audit
+      real_model: unverified_in_audit
+      screen: unverified_in_audit
+      preserved: unverified_in_audit
+      independent_restore: unverified_in_audit
+    audit_checked_scope: "문서 및 파일 목록 대조; 본문/실행 미검증"
+    product_stages:   # 제품 단계. 기존 원장 entries의 단계(code→implemented, unit_test→auto_test, browser→screen)에서 가져온 값이며 감사가 초기화하지 않는다. entries에 단계가 없으면 원장에 증거 없음
+      GF12:
+        source: "entries.GF12(증거 SHA·시험·한계는 해당 항목에 유지)"
+        implemented: none
+        auto_test: none
+        real_model: none
+        screen: none
+        preserved: "원장에 증거 없음"
+        independent_restore: "원장에 증거 없음"
   - id: A22
     source_asset: 후속 · 입력 계층/LLM 어댑터
     feature_or_counterexample: VLM 부품·결함 후보에 이미지 영역·원본 지문·공급자 개정 연결
@@ -1733,16 +1925,26 @@ audit_followup_merge:
     review_depth: 본문 일부 대조
     audit_sha: ae01b47
     fixed_candidate_sha: 4036b83
-    verification_sha_and_tests: 없음(감사는 제품 시험·실제 모델 호출을 새로 실행하지 않음)
-    real_user_action: 증거 없음(미실행)
+    verification_sha_and_tests: 이번 감사에서 새로 실행한 시험·실제 모델 호출 없음. 기존 작업의 시험·SHA 증거는 product_stages가 가리키는 entries 항목에 그대로 유지
+    real_user_action: 이번 감사에서는 사용자 동작을 실행하지 않음. 제품의 화면 증거는 product_stages와 entries를 따른다
     remaining_limit: 현행 VLM·장부에 어댑터와 반례 이식; 공급자 실제 실행 별도
-    stages:
-      implemented: false
-      auto_test: false
-      real_model: false
-      screen: false
-      preserved: false
-      independent_restore: false
+    audit_stages:   # 감사 검증 단계. unverified_in_audit = 이번 감사에서 새로 검증하지 않음. 제품에 없다는 뜻이 아니다
+      implemented: unverified_in_audit
+      auto_test: unverified_in_audit
+      real_model: unverified_in_audit
+      screen: unverified_in_audit
+      preserved: unverified_in_audit
+      independent_restore: unverified_in_audit
+    audit_checked_scope: "본문 일부 대조"
+    product_stages:   # 제품 단계. 기존 원장 entries의 단계(code→implemented, unit_test→auto_test, browser→screen)에서 가져온 값이며 감사가 초기화하지 않는다. entries에 단계가 없으면 원장에 증거 없음
+      GF12:
+        source: "entries.GF12(증거 SHA·시험·한계는 해당 항목에 유지)"
+        implemented: none
+        auto_test: none
+        real_model: none
+        screen: none
+        preserved: "원장에 증거 없음"
+        independent_restore: "원장에 증거 없음"
   - id: A23
     source_asset: 후속 · 입력 계층
     feature_or_counterexample: 확장자, 선언 MIME, 실제 파일 서명을 대조하고 지원 형식 명시
@@ -1757,16 +1959,26 @@ audit_followup_merge:
     review_depth: 문서 및 파일 목록 대조; 본문/실행 미검증
     audit_sha: ae01b47
     fixed_candidate_sha: 4036b83
-    verification_sha_and_tests: 없음(감사는 제품 시험·실제 모델 호출을 새로 실행하지 않음)
-    real_user_action: 증거 없음(미실행)
+    verification_sha_and_tests: 이번 감사에서 새로 실행한 시험·실제 모델 호출 없음. 기존 작업의 시험·SHA 증거는 product_stages가 가리키는 entries 항목에 그대로 유지
+    real_user_action: 이번 감사에서는 사용자 동작을 실행하지 않음. 제품의 화면 증거는 product_stages와 entries를 따른다
     remaining_limit: 현재 코드 경로와 원본 자산·해당 SHA 시험·사용자 동작 증거 연결
-    stages:
-      implemented: false
-      auto_test: false
-      real_model: false
-      screen: false
-      preserved: false
-      independent_restore: false
+    audit_stages:   # 감사 검증 단계. unverified_in_audit = 이번 감사에서 새로 검증하지 않음. 제품에 없다는 뜻이 아니다
+      implemented: unverified_in_audit
+      auto_test: unverified_in_audit
+      real_model: unverified_in_audit
+      screen: unverified_in_audit
+      preserved: unverified_in_audit
+      independent_restore: unverified_in_audit
+    audit_checked_scope: "문서 및 파일 목록 대조; 본문/실행 미검증"
+    product_stages:   # 제품 단계. 기존 원장 entries의 단계(code→implemented, unit_test→auto_test, browser→screen)에서 가져온 값이며 감사가 초기화하지 않는다. entries에 단계가 없으면 원장에 증거 없음
+      GF12:
+        source: "entries.GF12(증거 SHA·시험·한계는 해당 항목에 유지)"
+        implemented: none
+        auto_test: none
+        real_model: none
+        screen: none
+        preserved: "원장에 증거 없음"
+        independent_restore: "원장에 증거 없음"
   - id: A24
     source_asset: 후속 · 입력 계층
     feature_or_counterexample: PDF·영상·음성 디코더의 시간·메모리·출력 크기 제한과 취소 구현. 시작 시 의존 모듈의 실제 경로·버전과 메모리 사용 기록
@@ -1780,16 +1992,26 @@ audit_followup_merge:
     review_depth: 문서 및 파일 목록 대조; 본문/실행 미검증
     audit_sha: ae01b47
     fixed_candidate_sha: 4036b83
-    verification_sha_and_tests: 없음(감사는 제품 시험·실제 모델 호출을 새로 실행하지 않음)
-    real_user_action: 증거 없음(미실행)
+    verification_sha_and_tests: 이번 감사에서 새로 실행한 시험·실제 모델 호출 없음. 기존 작업의 시험·SHA 증거는 product_stages가 가리키는 entries 항목에 그대로 유지
+    real_user_action: 이번 감사에서는 사용자 동작을 실행하지 않음. 제품의 화면 증거는 product_stages와 entries를 따른다
     remaining_limit: 선행 모듈·취소·시간·크기·실행 파일 설정 의존성 점검
-    stages:
-      implemented: false
-      auto_test: false
-      real_model: false
-      screen: false
-      preserved: false
-      independent_restore: false
+    audit_stages:   # 감사 검증 단계. unverified_in_audit = 이번 감사에서 새로 검증하지 않음. 제품에 없다는 뜻이 아니다
+      implemented: unverified_in_audit
+      auto_test: unverified_in_audit
+      real_model: unverified_in_audit
+      screen: unverified_in_audit
+      preserved: unverified_in_audit
+      independent_restore: unverified_in_audit
+    audit_checked_scope: "문서 및 파일 목록 대조; 본문/실행 미검증"
+    product_stages:   # 제품 단계. 기존 원장 entries의 단계(code→implemented, unit_test→auto_test, browser→screen)에서 가져온 값이며 감사가 초기화하지 않는다. entries에 단계가 없으면 원장에 증거 없음
+      GF12:
+        source: "entries.GF12(증거 SHA·시험·한계는 해당 항목에 유지)"
+        implemented: none
+        auto_test: none
+        real_model: none
+        screen: none
+        preserved: "원장에 증거 없음"
+        independent_restore: "원장에 증거 없음"
   - id: A25
     source_asset: 후속 · 미디어 입력
     feature_or_counterexample: 영상 오디오의 start_pts·time_base로 실제 시작 오프셋을 보존
@@ -1803,16 +2025,26 @@ audit_followup_merge:
     review_depth: 문서 및 파일 목록 대조; 본문/실행 미검증
     audit_sha: ae01b47
     fixed_candidate_sha: 4036b83
-    verification_sha_and_tests: 없음(감사는 제품 시험·실제 모델 호출을 새로 실행하지 않음)
-    real_user_action: 증거 없음(미실행)
+    verification_sha_and_tests: 이번 감사에서 새로 실행한 시험·실제 모델 호출 없음. 기존 작업의 시험·SHA 증거는 product_stages가 가리키는 entries 항목에 그대로 유지
+    real_user_action: 이번 감사에서는 사용자 동작을 실행하지 않음. 제품의 화면 증거는 product_stages와 entries를 따른다
     remaining_limit: 현재 미디어 입력에 시작 오프셋·부모/파생 지문·거절 반례 연결
-    stages:
-      implemented: false
-      auto_test: false
-      real_model: false
-      screen: false
-      preserved: false
-      independent_restore: false
+    audit_stages:   # 감사 검증 단계. unverified_in_audit = 이번 감사에서 새로 검증하지 않음. 제품에 없다는 뜻이 아니다
+      implemented: unverified_in_audit
+      auto_test: unverified_in_audit
+      real_model: unverified_in_audit
+      screen: unverified_in_audit
+      preserved: unverified_in_audit
+      independent_restore: unverified_in_audit
+    audit_checked_scope: "문서 및 파일 목록 대조; 본문/실행 미검증"
+    product_stages:   # 제품 단계. 기존 원장 entries의 단계(code→implemented, unit_test→auto_test, browser→screen)에서 가져온 값이며 감사가 초기화하지 않는다. entries에 단계가 없으면 원장에 증거 없음
+      GF12:
+        source: "entries.GF12(증거 SHA·시험·한계는 해당 항목에 유지)"
+        implemented: none
+        auto_test: none
+        real_model: none
+        screen: none
+        preserved: "원장에 증거 없음"
+        independent_restore: "원장에 증거 없음"
   - id: A26
     source_asset: 구현(장부와 실행 근거 연결, 업로드 자동 등록은 아직) · 입력/서비스
     feature_or_counterexample: 원본·페이지·프레임·파생 결과를 각자의 SHA-256과 부모 관계로 연결
@@ -1828,16 +2060,34 @@ audit_followup_merge:
     review_depth: 문서 및 파일 목록 대조; 본문/실행 미검증
     audit_sha: ae01b47
     fixed_candidate_sha: 4036b83
-    verification_sha_and_tests: 없음(감사는 제품 시험·실제 모델 호출을 새로 실행하지 않음)
-    real_user_action: 증거 없음(미실행)
+    verification_sha_and_tests: 이번 감사에서 새로 실행한 시험·실제 모델 호출 없음. 기존 작업의 시험·SHA 증거는 product_stages가 가리키는 entries 항목에 그대로 유지
+    real_user_action: 이번 감사에서는 사용자 동작을 실행하지 않음. 제품의 화면 증거는 product_stages와 entries를 따른다
     remaining_limit: 등록 중간 실패와 빈 결과 이후 오래된 근거 제거 시험
-    stages:
-      implemented: false
-      auto_test: false
-      real_model: false
-      screen: false
-      preserved: false
-      independent_restore: false
+    audit_stages:   # 감사 검증 단계. unverified_in_audit = 이번 감사에서 새로 검증하지 않음. 제품에 없다는 뜻이 아니다
+      implemented: unverified_in_audit
+      auto_test: unverified_in_audit
+      real_model: unverified_in_audit
+      screen: unverified_in_audit
+      preserved: unverified_in_audit
+      independent_restore: unverified_in_audit
+    audit_checked_scope: "문서 및 파일 목록 대조; 본문/실행 미검증"
+    product_stages:   # 제품 단계. 기존 원장 entries의 단계(code→implemented, unit_test→auto_test, browser→screen)에서 가져온 값이며 감사가 초기화하지 않는다. entries에 단계가 없으면 원장에 증거 없음
+      GF12:
+        source: "entries.GF12(증거 SHA·시험·한계는 해당 항목에 유지)"
+        implemented: none
+        auto_test: none
+        real_model: none
+        screen: none
+        preserved: "원장에 증거 없음"
+        independent_restore: "원장에 증거 없음"
+      GF02:
+        source: "entries.GF02(증거 SHA·시험·한계는 해당 항목에 유지)"
+        implemented: partial
+        auto_test: partial
+        real_model: partial
+        screen: partial
+        preserved: "원장에 증거 없음"
+        independent_restore: "원장에 증거 없음"
   - id: A27
     source_asset: 구현(온도 차·오버플로 거부) · 팩별 입력
     feature_or_counterexample: 시간 외의 온도·압력·길이 단위와 열 의미를 명시적으로 정규화. 절대온도와 온도차 변환 분리
@@ -1852,16 +2102,26 @@ audit_followup_merge:
     review_depth: 문서 및 파일 목록 대조; 본문/실행 미검증
     audit_sha: ae01b47
     fixed_candidate_sha: 4036b83
-    verification_sha_and_tests: 없음(감사는 제품 시험·실제 모델 호출을 새로 실행하지 않음)
-    real_user_action: 증거 없음(미실행)
+    verification_sha_and_tests: 이번 감사에서 새로 실행한 시험·실제 모델 호출 없음. 기존 작업의 시험·SHA 증거는 product_stages가 가리키는 entries 항목에 그대로 유지
+    real_user_action: 이번 감사에서는 사용자 동작을 실행하지 않음. 제품의 화면 증거는 product_stages와 entries를 따른다
     remaining_limit: 현재 코드 경로와 원본 자산·해당 SHA 시험·사용자 동작 증거 연결
-    stages:
-      implemented: false
-      auto_test: false
-      real_model: false
-      screen: false
-      preserved: false
-      independent_restore: false
+    audit_stages:   # 감사 검증 단계. unverified_in_audit = 이번 감사에서 새로 검증하지 않음. 제품에 없다는 뜻이 아니다
+      implemented: unverified_in_audit
+      auto_test: unverified_in_audit
+      real_model: unverified_in_audit
+      screen: unverified_in_audit
+      preserved: unverified_in_audit
+      independent_restore: unverified_in_audit
+    audit_checked_scope: "문서 및 파일 목록 대조; 본문/실행 미검증"
+    product_stages:   # 제품 단계. 기존 원장 entries의 단계(code→implemented, unit_test→auto_test, browser→screen)에서 가져온 값이며 감사가 초기화하지 않는다. entries에 단계가 없으면 원장에 증거 없음
+      CT01:
+        source: "entries에 이 작업 항목 없음"
+        implemented: "원장에 증거 없음"
+        auto_test: "원장에 증거 없음"
+        real_model: "원장에 증거 없음"
+        screen: "원장에 증거 없음"
+        preserved: "원장에 증거 없음"
+        independent_restore: "원장에 증거 없음"
   - id: A28
     source_asset: 후속 · 생성 어댑터(경계 정의 먼저)
     feature_or_counterexample: 이미지 생성 공급자 호출, 작업 ID, 생성 파일, 실패 상태를 연결
@@ -1876,16 +2136,26 @@ audit_followup_merge:
     review_depth: 본문 일부 대조
     audit_sha: ae01b47
     fixed_candidate_sha: 4036b83
-    verification_sha_and_tests: 없음(감사는 제품 시험·실제 모델 호출을 새로 실행하지 않음)
-    real_user_action: 증거 없음(미실행)
+    verification_sha_and_tests: 이번 감사에서 새로 실행한 시험·실제 모델 호출 없음. 기존 작업의 시험·SHA 증거는 product_stages가 가리키는 entries 항목에 그대로 유지
+    real_user_action: 이번 감사에서는 사용자 동작을 실행하지 않음. 제품의 화면 증거는 product_stages와 entries를 따른다
     remaining_limit: 실제 공급자·산출 PNG·모형·실행 SHA 확인 후 인수
-    stages:
-      implemented: false
-      auto_test: false
-      real_model: false
-      screen: false
-      preserved: false
-      independent_restore: false
+    audit_stages:   # 감사 검증 단계. unverified_in_audit = 이번 감사에서 새로 검증하지 않음. 제품에 없다는 뜻이 아니다
+      implemented: unverified_in_audit
+      auto_test: unverified_in_audit
+      real_model: unverified_in_audit
+      screen: unverified_in_audit
+      preserved: unverified_in_audit
+      independent_restore: unverified_in_audit
+    audit_checked_scope: "본문 일부 대조"
+    product_stages:   # 제품 단계. 기존 원장 entries의 단계(code→implemented, unit_test→auto_test, browser→screen)에서 가져온 값이며 감사가 초기화하지 않는다. entries에 단계가 없으면 원장에 증거 없음
+      GF05:
+        source: "entries.GF05(증거 SHA·시험·한계는 해당 항목에 유지)"
+        implemented: partial
+        auto_test: partial
+        real_model: partial
+        screen: none
+        preserved: "원장에 증거 없음"
+        independent_restore: "원장에 증거 없음"
   - id: A29
     source_asset: 후속 · 생성 어댑터
     feature_or_counterexample: 편집 원본과 마스크의 지문·크기·개정을 고정
@@ -1900,16 +2170,26 @@ audit_followup_merge:
     review_depth: 문서 및 파일 목록 대조; 본문/실행 미검증
     audit_sha: ae01b47
     fixed_candidate_sha: 4036b83
-    verification_sha_and_tests: 없음(감사는 제품 시험·실제 모델 호출을 새로 실행하지 않음)
-    real_user_action: 증거 없음(미실행)
+    verification_sha_and_tests: 이번 감사에서 새로 실행한 시험·실제 모델 호출 없음. 기존 작업의 시험·SHA 증거는 product_stages가 가리키는 entries 항목에 그대로 유지
+    real_user_action: 이번 감사에서는 사용자 동작을 실행하지 않음. 제품의 화면 증거는 product_stages와 entries를 따른다
     remaining_limit: 현재 코드 경로와 원본 자산·해당 SHA 시험·사용자 동작 증거 연결
-    stages:
-      implemented: false
-      auto_test: false
-      real_model: false
-      screen: false
-      preserved: false
-      independent_restore: false
+    audit_stages:   # 감사 검증 단계. unverified_in_audit = 이번 감사에서 새로 검증하지 않음. 제품에 없다는 뜻이 아니다
+      implemented: unverified_in_audit
+      auto_test: unverified_in_audit
+      real_model: unverified_in_audit
+      screen: unverified_in_audit
+      preserved: unverified_in_audit
+      independent_restore: unverified_in_audit
+    audit_checked_scope: "문서 및 파일 목록 대조; 본문/실행 미검증"
+    product_stages:   # 제품 단계. 기존 원장 entries의 단계(code→implemented, unit_test→auto_test, browser→screen)에서 가져온 값이며 감사가 초기화하지 않는다. entries에 단계가 없으면 원장에 증거 없음
+      GF05:
+        source: "entries.GF05(증거 SHA·시험·한계는 해당 항목에 유지)"
+        implemented: partial
+        auto_test: partial
+        real_model: partial
+        screen: none
+        preserved: "원장에 증거 없음"
+        independent_restore: "원장에 증거 없음"
   - id: A30
     source_asset: 후속 · C1/서비스/C4
     feature_or_counterexample: 설명→이미지→그래프→장면→영상 산출물의 의존관계와 재시도 구현
@@ -1927,16 +2207,42 @@ audit_followup_merge:
     review_depth: 문서 및 파일 목록 대조; 본문/실행 미검증
     audit_sha: ae01b47
     fixed_candidate_sha: 4036b83
-    verification_sha_and_tests: 없음(감사는 제품 시험·실제 모델 호출을 새로 실행하지 않음)
-    real_user_action: 증거 없음(미실행)
+    verification_sha_and_tests: 이번 감사에서 새로 실행한 시험·실제 모델 호출 없음. 기존 작업의 시험·SHA 증거는 product_stages가 가리키는 entries 항목에 그대로 유지
+    real_user_action: 이번 감사에서는 사용자 동작을 실행하지 않음. 제품의 화면 증거는 product_stages와 entries를 따른다
     remaining_limit: 계산 의존성과 현재 CAD 적용 범위를 분리; 영향 결과 무효화·미지원 안내
-    stages:
-      implemented: false
-      auto_test: false
-      real_model: false
-      screen: false
-      preserved: false
-      independent_restore: false
+    audit_stages:   # 감사 검증 단계. unverified_in_audit = 이번 감사에서 새로 검증하지 않음. 제품에 없다는 뜻이 아니다
+      implemented: unverified_in_audit
+      auto_test: unverified_in_audit
+      real_model: unverified_in_audit
+      screen: unverified_in_audit
+      preserved: unverified_in_audit
+      independent_restore: unverified_in_audit
+    audit_checked_scope: "문서 및 파일 목록 대조; 본문/실행 미검증"
+    product_stages:   # 제품 단계. 기존 원장 entries의 단계(code→implemented, unit_test→auto_test, browser→screen)에서 가져온 값이며 감사가 초기화하지 않는다. entries에 단계가 없으면 원장에 증거 없음
+      GF10:
+        source: "entries.GF10(증거 SHA·시험·한계는 해당 항목에 유지)"
+        implemented: partial
+        auto_test: partial
+        real_model: none
+        screen: none
+        preserved: "원장에 증거 없음"
+        independent_restore: "원장에 증거 없음"
+      PC01:
+        source: "entries.PC01(증거 SHA·시험·한계는 해당 항목에 유지)"
+        implemented: partial
+        auto_test: partial
+        real_model: partial
+        screen: partial
+        preserved: "원장에 증거 없음"
+        independent_restore: "원장에 증거 없음"
+      PC05:
+        source: "entries.PC05(증거 SHA·시험·한계는 해당 항목에 유지)"
+        implemented: partial
+        auto_test: partial
+        real_model: none
+        screen: none
+        preserved: "원장에 증거 없음"
+        independent_restore: "원장에 증거 없음"
   - id: A31
     source_asset: 후속 · C1/C4
     feature_or_counterexample: 준비·대기·실행·성공·실패·취소를 실제 실행 상태로 표시
@@ -1952,16 +2258,34 @@ audit_followup_merge:
     review_depth: 문서 및 파일 목록 대조; 본문/실행 미검증
     audit_sha: ae01b47
     fixed_candidate_sha: 4036b83
-    verification_sha_and_tests: 없음(감사는 제품 시험·실제 모델 호출을 새로 실행하지 않음)
-    real_user_action: 증거 없음(미실행)
+    verification_sha_and_tests: 이번 감사에서 새로 실행한 시험·실제 모델 호출 없음. 기존 작업의 시험·SHA 증거는 product_stages가 가리키는 entries 항목에 그대로 유지
+    real_user_action: 이번 감사에서는 사용자 동작을 실행하지 않음. 제품의 화면 증거는 product_stages와 entries를 따른다
     remaining_limit: 현재 코드 경로와 원본 자산·해당 SHA 시험·사용자 동작 증거 연결
-    stages:
-      implemented: false
-      auto_test: false
-      real_model: false
-      screen: false
-      preserved: false
-      independent_restore: false
+    audit_stages:   # 감사 검증 단계. unverified_in_audit = 이번 감사에서 새로 검증하지 않음. 제품에 없다는 뜻이 아니다
+      implemented: unverified_in_audit
+      auto_test: unverified_in_audit
+      real_model: unverified_in_audit
+      screen: unverified_in_audit
+      preserved: unverified_in_audit
+      independent_restore: unverified_in_audit
+    audit_checked_scope: "문서 및 파일 목록 대조; 본문/실행 미검증"
+    product_stages:   # 제품 단계. 기존 원장 entries의 단계(code→implemented, unit_test→auto_test, browser→screen)에서 가져온 값이며 감사가 초기화하지 않는다. entries에 단계가 없으면 원장에 증거 없음
+      GF04:
+        source: "entries.GF04(증거 SHA·시험·한계는 해당 항목에 유지)"
+        implemented: partial
+        auto_test: partial
+        real_model: partial
+        screen: partial
+        preserved: "원장에 증거 없음"
+        independent_restore: "원장에 증거 없음"
+      PC01:
+        source: "entries.PC01(증거 SHA·시험·한계는 해당 항목에 유지)"
+        implemented: partial
+        auto_test: partial
+        real_model: partial
+        screen: partial
+        preserved: "원장에 증거 없음"
+        independent_restore: "원장에 증거 없음"
   - id: A32
     source_asset: 기존 일부 · C4
     feature_or_counterexample: 저장된 물리 시각을 공통 재생 기준으로 사용. 재생 속도는 화면 지연만 변경
@@ -1978,16 +2302,34 @@ audit_followup_merge:
     review_depth: 문서 및 파일 목록 대조; 본문/실행 미검증
     audit_sha: ae01b47
     fixed_candidate_sha: 4036b83
-    verification_sha_and_tests: 없음(감사는 제품 시험·실제 모델 호출을 새로 실행하지 않음)
-    real_user_action: 증거 없음(미실행)
+    verification_sha_and_tests: 이번 감사에서 새로 실행한 시험·실제 모델 호출 없음. 기존 작업의 시험·SHA 증거는 product_stages가 가리키는 entries 항목에 그대로 유지
+    real_user_action: 이번 감사에서는 사용자 동작을 실행하지 않음. 제품의 화면 증거는 product_stages와 entries를 따른다
     remaining_limit: 실제 시각·단위·유한수·재생/물리시간 분리 반례 재사용
-    stages:
-      implemented: false
-      auto_test: false
-      real_model: false
-      screen: false
-      preserved: false
-      independent_restore: false
+    audit_stages:   # 감사 검증 단계. unverified_in_audit = 이번 감사에서 새로 검증하지 않음. 제품에 없다는 뜻이 아니다
+      implemented: unverified_in_audit
+      auto_test: unverified_in_audit
+      real_model: unverified_in_audit
+      screen: unverified_in_audit
+      preserved: unverified_in_audit
+      independent_restore: unverified_in_audit
+    audit_checked_scope: "문서 및 파일 목록 대조; 본문/실행 미검증"
+    product_stages:   # 제품 단계. 기존 원장 entries의 단계(code→implemented, unit_test→auto_test, browser→screen)에서 가져온 값이며 감사가 초기화하지 않는다. entries에 단계가 없으면 원장에 증거 없음
+      GF08:
+        source: "entries.GF08(증거 SHA·시험·한계는 해당 항목에 유지)"
+        implemented: partial
+        auto_test: partial
+        real_model: partial
+        screen: partial
+        preserved: "원장에 증거 없음"
+        independent_restore: "원장에 증거 없음"
+      PC01:
+        source: "entries.PC01(증거 SHA·시험·한계는 해당 항목에 유지)"
+        implemented: partial
+        auto_test: partial
+        real_model: partial
+        screen: partial
+        preserved: "원장에 증거 없음"
+        independent_restore: "원장에 증거 없음"
   - id: A33
     source_asset: 후속 · C4/FAB
     feature_or_counterexample: 저장 화면에 실행·개정·물리량·좌표·시각·범례 범위를 보존
@@ -2005,16 +2347,42 @@ audit_followup_merge:
     review_depth: 본문 일부 대조
     audit_sha: ae01b47
     fixed_candidate_sha: 4036b83
-    verification_sha_and_tests: 없음(감사는 제품 시험·실제 모델 호출을 새로 실행하지 않음)
-    real_user_action: 증거 없음(미실행)
+    verification_sha_and_tests: 이번 감사에서 새로 실행한 시험·실제 모델 호출 없음. 기존 작업의 시험·SHA 증거는 product_stages가 가리키는 entries 항목에 그대로 유지
+    real_user_action: 이번 감사에서는 사용자 동작을 실행하지 않음. 제품의 화면 증거는 product_stages와 entries를 따른다
     remaining_limit: 같은 장면·결과의 적용 범위와 복원 경고를 화면에서도 확인
-    stages:
-      implemented: false
-      auto_test: false
-      real_model: false
-      screen: false
-      preserved: false
-      independent_restore: false
+    audit_stages:   # 감사 검증 단계. unverified_in_audit = 이번 감사에서 새로 검증하지 않음. 제품에 없다는 뜻이 아니다
+      implemented: unverified_in_audit
+      auto_test: unverified_in_audit
+      real_model: unverified_in_audit
+      screen: unverified_in_audit
+      preserved: unverified_in_audit
+      independent_restore: unverified_in_audit
+    audit_checked_scope: "본문 일부 대조"
+    product_stages:   # 제품 단계. 기존 원장 entries의 단계(code→implemented, unit_test→auto_test, browser→screen)에서 가져온 값이며 감사가 초기화하지 않는다. entries에 단계가 없으면 원장에 증거 없음
+      PC01:
+        source: "entries.PC01(증거 SHA·시험·한계는 해당 항목에 유지)"
+        implemented: partial
+        auto_test: partial
+        real_model: partial
+        screen: partial
+        preserved: "원장에 증거 없음"
+        independent_restore: "원장에 증거 없음"
+      GF11:
+        source: "entries.GF11(증거 SHA·시험·한계는 해당 항목에 유지)"
+        implemented: partial
+        auto_test: partial
+        real_model: none
+        screen: partial
+        preserved: "원장에 증거 없음"
+        independent_restore: "원장에 증거 없음"
+      GF10:
+        source: "entries.GF10(증거 SHA·시험·한계는 해당 항목에 유지)"
+        implemented: partial
+        auto_test: partial
+        real_model: none
+        screen: none
+        preserved: "원장에 증거 없음"
+        independent_restore: "원장에 증거 없음"
   - id: A34
     source_asset: 기존 일부 · `fab.own_signal`/서비스
     feature_or_counterexample: 사용자 CSV 분석 결과를 서버 실행 저장과 연결해 FAB에서 다시 열 수 있게 함
@@ -2031,16 +2399,34 @@ audit_followup_merge:
     review_depth: 문서 및 파일 목록 대조; 본문/실행 미검증
     audit_sha: ae01b47
     fixed_candidate_sha: 4036b83
-    verification_sha_and_tests: 없음(감사는 제품 시험·실제 모델 호출을 새로 실행하지 않음)
-    real_user_action: 증거 없음(미실행)
+    verification_sha_and_tests: 이번 감사에서 새로 실행한 시험·실제 모델 호출 없음. 기존 작업의 시험·SHA 증거는 product_stages가 가리키는 entries 항목에 그대로 유지
+    real_user_action: 이번 감사에서는 사용자 동작을 실행하지 않음. 제품의 화면 증거는 product_stages와 entries를 따른다
     remaining_limit: 현재 코드 경로와 원본 자산·해당 SHA 시험·사용자 동작 증거 연결
-    stages:
-      implemented: false
-      auto_test: false
-      real_model: false
-      screen: false
-      preserved: false
-      independent_restore: false
+    audit_stages:   # 감사 검증 단계. unverified_in_audit = 이번 감사에서 새로 검증하지 않음. 제품에 없다는 뜻이 아니다
+      implemented: unverified_in_audit
+      auto_test: unverified_in_audit
+      real_model: unverified_in_audit
+      screen: unverified_in_audit
+      preserved: unverified_in_audit
+      independent_restore: unverified_in_audit
+    audit_checked_scope: "문서 및 파일 목록 대조; 본문/실행 미검증"
+    product_stages:   # 제품 단계. 기존 원장 entries의 단계(code→implemented, unit_test→auto_test, browser→screen)에서 가져온 값이며 감사가 초기화하지 않는다. entries에 단계가 없으면 원장에 증거 없음
+      CT01:
+        source: "entries에 이 작업 항목 없음"
+        implemented: "원장에 증거 없음"
+        auto_test: "원장에 증거 없음"
+        real_model: "원장에 증거 없음"
+        screen: "원장에 증거 없음"
+        preserved: "원장에 증거 없음"
+        independent_restore: "원장에 증거 없음"
+      GF02:
+        source: "entries.GF02(증거 SHA·시험·한계는 해당 항목에 유지)"
+        implemented: partial
+        auto_test: partial
+        real_model: partial
+        screen: partial
+        preserved: "원장에 증거 없음"
+        independent_restore: "원장에 증거 없음"
   - id: A35
     source_asset: 후속 · 신호/C4
     feature_or_counterexample: 원본 관측, 보간값, 결측 구간을 분리. 온라인 보간은 미래값을 사용하지 않음
@@ -2055,16 +2441,26 @@ audit_followup_merge:
     review_depth: 문서 및 파일 목록 대조; 본문/실행 미검증
     audit_sha: ae01b47
     fixed_candidate_sha: 4036b83
-    verification_sha_and_tests: 없음(감사는 제품 시험·실제 모델 호출을 새로 실행하지 않음)
-    real_user_action: 증거 없음(미실행)
+    verification_sha_and_tests: 이번 감사에서 새로 실행한 시험·실제 모델 호출 없음. 기존 작업의 시험·SHA 증거는 product_stages가 가리키는 entries 항목에 그대로 유지
+    real_user_action: 이번 감사에서는 사용자 동작을 실행하지 않음. 제품의 화면 증거는 product_stages와 entries를 따른다
     remaining_limit: 현재 코드 경로와 원본 자산·해당 SHA 시험·사용자 동작 증거 연결
-    stages:
-      implemented: false
-      auto_test: false
-      real_model: false
-      screen: false
-      preserved: false
-      independent_restore: false
+    audit_stages:   # 감사 검증 단계. unverified_in_audit = 이번 감사에서 새로 검증하지 않음. 제품에 없다는 뜻이 아니다
+      implemented: unverified_in_audit
+      auto_test: unverified_in_audit
+      real_model: unverified_in_audit
+      screen: unverified_in_audit
+      preserved: unverified_in_audit
+      independent_restore: unverified_in_audit
+    audit_checked_scope: "문서 및 파일 목록 대조; 본문/실행 미검증"
+    product_stages:   # 제품 단계. 기존 원장 entries의 단계(code→implemented, unit_test→auto_test, browser→screen)에서 가져온 값이며 감사가 초기화하지 않는다. entries에 단계가 없으면 원장에 증거 없음
+      CT01:
+        source: "entries에 이 작업 항목 없음"
+        implemented: "원장에 증거 없음"
+        auto_test: "원장에 증거 없음"
+        real_model: "원장에 증거 없음"
+        screen: "원장에 증거 없음"
+        preserved: "원장에 증거 없음"
+        independent_restore: "원장에 증거 없음"
   - id: A36
     source_asset: 기존 일부 · C5/C6
     feature_or_counterexample: 메시 노드/셀 순서·좌표계·길이 단위·경계 태그·원본 지문 검사
@@ -2080,16 +2476,26 @@ audit_followup_merge:
     review_depth: 문서 및 파일 목록 대조; 본문/실행 미검증
     audit_sha: ae01b47
     fixed_candidate_sha: 4036b83
-    verification_sha_and_tests: 없음(감사는 제품 시험·실제 모델 호출을 새로 실행하지 않음)
-    real_user_action: 증거 없음(미실행)
+    verification_sha_and_tests: 이번 감사에서 새로 실행한 시험·실제 모델 호출 없음. 기존 작업의 시험·SHA 증거는 product_stages가 가리키는 entries 항목에 그대로 유지
+    real_user_action: 이번 감사에서는 사용자 동작을 실행하지 않음. 제품의 화면 증거는 product_stages와 entries를 따른다
     remaining_limit: 현재 코드 경로와 원본 자산·해당 SHA 시험·사용자 동작 증거 연결
-    stages:
-      implemented: false
-      auto_test: false
-      real_model: false
-      screen: false
-      preserved: false
-      independent_restore: false
+    audit_stages:   # 감사 검증 단계. unverified_in_audit = 이번 감사에서 새로 검증하지 않음. 제품에 없다는 뜻이 아니다
+      implemented: unverified_in_audit
+      auto_test: unverified_in_audit
+      real_model: unverified_in_audit
+      screen: unverified_in_audit
+      preserved: unverified_in_audit
+      independent_restore: unverified_in_audit
+    audit_checked_scope: "문서 및 파일 목록 대조; 본문/실행 미검증"
+    product_stages:   # 제품 단계. 기존 원장 entries의 단계(code→implemented, unit_test→auto_test, browser→screen)에서 가져온 값이며 감사가 초기화하지 않는다. entries에 단계가 없으면 원장에 증거 없음
+      PC05:
+        source: "entries.PC05(증거 SHA·시험·한계는 해당 항목에 유지)"
+        implemented: partial
+        auto_test: partial
+        real_model: none
+        screen: none
+        preserved: "원장에 증거 없음"
+        independent_restore: "원장에 증거 없음"
   - id: A37
     source_asset: 기존 일부 · 열/C6
     feature_or_counterexample: 같은 형상·관측 위치·시각에서 공간/시간 수렴을 따로 비교
@@ -2105,16 +2511,34 @@ audit_followup_merge:
     review_depth: 문서 및 파일 목록 대조; 본문/실행 미검증
     audit_sha: ae01b47
     fixed_candidate_sha: 4036b83
-    verification_sha_and_tests: 없음(감사는 제품 시험·실제 모델 호출을 새로 실행하지 않음)
-    real_user_action: 증거 없음(미실행)
+    verification_sha_and_tests: 이번 감사에서 새로 실행한 시험·실제 모델 호출 없음. 기존 작업의 시험·SHA 증거는 product_stages가 가리키는 entries 항목에 그대로 유지
+    real_user_action: 이번 감사에서는 사용자 동작을 실행하지 않음. 제품의 화면 증거는 product_stages와 entries를 따른다
     remaining_limit: 현재 코드 경로와 원본 자산·해당 SHA 시험·사용자 동작 증거 연결
-    stages:
-      implemented: false
-      auto_test: false
-      real_model: false
-      screen: false
-      preserved: false
-      independent_restore: false
+    audit_stages:   # 감사 검증 단계. unverified_in_audit = 이번 감사에서 새로 검증하지 않음. 제품에 없다는 뜻이 아니다
+      implemented: unverified_in_audit
+      auto_test: unverified_in_audit
+      real_model: unverified_in_audit
+      screen: unverified_in_audit
+      preserved: unverified_in_audit
+      independent_restore: unverified_in_audit
+    audit_checked_scope: "문서 및 파일 목록 대조; 본문/실행 미검증"
+    product_stages:   # 제품 단계. 기존 원장 entries의 단계(code→implemented, unit_test→auto_test, browser→screen)에서 가져온 값이며 감사가 초기화하지 않는다. entries에 단계가 없으면 원장에 증거 없음
+      GF07:
+        source: "entries.GF07(증거 SHA·시험·한계는 해당 항목에 유지)"
+        implemented: partial
+        auto_test: partial
+        real_model: partial
+        screen: partial
+        preserved: "원장에 증거 없음"
+        independent_restore: "원장에 증거 없음"
+      PC05:
+        source: "entries.PC05(증거 SHA·시험·한계는 해당 항목에 유지)"
+        implemented: partial
+        auto_test: partial
+        real_model: none
+        screen: none
+        preserved: "원장에 증거 없음"
+        independent_restore: "원장에 증거 없음"
   - id: A38
     source_asset: 기존 일부 · 서비스/C3
     feature_or_counterexample: 외부 해석기 종류·버전·입력 지문·실행 환경·종료 상태를 결과에 연결
@@ -2129,16 +2553,26 @@ audit_followup_merge:
     review_depth: 문서 및 파일 목록 대조; 본문/실행 미검증
     audit_sha: ae01b47
     fixed_candidate_sha: 4036b83
-    verification_sha_and_tests: 없음(감사는 제품 시험·실제 모델 호출을 새로 실행하지 않음)
-    real_user_action: 증거 없음(미실행)
+    verification_sha_and_tests: 이번 감사에서 새로 실행한 시험·실제 모델 호출 없음. 기존 작업의 시험·SHA 증거는 product_stages가 가리키는 entries 항목에 그대로 유지
+    real_user_action: 이번 감사에서는 사용자 동작을 실행하지 않음. 제품의 화면 증거는 product_stages와 entries를 따른다
     remaining_limit: 현재 코드 경로와 원본 자산·해당 SHA 시험·사용자 동작 증거 연결
-    stages:
-      implemented: false
-      auto_test: false
-      real_model: false
-      screen: false
-      preserved: false
-      independent_restore: false
+    audit_stages:   # 감사 검증 단계. unverified_in_audit = 이번 감사에서 새로 검증하지 않음. 제품에 없다는 뜻이 아니다
+      implemented: unverified_in_audit
+      auto_test: unverified_in_audit
+      real_model: unverified_in_audit
+      screen: unverified_in_audit
+      preserved: unverified_in_audit
+      independent_restore: unverified_in_audit
+    audit_checked_scope: "문서 및 파일 목록 대조; 본문/실행 미검증"
+    product_stages:   # 제품 단계. 기존 원장 entries의 단계(code→implemented, unit_test→auto_test, browser→screen)에서 가져온 값이며 감사가 초기화하지 않는다. entries에 단계가 없으면 원장에 증거 없음
+      PC05:
+        source: "entries.PC05(증거 SHA·시험·한계는 해당 항목에 유지)"
+        implemented: partial
+        auto_test: partial
+        real_model: none
+        screen: none
+        preserved: "원장에 증거 없음"
+        independent_restore: "원장에 증거 없음"
   - id: A39
     source_asset: 기존 일부 · 서비스
     feature_or_counterexample: 저장 결과를 정확한 실행·개정·대상·아티팩트 ID로 읽음. 이전 개정의 요약이 복사돼도 새 결과로 간주하지 않음
@@ -2156,16 +2590,42 @@ audit_followup_merge:
     review_depth: 본문 일부 대조
     audit_sha: ae01b47
     fixed_candidate_sha: 4036b83
-    verification_sha_and_tests: 없음(감사는 제품 시험·실제 모델 호출을 새로 실행하지 않음)
-    real_user_action: 증거 없음(미실행)
+    verification_sha_and_tests: 이번 감사에서 새로 실행한 시험·실제 모델 호출 없음. 기존 작업의 시험·SHA 증거는 product_stages가 가리키는 entries 항목에 그대로 유지
+    real_user_action: 이번 감사에서는 사용자 동작을 실행하지 않음. 제품의 화면 증거는 product_stages와 entries를 따른다
     remaining_limit: result/run/model/geometry 관계와 현재 결과 유효성 저장
-    stages:
-      implemented: false
-      auto_test: false
-      real_model: false
-      screen: false
-      preserved: false
-      independent_restore: false
+    audit_stages:   # 감사 검증 단계. unverified_in_audit = 이번 감사에서 새로 검증하지 않음. 제품에 없다는 뜻이 아니다
+      implemented: unverified_in_audit
+      auto_test: unverified_in_audit
+      real_model: unverified_in_audit
+      screen: unverified_in_audit
+      preserved: unverified_in_audit
+      independent_restore: unverified_in_audit
+    audit_checked_scope: "본문 일부 대조"
+    product_stages:   # 제품 단계. 기존 원장 entries의 단계(code→implemented, unit_test→auto_test, browser→screen)에서 가져온 값이며 감사가 초기화하지 않는다. entries에 단계가 없으면 원장에 증거 없음
+      PC01:
+        source: "entries.PC01(증거 SHA·시험·한계는 해당 항목에 유지)"
+        implemented: partial
+        auto_test: partial
+        real_model: partial
+        screen: partial
+        preserved: "원장에 증거 없음"
+        independent_restore: "원장에 증거 없음"
+      GF11:
+        source: "entries.GF11(증거 SHA·시험·한계는 해당 항목에 유지)"
+        implemented: partial
+        auto_test: partial
+        real_model: none
+        screen: partial
+        preserved: "원장에 증거 없음"
+        independent_restore: "원장에 증거 없음"
+      GF10:
+        source: "entries.GF10(증거 SHA·시험·한계는 해당 항목에 유지)"
+        implemented: partial
+        auto_test: partial
+        real_model: none
+        screen: none
+        preserved: "원장에 증거 없음"
+        independent_restore: "원장에 증거 없음"
   - id: A40
     source_asset: 기존 일부 · `answer.py`
     feature_or_counterexample: 관측·추정·예측·해석·설명용의 기존 상태를 유지하며 옛 모호한 상태는 자동 승격하지 않음
@@ -2180,16 +2640,26 @@ audit_followup_merge:
     review_depth: 문서 및 파일 목록 대조; 본문/실행 미검증
     audit_sha: ae01b47
     fixed_candidate_sha: 4036b83
-    verification_sha_and_tests: 없음(감사는 제품 시험·실제 모델 호출을 새로 실행하지 않음)
-    real_user_action: 증거 없음(미실행)
+    verification_sha_and_tests: 이번 감사에서 새로 실행한 시험·실제 모델 호출 없음. 기존 작업의 시험·SHA 증거는 product_stages가 가리키는 entries 항목에 그대로 유지
+    real_user_action: 이번 감사에서는 사용자 동작을 실행하지 않음. 제품의 화면 증거는 product_stages와 entries를 따른다
     remaining_limit: API 경로·물리 근거·설명용 출처를 서로 독립 기록
-    stages:
-      implemented: false
-      auto_test: false
-      real_model: false
-      screen: false
-      preserved: false
-      independent_restore: false
+    audit_stages:   # 감사 검증 단계. unverified_in_audit = 이번 감사에서 새로 검증하지 않음. 제품에 없다는 뜻이 아니다
+      implemented: unverified_in_audit
+      auto_test: unverified_in_audit
+      real_model: unverified_in_audit
+      screen: unverified_in_audit
+      preserved: unverified_in_audit
+      independent_restore: unverified_in_audit
+    audit_checked_scope: "문서 및 파일 목록 대조; 본문/실행 미검증"
+    product_stages:   # 제품 단계. 기존 원장 entries의 단계(code→implemented, unit_test→auto_test, browser→screen)에서 가져온 값이며 감사가 초기화하지 않는다. entries에 단계가 없으면 원장에 증거 없음
+      GF10:
+        source: "entries.GF10(증거 SHA·시험·한계는 해당 항목에 유지)"
+        implemented: partial
+        auto_test: partial
+        real_model: none
+        screen: none
+        preserved: "원장에 증거 없음"
+        independent_restore: "원장에 증거 없음"
   - id: A41
     source_asset: 후속 · C7/M05/M07
     feature_or_counterexample: 보관 기준모형을 같은 전처리·같은 특징 순서·같은 분할로 재현한 뒤 새 현장 자료에 비교
@@ -2203,16 +2673,20 @@ audit_followup_merge:
     review_depth: 문서 및 파일 목록 대조; 본문/실행 미검증
     audit_sha: ae01b47
     fixed_candidate_sha: 4036b83
-    verification_sha_and_tests: 없음(감사는 제품 시험·실제 모델 호출을 새로 실행하지 않음)
-    real_user_action: 증거 없음(미실행)
+    verification_sha_and_tests: 이번 감사에서 새로 실행한 시험·실제 모델 호출 없음. 기존 작업의 시험·SHA 증거는 product_stages가 가리키는 entries 항목에 그대로 유지
+    real_user_action: 이번 감사에서는 사용자 동작을 실행하지 않음. 제품의 화면 증거는 product_stages와 entries를 따른다
     remaining_limit: 공개 호출 계약·배포 식별자·실행 실패·평가 자료의 제품 연결만 확인
-    stages:
-      implemented: false
-      auto_test: false
-      real_model: false
-      screen: false
-      preserved: false
-      independent_restore: false
+    audit_stages:   # 감사 검증 단계. unverified_in_audit = 이번 감사에서 새로 검증하지 않음. 제품에 없다는 뜻이 아니다
+      implemented: unverified_in_audit
+      auto_test: unverified_in_audit
+      real_model: unverified_in_audit
+      screen: unverified_in_audit
+      preserved: unverified_in_audit
+      independent_restore: unverified_in_audit
+    audit_checked_scope: "문서 및 파일 목록 대조; 본문/실행 미검증"
+    product_stages:   # 제품 단계. 기존 원장 entries의 단계(code→implemented, unit_test→auto_test, browser→screen)에서 가져온 값이며 감사가 초기화하지 않는다. entries에 단계가 없으면 원장에 증거 없음
+      boundary_link: "역할 경계 유지(PF01~PF04의 경계 문구와 대응)"
+      linked_job: "연결 작업 ID 없음(역할 경계 항목)"
   - id: A42
     source_asset: 기존 일부 · 열 팩
     feature_or_counterexample: 명시한 열원·경계·재료로 2D/3D 해석을 연결하고 본딩 적층 구조로 확장
@@ -2229,16 +2703,34 @@ audit_followup_merge:
     review_depth: 문서 및 파일 목록 대조; 본문/실행 미검증
     audit_sha: ae01b47
     fixed_candidate_sha: 4036b83
-    verification_sha_and_tests: 없음(감사는 제품 시험·실제 모델 호출을 새로 실행하지 않음)
-    real_user_action: 증거 없음(미실행)
+    verification_sha_and_tests: 이번 감사에서 새로 실행한 시험·실제 모델 호출 없음. 기존 작업의 시험·SHA 증거는 product_stages가 가리키는 entries 항목에 그대로 유지
+    real_user_action: 이번 감사에서는 사용자 동작을 실행하지 않음. 제품의 화면 증거는 product_stages와 entries를 따른다
     remaining_limit: 현재 코드 경로와 원본 자산·해당 SHA 시험·사용자 동작 증거 연결
-    stages:
-      implemented: false
-      auto_test: false
-      real_model: false
-      screen: false
-      preserved: false
-      independent_restore: false
+    audit_stages:   # 감사 검증 단계. unverified_in_audit = 이번 감사에서 새로 검증하지 않음. 제품에 없다는 뜻이 아니다
+      implemented: unverified_in_audit
+      auto_test: unverified_in_audit
+      real_model: unverified_in_audit
+      screen: unverified_in_audit
+      preserved: unverified_in_audit
+      independent_restore: unverified_in_audit
+    audit_checked_scope: "문서 및 파일 목록 대조; 본문/실행 미검증"
+    product_stages:   # 제품 단계. 기존 원장 entries의 단계(code→implemented, unit_test→auto_test, browser→screen)에서 가져온 값이며 감사가 초기화하지 않는다. entries에 단계가 없으면 원장에 증거 없음
+      GF07:
+        source: "entries.GF07(증거 SHA·시험·한계는 해당 항목에 유지)"
+        implemented: partial
+        auto_test: partial
+        real_model: partial
+        screen: partial
+        preserved: "원장에 증거 없음"
+        independent_restore: "원장에 증거 없음"
+      PC05:
+        source: "entries.PC05(증거 SHA·시험·한계는 해당 항목에 유지)"
+        implemented: partial
+        auto_test: partial
+        real_model: none
+        screen: none
+        preserved: "원장에 증거 없음"
+        independent_restore: "원장에 증거 없음"
   - id: A43
     source_asset: 후속 · M07
     feature_or_counterexample: 본딩 온도·접촉·열변형·정렬·void를 각각 정의하고 측정 자료와 연결
@@ -2251,16 +2743,19 @@ audit_followup_merge:
     review_depth: 문서 및 파일 목록 대조; 본문/실행 미검증
     audit_sha: ae01b47
     fixed_candidate_sha: 4036b83
-    verification_sha_and_tests: 없음(감사는 제품 시험·실제 모델 호출을 새로 실행하지 않음)
-    real_user_action: 증거 없음(미실행)
+    verification_sha_and_tests: 이번 감사에서 새로 실행한 시험·실제 모델 호출 없음. 기존 작업의 시험·SHA 증거는 product_stages가 가리키는 entries 항목에 그대로 유지
+    real_user_action: 이번 감사에서는 사용자 동작을 실행하지 않음. 제품의 화면 증거는 product_stages와 entries를 따른다
     remaining_limit: 현재 코드 경로와 원본 자산·해당 SHA 시험·사용자 동작 증거 연결
-    stages:
-      implemented: false
-      auto_test: false
-      real_model: false
-      screen: false
-      preserved: false
-      independent_restore: false
+    audit_stages:   # 감사 검증 단계. unverified_in_audit = 이번 감사에서 새로 검증하지 않음. 제품에 없다는 뜻이 아니다
+      implemented: unverified_in_audit
+      auto_test: unverified_in_audit
+      real_model: unverified_in_audit
+      screen: unverified_in_audit
+      preserved: unverified_in_audit
+      independent_restore: unverified_in_audit
+    audit_checked_scope: "문서 및 파일 목록 대조; 본문/실행 미검증"
+    product_stages:   # 제품 단계. 기존 원장 entries의 단계(code→implemented, unit_test→auto_test, browser→screen)에서 가져온 값이며 감사가 초기화하지 않는다. entries에 단계가 없으면 원장에 증거 없음
+      linked_job: "연결 작업 ID 없음(역할 경계 항목)"
   - id: A44
     source_asset: 후속 · M08
     feature_or_counterexample: 관절 트리·URDF·각도/토크/전류·마찰을 연결하고 운동학→동역학→식별 순서로 개발
@@ -2273,16 +2768,19 @@ audit_followup_merge:
     review_depth: 문서 및 파일 목록 대조; 본문/실행 미검증
     audit_sha: ae01b47
     fixed_candidate_sha: 4036b83
-    verification_sha_and_tests: 없음(감사는 제품 시험·실제 모델 호출을 새로 실행하지 않음)
-    real_user_action: 증거 없음(미실행)
+    verification_sha_and_tests: 이번 감사에서 새로 실행한 시험·실제 모델 호출 없음. 기존 작업의 시험·SHA 증거는 product_stages가 가리키는 entries 항목에 그대로 유지
+    real_user_action: 이번 감사에서는 사용자 동작을 실행하지 않음. 제품의 화면 증거는 product_stages와 entries를 따른다
     remaining_limit: 현재 코드 경로와 원본 자산·해당 SHA 시험·사용자 동작 증거 연결
-    stages:
-      implemented: false
-      auto_test: false
-      real_model: false
-      screen: false
-      preserved: false
-      independent_restore: false
+    audit_stages:   # 감사 검증 단계. unverified_in_audit = 이번 감사에서 새로 검증하지 않음. 제품에 없다는 뜻이 아니다
+      implemented: unverified_in_audit
+      auto_test: unverified_in_audit
+      real_model: unverified_in_audit
+      screen: unverified_in_audit
+      preserved: unverified_in_audit
+      independent_restore: unverified_in_audit
+    audit_checked_scope: "문서 및 파일 목록 대조; 본문/실행 미검증"
+    product_stages:   # 제품 단계. 기존 원장 entries의 단계(code→implemented, unit_test→auto_test, browser→screen)에서 가져온 값이며 감사가 초기화하지 않는다. entries에 단계가 없으면 원장에 증거 없음
+      linked_job: "연결 작업 ID 없음(역할 경계 항목)"
   - id: A45
     source_asset: 후속 · 서비스
     feature_or_counterexample: 로컬 세션 영속 저장부터 적용하고 사용자·프로젝트 분리는 외부 공개 아키텍처 결정 후 추가
@@ -2298,16 +2796,34 @@ audit_followup_merge:
     review_depth: 본문 일부 대조
     audit_sha: ae01b47
     fixed_candidate_sha: 4036b83
-    verification_sha_and_tests: 없음(감사는 제품 시험·실제 모델 호출을 새로 실행하지 않음)
-    real_user_action: 증거 없음(미실행)
+    verification_sha_and_tests: 이번 감사에서 새로 실행한 시험·실제 모델 호출 없음. 기존 작업의 시험·SHA 증거는 product_stages가 가리키는 entries 항목에 그대로 유지
+    real_user_action: 이번 감사에서는 사용자 동작을 실행하지 않음. 제품의 화면 증거는 product_stages와 entries를 따른다
     remaining_limit: 409 후 최신 상태 재조회·화면 동기화; 자동 명령 재전송 금지
-    stages:
-      implemented: false
-      auto_test: false
-      real_model: false
-      screen: false
-      preserved: false
-      independent_restore: false
+    audit_stages:   # 감사 검증 단계. unverified_in_audit = 이번 감사에서 새로 검증하지 않음. 제품에 없다는 뜻이 아니다
+      implemented: unverified_in_audit
+      auto_test: unverified_in_audit
+      real_model: unverified_in_audit
+      screen: unverified_in_audit
+      preserved: unverified_in_audit
+      independent_restore: unverified_in_audit
+    audit_checked_scope: "본문 일부 대조"
+    product_stages:   # 제품 단계. 기존 원장 entries의 단계(code→implemented, unit_test→auto_test, browser→screen)에서 가져온 값이며 감사가 초기화하지 않는다. entries에 단계가 없으면 원장에 증거 없음
+      PC01:
+        source: "entries.PC01(증거 SHA·시험·한계는 해당 항목에 유지)"
+        implemented: partial
+        auto_test: partial
+        real_model: partial
+        screen: partial
+        preserved: "원장에 증거 없음"
+        independent_restore: "원장에 증거 없음"
+      GF11:
+        source: "entries.GF11(증거 SHA·시험·한계는 해당 항목에 유지)"
+        implemented: partial
+        auto_test: partial
+        real_model: none
+        screen: partial
+        preserved: "원장에 증거 없음"
+        independent_restore: "원장에 증거 없음"
   - id: A46
     source_asset: 기존 일부 · C6
     feature_or_counterexample: 값별 불확도 정의·근거·보정 데이터와 예측 구간을 함께 보존
@@ -2322,16 +2838,26 @@ audit_followup_merge:
     review_depth: 문서 및 파일 목록 대조; 본문/실행 미검증
     audit_sha: ae01b47
     fixed_candidate_sha: 4036b83
-    verification_sha_and_tests: 없음(감사는 제품 시험·실제 모델 호출을 새로 실행하지 않음)
-    real_user_action: 증거 없음(미실행)
+    verification_sha_and_tests: 이번 감사에서 새로 실행한 시험·실제 모델 호출 없음. 기존 작업의 시험·SHA 증거는 product_stages가 가리키는 entries 항목에 그대로 유지
+    real_user_action: 이번 감사에서는 사용자 동작을 실행하지 않음. 제품의 화면 증거는 product_stages와 entries를 따른다
     remaining_limit: 현재 코드 경로와 원본 자산·해당 SHA 시험·사용자 동작 증거 연결
-    stages:
-      implemented: false
-      auto_test: false
-      real_model: false
-      screen: false
-      preserved: false
-      independent_restore: false
+    audit_stages:   # 감사 검증 단계. unverified_in_audit = 이번 감사에서 새로 검증하지 않음. 제품에 없다는 뜻이 아니다
+      implemented: unverified_in_audit
+      auto_test: unverified_in_audit
+      real_model: unverified_in_audit
+      screen: unverified_in_audit
+      preserved: unverified_in_audit
+      independent_restore: unverified_in_audit
+    audit_checked_scope: "문서 및 파일 목록 대조; 본문/실행 미검증"
+    product_stages:   # 제품 단계. 기존 원장 entries의 단계(code→implemented, unit_test→auto_test, browser→screen)에서 가져온 값이며 감사가 초기화하지 않는다. entries에 단계가 없으면 원장에 증거 없음
+      GF10:
+        source: "entries.GF10(증거 SHA·시험·한계는 해당 항목에 유지)"
+        implemented: partial
+        auto_test: partial
+        real_model: none
+        screen: none
+        preserved: "원장에 증거 없음"
+        independent_restore: "원장에 증거 없음"
   - id: A47
     source_asset: 기존 일부 · C5
     feature_or_counterexample: CAD 요청 사양과 실행을 분리하고 허용된 엔진·파일·시간·메모리 범위 내에서 실행
@@ -2350,16 +2876,42 @@ audit_followup_merge:
     review_depth: 문서 및 파일 목록 대조; 본문/실행 미검증
     audit_sha: ae01b47
     fixed_candidate_sha: 4036b83
-    verification_sha_and_tests: 없음(감사는 제품 시험·실제 모델 호출을 새로 실행하지 않음)
-    real_user_action: 증거 없음(미실행)
+    verification_sha_and_tests: 이번 감사에서 새로 실행한 시험·실제 모델 호출 없음. 기존 작업의 시험·SHA 증거는 product_stages가 가리키는 entries 항목에 그대로 유지
+    real_user_action: 이번 감사에서는 사용자 동작을 실행하지 않음. 제품의 화면 증거는 product_stages와 entries를 따른다
     remaining_limit: 변경내역·계산 범위·실행정보 보완 후 새 SHA에서 재인수
-    stages:
-      implemented: false
-      auto_test: false
-      real_model: false
-      screen: false
-      preserved: false
-      independent_restore: false
+    audit_stages:   # 감사 검증 단계. unverified_in_audit = 이번 감사에서 새로 검증하지 않음. 제품에 없다는 뜻이 아니다
+      implemented: unverified_in_audit
+      auto_test: unverified_in_audit
+      real_model: unverified_in_audit
+      screen: unverified_in_audit
+      preserved: unverified_in_audit
+      independent_restore: unverified_in_audit
+    audit_checked_scope: "문서 및 파일 목록 대조; 본문/실행 미검증"
+    product_stages:   # 제품 단계. 기존 원장 entries의 단계(code→implemented, unit_test→auto_test, browser→screen)에서 가져온 값이며 감사가 초기화하지 않는다. entries에 단계가 없으면 원장에 증거 없음
+      PC01:
+        source: "entries.PC01(증거 SHA·시험·한계는 해당 항목에 유지)"
+        implemented: partial
+        auto_test: partial
+        real_model: partial
+        screen: partial
+        preserved: "원장에 증거 없음"
+        independent_restore: "원장에 증거 없음"
+      PC02:
+        source: "entries.PC02(증거 SHA·시험·한계는 해당 항목에 유지)"
+        implemented: partial
+        auto_test: partial
+        real_model: partial
+        screen: partial
+        preserved: "원장에 증거 없음"
+        independent_restore: "원장에 증거 없음"
+      PC05:
+        source: "entries.PC05(증거 SHA·시험·한계는 해당 항목에 유지)"
+        implemented: partial
+        auto_test: partial
+        real_model: none
+        screen: none
+        preserved: "원장에 증거 없음"
+        independent_restore: "원장에 증거 없음"
   - id: A48
     source_asset: 후속 · 개발 도구/문서
     feature_or_counterexample: 전체 소스와 증분 bundle을 구분하고 선행 커밋·해시·복원 결과를 기록
@@ -2376,16 +2928,34 @@ audit_followup_merge:
     review_depth: 본문 일부 대조
     audit_sha: ae01b47
     fixed_candidate_sha: 4036b83
-    verification_sha_and_tests: 없음(감사는 제품 시험·실제 모델 호출을 새로 실행하지 않음)
-    real_user_action: 증거 없음(미실행)
+    verification_sha_and_tests: 이번 감사에서 새로 실행한 시험·실제 모델 호출 없음. 기존 작업의 시험·SHA 증거는 product_stages가 가리키는 entries 항목에 그대로 유지
+    real_user_action: 이번 감사에서는 사용자 동작을 실행하지 않음. 제품의 화면 증거는 product_stages와 entries를 따른다
     remaining_limit: 원래 코드 경로 없이 소스/Git bundle·환경·데이터를 복원하고 실행
-    stages:
-      implemented: false
-      auto_test: false
-      real_model: false
-      screen: false
-      preserved: false
-      independent_restore: false
+    audit_stages:   # 감사 검증 단계. unverified_in_audit = 이번 감사에서 새로 검증하지 않음. 제품에 없다는 뜻이 아니다
+      implemented: unverified_in_audit
+      auto_test: unverified_in_audit
+      real_model: unverified_in_audit
+      screen: unverified_in_audit
+      preserved: unverified_in_audit
+      independent_restore: unverified_in_audit
+    audit_checked_scope: "본문 일부 대조"
+    product_stages:   # 제품 단계. 기존 원장 entries의 단계(code→implemented, unit_test→auto_test, browser→screen)에서 가져온 값이며 감사가 초기화하지 않는다. entries에 단계가 없으면 원장에 증거 없음
+      PC03:
+        source: "entries.PC03(증거 SHA·시험·한계는 해당 항목에 유지)"
+        implemented: partial
+        auto_test: partial
+        real_model: none
+        screen: none
+        preserved: "원장에 증거 없음"
+        independent_restore: "원장에 증거 없음"
+      QA04:
+        source: "entries에 이 작업 항목 없음"
+        implemented: "원장에 증거 없음"
+        auto_test: "원장에 증거 없음"
+        real_model: "원장에 증거 없음"
+        screen: "원장에 증거 없음"
+        preserved: "원장에 증거 없음"
+        independent_restore: "원장에 증거 없음"
 audit_asset_variants:   # 담당 K: 원본 blob을 실제로 읽은 결과. 읽은 것과 현재 제품에서 동작 확인한 것은 다르다(동작 확인 없음)
   read_source: 과거 저장소 객체(고정 blob 식별자). 파일 전체를 읽었고 일부 발췌가 아니다
   image_understanding_adapter:   # 자산 A, 세 버전 비교(경로 semantic_vision_adapter)
@@ -2414,7 +2984,7 @@ audit_asset_variants:   # 담당 K: 원본 blob을 실제로 읽은 결과. 읽�
       repeat_run_duplicates: "누적 가능"
       verdict: "채택하지 않음. 빈 성공의 의미가 다르므로 현재 계약과 맞춰 정해야 함"
   image_understanding_common: 세 버전 모두 원본 ID·체크섬 불일치 거절, 이미지 입력만 허용, 공급자명·모델명·개정·실행 ID를 관측에 보존
-  image_understanding_open_decision: 빈 성공을 현재 제품에서 SUCCESS(근거 없음)로 볼지 UNAVAILABLE로 볼지는 현재 VLM 응답 계약에 맞춰 대표 확인 필요(추정)
+  image_understanding_open_decision: "(해소됨, 2026-12-01 대표 확정) 정상 실행에 후보가 없으면 SUCCESS이며 observations는 빈 목록. 아래 image_understanding_confirmed_design 참조. 이 항목의 e4a9690f(빈 성공을 UNAVAILABLE로 취급)는 채택하지 않는다"
   heat_timeline_types:   # 자산 B 두 버전
     - blob: "07d6d853"
       finite_guard: "없음"
@@ -2477,9 +3047,9 @@ audit_followup_implement_now:   # 지금 구현할 소단위 최종안. 구현 �
   - unit: "U1"
     asset: "A(8cf92f24)"
     paths: "[src/cont_models/vlm/register.py(신규), tests/test_vlm_register_all_or_nothing.py(신규)]"
-    tests: "테스트 모드 공급자로 부분 실패 정리·빈 성공·재실행 중복 없음·원본 ID·체크섬 불일치 거절"
+    tests: "테스트 모드 공급자로 부분 실패 정리·재실행 중복 없음·원본 ID·체크섬 불일치 거절. 상태 구분(정상+후보 없음=SUCCESS와 observations=[], 사용 불가=UNAVAILABLE, 능력 미지원=UNSUPPORTED, 실행 실패·잘못된 응답=실패 상태와 사유). 빈 성공 확정 때만 이전 관측 정리, UNAVAILABLE·UNSUPPORTED·실패 실행은 이전 관측 유지, 늦게 도착한 이전 요청(요청 세대·개정 불일치)은 현재 근거를 지우지 않음"
     conflicts: "낮음(신규 파일, ledger.py 호출만)"
-    decision_needed: "빈 성공 의미"
+    decision: "확정(대표 지시 2026-12-01). 상세는 image_understanding_confirmed_design. 구현 전이며 이 기록은 설계 확정이지 구현 완료가 아니다"
   - unit: "U2"
     asset: "B(5e0690a4)"
     paths: "[tests/test_phys3d_heat_counterexamples.py(신규), src/cont/view/phys3d/data.py(필요 시)]"
@@ -2597,3 +3167,263 @@ restore_ui_handoff:   # 담당 J(복원 누락 안내·409 동기화·변경 내
     - "chat.py: handle()의 edit_hole·hole 분기(changes 추가)와 changes 필터 직후·반환 dict의 payload 조건(param_changes). 담당 H가 실행 레코드 훅을 같은 함수에 넣으면 반환 dict 근처 확인"
     - "session.py: _load_results 바로 위의 _unavailable 추가와 load()의 restore_check.notice 한 줄. 담당 I의 유효성 수정이 _load_results_core를 건드리면 함수 단위로 합칠 것"
     - "app_js.py: send() 앞부분(PD.restored=false)과 409 분기, chatConflict, pdSync·pdLastScope, rsNotice의 ri_restore 줄"
+image_understanding_confirmed_design:
+  status: 확정(대표 지시 2026-12-01). 설계 확정이며 구현 전. U1 소단위 명세에 반영
+  result_states:
+    SUCCESS: 정상 실행이고 후보가 없음 = SUCCESS이며 observations는 빈 목록([]). 후보가 있으면 SUCCESS와 observations
+    UNAVAILABLE: 공급자·환경을 사용할 수 없음(미설치·연결 불가 등)
+    UNSUPPORTED: 요청한 능력을 공급자가 지원하지 않음
+    failure: 실행 실패·잘못된 응답은 실패 상태와 사유로 기록(빈 성공이나 UNAVAILABLE로 바꾸지 않음)
+  previous_observation_policy:
+    clear_only_when: 빈 성공이 해당 원본·개정·분석 범위의 최신 결과로 확정됐을 때만 그 범위의 이전 관측을 정리한다
+    keep_previous_when:
+    - UNAVAILABLE
+    - UNSUPPORTED
+    - 실패 상태(실행 실패·잘못된 응답)
+    - 늦게 도착한 이전 요청의 결과(현재 요청 세대·개정과 다름)
+    staleness_guard: 요청을 보낼 때 요청 세대(또는 원본 개정)를 기록하고, 응답이 도착했을 때 현재 세대·개정과 비교한다. 일치하지 않으면 등록·정리를 하지 않고 늦은 응답으로 기록만 남긴다. 실패한 실행이나 늦은 응답이 현재 근거를 지우지 않는다
+    scope_key: 원본 ID, 원본 개정, 분석 범위
+  replaces_candidates: 이전 비교(audit_asset_variants)의 e4a9690f(빈 성공을 UNAVAILABLE로 취급)와 bfc5c314(빈 성공 SUCCESS이나 이전 증거 유지)는 채택하지 않는다. 8cf92f24의 후보 전체 검증·실패 정리·재실행 중복 없음은 유지하되 빈 성공 정리는 위 조건으로 제한한다
+  implemented: false
+  next_step: U1 구현 때 위 상태 구분과 세대 비교를 테스트 모드 공급자로 시험(src/cont_models/vlm/register.py, tests/test_vlm_register_all_or_nothing.py). 실제 이미지 이해 공급자는 아직 없다
+role_decision_20261201:
+  status: 확정(대표 지시 2026-12-01). 문구를 ARCHITECTURE.md, CLAUDE.md, docs/roadmap.md에 반영했다. 코드 변경 없음
+  decision:
+  - 생성형 기능을 우선 완성한다
+  - 현장 데이터가 없어도 실행 가능한 수학·물리 모형, CAD·이미지·동작 생성 기반과 기준 문제를 개발한다
+  - 신규 공통 모형의 구조·학습·평가·배포는 인텔리전스 담당이다
+  - ConT는 배포 모형 호출, 입력 변환, 결과 검증, 화면·편집·저장 연결을 담당한다
+  - ConT의 기존 계산 기능은 유지·검증한다
+  - 현장 데이터와 추가 학습은 필요한 능력에 따라 후속 진행한다
+  - 미학습 신경망 출력을 검증된 물리 예측으로 표시하지 않는다
+  history_preserved: 2026-11-25의 PINN 무학습 SW 병행 결정은 삭제하지 않고 ARCHITECTURE.md·docs/roadmap.md·CLAUDE.md에 날짜 있는 이력으로 보존했고 현재 결정을 앞에 뒀다
+  not_yet_reconciled:
+  - docs/integration_jobs.yaml의 PF01~PF08 정의와 docs/model_readiness.yaml은 수정하지 않았다(이번 지시의 수정 허용 파일 밖). 두 파일의 PINN 자체 구현 표현은 이력으로 읽는다
+  - README.md와 docs/physics_models.md의 2026-11-25 방향 문장도 수정하지 않았다(허용 파일 밖). 현재 결정은 ARCHITECTURE.md가 우선한다
+development_axes:
+  note: 두 개발 축을 기존 작업 ID(CT·GF·PF·PC·QA)에 연결한다. 새 작업 체계를 만들지 않는다. 증거 SHA·시험은 entries의 해당 작업 항목이 정본이며 여기에 옮겨 쓰지 않고 참조한다. paths_last_touch_sha는 경로의 최근 변경 커밋(참고용, 검증 SHA가 아님). 모르는 것은 미확인으로 적는다. 구현·시험·화면·모형 확인은 서로 다른 상태다
+  checked_tree: 이 가지(audit/ledger-merge-2)의 합류 커밋. 경로 존재는 이 트리에서 확인
+  cont_product_axis:
+    flow: 사진·도면 입력 → 대상·치수·재질 명세 → CAD 생성·선택 편집 → 지원 모형 호출 → 이미지·그래프·3D·4D 표현 → 저장·재개
+    steps:
+    - step: P1 사진·도면 입력
+      jobs:
+      - GF12
+      current_paths:
+      - src/cont_models/vlm/base.py(인터페이스만, 최근 변경 828c827)
+      - src/cont/signal/csvio.py(표 CSV 입력만)
+      evidence: 'entries.GF12: 코드·시험·실제 모델·화면 모두 none. 이 트리에서 VLM 구현과 화면의 이미지 입력 경로를 찾지 못함'
+      unconnected:
+      - 이미지 이해 구현(공급자)
+      - 화면의 이미지·도면 업로드 경로
+      - 추출 값의 원본 위치 근거 연결
+      - 이미지 이해 결과 상태 규약은 확정됐으나 구현 전(image_understanding_confirmed_design, U1)
+    - step: P2 대상·치수·재질 명세
+      jobs:
+      - GF03
+      - GF05
+      - GF06
+      - GF08
+      current_paths:
+      - src/cont/objspec/spec.py(최근 변경 0a1ee2a)
+      - src/cont/structure/spec.py(da03e42)
+      - src/cont/view/phys3d/chat.py의 llm_parse(말에서 명령 JSON, e176f58)
+      - src/cont/view/phys3d/femplate.py의 default_candidate_material(재료 미확정 시 기본 후보, 809b42b)
+      evidence: entries.GF03(실제 모델 사례 측정, docs/objspec.md), entries.GF06(structure_flow), entries.PC01·PC02(실제 모델 gpt-oss:20b, 후보 SHA별로 따로)
+      unconnected:
+      - 사진·도면에서 명세로 가는 경로(P1 의존)
+      - 재질은 사용자 확정값 또는 기본 후보 표시 중 하나이며 인증값 근거 연결은 미확인
+      - 치수 추출값의 근거 표시
+    - step: P3 CAD 생성·선택 편집
+      jobs:
+      - PC01
+      - PC02
+      - GF08
+      - GF10
+      current_paths:
+      - src/cont/view/phys3d/cad.py(54df540)
+      - src/cont/view/phys3d/cadgmsh.py(54df540)
+      - src/cont/view/phys3d/chat.py(e176f58)
+      - src/cont/view/phys3d/step_store.py(6ffe7b7)
+      evidence: 'entries.PC01·PC02: 구멍·필렛 10단계(98e5239), 포켓 14단계(a827204), 포켓 13단계 중 7단계 실패(bf3bae2), 회귀 91건(ea1c3e8). 서로 다른 SHA의 증거이며 옮겨 쓰지 않음. 정본 반영 #142·#144는 entries.PC01'
+      unconnected:
+      - Chrome·다른 기기 확인 없음(Playwright Chromium·탭 두 개만, entries.PC01)
+      - 모델 출력 흔들림으로 명령 읽기 실패 사례(bf3bae2 7단계)
+      - 필렛·모따기는 직선 모서리 밖 범위 밖(entries.PC02)
+      - 사진·도면 입력과의 연결 없음
+    - step: P4 지원 모형 호출
+      jobs:
+      - PC05
+      - PF01
+      - GF06
+      current_paths:
+      - src/cont/view/phys3d/data.py(보·열, c5382c8)
+      - src/cont/structure/calc.py(b03ac51)
+      - src/cont/packs/heat/fd.py(5d5f53f)
+      - src/cont/view/phys3d/femplate.py·fem_conditions.py·fem_store.py(구멍 판 FEM, 최근 변경 809b42b·c5382c8·2ab5874)
+      - src/cont/learn/pack.py(열 PINN 팩, 4ce389a)
+      evidence: entries.PC05(코드·시험 partial, 정본 main 미반영 기재, 실제 모델·화면 none), entries.GF06(보 처짐 실제 모델 흐름), entries.PF01(자동 학습 분리만, 가중치 상태 구분 없음)
+      unconnected:
+      - 인텔리전스 배포 모형을 호출하는 코드 없음(연결 대기, docs/intelligence_handoff_requirements.md)
+      - 구멍 판 FEM의 실제 모델 명령·3D 필드 연결 미연결(entries.PC05)
+      - 모형 등록부(config/models 물리 모형) 없음
+      - 현재 계산은 코드가 낸다. 모형 호출 결과와 기준 계산 결과의 표시 구분 규칙은 모형이 생긴 뒤 시험
+    - step: P5 이미지·그래프·3D·4D 표현
+      jobs:
+      - GF05
+      - GF06
+      - GF07
+      - PC01
+      - PC04
+      - GF09
+      current_paths:
+      - src/cont_models/generation(이미지 생성)
+      - src/cont/structure/render.py(2D 단면)
+      - src/cont/view/scene4d.py(762ef9a)
+      - src/cont/view/phys3d/renderer_js.py·app_js.py(3D 표시)
+      evidence: entries.GF05(SDXL 실제 실행), entries.GF06(Chrome 화면), entries.GF07(u3_screen, 개발 PC 실제 gpt-oss·SDXL·Chrome 4943358), entries.PC01(Chromium 영상)
+      unconnected:
+      - 이미지 수정 version·그래프는 미연결(entries.GF02 기재)
+      - GF09 이미지 부분 편집을 실행하는 코드·공급자 없음(계약과 거절만)
+      - PC04 화면 품질 착수 전(none)
+      - 계산 결과의 물리 시간축 4D 연결 범위는 미확인
+    - step: P6 저장·재개
+      jobs:
+      - GF02
+      - GF11
+      - PC03
+      current_paths:
+      - src/cont/service/project.py(14298a7)
+      - src/cont/view/phys3d/session.py(44d46e0)
+      - src/cont/view/phys3d/run_info.py(ca8726d)
+      - src/cont/view/phys3d/fem_store.py(2ab5874)
+      - tools/acceptance/verify_bundle.py
+      evidence: entries.GF02(U4 8f7fbf6 실제 Chrome 3단계), entries.GF11(서버 시험), entries.PC03(검증기 시험 5건). run_info_handoff·result_validity_handoff·restore_ui_handoff가 이 가지에 합류한 구현의 인계 기록
+      unconnected:
+      - GF11 재실행 시 모델 호출 중복 정책과 중단 요청 단추 브라우저 시험(entries.GF11)
+      - 세 경로(Studio만·Physics만·Studio와 Physics 이어 하기) 인수 구현 전
+      - 코드 포함 독립 복구는 U7 구현 전
+      - 모형 배포 해시 기록은 등록부 구현 전(run_info의 registry.state는 정의만)
+  model_development_link_axis:
+    flow: 필요한 수학·물리 기능 → 입력·출력·단위·적용 범위 → 기준 문제와 독립 검증 → 조건별 계산 자료 → 필요 시 학습 → 버전 고정 배포본
+    management_rule: 각 모형은 '문서가 있음'이 아니라 '무슨 입력으로 무엇을 계산하고 어떤 기준 문제에서 확인됐는지'로 관리한다. 아래 model_inventory의 항목 형식을 따른다
+    responsibility: 구조·학습·평가·배포는 인텔리전스, ConT는 호출·입력 변환·결과 검증·화면·저장(role_decision_20261201). 인텔리전스 사용 명세는 받지 못했으므로 인텔리전스 쪽 단계는 모두 연결 대기
+    steps:
+    - step: M1 필요한 수학·물리 기능
+      jobs:
+      - PF02
+      - PF03
+      - PF04
+      - PF05
+      - PF06
+      - PF07
+      - PF08
+      cont_side_fact: 'ConT가 현재 쓰는 계산: 열 전도(2차원 판), 보 처짐, 구멍 판 선형 탄성 FEM, 구멍 벽 후프 응력과 응력집중 기준식. 계획 문서 docs/model_readiness.yaml은 계획이며 런타임 등록부가 아니다'
+      intelligence_side: 연결 대기
+      note: PF 작업 정의는 2026-11-25 결정 기준이다. 역할 결정(2026-12-01)에 맞춘 재정의는 아직 하지 않았다(role_decision_20261201.not_yet_reconciled)
+    - step: M2 입력·출력·단위·적용 범위
+      jobs:
+      - PF02
+      - PF08
+      cont_side_fact: docs/intelligence_handoff_requirements.md에 계산별 호출 명세 초안을 적었다. 요구사항이며 구현이 아니다
+      intelligence_side: 연결 대기
+    - step: M3 기준 문제와 독립 검증
+      jobs:
+      - PF04
+      - PC05
+      cont_side_fact: 기준 문제 후보는 코드에 있다(model_inventory의 reference 항목). 허용 오차는 정하지 않았고 편차만 보고한다. 기준식(응력집중)은 원문 대조를 하지 않았다
+      intelligence_side: 연결 대기
+    - step: M4 조건별 계산 자료
+      jobs:
+      - PF01
+      cont_side_fact: 기준 계산을 조건별로 모아 학습·평가에 쓸 자료로 내는 코드는 확인하지 못함(미확인). 데이터셋·분할 지문과 실행 연결의 기록 코드는 src/cont/learn/lineage.py에 있으나 쓰는 팩은 없음
+      intelligence_side: 연결 대기
+    - step: M5 필요 시 학습
+      jobs:
+      - PF01
+      cont_side_fact: 새 학습 루프를 이 저장소에 추가하지 않는다. 기존 research_train은 연구용으로 보존하고 일반 호출에서 부르지 않는다(entries.PF01). 학습은 필요한 능력에 따라 후속
+      intelligence_side: 연결 대기(학습 여부·방법은 인텔리전스 결정)
+    - step: M6 버전 고정 배포본
+      jobs:
+      - PF01
+      - CT06
+      cont_side_fact: 물리 모형 등록부(모형ID@버전·sha256·가중치 위치 환경 변수 이름) 없음. 실행 레코드의 registry.state(not_registered·verified·verification_failed)는 정의만 있고 구현 전
+      intelligence_side: 연결 대기
+    model_inventory:
+    - id: heat_plate2d_fd
+      computes: 2차원 판의 시간별 온도장(네 변 온도 고정, 초기 온도 균일)
+      inputs: lx·ly·thickness mm, 재질 또는 alpha m²/s, t_init·t_edge °C, duration s, nx, steps
+      code: src/cont/view/phys3d/data.py heat_payload, src/cont/packs/heat/fd.py solve_2d
+      reference_problem: 이중 푸리에 급수 해(heat_reference), 격자 세분화 비교, 최대 원리
+      checked_by: tests/test_phys3d_data.py에 푸리에 해 대비·최대 원리·수렴 시험이 있다. 통과 결과는 시험한 SHA에만 연결(보고 참조)
+      not_verified:
+      - 실측 대조 없음
+      - 허용 오차 미정(편차만 보고)
+      - 적층체·대류 경계·구멍은 범위 밖
+      jobs:
+      - PC01
+      - PF04
+      intelligence_model: 연결 대기
+    - id: beam_simply_supported_point_load
+      computes: 양 끝 단순 지지보 집중하중의 처짐 곡선과 최대 처짐
+      inputs: length·width·depth mm, load_n N, load_at mm, e_mpa MPa
+      code: src/cont/view/phys3d/data.py beam_payload, src/cont/structure/calc.py beam_deflection
+      reference_problem: 오일러-베르누이 해석해 자체(기준과 계산이 같은 식). 독립 수치 적분 시험은 원장 GF06이 언급하나 본문 미확인
+      checked_by: tests/test_phys3d_data.py의 1000 N 해석해 일치·하중 선형성 시험
+      not_verified:
+      - 고정단·하중 둘 이상은 범위 밖
+      - 독립 수치 적분 시험 본문 미확인
+      jobs:
+      - GF06
+      - PC01
+      intelligence_model: 연결 대기
+    - id: plate_hole_fem_linear_static
+      computes: 구멍 있는 직사각형 판의 선형 탄성 정적 변위·반력·복원 응력
+      inputs: 판 치수·구멍 목록 mm, E MPa·nu, 하중 N(edge.x1), 구속 edge.x0과 강체 운동 방지 점, 격자 크기 mm
+      code: src/cont/view/phys3d/femplate.py solve_plate, fem_conditions.py run_conditions
+      reference_problem: 구멍 없는 판 균일 인장 해석해, 격자 수렴 3단계 이상과 사전 기준(PREREG_CRITERIA, 수렴·평형 확인용), d/W별 reference_study
+      checked_by: tests/test_phys3d_femplate.py, tests/test_phys3d_femconditions.py. 통과 결과는 시험한 SHA에만 연결(보고 참조). entries.PC05는 main 미반영·실제 모델·화면 none으로 기재
+      not_verified:
+      - 실측 검증 없음
+      - 포켓·단차·필렛이 있는 판은 범위 밖
+      - d/W=0.1 수렴 미충족 보고가 entries.PC05에 있음
+      - 허용 오차 미정
+      jobs:
+      - PC05
+      intelligence_model: 연결 대기
+    - id: plate_hole_hoop_stress_and_kt_reference
+      computes: 구멍 벽 후프 응력과 유한 폭 판 응력집중 기준식 비교값
+      inputs: FEM 결과, 구멍 번호, theta, 판 치수·구멍 지름·하중
+      code: src/cont/view/phys3d/femplate.py hole_edge_hoop_stress, hole_plate_reference, kt_net_pilkey
+      reference_problem: 응력집중계수 근사식(2차 자료 인용, 원문 대조 미수행)
+      checked_by: 기준식은 판정하지 않는 보조 비교값으로만 보고
+      not_verified:
+      - 기준식 원문 대조 미수행
+      - 적용 조건(구멍 하나 중앙, 길이 폭의 2배 이상, d/W 0.6 이하) 밖은 값을 내지 않음
+      jobs:
+      - PC05
+      intelligence_model: 연결 대기
+    - id: step_fem_linear_static
+      computes: STEP 솔리드의 선형 탄성 정적 변위·반력
+      inputs: STEP 경로, 재료, 격자 크기, 지지·하중 조건
+      code: src/cont/view/phys3d/fem.py solve
+      reference_problem: 시험의 보 사례(본문 기준값 미확인)
+      checked_by: tests/test_phys3d_fem.py. 제품 화면 경로에서 호출하는 곳을 찾지 못함
+      not_verified:
+      - 제품 연결 없음
+      - 시험 기준값 미확인
+      jobs:
+      - PC05
+      intelligence_model: 연결 대기
+    - id: heat1d_pinn_pack
+      computes: 1차원 열 문제의 점별 온도(올려 둔 모형이 있고 문지기가 허용하면 PINN, 아니면 물리 선생)
+      inputs: points [x, t] 쌍, alpha, profile
+      code: src/cont/learn/pack.py
+      reference_problem: 물리 선생(유한차분)과의 편차 보고
+      checked_by: tests/test_heat_pinn_pack.py, tests/test_physics_heat.py(일반 호출이 학습하지 않음을 확인하는 시험, 학습 정확도 시험 아님)
+      not_verified:
+      - 가중치 저장·불러오기와 가중치 상태 구분 없음(entries.PF01)
+      - 학습된 모형의 정확도 검증 없음
+      jobs:
+      - PF01
+      intelligence_model: 연결 대기
