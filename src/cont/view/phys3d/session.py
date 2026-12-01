@@ -16,6 +16,8 @@ import time
 from pathlib import Path
 from typing import Any
 
+from cont.view.phys3d import run_info
+
 SCHEMA = "cont.phys3d.session/0.1"
 MAX_BYTES = 400_000                      # 세션 파일(포인터·대화·입력)만의 상한. 무거운 계산 결과는 산출물 파일에 둔다
 MAX_REQUEST_BYTES = 8_000_000            # 저장 요청 본문 상한(열 결과 프레임을 함께 받는다)
@@ -85,6 +87,7 @@ def save(state: dict[str, Any], sid: str | None = None, base_revision: int | Non
         if cur is not None and base_revision != cur:
             raise SessionConflict(cur, base_revision)
         stored = _stored_refs(p) if cur is not None else {}
+        run_info.merge_for_save(state, _stored_runs(p) if cur is not None else None)       # 실행정보: 화면이 보낸 run_ids를 서버 레코드로 채운다(이미 저장된 레코드는 불변)
         refs = _validate_refs(state, stored)               # 산출물 검증 → (같은 잠금 안에서) revision 검사 뒤 참조 갱신
         if refs:
             state["result_refs"] = refs
@@ -224,6 +227,16 @@ def _stored_refs(p: Path) -> dict[str, Any]:
         return (json.loads(p.read_text(encoding="utf-8")).get("state") or {}).get("result_refs") or {}
     except (ValueError, OSError):
         return {}
+
+
+def _stored_runs(p: Path) -> list[dict[str, Any]]:
+    """이미 저장된 세션의 실행 레코드(읽기만)."""
+    try:
+        body = json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return []
+    runs = ((body.get("state") or {}).get("runs")) if isinstance(body, dict) else None
+    return [r for r in runs if isinstance(r, dict)] if isinstance(runs, list) else []
 
 
 def _backup_legacy(p: Path, sid: str, cur: int | None) -> None:
@@ -371,6 +384,7 @@ def load(sid: str) -> dict[str, Any]:
     st["restore_check"] = restore_check(st)
     st["restore_check"]["fem"] = _fem_check(st)
     st["restore_check"]["results"] = _load_results(st)
+    st["restore_check"]["run_info"] = run_info.restore_view(st)       # 저장된 실행정보만 읽는다(없으면 기록 없음 · 소급해 채우지 않음)
     st["restore_check"]["session_sha256"] = hashlib.sha256(p.read_bytes()).hexdigest()
     return body
 
