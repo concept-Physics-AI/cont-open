@@ -255,8 +255,45 @@ def _backup_legacy(p: Path, sid: str, cur: int | None) -> None:
             dst.write_bytes(p.read_bytes())
 
 
+_ROLE_NAME = {"current": "현재 결과", "current_prior": "이전 조건의 결과", "prev": "이전 결과(비교용)", "compare": "비교 대상(B) 결과"}
+_WHY = {"missing": "산출물 파일이 없습니다", "hash_mismatch": "산출물 해시가 저장된 값과 다릅니다", "unreadable": "산출물을 읽지 못했습니다", "unsupported_schema": "지원하지 않는 산출물 형식입니다", "kind_mismatch": "저장된 종류와 다른 산출물입니다"}
+
+
+def _unavailable(out: dict[str, Any], st: dict[str, Any]) -> None:
+    """복원에서 쓸 수 없는 결과를 역할별로 구조화해 알린다(현재 결과 누락과 이전·비교 결과 누락을 구분). 자동으로 만들거나 정상 복원으로 보이게 하지 않는다."""
+    roles = out.get("roles") or {}
+    items: list[dict[str, Any]] = []
+    cur_ok = any(roles.get(r, {}).get("status") == "ok" for r in ("current", "current_prior"))
+    for role, info in roles.items():
+        stt = info.get("status")
+        if stt == "ok" and (cur_ok or role in ("current", "current_prior")):
+            continue
+        if stt == "ok":          # 파일은 멀쩡하지만 현재 결과가 없어 표시하지 않은 이전·비교 결과
+            items.append({"role": role, "name": _ROLE_NAME.get(role, role), "status": "not_shown", "reason": "현재 결과를 읽지 못해 함께 표시하지 않았습니다(파일은 남아 있습니다)", "still_possible": ["입력 조건 확인·수정", "재계산(새 결과로 저장)"]})
+            continue
+        why = _WHY.get(stt, str(stt))
+        if role in ("current", "current_prior"):
+            items.append({"role": role, "name": _ROLE_NAME[role], "status": stt, "reason": why, "still_possible": ["입력 조건 확인·수정", "재계산(새 결과로 저장)"]})
+        else:
+            items.append({"role": role, "name": _ROLE_NAME.get(role, role), "status": stt, "reason": why,
+                          "still_possible": ["현재 결과 보기", "조건 변경·재계산", "비교 없이 계속 작업"] if cur_ok else ["입력 조건 확인·수정", "재계산(새 결과로 저장)"]})
+    out["unavailable"] = items
+    if items:
+        names = " / ".join(f"{i['name']}: {i['reason']}" for i in items)
+        keep = "현재 결과는 그대로 표시합니다" if cur_ok else "입력 조건은 복원했습니다"
+        out["notice"] = f"사용할 수 없는 결과: {names}. {keep}. 누락된 결과는 자동으로 만들지 않았고 복원 중 계산도 하지 않았습니다. 계속 가능한 작업: " + " · ".join(dict.fromkeys(x for i in items for x in i["still_possible"])) + "."
+        out["messages"].append(out["notice"])
+    else:
+        out["notice"] = ""
+
+
 def _load_results(st: dict[str, Any]) -> dict[str, Any]:
     out = _load_results_core(st)
+    if out.get("roles"):
+        _unavailable(out, st)
+    else:
+        out["unavailable"] = []
+        out["notice"] = ""
     cur = out["roles"].get("current" if "current" in (st.get("result_refs") or {}) else "current_prior", {}).get("status")
     out["status"] = {"ok": "ok", "ok_compare_missing": "ok_compare_missing", "ok_compare_prior_conditions": "ok_compare_prior_conditions", "ok_prior_conditions": "ok_prior_conditions", "inputs_only": "inputs_only", "legacy_inline": "legacy_unverified"}.get(out["state"]) or ("no_result" if cur == "missing" else "integrity_failed")
     return out
@@ -387,6 +424,7 @@ def load(sid: str) -> dict[str, Any]:
     st["restore_check"]["results"] = _load_results(st)
     st["restore_check"]["run_info"] = run_info.restore_view(st)       # 저장된 실행정보만 읽는다(없으면 기록 없음 · 소급해 채우지 않음)
     st["restore_check"]["validity"] = result_validity(st, st["restore_check"]["results"], st["restore_check"]["fem"])      # 서버 판정(저장값만 읽는다: 계산·모델 호출 없음)
+    st["restore_check"]["notice"] = st["restore_check"]["results"].get("notice", "")      # 화면의 복원 안내가 한 곳에서 읽는 요약(없으면 빈 문자열)
     st["restore_check"]["session_sha256"] = hashlib.sha256(p.read_bytes()).hexdigest()
     return body
 
