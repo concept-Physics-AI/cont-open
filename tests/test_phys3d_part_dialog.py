@@ -106,11 +106,16 @@ def _open(p, base, size=(1440, 960)):
     pg = b.new_page(viewport={"width": size[0], "height": size[1]})
     errs: list[str] = []
     pg.on("pageerror", lambda e: errs.append(str(e)))
+    if not pg.evaluate("(()=>{const c=document.createElement('canvas');return !!(c.getContext('webgl2')||c.getContext('webgl'))})()"):
+        b.close()
+        pytest.skip("이 환경의 브라우저는 WebGL을 제공하지 않는다")      # 환경 부재만 skip
     pg.goto(base + "/")
     try:
-        pg.wait_for_function("window.__phys && window.__phys.ready === true", timeout=15000)
-    except Exception:
-        pytest.skip("이 환경의 브라우저에서 3D 장면을 준비하지 못했다(WebGL 없음)")
+        pg.wait_for_function("window.__phys && window.__phys.ready === true", timeout=20000)
+    except sync_api.TimeoutError:
+        txt = pg.evaluate("(document.getElementById('ready')||{}).innerText||''")
+        b.close()
+        pytest.fail(f"장면 준비 실패(제품 초기화 오류, 환경 부재 아님): {txt[:200]} / 오류={errs[:2]}")
     pg.errs = errs
     return b, pg
 
