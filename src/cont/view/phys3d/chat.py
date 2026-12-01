@@ -890,23 +890,7 @@ def _rules_scoped(an: Mapping[str, Any], text: str, state: Mapping[str, Any]) ->
     return rules_parse(an["text"], state)
 
 
-_STATE_ECHO = (("holes", "holes"), ("features", "features"), ("prev_holes", "prev_holes"), ("prev_features", "prev_features"))
-
-
 def handle(text: str, state: Mapping[str, Any], provider: Any = None) -> dict[str, Any]:
-    """_handle를 부르고, 형상 필드를 싣지 않은 응답(차단·거절·질문·오류)에는 요청이 보낸 현재 형상·구멍 목록을 그대로 되돌려 싣는다.
-    화면은 응답에 없는 필드를 빈 목록으로 읽지 않지만, 서버도 이런 응답이 현재 상태와 일치함을 명시한다."""
-    res = _handle(text, state, provider)
-    if isinstance(res, dict) and not res.get("changes"):
-        for k, sk in _STATE_ECHO:
-            if k not in res and state.get(sk) is not None:
-                res[k] = state.get(sk)
-        if "holes" not in res and state.get("hole"):
-            res["holes"] = [state["hole"]]
-    return res
-
-
-def _handle(text: str, state: Mapping[str, Any], provider: Any = None) -> dict[str, Any]:
     """대화 한 번을 처리한다. state: {kind, params, sources, selection, pending}. 상태 저장은 클라이언트가 한다(서버는 무상태)."""
     kind = state.get("kind", "beam")
     an = analyze_scope(text, state)

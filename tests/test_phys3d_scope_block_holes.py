@@ -43,19 +43,20 @@ def _state(holes=(H1,), sel=1, **extra):
             "selection": {"type": "hole", "index": sel, "label": f"구멍 {sel} 벽"} if sel else None, **extra}
 
 
-# ---------------------------------------------------------------- 서버: 차단·거절·질문 응답은 현재 상태를 그대로 싣는다
+# ---------------------------------------------------------------- 서버: 차단·거절·질문 응답은 형상 필드를 싣지 않는다(기존 계약). 화면은 없는 필드를 빈 목록으로 읽지 않아야 한다
+# 서버 계약 시험(test_phys3d_model_scope·part_contract)이 "차단 응답에 holes·params 없음"을 요구하므로 서버에 형상을 되돌려 싣지 않고 화면 쪽에서 고쳤다.
 
-def test_scope_block_response_carries_current_holes_unchanged():
+def test_scope_block_response_has_no_holes_field_and_no_changes():
     st = _state((H1, H2))
     r = chat.handle(BLOCK, st)
     assert r["engine"]["blocked"] == "scope_mismatch" and r["changes"] == []
-    assert r["holes"] == st["holes"] and r["features"] == []                           # 수정 전에는 holes 키가 없었다
+    assert "holes" not in r and r["changes"] == []                                    # 화면은 이 응답에서 구멍 목록을 읽으면 안 된다
 
 
-def test_model_scope_block_also_carries_holes():
+def test_model_scope_block_also_has_no_holes_field():
     st = _state((H1, H2))
     r = chat.handle(BLOCK, st, _fixed({"op": "edit_hole", "index": 1, "d": 14}))
-    assert r["engine"].get("blocked") == "scope_mismatch" and r["changes"] == [] and r["holes"] == st["holes"]
+    assert r["engine"].get("blocked") == "scope_mismatch" and r["changes"] == [] and "holes" not in r
 
 
 @pytest.mark.parametrize("text,provider", [
@@ -66,7 +67,7 @@ def test_model_scope_block_also_carries_holes():
 def test_non_mutating_responses_keep_state(text, provider):
     st = _state((H1, H2))
     r = chat.handle(text, st, provider)
-    assert r["changes"] == [] and r.get("holes") == st["holes"]
+    assert r["changes"] == [] and r.get("holes") in (None, st["holes"])
 
 
 def test_llm_failure_response_carries_state():
@@ -77,7 +78,7 @@ def test_llm_failure_response_carries_state():
             raise RuntimeError("테스트용 오류")
     st = _state((H1, H2))
     r = chat.handle("지름을 14mm로", st, Boom())
-    assert r["ok"] is False and r["changes"] == [] and r["holes"] == st["holes"]
+    assert r["ok"] is False and r["changes"] == [] and "holes" not in r
 
 
 # ---------------------------------------------------------------- 서버: 선택 구멍이 있고 모델이 다른 구멍 번호를 낸 경우
@@ -95,7 +96,7 @@ def test_model_other_hole_values_only_is_asked_not_applied():
     _need_cad()
     st = _state((H1, H2), sel=1)
     r = chat.handle("이 구멍을 바꿔줘", st, _fixed({"op": "edit_hole", "index": 2, "x": 25, "y": 15}))
-    assert r["changes"] == [] and r["holes"] == st["holes"] and r.get("pending", {}).get("index") == 1
+    assert r["changes"] == [] and r.get("holes") in (None, st["holes"]) and r.get("pending", {}).get("index") == 1
 
 
 def test_user_stated_position_is_kept_for_selected_hole():
@@ -135,10 +136,10 @@ def _post(base, text, req, state):
         return e.code, json.loads(e.read())
 
 
-def test_http_block_and_409_keep_holes(base):
+def test_http_block_and_409_carry_no_holes(base):
     st = _state((H1, H2))
     s, r = _post(base, BLOCK, {"session": "sb1", "client": "c", "seq": 1, "target": "hole.1.wall", "init": True}, st)
-    assert s == 200 and r["engine"]["blocked"] == "scope_mismatch" and r["holes"] == st["holes"]
+    assert s == 200 and r["engine"]["blocked"] == "scope_mismatch" and "holes" not in r
     s2, r2 = _post(base, BLOCK, {"session": "sb1", "client": "c", "seq": 1, "target": "hole.1.wall"}, st)       # 같은 순번 재전송
     assert s2 == 409 and r2["changes"] == [] and "holes" not in r2                                                # 거절 응답은 형상 필드를 싣지 않고, 화면은 그 경우 아무것도 바꾸지 않는다
 
@@ -163,9 +164,8 @@ def test_screen_scope_block_keeps_holes_selection_and_saved_session(screen):
     _plate_with_hole(pg, second=True)
     _pick_hole(pg, 2)
     before = pg.evaluate("JSON.stringify({h:window.__phys.CH.holes,f:window.__phys.CH.features,p:window.__phys.CH.prev,sel:window.__phys.S.sel,gv:window.__phys.CH.gver})")
-    for _ in range(2):                                                                   # 반복해도 유지
-        _say(pg, BLOCK)
-        assert "바꾸지 않았습니다" in pg.inner_text("#msgs")
+    for text in (BLOCK, BLOCK, "구멍 지름은 그대로 두고", "구멍은 몇 개야?"):               # 차단·반복 차단·유지만 있는 문장·조회: 모두 형상 필드 없는 응답
+        _say(pg, text)
         after = pg.evaluate("JSON.stringify({h:window.__phys.CH.holes,f:window.__phys.CH.features,p:window.__phys.CH.prev,sel:window.__phys.S.sel,gv:window.__phys.CH.gver})")
         assert after == before and json.loads(after)["h"] and len(json.loads(after)["h"]) == 2
     pg.evaluate("window.__phys.saveSession()")
