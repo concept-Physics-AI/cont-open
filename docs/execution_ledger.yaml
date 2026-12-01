@@ -1069,3 +1069,28 @@ part_dialog_ui_handoff:   # 담당 B(화면·시험 ④⑤) 인계. 요약 대�
     - STEP 받기 링크의 파일은 내려받을 때 다시 내보낸 것이라 STEP 머리 시각이 달라 화면에 표시된 sha256과 일치하지 않는다(제품 쪽 정리 대상, 이번 변경에서 수정하지 않음)
   limits: 실제 GPU·실제 AI·노트북 서버 미확인. 서버 재시작·조건 패널 안의 모든 입력의 접근성은 가시 요소 일부만 대상. 구멍 삭제·재정렬 뒤 대상 참조는 서버 계약(A) 범위
   evidence: /tmp/ev-part-ui/ (화면 11장, result_2b81259.txt)
+
+step_artifact_handoff:   # 담당 D(STEP 산출물 일치) 인계. 병합·노트북 실행·사용자 화면 승인은 하지 않았다
+  task_id: step-artifact
+  branch: fix/step-artifact
+  base_sha: ae01b47
+  code_sha: 6ffe7b7   # 이 인계 기록 커밋은 그 바로 뒤
+  changed_files:
+    - "src/cont/view/phys3d/step_store.py: 신규. 내보낸 STEP을 그대로 보관(원자적 쓰기·다시 읽어 해시 확인), 산출물 ID=step-<sha256 앞 20자>, 읽을 때마다 해시 확인(다르면 내주지 않음)"
+    - "src/cont/view/phys3d/chat.py: _step_check가 내보낸 파일을 step_store에 보관하고 표시 해시·산출물 ID·URL(?id=)을 그 보관본으로 반환(이 함수 외 변경 없음, import 1줄)"
+    - "src/cont/view/phys3d/server.py: /api/cad/step?id=는 보관본을 재생성 없이 제공(응답 머리 X-Step-Artifact-Id·X-Step-Sha256), id 없이 형상만 오면 새로 내보내 새 산출물로 보관"
+    - "src/cont/view/phys3d/app_js.py: showStep 한 줄(링크에 산출물 ID와 해시 표시, 형상 질의를 더 붙이지 않음)"
+    - "tests/test_phys3d_step_artifact.py: 신규 8건. tests/test_phys3d_part_ui.py: STEP 받기 시험에 표시 해시==받은 파일 해시 단언 추가(기존 치수 대조는 그대로)"
+  common_contract: "STEP 산출물 ID=step-<파일 sha256 앞 20자>. 같은 ID는 같은 바이트·해시, 다시 내보낸 파일은 새 산출물. 머리 시각을 해시에서 빼거나 정규화하지 않는다."
+  runs:
+    - "sha: 6ffe7b7, env: 샌드박스 소프트웨어 렌더러·테스트 모드(실제 AI·GPU 아님), cmd: pytest -k phys3d tests, result: 382 통과 0 실패(644초, 종료 코드 0). 같은 명령의 첫 실행은 종료 코드 141로 끝나 결과가 없었고(원인 미확인, 기존 -13/141 이력과 같은 종류로 분류), 두 번째 실행 결과만 인정"
+    - "sha: 6ffe7b7, cmd: pytest 신규 8건 + part_ui·chat·gmsh·worker·manifest, result: 80 통과"
+  resolved: "수정 전 재현: 화면 표시 해시 9673a5dc… 와 1.2초 뒤 받은 파일 해시 2f9d5b1c… 불일치. 수정 후 표시 해시=받은 파일 해시, 같은 ID 3회 같은 바이트, 서버 재시작 뒤 같은 ID로 같은 바이트, 다운로드 때 STEP 재생성 없음(cadjob.run을 막아 확인)"
+  preservation_impact: "STEP 산출물은 세션 결과 참조(ROLES)가 아니고 보존 목록(preserve_manifest)에도 들어가지 않는다. 산출물 폴더(artifacts/step)는 보존 대상에서 별도 항목이며, 이번에는 보존 도구를 바꾸지 않았다. 통합 후 최종 보존에 포함할지 결정 필요"
+  limits:
+    - "내려받을 때 id가 없는 형상 질의(구 URL)는 새 산출물을 만들어 제공한다(받은 파일 해시는 응답 머리에 있음). 구 URL로 이전 화면 링크의 해시와 같은 파일을 받을 수는 없다"
+    - "채팅 기록의 링크는 저장 세션에 들어가지 않는다. 산출물 파일은 서버 데이터 폴더에 남지만 정리 기능은 없다"
+    - "노트북 서버·실제 GPU·실제 AI·사용자 화면 확인 없음"
+  integration_conflicts:
+    - "chat.py: _step_check 함수 안(반환 dict 한 줄과 import 한 줄). 담당 E가 chat.py 모델 경로를 고치면 다른 영역이라 충돌 가능성은 낮지만 같은 파일"
+    - "app_js.py: showStep 한 줄. test_phys3d_part_ui.py: _assert_saved_step_matches_ui 단언 추가"
