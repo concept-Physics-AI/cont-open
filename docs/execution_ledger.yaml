@@ -3529,3 +3529,8 @@ taxonomy_capabilities_handoff:   # 담당 T1(첫 병합 묶음: 분류·역할·
     - 코드 동작은 바꾸지 않았다. 전체 pytest는 실행하지 않았다(실행 범위와 SHA는 최종 보고)
     - 대응표 87행 가운데 직접 재확인한 행은 일부이며 나머지 근거는 자료(b3d03c5 기준)의 기재를 그대로 옮겼다
     - 이 블록은 인수·사용자 화면 승인·노트북 실행 증거가 아니다
+  verification:   # 시험 통과 수는 시험한 SHA에만 연결한다. 환경: 샌드박스, PYTHONPATH=작업 사본 src, 실제 AI·GPU·브라우저 아님
+    - "sha: 501762c(수정 전, 새 파일만 untracked), cmd: pytest test_devplan·test_docs_status·test_model_config_migration·test_model_layer_boundary·test_heat_stack·test_layer_dependencies, result: 78 통과(새 시험 파일은 아직 없음)"
+    - "sha: 148c5031b5c7(코드·문서 커밋), cmd: pytest test_taxonomy_capabilities(신규 32건)·test_devplan·test_docs_status·test_model_config_migration·test_model_layer_boundary·test_heat_stack·test_layer_dependencies·test_switcher·test_service·test_signal·test_physics_heat·test_generation·test_llm, result: 174 통과·1 건너뜀(건너뛴 시험은 이 묶음이 추가·변경하지 않음, 통과 수에 넣지 않음)"
+    - "sha: 148c5031b5c7, cmd: python -m cont.devplan --root ., result: 정적 계획·실행 원장 검사 통과(형식만 검사). python tools/gen_model_map.py --check: 일치"
+    - "전체 pytest는 실행하지 않았다(코드 변경 없음). 이 원장 변경이 들어간 커밋의 검증은 최종 보고의 SHA를 따른다"
