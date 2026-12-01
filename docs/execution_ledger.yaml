@@ -1126,9 +1126,9 @@ run_info_handoff:   # 담당 H(모형 실행정보 구조화 · 지시 §3) 인�
   registry_contract_state: "정의만 반영(구현 아님): deployment.registry.state = not_registered(기존 로컬 실행·출처 해시 미확인·실행 허용) | verified | verification_failed(해시 필수 배포본의 검증 실패·실행하지 않음·미확인으로 낮추거나 다른 모델·테스트 모드로 전환하지 않음). 등록부(모형ID@버전·sha256·가중치 위치 환경 변수 이름) 구현·시험은 별도 작업이다."
   preservation_impact: "실행정보는 세션 파일 state.runs 안에 들어 있어 기존 preserve_manifest 목록·해시에 그대로 포함된다(도구 변경 없음). 서버 쪽 runs/ex/ 보관 폴더는 세션 저장 전 임시 보관이며 보존 대상이 아니다."
   tests:
-    - "sha: 코드 SHA는 커밋 후 기재, env: 샌드박스·테스트 모드(실제 AI·GPU 아님), cmd: pytest tests/test_phys3d_run_info.py, result: 14 통과(수정 전 코드에서는 run_info 모듈이 없어 수집 오류로 실패)"
-    - "cmd: pytest 계약·대화·모델범위·보존·복원·중단·STEP 7파일, result: 72 통과"
-    - "cmd: pytest -k phys3d tests, result: 408 통과·0 실패·종료 코드 0(765초). 첫 실행은 종료 코드 141로 중단(기존 -13/141 이력과 같은 종류, 원인 미확인)되어 재실행의 결과만 인정"
+    - "sha: ca8726d, env: 샌드박스·테스트 모드(실제 AI·GPU 아님), cmd: pytest tests/test_phys3d_run_info.py, result: 14 통과(수정 전 코드에서는 run_info 모듈이 없어 수집 오류로 실패)"
+    - "sha: ca8726d, cmd: pytest 계약·대화·모델범위·보존·복원·중단·STEP 7파일, result: 72 통과"
+    - "sha: ca8726d, cmd: pytest -k phys3d tests, result: 408 통과·0 실패·종료 코드 0(765초). 첫 실행은 종료 코드 141로 중단(기존 -13/141 이력과 같은 종류, 원인 미확인)되어 재실행의 결과만 인정"
   limits:
     - "실제 모델(gpt-oss:20b) 실행에서의 레코드 생성은 이 SHA에서 확인하지 않았다(고정 응답·규칙 해석 테스트 모드만). 현재 공급자 어댑터는 digest·버전을 반환하지 않아 실제 실행도 '미확인(null+사유)'으로 기록된다. 제공자 digest를 읽는 일은 등록부·어댑터 작업이다"
     - "배포 등록부(해시 필수 배포본의 검증 실패 처리)는 구현하지 않았다. 레코드 상태값 정의만 있다"
