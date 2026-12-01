@@ -3465,3 +3465,40 @@ development_axes:
       jobs:
       - PF01
       intelligence_model: 연결 대기
+
+vlm_observation_handoff:   # 담당 V1(U1 이미지 이해 관측 등록 구현 + 부분 편집·Studio 계획 실행 조사) 인계. 병합·노트북 실행·사용자 화면 승인은 하지 않았다
+  owner: V1
+  branch: feat/vlm-observation
+  base: 501762cc9b14717a32181ce561c7c90fd47e9a11 (origin/review/integ-part-dialog-4, 인수 중이라 병합하지 않음)
+  code_sha: 이 블록을 담은 커밋의 부모(원장만 바뀐 커밋이 뒤따르면 그 직전 코드 커밋). 시험 통과 수는 최종 보고의 검증 SHA에만 연결한다
+  unit: U1
+  stages: {implemented: true, auto_test: true, real_model: false, screen: false}   # 구현·자동시험까지만. 실제 모델·화면 없음
+  report_axes:
+    external_base_model: 없음(등록부는 공급자 중립). 실제 VLM 어댑터(DescribeObservationAdapter)는 기존 VisionProvider.describe를 감싸며 기본 꺼짐(환경 변수 이름 CONT_VLM_OBSERVE_ENABLED=1일 때만 호출). 현재 describe를 구현한 공급자는 없다
+    own_code: src/cont_models/vlm/register.py(등록부·검증·롤백·세대 비교), src/cont_models/vlm/observe.py(공급자 계약·테스트용 응답 공급자·기본 꺼짐 어댑터)
+    trained_weights: 없음
+    verified_scope: 테스트 모드 공급자로 등록 규칙만 시험. 실제 VLM 응답 형식·정확도는 시험하지 않았다
+    screen_connection: 없음(화면·대화·원장·프로젝트 저장 어디에도 연결하지 않았다)
+  storage_decision: "기존 service/ledger.py는 항목을 쓰고 나면 고치거나 지우지 않는(append-only) 산출물 원장이라 관측 세트 교체·정리·롤백에 맞지 않는다. 관측을 담는 기존 저장소는 없었다. 그래서 cont_models/vlm 안에 최소 등록부(파일 JSON)를 두고, 원장과는 source_verifier(원본 ID·바이트 대조, 예: Ledger.check_content를 호출 가능 객체로 주입)로만 잇는다(cont_models는 cont를 가져오지 않는다). 병렬 정본이 아니라 원장 항목을 가리키는 원본 ID를 쓴다"
+  changed_files:
+    - src/cont_models/vlm/register.py (신규)
+    - src/cont_models/vlm/observe.py (신규)
+    - src/cont_models/vlm/__init__.py (내보내기 추가)
+    - tests/test_vlm_register_all_or_nothing.py (신규 50개 시험)
+  rules_implemented:
+    - 상태 SUCCESS(후보 없음이면 observations=[])·UNAVAILABLE·UNSUPPORTED·FAILED·INVALID_RESPONSE, 늦은 응답은 STALE로 기록만
+    - 후보 전체 선검증(all-or-nothing), 등록 중 실패하면 이번 호출이 쓴 파일만 삭제(이전 세트·이전 실행 기록 유지)
+    - 빈 성공은 그 (원본 ID, 분석 범위)의 최신 요청 세대·개정일 때만 이전 관측 정리. 불가·미지원·실패·잘못된 응답·늦은 응답은 이전 관측 유지
+    - begin_request가 요청 세대·원본 개정을 기록하고 응답 도착 때 비교. 더 낮은 개정으로는 새 요청 불가
+    - 재실행하면 범위의 세트가 통째로 교체되어 누적 없음
+    - 관측에 원본 위치(파일·정규화 영역·시각)·원본 sha256·개정·공급자 모형ID@버전(모르면 null+사유, 추정 안 함)·run_ref(cont.run/1 형식, phys3d에 의존하지 않고 키를 맞춤, 시험이 run_info._base 키와 대조)
+    - 척도: scale_state(absolute_reference|relative_only|unknown). 절대 척도 근거(scale_reference) 없이는 길이 단위 값도 real_dimension_confirmed=false
+    - 공급자 응답이 되돌린 원본 ID·sha256이 다르면 거절, 호출 전 원본 바이트 sha256 불일치와 source_verifier 실패는 FAILED
+  limits:
+    - 실제 이미지 이해 공급자는 아직 없다(describe 구현 없음). DescribeObservationAdapter의 JSON 프롬프트·응답 파싱은 테스트용 응답으로만 시험했고 실제 모델 응답에 맞는지는 미확인
+    - 등록부는 한 프로세스 안의 동시 호출만 잠근다(프로세스 간 잠금 없음). 이전 관측 파일 삭제가 실패하면 고아 파일이 남을 수 있으나 현재 세트(범위 기록)에는 나타나지 않는다
+    - 실행 기록(cont.run/1 형식)은 이 등록부 자체 폴더에 저장하며 phys3d 세션 실행 기록과 합쳐지지 않는다. 배포 등록부(deployment.registry)는 not_registered
+    - 요청 세대는 등록부 안에서만 관리한다. 화면·대화가 begin_request를 부르는 연결은 없다
+  evidence: "수정 전: 파일 없음(import 실패). 규칙 약화 변이(늦은 응답 비교 제거)에서 늦은 응답 시험 2개가 실패하는 것을 확인. 통과 수는 최종 보고의 검증 SHA에만 연결"
+  investigation_B1_image_partial_edit: 구현 없음. 보고서 참조(생성 계약은 있고 편집 공급자·실행 코드·마스크 능력 선언 경로가 없다)
+  investigation_B2_studio_plan_execution: 구현 없음. 보고서 참조(Studio 대화는 plan 실행기를 호출하지 않고 한 턴 한 종류로 라우팅한다)
