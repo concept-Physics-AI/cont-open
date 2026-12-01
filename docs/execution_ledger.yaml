@@ -3465,3 +3465,27 @@ development_axes:
       jobs:
       - PF01
       intelligence_model: 연결 대기
+candidate_501762c_hold:   # 대표 지시(2026-12-01 22:53). 501762c는 실제 작업·보존·복원 증거가 있는 과거 검토본이다. 최종 인수는 보류한다. 병합·사용자 화면 승인은 하지 않았다
+  code_sha: 501762cc9b14717a32181ce561c7c90fd47e9a11
+  role: 과거 검토본(최종 후보 아님)
+  evidence_kept:
+  - 노트북 실제 모델(gpt-oss:20b) 연속 편집 3문장, 두 창 409, STEP 해시·재읽기 일치, 정상 재시작 복원(이 SHA에 한정)
+  - 보존 번들 ConT_Physics_Part_501762c_20261201 (Z:·Y: 해시 불일치 0), 독립 복원 D4 20개 점검 통과
+  - 호환성 시험 대상으로 쓸 수 있는 검증된 번들(저장소 시험 등록은 아직 하지 않음)
+  final_acceptance_hold_reasons:
+  - id: reject_then_geometry_lost
+    summary: 거절(범위 차단) 응답 뒤 구멍 목록이 [] 로 덮여 화면과 저장 세션의 형상이 사라짐
+    status: 확인된 코드 결함
+  - id: selected_edit_coordinate_residue
+    summary: 선택 구멍으로 대상을 바꾼 뒤 모델이 낸 x,y 가 남아 겹치지 않는 좌표면 구멍이 이동할 수 있음
+    status: 확인된 코드 결함
+  - id: fem_restore_display_mismatch
+    summary: FEM 결과만 있는 세션의 복원 화면이 '저장 결과 없음(열)'로 표시되고 메시지는 'FEM 결과 1건 표시'로 서로 어긋남
+    status: 확인된 코드 결함(표시)
+  open_questions:
+  - 결과 없는 정상 세션에서 window.__phys.ready 가 false 로 남는 것이 의도인지 미확인
+  - 구멍 1 재시도에서 모델이 되묻은 이유 원인 불명
+  not_connected: [구멍 삭제·되돌리기 채팅 연산]
+  not_verified: [화면에서의 FEM 필드 복원, 실제 모델 FEM, 실제 GPU, 배포 해시·가중치 해시, 최종 복원 실행에서 모델 호출 0 직접 확인(D4)]
+  fix_branch: fix/scope-block-holes   # 결함 수정 담당. 적층 열 제품 연결 묶음과 별개
+  next: 수정 SHA 고정 후 영향·전체 시험, 실제 모델 연속 편집, 두 창 충돌, STEP 재읽기, 새 이름 보존, Z/Y 해시 비교, 독립 복원을 그 SHA·그 실행에만 연결해 수행
