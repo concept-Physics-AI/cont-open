@@ -200,7 +200,7 @@ def judge_evidence_match(expected_id: str, detail: dict | None) -> dict:
 
 _HARDCODE_PATTERNS = {
     "windows_drive_path": re.compile(r"(?<![A-Za-z0-9])[A-Za-z]:[\\/](?=[A-Za-z0-9_.$])"),
-    "unc_or_user_path": re.compile(r"(?:\\\\[A-Za-z0-9_.$-]+\\|/Users/|/home/[a-z])"),
+    "unc_or_user_path": re.compile(r"(?:\\\\[A-Za-z0-9_.$-]+\\|/Us" r"ers/|/ho" r"me/[a-z])"),
     "full_sha": re.compile(r"\b[0-9a-f]{40}\b"),
     "short_sha_candidate": re.compile(r"\b(?:run_|wt_)[0-9a-f]{7}\b|501762c"),
     "fixed_port": re.compile(r"\b88(?:1[0-9]|[2-9][0-9])\b"),

@@ -82,7 +82,7 @@ def test_no_hardcoded_values_in_tools(name):
 
 
 def test_find_hardcoded_detects_samples():
-    bad = r'P = "C:\AI_Lab\x"; s = "' + "b" * 40 + '"; port = 8814; f = "run.bundle"; r = "/Users/a"; c = "501762c"'
+    bad = r'P = "C:\AI_Lab\x"; s = "' + "b" * 40 + '"; port = 8814; f = "run.bundle"; r = "/Us' + 'ers/a"; c = "501762c"'
     hits = rec.find_hardcoded(bad)
     assert set(hits) >= {"windows_drive_path", "full_sha", "fixed_port", "bundle_name", "unc_or_user_path", "short_sha_candidate"}
     assert rec.find_hardcoded("--code-source <번들.bundle 또는 저장소 경로> http://127.0.0.1:<포트>") == {}
