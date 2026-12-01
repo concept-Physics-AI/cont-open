@@ -460,3 +460,37 @@ def test_ledger_handoff_links_change_map_to_existing_job_ids():
     assert cd["contract_code_added"] is False
     assert "생성 후 등록 예정" in block["preserved_bundle_compat"]["501762c"] and "존재" not in block["preserved_bundle_compat"]["501762c"].replace("존재/검증됨으로 기록하지 않음", "")
     assert "heat.stack_1d" in "".join(block["facts_checked"])
+
+
+# ---- 정본·생성 범위 서술과 건수 문구 (문서 문구 점검) -----------------------------------------------------------
+def test_source_of_truth_and_generated_scope_wording_is_consistent():
+    gen_src = (ROOT / "tools/gen_model_map.py").read_text(encoding="utf-8")
+    readme = (ROOT / "config/models/capabilities/README.md").read_text(encoding="utf-8")
+    md = (ROOT / "docs/model_function_map.md").read_text(encoding="utf-8")
+    ry = (ROOT / "docs/model_readiness.yaml").read_text(encoding="utf-8")
+    for text in (gen_src, readme, md):
+        assert "통째로 덮어" in text or "전체를 덮어" in text
+    assert "model_function_map.md" in readme and "생성물이 아니" in ry
+    assert "손으로 쓰는 정본" in readme and "읽기만 하고 쓰지 않는다" in readme
+    assert "정본 데이터는 [model_readiness.yaml]" not in md, "readiness를 생성원본 '정본 데이터'로만 쓰는 옛 서술"
+
+
+def test_no_current_problemspec_connection_wording():
+    for rel in ("docs/model_function_map.md", "tools/gen_model_map.py"):
+        assert "ProblemSpec 연결" not in (ROOT / rel).read_text(encoding="utf-8"), rel
+    assert "WorldSpec 버전 확장과 읽기 어댑터" in (ROOT / "docs/model_function_map.md").read_text(encoding="utf-8")
+
+
+def test_taxonomy_and_capability_counts_are_not_worded_as_implementation_counts():
+    text = _gen().build()
+    assert "분류 건수(구현 실적 아님)" in text and "능력 선언 건수(구현·실행 실적 아님)" in text
+    assert "구현됨·지원됨·실행 확인 건수가 아니다" in text
+    readme = (ROOT / "config/models/capabilities/README.md").read_text(encoding="utf-8")
+    assert "분류·선언 건수" in readme and "구현됨·지원됨·실행 확인 건수가 아니다" in readme
+    import re
+    for rel in ("docs/model_function_map.md", "docs/model_taxonomy_crosswalk.md", "config/models/capabilities/README.md", "docs/model_readiness.yaml"):
+        for line in (ROOT / rel).read_text(encoding="utf-8").splitlines():
+            for m in re.finditer(r"(?<![\d/])(87|19)\s*(개|건)(?!\s*(?:의|를)?\s*(?:분류|선언))", line):
+                tail = line[m.start():m.start() + 120]
+                assert any(w in line for w in ("아니", "실적 아님", "분류", "선언", "항목 수")), (rel, line[:160])
+                assert not re.search(r"(87|19)\s*(개|건)[^.]{0,6}(구현됨|지원됨|실행 확인)(?!건수)", tail), (rel, line[:160])

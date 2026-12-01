@@ -1,4 +1,5 @@
-"""docs/model_readiness.yaml(정본 데이터)에서 docs/model_function_map.md(요약표)를 만든다. 표를 손으로 고치지 않는다.
+"""정본(손으로 씀: model_readiness.yaml·taxonomy.yaml·capabilities/*.yaml·그 설정 참조·이 파일의 고정 문장)에서 docs/model_function_map.md 하나를 통째로 덮어써 만든다.
+생성물은 model_function_map.md뿐이며 다른 파일은 쓰지 않는다. 생성된 표를 손으로 고치지 않는다.
 
 분류(config/models/taxonomy.yaml)와 능력 선언(config/models/capabilities/)은 정의·선언만이므로 이 표에서도 설치·검증 상태로 바꿔 쓰지 않는다.
 같은 능력이 여러 분류를 참조해도 능력은 한 번만 센다(6장).
@@ -33,7 +34,7 @@ def build() -> str:
     tax = _load("config/models/taxonomy.yaml")
     caps = capabilities()
     L = ["# 모형 목록과 실제 함수 매핑", "", "> 상태: 보조", "", GENERATED_MARK, "",
-         f"기준 커밋 {d.get('baseline_commit_checked', '?')}의 코드를 대조한 결과이고, 분류·능력 참조(6장)와 2026-12-01 정정은 커밋 {d.get('taxonomy_capability_checked_sha', '?')[:12]}의 코드를 대조했다. **정본 데이터는 [model_readiness.yaml](model_readiness.yaml)** 이고 이 표는 `python tools/gen_model_map.py`로 거기서 만든 요약이다(손으로 고치지 않는다). 작업별 실행·증거 상태의 단일 기록은 [execution_ledger.yaml](execution_ledger.yaml), 작업의 정의는 [integration_jobs.yaml](integration_jobs.yaml)이다.",
+         f"기준 커밋 {d.get('baseline_commit_checked', '?')}의 코드를 대조한 결과이고, 분류·능력 참조(6장)와 2026-12-01 정정은 커밋 {d.get('taxonomy_capability_checked_sha', '?')[:12]}의 코드를 대조했다. **손으로 쓰는 정본은 [model_readiness.yaml](model_readiness.yaml)(역할별 상태), 분류, 능력 선언, 그 선언이 가리키는 기존 설정, 생성기(`tools/gen_model_map.py`)의 고정 문장이고, 이 문서 전체가 생성물이다.** `python tools/gen_model_map.py`가 이 문서 하나만 통째로 덮어쓰며(다른 파일은 쓰지 않는다) 손으로 고치지 않는다. 작업별 실행·증거 상태의 단일 기록은 [execution_ledger.yaml](execution_ledger.yaml), 작업의 정의는 [integration_jobs.yaml](integration_jobs.yaml)이다.",
          "", "**읽는 법.** 코드·공급자·실제 실행·품질 평가·화면은 서로 다른 상태다. '설정에 있음'은 설치·실행이 아니고, '코드 있음'은 학습·정확도 검증이 아니며, 단위 시험 통과는 대표 인수가 아니다. `(없음)`·`(제안)`이 붙은 함수명은 제안 API이고 구현이 아니다. 증거 SHA는 두 가지를 나눠 적는다: `evidence_sha_code`(그 코드·시험이 있는 커밋)와 `evidence_sha_real_run`(실제 모델·브라우저로 실행한 커밋). 이전 실제 실행 SHA를 새 코드의 증거로 쓰지 않는다.", "",
          "## 1. 역할별 상태 (코드·공급자·실제 실행·품질 평가·화면)", "",
          "| 역할 | 종류 | 코드 | 공급자 | 실제 실행 | 품질 평가 | 화면 |", "|---|---|---|---|---|---|---|"]
@@ -71,15 +72,15 @@ def build() -> str:
           "1. 비전 이해(VLM 구현 공급자와 호출 경로: 인터페이스 `cont_models.vlm.base`는 있으나 구현이 없다). 설정의 `qwen3-vl:8b`는 개발 PC에 설치된 `qwen3-vl:8b-instruct`와 이름이 다르다.",
           "2. 참조·부분 편집 공급자 선정과 연결(후보·용량·라이선스는 docs/style_timing_20261129.md).",
           "3. 구조 표현·계산 결과 표현 렌더러 연결(생성 이미지의 외형을 계산 근거로 쓰지 않는다).",
-          "4. ProblemSpec 연결(WorldSpec `worldspec@1`은 있으나 단위·좌표·시간·재료·관측 계약과 현상별 풀이기 지원 검사는 아직). WorldSpec의 현상 이름(fluid_flow 등)은 선언이며 풀이기 증거가 아니다.",
+          "4. WorldSpec 버전 확장과 읽기 어댑터(WorldSpec `worldspec@1`은 있으나 단위·좌표·시간·재료·관측 계약과 현상별 풀이기 지원 검사는 아직). WorldSpec의 현상 이름(fluid_flow 등)은 선언이며 풀이기 증거가 아니다.",
           "5. 일관성 검사, 지식 검색, 구조·유동·진동 기준 문제, 생성 영상.",
           "", "## 6. 분류·능력 참조 (정의와 선언만)", "",
           "분류와 능력은 [config/models/taxonomy.yaml](../config/models/taxonomy.yaml), [config/models/capabilities/](../config/models/capabilities/README.md)에 있다. 이 장은 거기서 생성한 목록이며 구현·설치·검증 상태가 아니다. 설치는 실행 환경 조회, 검증은 [실행 원장](execution_ledger.yaml)이 정본이다. 이 장의 어느 열도 실행 통과 증거가 아니다.", ""]
     counts = tax["counts_not_model_counts"]
     total = sum(counts.values())
-    L += [f"- 분류 항목: {total}개(" + " + ".join(f"{k} {v}" for k, v in counts.items()) + "). **분류·검토 항목 수이며 모형 개수도 구현 개수도 아니다.** 산식: 번호 있는 모형군 71(=물리 33+수학 26+생성 12), 첨부 수치해법 8을 더해 79, 이번 검토에서 구체화한 관측·검증 8을 더해 87.",
-          f"- 능력 선언: 고유 능력 {len(caps)}개. 같은 능력이 여러 분류를 참조해도 한 번만 센다. 분류 참조 {sum(len(c['taxonomy']) for c in caps)}건은 (능력, 분류) 쌍의 수이므로 능력 수로 더하지 않는다.",
-          f"- 능력이 참조하는 분류 항목: {len({t for c in caps for t in c['taxonomy']})}/{total}. 참조됨은 구현됨·검증됨이 아니다.", "",
+    L += [f"- 분류 건수(구현 실적 아님): {total}건(" + " + ".join(f"{k} {v}" for k, v in counts.items()) + "). **분류·검토 항목 수이며 모형 개수도 구현 개수도 아니다.** 산식: 번호 있는 모형군 71(=물리 33+수학 26+생성 12), 첨부 수치해법 8을 더해 79, 이번 검토에서 구체화한 관측·검증 8을 더해 87.",
+          f"- 능력 선언 건수(구현·실행 실적 아님): 고유 능력 {len(caps)}개. 같은 능력이 여러 분류를 참조해도 한 번만 센다. 분류 참조 {sum(len(c['taxonomy']) for c in caps)}건은 (능력, 분류) 쌍의 수이므로 능력 수로 더하지 않는다.",
+          f"- 선언이 참조하는 분류 건수: {len({t for c in caps for t in c['taxonomy']})}/{total}. 이 수는 분류·선언 건수이며 구현됨·지원됨·실행 확인 건수가 아니다. 참조됨은 구현됨·검증됨이 아니다.", "",
           "### 6.1 능력별 분류 참조와 src 호출 현황", "",
           "| 능력 | 제목 | 분류 참조 | 코드 모듈 | 지원 한계값(설정 파일에서 읽음) | src 호출 현황 |", "|---|---|---|---|---|---|"]
     for c in caps:

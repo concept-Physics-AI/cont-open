@@ -75,7 +75,7 @@
 
 ## 모형·함수 구조: 세 화면이 공유하는 입력 이해·대화·계획·생성·물리·검증·저장 (2026-11-29)
 
-**상태: 구조 확정. 역할별 구현·실행 상태의 정본 데이터는 [docs/model_readiness.yaml](docs/model_readiness.yaml), 표는 [docs/model_function_map.md](docs/model_function_map.md)(yaml에서 생성한 요약), 작업별 실행·증거의 단일 기록은 [docs/execution_ledger.yaml](docs/execution_ledger.yaml).** Studio·Physics·FAB는 같은 코어 위의 다른 작업 방식이다. Studio에서 요청해도 같은 조건·같은 계산 방법이면 Physics와 같은 결과를 받아야 하며, Physics를 거쳐야 결과가 고급화되는 구조를 만들지 않는다.
+**상태: 구조 확정. 역할별 구현·실행 상태의 정본 데이터는 [docs/model_readiness.yaml](docs/model_readiness.yaml), 표는 [docs/model_function_map.md](docs/model_function_map.md)(생성물: 생성기가 이 파일 하나를 통째로 덮어쓰며 yaml은 생성물이 아니다), 작업별 실행·증거의 단일 기록은 [docs/execution_ledger.yaml](docs/execution_ledger.yaml).** Studio·Physics·FAB는 같은 코어 위의 다른 작업 방식이다. Studio에서 요청해도 같은 조건·같은 계산 방법이면 Physics와 같은 결과를 받아야 하며, Physics를 거쳐야 결과가 고급화되는 구조를 만들지 않는다.
 
 | 층 | 하는 일 | 모형 종류 | 현재 코드 |
 |---|---|---|---|

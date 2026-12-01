@@ -29,4 +29,5 @@
 
 - 이 폴더는 능력·입출력·지원 범위의 **선언**과 기존 설정 **참조**만 소유한다. 설치됨·실행 성공·검증 완료 같은 동적 상태는 쓰지 않는다. 상태는 실행 환경 조회와 `docs/execution_ledger.yaml`에서 온다.
 - 지원 한계값은 한 정본에 둔다. 선택: **기존 설정 파일을 참조한다**(`scope_ref`). 선언에 숫자를 복제하지 않고, `docs/model_function_map.md` 생성기가 그 설정 파일을 읽어 표에 싣는다. 선언이 설정과 어긋나면 `tests/test_taxonomy_capabilities.py`가 복제된 값을 검출한다. LLM·이미지 생성 공급자 설정도 참조 경로만 둔다.
-- `docs/model_function_map.md`와 `docs/model_readiness.yaml`의 표는 능력 선언 + 기존 설정 + 실행 원장의 근거를 결합해 만든다. 능력 선언만으로 구현·설치·실행 상태를 만들지 않는다.
+- 정본과 생성물(`tools/gen_model_map.py` 머리말과 같은 서술): 손으로 쓰는 정본은 이 폴더의 능력 선언, `config/models/taxonomy.yaml`, `docs/model_readiness.yaml`(역할별 상태), `scope_ref`가 가리키는 기존 설정, 생성기 소스의 고정 문장이다. 생성물은 `docs/model_function_map.md` 하나이며 생성기가 이 파일 전체를 덮어쓴다. 생성기는 `docs/model_readiness.yaml`을 읽기만 하고 쓰지 않는다(손으로 쓰는 정본이다). 작업별 실행·증거는 `docs/execution_ledger.yaml`이 정본이다. 능력 선언만으로 구현·설치·실행 상태를 만들지 않는다.
+- 건수 표기(대표 확정, 2026-12-01): 분류 87건과 능력 선언 19건은 분류·선언 건수이며 구현됨·지원됨·실행 확인 건수가 아니다. 이 수를 구현 실적처럼 쓰지 않는다. 선언이 늘면 이 문구가 아니라 생성기가 세는 값이 바뀐다.
