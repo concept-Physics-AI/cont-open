@@ -1199,3 +1199,40 @@ restore_ui_handoff:   # 담당 J(복원 누락 안내·409 동기화·변경 내
     - "chat.py: handle()의 edit_hole·hole 분기(changes 추가)와 changes 필터 직후·반환 dict의 payload 조건(param_changes). 담당 H가 실행 레코드 훅을 같은 함수에 넣으면 반환 dict 근처 확인"
     - "session.py: _load_results 바로 위의 _unavailable 추가와 load()의 restore_check.notice 한 줄. 담당 I의 유효성 수정이 _load_results_core를 건드리면 함수 단위로 합칠 것"
     - "app_js.py: send() 앞부분(PD.restored=false)과 409 분기, chatConflict, pdSync·pdLastScope, rsNotice의 ri_restore 줄"
+
+final_defects_handoff:   # 담당 M(최종 인수 전 남은 결함 묶음) 인계. 병합·노트북 실행·사용자 화면 승인은 하지 않았다
+  owner: M
+  branch: fix/final-defects
+  base: 44d46e0 (origin/review/integ-part-dialog-3, 통합 후보)
+  code_sha: 이 블록을 담은 커밋의 부모(원장만 바뀐 커밋이 뒤따르면 그 직전 코드 커밋). 시험 통과 수는 최종 보고의 검증 SHA에만 연결한다
+  changed_files:
+    - src/cont/view/phys3d/session.py (result_validity에 applicability·input_basis·prev_same_as_current 추가, step_refs 검증·restore_check.steps, 저장 시 prev가 current와 같은 결과 ID이면 보존/제외하는 이중 방어)
+    - src/cont/view/phys3d/app_js.py (결과 카드 옆 resbar와 복원 안내에 validity·FEM 유효성·unavailable·STEP 표시, 편집 응답 뒤 선택 정보 줄 재그리기, 같은 결과 ID 재계산은 prev 유지, step_refs 저장·복원)
+    - tools/preserve_manifest.py (STEP 파일·보관 기록·step_refs 해시 검증, 종료 코드 5)
+    - tools/acceptance/verify_bundle.py (verify_steps: manifest의 STEP 항목 검증)
+    - tests/test_phys3d_final_defects.py (신규 17개)
+  problems_and_fixes:
+    - problem: "유효성 메시지(restore_check.validity)가 서버에는 있으나 화면에 없었다"
+      fix: "결과 카드 옆(resbar)과 복원 안내(채팅)에 서버 판정을 그대로 표시. 화면이 판정하지 않는다"
+    - problem: "열 결과(구멍 없는 직사각형 판 계산)가 구멍·포켓·필렛이 있는 현재 CAD에 쓸 수 있는지 구분되지 않았다"
+      fix: "validity.result.applicability{state: applicable|not_applicable_shape|unknown, reason, recompute_resolves, holes, features}와 input_basis(same_input|prior_conditions|unknown) 추가. 미지원 형상은 '구멍을 반영한 열 해석이 아님·재계산으로 해결되지 않음'으로 표시하고 recompute_needed로 두지 않음. 저장 형식은 바뀌지 않음(읽을 때 계산). FEM 유효성은 별도 유지"
+    - problem: "편집 응답으로 구멍 지름이 바뀐 뒤에도 선택 정보 줄이 이전 값(지름 10)을 보임"
+      cause: "applyChat가 구멍 선택(S.sel 20~99)에서는 paintSel을 다시 부르지 않았다(면 참조 선택만 다시 그림)"
+      fix: "applyChat 끝에서 선택이 있으면 paintSel 호출"
+      note: "대표 보고의 '선택 직후 직전 선택을 보임'은 테스트 모드 렌더러의 가상·실제 클릭 모두에서 재현되지 않았다(선택 직후 같은 틱의 #sel·#selbar·#pdn은 맞음). 재현된 것은 편집 뒤 낡은 값이며 이것을 고쳤다. 실제 GPU·노트북에서의 선택 직후 지연은 확인하지 않음"
+    - problem: "같은 조건 재계산이 prev를 직전 동일 조건 결과로 덮음(1000→2000→3500→1750 저장 뒤 같은 1750 재계산 → prev도 1750 N, current·prev result_id 동일)"
+      cause: "applyData가 새 결과를 보일 때마다 S.prev=S.data. result_id는 입력 해시라 같은 조건 재계산은 같은 ID·다른 run_id이며, 서버 _validate_refs는 prev의 조건을 검사하지 않았다"
+      fix: "화면: 새 결과의 result_id가 직전과 같으면 prev·prevAt·prevCond를 유지(current의 실행만 교체). 서버: prev가 current와 같은 result_id이면 저장돼 있던 다른 ID의 prev를 보존, 없으면 prev 참조를 저장하지 않음. ID를 바꾸지 않음. 복원 때 current·prev가 같은 ID인 과거 저장본은 '이전 결과가 현재와 같은 조건입니다'로 표시(고치지 않음, 보존본 4036b83도 그대로)"
+      heat_compare: "열 compare 역할은 applyData가 아니라 loadB가 따로 정하므로 같은 덮어쓰기 경로가 없다(코드 확인)"
+    - problem: "STEP 산출물이 세션 참조·보존 목록에 없었다"
+      fix: "세션 state.step_refs[{artifact_id,sha256,bytes,cad_version}]를 저장 때 보관소와 대조해 서버 값으로 다시 쓰고(없는 ID는 저장 거절, 이미 저장된 같은 참조만 보존), 복원 때 restore_check.steps로 같은 ID·같은 바이트인지 대조. preserve_manifest가 artifacts/step 의 STEP·보관 기록을 한 번 읽은 바이트로 복사·해시하고 step_refs의 ok를 기록(불일치 종료 코드 5), verify_bundle이 STEP 항목을 검증"
+    - problem: "누락 결과(unavailable[])의 종류·후속 작업이 복원 화면에 상시 표시되지 않았다(안내 메시지와 정보 줄 이름만)"
+      fix: "resbar에 역할 이름·이유·가능한 후속 작업 표시"
+    - problem: "409 뒤 동기화(J의 chatConflict) 통합본 재확인"
+      note: "기존 tests/test_phys3d_restore_ui.py(두 창 시험 포함)가 통합본에서 통과하는지 영향 시험에 포함해 확인. 새 동작 변경 없음"
+  limits:
+    - "validity·applicability·STEP 표시는 저장 세션을 복원한 화면에서 나온다. 계산 직후 화면(복원 아님)에는 서버 유효성 판정이 없어 표시하지 않는다"
+    - "applicability는 저장된 구멍·형상 연산의 유무로 판정한다(이번에 구멍을 반영한 열 해석을 새로 구현한 것은 아니다)"
+    - "STEP 시험 바이트는 보관·해시 계약용 합성 데이터이며 실제 CAD 형상 검증은 test_phys3d_step_artifact가 맡는다"
+    - "화면 시험은 테스트 모드 소프트웨어 렌더러이며 실제 GPU·실제 AI·노트북 서버·사용자 화면 확인은 없다"
+  evidence: "수정 전(44d46e0)에 같은 시험 파일을 돌려 16개 실패·1개 통과(전제 시험)를 확인. 수정 후 통과 수는 최종 보고의 검증 SHA에만 연결"

@@ -144,7 +144,8 @@ function fillConditions(){const c=S.kind==='beam'?[['load_n','하중 (N)',100,50
 function commitConditions(patch,origin,opt){const k=S.kind;Object.assign(P[k],patch);if(k==='beam'&&patch.length!==undefined&&P.beam.load_at>patch.length)P.beam.load_at=patch.length/2;S.lastChange={origin,kind:k,patch:Object.assign({},patch),n:((S.lastChange&&S.lastChange.n)||0)+1};
  if(!(opt&&opt.noRecalc)){clearTimeout(chg.t);chg.t=setTimeout(recalc,200)}}
 function chg(k,v){commitConditions({[k]:v},'panel')}
-function applyData(nd,pc){const k0=nd.kind;S.fromSaved=false;S.noResult=null;S.resultRefs={};S.recomputedFrom=S.recomputedFrom||null;if(k0==='beam'){S.prevAt=S.dataAt||null;S.prevCond=S.dataCond||null}S.dataAt=new Date().toISOString();S.dataCond=pc||Object.assign({},P[k0]);$('tip').hidden=true;if(k0==='beam'){S.prev=S.data&&S.data.kind==='beam'?S.data:null;S.t01=1}S.data=nd;
+function applyData(nd,pc){const k0=nd.kind;S.fromSaved=false;S.validity=null;S.unavail=[];S.noResult=null;S.resultRefs={};S.recomputedFrom=S.recomputedFrom||null;const sameRes=k0==='beam'&&!!(S.data&&S.data.kind==='beam'&&S.data.result_ref&&nd.result_ref&&S.data.result_ref.result_id&&S.data.result_ref.result_id===nd.result_ref.result_id);   // 같은 조건 재계산(result_id 동일)은 current의 실행만 바꾸고 이전 결과(prev)는 덮지 않는다
+if(k0==='beam'&&!sameRes){S.prevAt=S.dataAt||null;S.prevCond=S.dataCond||null}S.dataAt=new Date().toISOString();S.dataCond=pc||Object.assign({},P[k0]);$('tip').hidden=true;if(k0==='beam'){if(!sameRes)S.prev=S.data&&S.data.kind==='beam'?S.data:null;S.t01=1}S.data=nd;
  if(k0==='heat'){S.frame=Math.min(S.frame,nd.time.times.length-1);$('seek').max=nd.time.times.length-1;S.dataB=null;S.bPrior=null;S.bLoad=S.tab==='compare'?loadB():null}
  S.probe=k0==='heat'?null:S.probe;rebuild(true);if(k0==='heat')setFrame(S.frame);paintEvidence();paintSel();setStatus('')}
 function bPriorNow(){const c=S.dataBCond||{},h=Object.assign({},P.heat||{},{material:S.B.material});const diff=Object.keys(c).filter(k=>String(c[k])!==String(h[k]));return diff.length?{diff}:null}
@@ -179,7 +180,14 @@ function selRef(){if(S.sel<0||!S.data)return S.kind==='heat'&&S.probe?{type:'poi
  if(S.kind==='beam'){const p=S.data.geometry.parts[S.sel];if(!p)return null;const ty=p.kind==='load'?'load':p.kind==='support'?'support':'body';return{type:ty,id:p.id||'',label:partName(p)}}
  if(S.partRef&&S.partRef[S.sel]){const r=S.partRef[S.sel],mm=/^(fillet|chamfer)\.(\d+)\.(.+)$/.exec(r);return mm?{type:'feature',op:mm[1],index:+mm[2],ref:r,label:(mm[1]==='fillet'?'필렛 ':'모따기 ')+mm[2]+' ('+mm[3]+')'}:{type:'feature',op:r.split('.')[0],ref:r,label:r.replace(/\./g,' ')}}if(S.sel>=20&&S.sel<100)return{type:'hole',index:S.sel-20,label:'구멍 '+(S.sel-20)+' 벽'};if(S.sel===10||S.sel===11)return{type:'face',id:S.sel===10?'top':'bottom',label:S.sel===10?'판 윗면':'판 아랫면'};if(S.sel>=1&&S.sel<=4)return{type:'edge',id:'edge.'+S.sel,label:EDGE[S.sel]};return S.probe?{type:'point',label:'선택한 위치'}:{type:'plate',label:'판 전체'}}
 function stableSel(){if(S.sel<0||!S.data||S.kind!=='beam')return null;const p=S.data.geometry.parts[S.sel];return p?p.id:null}
-function paintResBar(){const e=$('resbar');if(!S.fromSaved){e.hidden=true;e.innerHTML='';return}e.hidden=false;e.innerHTML='저장된 결과 · 계산 시각 '+esc(S.dataAt||'기록 없음')+(S.restoredNote?' · '+esc(S.restoredNote):'')+' <button type=\"button\" id=\"recalcbtn\">재계산</button>';$('recalcbtn').onclick=()=>{recalc()}}
+const VB={same_input:'같은 입력 조건으로 계산됨',prior_conditions:'이전 조건 기준',unknown:'입력 조건 확인 필요'},VA={applicable:'현재 CAD에 적용 가능',not_applicable_shape:'현재 CAD에 적용 불가: 구멍·형상 연산이 이 열 계산에 반영되지 않음(재계산으로 해결되지 않음)',unknown:'현재 CAD 적용 여부 확인 필요'},VF={valid:'현재 형상·조건의 결과',older_run:'이전 실행',stale_conditions:'이전 조건 기준',stale_geometry:'이전 형상 기준',unavailable:'결과 파일을 읽지 못함',unknown:'적용 여부 확인 필요'};
+function validityHtml(){const v=S.validity,r=v&&v.result,o=[];   // 서버가 판정한 유효성(restore_check.validity)과 사용할 수 없는 결과(unavailable)를 그대로 보여 준다. 화면이 판정하지 않는다
+ if(r&&r.applicability){const a=r.applicability,ib=VB[r.input_basis];if(ib)o.push('<div class="vl"><b>입력</b> '+esc(ib)+' · <b>현재 CAD</b> '+esc(VA[a.state]||a.state)+'</div>');for(const m of r.messages||[])o.push('<div class="vl note">'+esc(m)+'</div>')}
+ for(const f of (v&&v.fem)||[]){o.push('<div class="vl"><b>FEM '+esc(String(f.run_id||'').slice(0,8))+'</b> '+esc(VF[f.state]||f.state||'')+'</div>');for(const m of f.messages||[])o.push('<div class="vl note">'+esc(m)+'</div>')}
+ for(const x of S.stepChk||[])o.push('<div class="vl"><b>STEP 산출물 '+esc(x.artifact_id)+'</b> · '+(x.status==='ok'?'<a href="/api/cad/step?id='+encodeURIComponent(x.artifact_id)+'" download="part.step">받기</a> (sha256 '+esc(String(x.sha256||'').slice(0,12))+', 보관된 파일과 일치)':'사용할 수 없음: '+esc(x.status==='missing'?'파일이 없습니다':'해시가 보관 당시와 다릅니다')+' (자동으로 다시 내보내지 않았습니다)')+'</div>');
+ for(const u of S.unavail||[])o.push('<div class="vl"><b>사용할 수 없는 결과: '+esc(u.name||u.role)+'</b> · '+esc(u.reason||'')+(u.still_possible&&u.still_possible.length?' · 가능한 후속 작업: '+esc(u.still_possible.join(' · ')):'')+'</div>');
+ return o.join('')}
+function paintResBar(){const e=$('resbar'),vh=validityHtml();if(!S.fromSaved&&!vh){e.hidden=true;e.innerHTML='';return}e.hidden=false;e.innerHTML=(S.fromSaved?'저장된 결과 · 계산 시각 '+esc(S.dataAt||'기록 없음')+(S.restoredNote?' · '+esc(S.restoredNote):'')+' <button type=\"button\" id=\"recalcbtn\">재계산</button>':'')+vh;const b=$('recalcbtn');if(b)b.onclick=()=>{recalc()}}
 function savedKeep(){return null}
 function condEq(a,b){a=a||{};b=b||{};return Object.keys(a).every(x=>String(a[x])===String(b[x]))}
 /* 서버가 계산해 산출물로 기록한 결과의 참조만 저장한다(결과 값은 보내지 않는다). 현재 조건과 다른 결과(재계산 중)는 참조에서 뺀다. */
@@ -262,7 +270,7 @@ function analyticNow(){const d=S.data;if(!d||!d.results)return null;const pm=d.p
  if(S.kind==='beam'&&d.results.deflection)return{kind:'beam',target_id:d.target_id,version:d.version,values:{max_mm:d.results.deflection.max_mm,max_at_x_mm:d.results.deflection.max_at_x_mm},units:{max_mm:'mm',max_at_x_mm:'mm'},method:pm};
  if(S.kind==='heat'&&d.results.temperature)return{kind:'heat',target_id:d.target_id,version:d.version,values:{t_min_C:d.results.temperature.min,t_max_C:d.results.temperature.max},units:{t_min_C:'°C',t_max_C:'°C'},method:pm};return null}
 function anText(a){return Object.keys(a.values||{}).map(k=>k+' = '+fmt(a.values[k],6)+' '+((a.units||{})[k]||'')).join(', ')}
-async function saveNow(){const sid0=CH.sid,gen0=SV.gen,kind0=S.kind,rid=++SV.req;try{saveState('저장 중…','saving');const st={kind:S.kind,params:P,sources:CH.src,holes:CH.holes,features:CH.features,prev_holes:CH.prev,prev_features:CH.prevF,pending:CH.pending,history:CH.hist,messages:CH.log,run_ids:CH.runIds||[],fem:CH.fem,analytic:S.kind==='heat'?analyticNow():null,
+async function saveNow(){const sid0=CH.sid,gen0=SV.gen,kind0=S.kind,rid=++SV.req;try{saveState('저장 중…','saving');const st={kind:S.kind,params:P,sources:CH.src,holes:CH.holes,features:CH.features,prev_holes:CH.prev,prev_features:CH.prevF,pending:CH.pending,history:CH.hist,messages:CH.log,run_ids:CH.runIds||[],step_refs:CH.steps||[],fem:CH.fem,analytic:S.kind==='heat'?analyticNow():null,
  view:{look:Object.assign({},VIEWSET),b_material:S.kind==='heat'?S.B.material:null,tab:S.tab,pdlg:!!PD.open,sel_ref:(S.partRef&&S.partRef[S.sel])||(S.sel>=20&&S.sel<100?'hole.'+(S.sel-20)+'.wall':null),cam:V1&&V1.cam,frame:S.frame,sel_stable:stableSel(),had_prev:!!S.prev,scale:S.kind==='beam'&&S.data?{auto:!!S.auto,value:S.scale,range_max:sharedMax()}:(S.kind==='heat'&&S.data&&S.data.results&&S.data.results.temperature?{range:(()=>{const r=legendRange();return{lo:r.lo,hi:r.hi}})(),policy:S.dataB&&S.tab==='compare'?'A·B 공통':'전체 시간 범위 고정'}:null)},result_refs:Object.assign({},S.resultRefs||{},refsNow())};
  const r=await fetch('/api/session',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:CH.sid,base_revision:CH.rev,state:st})});const j=await r.json().catch(()=>({}));
  if(gen0!==SV.gen){if(r.ok&&sid0)SV.other[sid0]=j.revision;return}if(rid<SV.done)return;if(r.status===409){await onConflict(j);return}
@@ -289,7 +297,7 @@ async function rsOwn(R){   // ① 요청·세션 소유권: 응답이 아직 이
  const r=await fetch('/api/session?id='+encodeURIComponent(R.id));const j=await r.json();if(!r.ok)throw new Error(j.error);if(!rsLive(R))return false;
  const st=j.state;R.st=st;R.rc=st.restore_check||{};
  CH.sid=R.id;CH.rev=j.revision||0;CH.gver=j.geom_version||null;CH.stale=false;SV.dirty=false;CH.log=[];$('msgs').innerHTML='';for(const m of st.messages||[])addMsg(m.cls,m.text,m.small,false);
- CH.runIds=(st.runs||[]).map(x=>x.run_id).filter(Boolean);CH.fem=st.fem||{saved:null,pending:null,results:[]};CH.femCls=R.rc.fem||[];CH.femCard={};CH.femHide={};for(const c of CH.femCls)if(c.card)CH.femCard[c.run_id]=c.card;paintFem();
+ CH.steps=(st.step_refs||[]).map(x=>({artifact_id:x.artifact_id,sha256:x.sha256||null}));CH.runIds=(st.runs||[]).map(x=>x.run_id).filter(Boolean);CH.fem=st.fem||{saved:null,pending:null,results:[]};CH.femCls=R.rc.fem||[];CH.femCard={};CH.femHide={};for(const c of CH.femCls)if(c.card)CH.femCard[c.run_id]=c.card;paintFem();
  return true}
 function rsResult(R){   // ② 저장 결과 조회·검증 결과 반영(입력값·결과 참조·실행 표식). 계산 없음
  const st=R.st,rs=R.rc.results||{},sb=savedAny(st);R.rs=rs;R.sb=sb;
@@ -311,6 +319,7 @@ async function rsScene(R){   // ③ 장면·viewport: 저장 결과(또는 결�
 async function rsView(R){   // ④ 결과 표시 상태(비교 대상·배율·색 범위·재생 위치) → 선택 → 보기 탭. 카메라는 rsCamera가 마지막에
  const st=R.st,v=st.view||{},rc=R.rc;
  R.shown=S.noResult?false:await restoreSaved(st);if(!rsLive(R))return false;
+ S.stepChk=rc.steps||[];S.validity=rc.validity||null;S.unavail=(rc.results&&rc.results.unavailable)||[];paintResBar();
  if(!S.noResult){restoreSel(st);if(v.tab)setTab(st.kind==='heat'&&v.tab==='compare'&&!S.dataB?'field':v.tab);
   const ref=v.sel_ref;if(ref&&rc.selection==='유효'&&S.partRef&&S.sel<0){reselect(ref);if(v.pdlg&&S.sel>=0)pdShow()}}   // 판: 구멍 등 안정 참조로 선택(보는 restoreSel이 처리)
  return true}
@@ -324,7 +333,7 @@ async function rsCamera(R){   // ④(마지막) 카메라: 앞 단계가 예약�
 function rsNotice(R){   // ⑤ 안내: 위 단계가 끝난 최종 상태(S·CH)에서만 만든다
  const st=R.st,rc=R.rc,rs=R.rs,id=R.id,an=st.analytic,savedShown=R.shown;
  if(an)addMsg('a','저장된 결과(저장 시점): '+anText(an)+'. '+(rc.results&&rc.results.state&&rc.results.state.indexOf('ok')===0?'아래 화면은 이 저장된 결과를 그대로 표시한 것입니다(다시 계산하지 않았습니다).':'이 값은 저장 때의 기록이며, 지금 화면에서 다시 계산한 값이 아닙니다.'));
- for(const m of rc.messages||[])addMsg('a',m);for(const m of (rs.messages||[]))if(!S.noResult||m!==(rs.messages||[])[0])addMsg('a',m);
+ for(const m of rc.messages||[])addMsg('a',m);{const vv=rc.validity||{},rr=vv.result||{};for(const m of rr.messages||[])addMsg('a','[결과 유효성] '+m);for(const f of vv.fem||[])for(const m of f.messages||[])addMsg('a','[FEM 유효성] '+m)}for(const m of (rs.messages||[]))if(!S.noResult||m!==(rs.messages||[])[0])addMsg('a',m);
  let cmpTxt='';if(an&&!S.fromSaved&&!S.noResult){const now=analyticNow();if(now&&now.kind===an.kind){const diff=Object.keys(an.values||{}).filter(k=>Math.abs((now.values[k]||0)-an.values[k])>1e-9*Math.max(1,Math.abs(an.values[k])));cmpTxt=diff.length?' 해석식 화면을 다시 계산한 값이 저장 때와 다릅니다('+diff.join(', ')+': '+diff.map(k=>fmt(an.values[k],6)+' → '+fmt(now.values[k],6)).join(', ')+'). 다시 계산한 값을 과거 저장 결과로 보지 마세요.':' 해석식 화면을 다시 계산한 값은 저장 때 값과 같습니다.'}}
  const nf=(CH.femCls||[]).length,sel=selRef(),kn=st.kind==='beam'?'보':st.kind==='heat'?'판':'형상';
  const ri=$('ri_restore');if(ri)ri.textContent='세션 '+id.slice(0,8)+' · 형상 '+(rc.shape||'해당 없음')+(rc.version?' · 버전 '+rc.version+(rc.version_match===true?'(저장 때와 같음)':rc.version_match===false?'(저장 때와 다름)':''):'')+(rc.engine?' · CAD '+rc.engine.name+' '+(rc.engine.version||''):'')+((((rc.results||{}).unavailable)||[]).length?' · 사용할 수 없는 결과: '+rc.results.unavailable.map(i=>i.name).join(', '):'');PD.restored=true;PD.own=null;if(PD.el)pdSync();
@@ -390,7 +399,7 @@ async function loadCad(){const q=P.heat,qs=geomQS(CH.holes,CH.features);
   if(oldRef){const nid=Object.keys(S.partRef||{}).find(k=>S.partRef[k]===oldRef);if(nid){S.sel=+nid;V1.selPart=+nid;V1.dirty=true}else{S.sel=-1;V1.selPart=-1;addMsg('a','편집 뒤 선택했던 면('+oldRef+')이 사라졌거나 대응을 확신할 수 없습니다. 대상을 다시 선택해 주세요.')}paintSel()}
   paintLegend();jobBar('done','CAD 형상 반영 완료 · 형상 '+j.version+' · 계산 위치 '+whereTxt(JOB.where))}catch(e){jobBar('failed','CAD 계산 실패: '+e.message+' (마지막 유효 형상을 유지합니다)',true);addMsg('e','CAD 메시를 불러오지 못했습니다: '+e.message)}}
 function showPrev(){if(!S.cadPrev&&!S.cadMesh){return}const m=new window.PhysMesh();if(S.cadPrev)cadParts(S.cadPrev,m);else{const g=S.data.geometry.size_mm;m.box(0,g.lx,0,g.thickness,0,g.ly,0,0)}V1.setGhost(m.finish(),[0.85,0.45,0.2],0.35)}
-function showStep(st){const a=document.createElement('a');a.href=st.url;a.textContent='STEP 파일 받기 (산출물 '+(st.artifact_id||'')+' · sha256 '+st.sha256.slice(0,12)+')';a.download='part.step';const d=addMsg('a','');d.appendChild(a)}
+function showStep(st){CH.steps=CH.steps||[];if(st.artifact_id&&!CH.steps.some(x=>x.artifact_id===st.artifact_id))CH.steps.push({artifact_id:st.artifact_id,sha256:st.sha256||null});const a=document.createElement('a');a.href=st.url;a.textContent='STEP 파일 받기 (산출물 '+(st.artifact_id||'')+' · sha256 '+st.sha256.slice(0,12)+')';a.download='part.step';const d=addMsg('a','');d.appendChild(a)}
 async function applyChat(j){addMsg(j.ok?'a':'e',j.reply,(j.engine.label||'')+(j.engine.fallback?' · '+j.engine.fallback:''));{const en=j.engine||{},sub=!!en.substituted,fail=!!en.failed&&!sub;setEngine(sub?'규칙 응답으로 대체됨(AI 출력을 읽지 못해 규칙이 짚은 동작을 확인 후 실행)':fail?'실제 AI: 이번 응답 실패(결과로 쓰지 않음)':en.mode==='llm'?'실제 AI 해석':'테스트 모드 · AI 모델 미호출',en.mode==='llm'&&!fail,sub?'규칙 응답으로 대체됨':fail?'AI 응답 실패':null)}CH.pending=j.pending||null;if(!j.ok)return;if(j.change_record){CH.hist.push(j.change_record);if(CH.hist.length>5)CH.hist.shift()}CH.holes=j.holes||[];CH.prev=j.prev_holes||[];CH.features=j.features||[];CH.prevF=j.prev_features||[];
  if(j.step){showStep(j.step)}
  if(j.kind!==S.kind){P[j.kind]=Object.assign({},P[j.kind],j.params);CH.src[j.kind]=j.sources;await setKind(j.kind)}
@@ -400,6 +409,7 @@ async function applyChat(j){addMsg(j.ok?'a':'e',j.reply,(j.engine.label||'')+(j.
  if(u.b_material){S.B.material=u.b_material;$('bmat').value=u.b_material}
  if(u.view){if(S.kind==='heat'&&u.view==='compare'&&!S.dataB){setTab('compare');await loadB()}else setTab(u.view)}
  if((u.asks||[]).length){S.marker=true;rebuild(true);if(S.kind==='beam'&&S.data.results.deflection)S.probe=S.data.results.deflection.max_at_x_mm;paintGraphs()}
+ if(S.data&&S.sel>=0)paintSel();   // 편집 응답으로 구멍 값이 바뀌면 선택 정보 줄도 확정된 값으로 다시 그린다(이전 값이 남지 않게)
  if(MSG.follow)stickMsgs();saveSession()}
 function updateLoadTag(){const e=$('loadtag');if(!e)return;const lp=S.kind==='beam'&&S.data&&V1&&V1.ok?S.data.geometry.parts.find(q=>q&&q.kind==='load'):null;if(!lp){e.hidden=true;return}
  const m=V1.vp(),x=lp.at_mm,y=75+8+(S.loadDy||0),z=0,cx=m[0]*x+m[4]*y+m[8]*z+m[12],cy=m[1]*x+m[5]*y+m[9]*z+m[13],cw=m[3]*x+m[7]*y+m[11]*z+m[15];if(!(cw>0)){e.hidden=true;return}
