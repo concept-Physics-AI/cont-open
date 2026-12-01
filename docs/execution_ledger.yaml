@@ -1113,3 +1113,31 @@ model_scope_handoff:   # 담당 E(실제 모델 경로 수정 범위 해석) 인
     - 서버 8841 종료는 Stop-Process -Force(강제 종료)였고 정상 종료 시험이 아니다
   evidence: /tmp/ev-model-scope/ (prefix_ae01b47.txt 수정 전 실패, real_model_7ddbdbf.txt, impact_summary.txt). 노트북 원본은 저장소에 올리지 않음
   integration_conflicts: chat.py 의 handle()에서 acts 결정 직후 한 곳과 _REQ 앞의 상수·함수 블록만 추가. STEP 담당(D)의 server.py·산출물 변경과는 겹치지 않을 것으로 보이나 chat.py를 함께 고치면 handle() 부근을 확인
+run_info_handoff:   # 담당 H(모형 실행정보 구조화 · 지시 §3) 인계. 병합·노트북 실행·사용자 화면 승인은 하지 않았다
+  base_sha: 4036b83
+  branch: fix/run-info
+  changed_files:
+    - src/cont/view/phys3d/run_info.py (신규: 레코드 계약 cont.run/1, 생성·보관·세션 병합·복원 읽기)
+    - src/cont/view/phys3d/server.py (_note_runs 함수 추가, /api/chat 응답과 409 응답에 runs·run_summary 추가)
+    - src/cont/view/phys3d/session.py (save()에서 run_info.merge_for_save 한 줄, _stored_runs 함수, load()에서 restore_check.run_info 한 줄, import 한 줄)
+    - src/cont/view/phys3d/app_js.py (noteRuns 함수, 저장 상태에 run_ids, 복원 때 CH.runIds, 대화 응답 뒤 한 줄 요약 표시)
+    - tests/test_phys3d_run_info.py (신규 14개, 고정 응답·규칙 해석 테스트 모드)
+  common_contract: "한 요청 = 해석 레코드(root) + 후속 레코드(compute/cad_edit, compute/physics_solve, export/step; parent_run_id=root). 레코드는 서버가 만들어 runs/ex/에 보관하고, 화면은 run_ids만 보낸다. 세션 저장 때 서버 레코드를 state.runs에 넣고(이미 저장된 것은 불변, 화면이 보낸 runs 내용은 무시, 서버가 모르는 id는 run_info_missing으로 센다) 복원은 세션 파일의 runs만 읽는다. 필드: run_id·parent_run_id·kind·subkind·status(success|rejected|failed)·reason·request·provider{name,model_id,version,version_state}·deployment{provider_digest(제공자 보고)·weights_sha256(가중치 파일)를 각각 값·상태·사유}·scene{geom_version_in/out}·scope·outputs{result_ids,result_run_ids,step_artifact_ids}·solver."
+  registry_contract_state: "정의만 반영(구현 아님): deployment.registry.state = not_registered(기존 로컬 실행·출처 해시 미확인·실행 허용) | verified | verification_failed(해시 필수 배포본의 검증 실패·실행하지 않음·미확인으로 낮추거나 다른 모델·테스트 모드로 전환하지 않음). 등록부(모형ID@버전·sha256·가중치 위치 환경 변수 이름) 구현·시험은 별도 작업이다."
+  preservation_impact: "실행정보는 세션 파일 state.runs 안에 들어 있어 기존 preserve_manifest 목록·해시에 그대로 포함된다(도구 변경 없음). 서버 쪽 runs/ex/ 보관 폴더는 세션 저장 전 임시 보관이며 보존 대상이 아니다."
+  tests:
+    - "sha: 코드 SHA는 커밋 후 기재, env: 샌드박스·테스트 모드(실제 AI·GPU 아님), cmd: pytest tests/test_phys3d_run_info.py, result: 14 통과(수정 전 코드에서는 run_info 모듈이 없어 수집 오류로 실패)"
+    - "cmd: pytest 계약·대화·모델범위·보존·복원·중단·STEP 7파일, result: 72 통과"
+    - "cmd: pytest -k phys3d tests, result: 408 통과·0 실패·종료 코드 0(765초). 첫 실행은 종료 코드 141로 중단(기존 -13/141 이력과 같은 종류, 원인 미확인)되어 재실행의 결과만 인정"
+  limits:
+    - "실제 모델(gpt-oss:20b) 실행에서의 레코드 생성은 이 SHA에서 확인하지 않았다(고정 응답·규칙 해석 테스트 모드만). 현재 공급자 어댑터는 digest·버전을 반환하지 않아 실제 실행도 '미확인(null+사유)'으로 기록된다. 제공자 digest를 읽는 일은 등록부·어댑터 작업이다"
+    - "배포 등록부(해시 필수 배포본의 검증 실패 처리)는 구현하지 않았다. 레코드 상태값 정의만 있다"
+    - "물리 계산(보·열)의 '계산' 레코드는 대화 요청 안에서 만든 결과에만 붙는다. 화면의 재계산 버튼(/api/beam·/api/heat 직접 호출)과 FEM 직접 실행은 이번에 레코드를 만들지 않았다(미연결)"
+    - "STEP 내보내기 레코드는 대화의 export_step 요청에서만 만든다. 화면의 STEP 받기 링크 클릭은 레코드를 만들지 않는다"
+    - "실행정보는 대화창에 한 줄 요약으로만 보인다(전용 패널 없음). 사용자 화면 확인 없음"
+    - "기록 실패는 응답의 run_info_error로 드러내지만, 저장 전에 서버가 재시작되면 아직 저장되지 않은 서버 쪽 레코드는 runs/ex/ 파일이 남아 있는 범위에서만 세션에 합쳐진다"
+  integration_conflicts:
+    - "session.py: save()의 refs 계산 바로 앞 한 줄(run_info.merge_for_save)과 load()의 restore_check 설정 한 줄(run_info) — 담당 I(결과 유효성)가 같은 두 함수에 키를 추가하면 인접 줄 충돌 가능. 서로 다른 키(run_info vs 유효성 키)·다른 줄"
+    - "server.py: /api/chat 처리부의 409 반환 줄과 200 반환 직전(runs 추가). chat.py는 수정하지 않았으므로 담당 J(changes 생성)와는 충돌하지 않는다"
+    - "app_js.py: send()의 r.json() 직후 한 줄, 응답 처리 끝(pdSay 뒤), saveNow의 st 객체 한 항목(run_ids), rsOwn의 CH.fem 직전 한 줄 — 담당 B(pd*)·J(changes 표시)와 인접 가능"
+  evidence: "/tmp/impact_runinfo2.txt (샌드박스 임시 경로, 저장소에 올리지 않음)"
