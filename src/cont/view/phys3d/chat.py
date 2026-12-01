@@ -454,6 +454,9 @@ def llm_parse(text: str, state: Mapping[str, Any], provider: Any) -> tuple[list[
     return acts, raw, ms
 
 
+_POS_CUE = re.compile(r"위치|좌표|옮겨|이동|중심|가운데|중앙|\bx\s*=?\s*-?\d|\by\s*=?\s*-?\d|[xy]\s*좌표")
+
+
 def _ground_actions(acts: list[dict[str, Any]], text: str, state: Mapping[str, Any]) -> list[dict[str, Any]]:
     """모델이 만든 명령의 대상을 화면 선택·현재 형상과 대조한다. 모델의 추측이 선택보다 앞서지 않는다.
     - 선택한 구멍이 있으면 그 구멍 번호를 쓴다(모델이 다른 번호를 냈으면 선택을 따른다).
@@ -465,20 +468,22 @@ def _ground_actions(acts: list[dict[str, Any]], text: str, state: Mapping[str, A
     out: list[dict[str, Any]] = []
     for a in acts:
         if a.get("op") == "edit_hole":
+            moved = False
             if sel.get("type") == "hole" and sel.get("index"):
                 moved = a.get("index") not in (None, "") and int(a["index"]) != int(sel["index"])
                 a = {**a, "index": int(sel["index"]), "grounded": f"선택한 구멍 {int(sel['index'])}"}
-                if moved:           # 모델이 다른 구멍 번호를 냈으면 그 구멍용 값(지름·위치)이 선택 구멍으로 새지 않게, 사용자가 문장에서 말한 값만 남긴다
-                    said = [float(x) for x in re.findall(_NUM, text)]
-                    dropped = [k for k in ("d", "x", "y") if a.get(k) is not None and not any(abs(float(a[k]) - v) < 1e-9 for v in said)]
-                    if dropped:
-                        a = {k: v for k, v in a.items() if k not in dropped}
-                        a["grounded"] += f"(모델이 낸 {'·'.join(dropped)} 값은 문장에 없어 버림)"
-                    if not any(a.get(k) is not None for k in ("d", "x", "y")):
-                        out.append({"op": "need", "what": "hole_field", "pending": {"op": "edit_hole", "index": int(sel["index"])}, "text": f"구멍 {int(sel['index'])}의 무엇을 바꿀까요? 지름(mm) 또는 위치(x, y)를 말씀해 주세요."})
-                        continue
             elif deictic and len(holes) > 1:
                 out.append({"op": "need", "what": "hole_index", "pending": {"op": "edit_hole", "index": None}, "text": f"구멍이 {len(holes)}개입니다. 화면에서 바꿀 구멍의 벽을 눌러 선택한 뒤 다시 말씀해 주세요."})
+                continue
+            said = [float(x) for x in re.findall(_NUM, text)]
+            drop = [k for k in ("x", "y") if a.get(k) is not None and _POS_CUE.search(text) is None]          # 위치를 말하지 않았으면 모델이 낸 위치는 무시(지름만 바꾸는 명령은 위치를 바꾸지 않는다)
+            if moved:                                                                                           # 모델이 다른 구멍 번호를 냈으면 그 구멍용 값(지름·위치)은 문장에 같은 숫자가 있을 때만 남긴다
+                drop += [k for k in ("d", "x", "y") if k not in drop and a.get(k) is not None and not any(abs(float(a[k]) - v) < 1e-9 for v in said)]
+            if drop:
+                a = {k: v for k, v in a.items() if k not in drop}
+                a["grounded"] = a.get("grounded", "") + f"(모델이 낸 {'·'.join(drop)} 값은 문장에 근거가 없어 버림)"
+            if a.get("index") not in (None, "") and not any(a.get(k) is not None for k in ("d", "x", "y")):
+                out.append({"op": "need", "what": "hole_field", "pending": {"op": "edit_hole", "index": int(a["index"])}, "text": f"구멍 {int(a['index'])}의 무엇을 바꿀까요? 지름(mm) 또는 위치(x, y)를 말씀해 주세요."})
                 continue
         if a.get("op") == "edit_feature" and a.get("index") in (None, ""):
             feats = state.get("features") or []
@@ -488,6 +493,34 @@ def _ground_actions(acts: list[dict[str, Any]], text: str, state: Mapping[str, A
                 a = {**a, "index": 1}
         out.append(a)
     return out
+
+
+def _revalidate_holes(acts: list[dict[str, Any]], state: Mapping[str, Any]) -> str | None:
+    """선택에 맞춰 바뀐 구멍 명령을 현재 형상에 순서대로 적용해 본다(번호 범위·지름 단위·판 안쪽·겹침). 위반 사유 또는 None."""
+    if state.get("kind", "beam") != "heat":
+        return None
+    p = state.get("params") or {}
+    try:
+        dims = {"lx": float(p.get("lx", DEFAULTS["heat"]["lx"])), "ly": float(p.get("ly", DEFAULTS["heat"]["ly"]))}
+    except (TypeError, ValueError, KeyError):
+        return None
+    hs = [dict(h) for h in (state.get("holes") or ([state["hole"]] if state.get("hole") else []))]
+    for a in acts:
+        if a.get("op") != "edit_hole" or a.get("index") in (None, ""):
+            continue
+        try:
+            i = int(a["index"])
+            if not 1 <= i <= len(hs):
+                return f"구멍 {i}번이 없습니다(구멍 {len(hs)}개)"
+            for k in ("d", "x", "y"):
+                if a.get(k) is not None:
+                    hs[i - 1][k] = float(a[k])
+            cad.check_holes(dims, hs)
+        except cad.CadError as e:
+            return str(e)
+        except (TypeError, ValueError):
+            return "구멍 값이 숫자가 아닙니다"
+    return None
 
 
 # ---------------------------------------------------------------- 검증·적용
@@ -936,6 +969,11 @@ def handle(text: str, state: Mapping[str, Any], provider: Any = None) -> dict[st
     if bad:      # 잘못된 범위는 그대로 실행하지도, 다른 해석으로 조용히 대체하지도 않는다(규칙·모델 경로 공통)
         return {"ok": True, "reply": f"요청하신 범위와 맞지 않는 명령이 만들어져({bad}) 아무것도 바꾸지 않았습니다. 바꿀 대상과 그대로 둘 대상을 나눠 다시 말씀해 주세요.", "kind": kind, "pending": state.get("pending"), "changes": [], "ui": {},
                 "engine": {**engine, "blocked": "scope_mismatch"}, "scope": scope, "scope_info": scope_info, "unsupported": "scope_mismatch"}
+    if engine.get("mode") == "llm":      # 대상을 바꾼 뒤 명령 전체를 다시 검증한다(번호 범위·지름·판 안쪽·겹침). 위반이면 아무것도 바꾸지 않는다
+        why = _revalidate_holes(acts, state)
+        if why:
+            return {"ok": True, "reply": f"명령을 선택한 대상에 맞춰 확인했더니 적용할 수 없어({why}) 아무것도 바꾸지 않았습니다.", "kind": kind, "pending": state.get("pending"), "changes": [], "ui": {},
+                    "engine": {**engine, "blocked": "grounded_invalid"}, "scope": scope, "scope_info": scope_info, "unsupported": "grounded_invalid"}
     params = dict(DEFAULTS[kind]) | dict(state.get("params") or {})
     sources = {k: "기본 제안값" for k in params} | dict(state.get("sources") or {})
     reply: list[str] = []

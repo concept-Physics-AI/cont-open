@@ -3213,7 +3213,8 @@ scope_block_handoff:   # 담당 M2(범위 차단 뒤 구멍 목록 소실·다�
   changed_files:
     - src/cont/view/phys3d/app_js.py (applyChat: 응답에 없는 holes·prev_holes·features·prev_features 필드는 화면 상태를 그대로 둔다)
     - src/cont/view/phys3d/chat.py (_ground_actions가 다른 구멍 번호를 선택으로 바꿀 때 그 구멍용 값을 버린다)
-    - tests/test_phys3d_scope_block_holes.py (신규 12개: 서버 함수 10, HTTP 1, 화면 1(차단·반복 차단·유지만·조회 문장 뒤 구멍 목록·저장 세션·복원))
+    - src/cont/view/phys3d/session.py (계산 결과가 없을 때 FEM 결과가 있으면 따로 알림: out.fem_results·메시지)
+    - tests/test_phys3d_scope_block_holes.py (신규 17개 = 처음 12개: 서버 함수 10, HTTP 1, 화면 1(차단·반복 차단·유지만·조회 문장 뒤 구멍 목록·저장 세션·복원) + 추가 5개(지름만 바꿈·재검증·FEM 표시·거절 뒤 저장과 서버 재시작·ready 정의))
   problems_and_fixes:
     - problem: "범위 차단(scope_mismatch) 응답 뒤 화면의 구멍 목록과 저장 세션의 구멍이 []로 비었다"
       cause: "차단·되묻기·오류 응답(ok=true/false, changes=[])에는 holes 키가 없는데 applyChat가 j.holes||[] 로 읽어 CH.holes를 덮었다(prev_holes·features·prev_features도 같은 패턴). 이후 saveSession이 빈 목록을 저장"
@@ -3221,11 +3222,21 @@ scope_block_handoff:   # 담당 M2(범위 차단 뒤 구멍 목록 소실·다�
       other_paths: "409(stale_request·base_*·target_*)는 ok=false로 applyChat에 들어가지 않고(send가 chatConflict로 분기) holes 필드도 없다. 질문(need)·조회·유지만 있는 문장·AI 실패·읽지 못한 출력은 같은 applyChat 경로라 같은 수정으로 덮였다"
     - problem: "선택 구멍 1이 있는데 모델이 index 2·x25·y15를 내면 번호만 1로 바뀌고 x·y는 구멍 2용으로 남아 겹침 검사에 걸림"
       fix: "번호가 바뀐 경우 d·x·y는 사용자 문장에 그 숫자가 있을 때만 남기고 나머지는 버린다. 남는 값이 없으면 수정하지 않고 무엇을 바꿀지 되묻는다. 번호가 같으면 그대로. target_geo(번호 재정렬 보호)는 서버 기준 검사 쪽이라 영향 없음"
+    - problem: "모델이 낸 x,y가 사용자가 말하지 않은 값인데 겹치지 않아 그대로 적용될 수 있었다(지름만 바꾸는 명령이 위치를 바꿈)"
+      fix: "_ground_actions: 문장에 위치 단서(위치·좌표·옮겨·이동·중심·x=·y=)가 없으면 모델의 x,y를 항상 버린다(번호가 선택과 같아도)"
+    - problem: "선택 대상으로 바꾼 뒤 명령 전체를 다시 검증하지 않았다"
+      fix: "handle: 모델 경로에서 범위 검증 다음에 _revalidate_holes(번호 범위·숫자·판 안쪽 1 mm·겹침·지름 상한)를 순서대로 적용해 위반이면 engine.blocked=grounded_invalid로 아무것도 바꾸지 않음. 단위 변환은 모델 경로의 _convert가 앞서 처리하며 이번에 바꾸지 않음"
+    - problem: "세션이 heat인데 FEM 결과만 있는 경우 복원 화면이 FEM 결과 존재를 알리지 않고 '저장 결과 없음'만 표시"
+      fix: "서버 메시지에 FEM 결과 건수와 '열 계산 결과에 대한 말'임을 추가, 화면 안내는 '열 해석 저장 결과가 없습니다 · FEM 결과 n건은 따로 보존'. FEM 결과 자체의 표시(FEM 목록·분류)는 기존 그대로"
+    - problem: "window.__phys.ready가 '화면 준비'인지 '결과 존재'인지 정의가 없었다"
+      fix: "정의: ready = 결과가 표시되어 쓸 수 있는 상태. 결과 없는 정상 세션(입력만 복원)은 ready=false로 남는데 이것은 의도(재계산 버튼을 보이며 대기)다. 장면 준비는 sceneReady, 결과 상태는 resultState(shown|none|error|prep)로 새로 분리. 코드 주석(setReadyState)과 시험에 명시"
   limits:
+    - "열 화면의 이전 결과(prev)는 보 전용 기능이라 열 세션의 보존 시험은 prev_holes(이전 형상)·현재 결과 참조·step_refs로 한다. 보의 prev 결과 참조 보존은 기존 복원 시험이 맡는다"
+    - "거절 뒤 보존 시험에서 409는 직접 보낸 낡은 순번 요청으로 만들었다(화면의 chatConflict 경로는 기존 test_phys3d_restore_ui 두 창 시험이 맡는다)"
     - "'문장에 그 숫자가 있음'은 숫자 값 일치로 판단하는 단순 규칙이다. 문장에 같은 숫자가 다른 뜻으로 있으면 남을 수 있다"
     - "서버 시험의 모델은 고정 응답(테스트용 응답)이다. 실제 모델(gpt-oss:20b) 재확인은 노트북 인수에서 해야 한다"
     - "화면 시험은 테스트 모드 소프트웨어 렌더러이며 실제 GPU·실제 AI·노트북 서버·사용자 화면 확인은 없다"
-  evidence: "수정 전(501762c의 src)에서 새 시험 12개 중 3개 실패(화면 시험의 holes [] 재현, 다른 구멍 값 누출 2건), 나머지 9개는 서버 응답 계약(차단 응답에 holes 없음)을 고정하는 시험이라 수정 전후 같다를 확인. 수정 후 통과 수는 최종 보고의 검증 SHA에만 연결"
+  evidence: "수정 전(501762c의 src)에서 새 시험 17개 중 8개 실패(화면 holes [] 재현, 다른 구멍 값 누출, 지름만 바꿈의 위치 변경, 재검증 없음, FEM 표시, ready 정의 시험은 새 필드 부재로 실패하므로 '수정 전 재현'이라기보다 정의 고정이다). 나머지 9개는 서버 응답 계약(차단 응답에 holes 없음)을 고정하는 시험이라 수정 전후 같다를 확인. 수정 후 통과 수는 최종 보고의 검증 SHA에만 연결"
 
 image_understanding_confirmed_design:
   status: 확정(대표 지시 2026-12-01). 설계 확정이며 구현 전. U1 소단위 명세에 반영

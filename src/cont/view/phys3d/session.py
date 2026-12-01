@@ -375,6 +375,15 @@ def _load_results(st: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+def _note_fem_only(st: dict[str, Any], out: dict[str, Any]) -> None:
+    """열·보 계산 결과(result_refs)와 FEM 결과(fem.results)는 따로 저장된다. 계산 결과가 없을 때 FEM 결과가 있으면 그 사실을 따로 알린다
+    ('저장 결과 없음'이 FEM 결과까지 없다는 뜻으로 읽히지 않게)."""
+    n = len((st.get("fem") or {}).get("results") or [])
+    out["fem_results"] = n
+    if n:
+        out["messages"].append(f"FEM 결과 {n}건은 따로 보존되어 있습니다(위의 '저장 결과 없음'은 {'열' if st.get('kind') == 'heat' else '보'} 계산 결과에 대한 말이며 FEM 결과는 FEM 목록에서 확인합니다).")
+
+
 def _load_results_core(st: dict[str, Any]) -> dict[str, Any]:
     """저장된 결과 포인터를 산출물에서 읽어 검증하고(재계산 없음) 읽힌 본문만 saved_result로 되살린다. 상태를 역할별로 알린다."""
     from cont.view.phys3d import fem_store
@@ -388,6 +397,7 @@ def _load_results_core(st: dict[str, Any]) -> dict[str, Any]:
         else:
             out["state"] = "inputs_only"
             out["messages"].append("입력 복원 가능 · 저장 결과 없음(결과를 저장하기 전의 세션입니다).")
+        _note_fem_only(st, out)
         return out
     saved: dict[str, Any] = {}
     bad: list[str] = []
@@ -455,6 +465,7 @@ def _load_results_core(st: dict[str, Any]) -> dict[str, Any]:
         why = label.get(out["roles"].get("current", out["roles"].get("current_prior", {})).get("status"), "저장 결과 포인터가 없습니다")
         out["state"] = "result_unavailable"
         out["messages"].append(f"입력은 복원했지만 저장 결과가 없습니다({why}). 자동으로 다시 계산하지 않았습니다. 필요하면 [재계산]을 눌러 주세요.")
+    _note_fem_only(st, out)
     return out
 
 
