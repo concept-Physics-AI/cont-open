@@ -271,3 +271,39 @@ def test_describe_adapter_enabled_parses_json_and_reports_only_model_id(reg, mon
     assert o["location"]["region"]["w"] == 0.2 and o["provider"]["model_id"] == "qwen3-vl:8b-instruct" and o["provider"]["version"] is None
     bad = run(reg, DescribeObservationAdapter(_Vision("not json")))
     assert bad.status == "INVALID_RESPONSE" and len(reg.current(src().source_id)) == 1
+
+
+# --- 보강(대표 지시): 최신 요청 판정·범위별 빈 성공·취소 ---
+def test_only_latest_generation_is_current_even_if_older_arrives_last(reg):
+    t1, t2, t3 = (reg.begin_request(src(), "full") for _ in range(3))
+    assert (t1.generation, t2.generation, t3.generation) == (1, 2, 3)
+    assert run(reg, ScriptedObservationProvider([ok(cand("g3"))]), ticket=t3).status == "SUCCESS"
+    for t in (t1, t2):
+        assert run(reg, ScriptedObservationProvider([ok(cand("old"))]), ticket=t).status == "STALE"
+    assert [o["label"] for o in reg.current(src().source_id)] == ["g3"]
+
+
+def test_empty_success_in_one_scope_does_not_clear_other_scope_or_other_source(reg):
+    other = src(sid="art-aaaaaaaaaaaaaaaa")
+    run(reg, ScriptedObservationProvider([ok(cand("A"))]), ticket=reg.begin_request(src(), "scope-a"))
+    run(reg, ScriptedObservationProvider([ok(cand("B"))]), ticket=reg.begin_request(src(), "scope-b"))
+    reg.observe(ScriptedObservationProvider([ok(cand("C"))]), IMG, other, reg.begin_request(other, "scope-a"))
+    out = run(reg, ScriptedObservationProvider([ok()]), ticket=reg.begin_request(src(), "scope-a"))
+    assert out.cleared_previous and reg.current(src().source_id, "scope-a") == []
+    assert [o["label"] for o in reg.current(src().source_id, "scope-b")] == ["B"]
+    assert [o["label"] for o in reg.current(other.source_id, "scope-a")] == ["C"]
+
+
+def test_cancelled_request_late_result_registers_and_clears_nothing(reg):
+    seed(reg, "keep")
+    t = reg.begin_request(src(), "full")
+    assert reg.cancel_request(t) is True
+    late_full = run(reg, ScriptedObservationProvider([ok(cand("late"))]), ticket=t)
+    late_empty = run(reg, ScriptedObservationProvider([ok()]), ticket=t)
+    for o in (late_full, late_empty):
+        assert o.status == "STALE" and o.reason == "cancelled_request" and not o.applied and not o.cleared_previous
+    assert [x["label"] for x in reg.current(src().source_id)] == ["keep"]
+    assert reg.run(late_empty.run_id)["observation"]["provider_state"] == "SUCCESS"
+    # 취소는 다음 요청에 영향을 주지 않는다
+    assert run(reg, ScriptedObservationProvider([ok(cand("next"))])).status == "SUCCESS"
+    assert [x["label"] for x in reg.current(src().source_id)] == ["next"]

@@ -3470,7 +3470,7 @@ vlm_observation_handoff:   # 담당 V1(U1 이미지 이해 관측 등록 구현 
   owner: V1
   branch: feat/vlm-observation
   base: 501762cc9b14717a32181ce561c7c90fd47e9a11 (origin/review/integ-part-dialog-4, 인수 중이라 병합하지 않음)
-  code_sha: 이 블록을 담은 커밋의 부모(원장만 바뀐 커밋이 뒤따르면 그 직전 코드 커밋). 시험 통과 수는 최종 보고의 검증 SHA에만 연결한다
+  code_sha: 5e6231a6305c33bc6acd45e65b662741c82bf78d (U1 구현 커밋. 이후 커밋은 시험 보강·원장 문구 정정이며 시험 통과 수는 보고의 검증 SHA에만 연결한다)
   unit: U1
   stages: {implemented: true, auto_test: true, real_model: false, screen: false}   # 구현·자동시험까지만. 실제 모델·화면 없음
   report_axes:
@@ -3490,6 +3490,7 @@ vlm_observation_handoff:   # 담당 V1(U1 이미지 이해 관측 등록 구현 
     - 후보 전체 선검증(all-or-nothing), 등록 중 실패하면 이번 호출이 쓴 파일만 삭제(이전 세트·이전 실행 기록 유지)
     - 빈 성공은 그 (원본 ID, 분석 범위)의 최신 요청 세대·개정일 때만 이전 관측 정리. 불가·미지원·실패·잘못된 응답·늦은 응답은 이전 관측 유지
     - begin_request가 요청 세대·원본 개정을 기록하고 응답 도착 때 비교. 더 낮은 개정으로는 새 요청 불가
+    - cancel_request(ticket): 취소된 요청의 늦은 결과는 STALE(사유 cancelled_request)로 기록만 하고 등록·정리를 하지 않는다(5e6231a 이후 추가)
     - 재실행하면 범위의 세트가 통째로 교체되어 누적 없음
     - 관측에 원본 위치(파일·정규화 영역·시각)·원본 sha256·개정·공급자 모형ID@버전(모르면 null+사유, 추정 안 함)·run_ref(cont.run/1 형식, phys3d에 의존하지 않고 키를 맞춤, 시험이 run_info._base 키와 대조)
     - 척도: scale_state(absolute_reference|relative_only|unknown). 절대 척도 근거(scale_reference) 없이는 길이 단위 값도 real_dimension_confirmed=false

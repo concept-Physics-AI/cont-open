@@ -195,6 +195,19 @@ class ObservationRegistry:
             self._write(self.root / "scopes" / f"{key}.json", st)
             return Ticket(key, source.source_id, analysis_scope, st["generation"], source.revision)
 
+    def cancel_request(self, ticket: Ticket) -> bool:
+        """요청을 취소한다. 이 세대의 응답이 나중에 도착해도 등록·정리를 하지 않는다(STALE, 사유 cancelled_request). 이미 끝난 요청이면 의미가 없다."""
+        with self._lock:
+            st = self._state(ticket.scope_key)
+            if st is None or st["generation"] < ticket.generation:
+                return False
+            c = list(st.get("cancelled") or [])
+            if ticket.generation not in c:
+                c = (c + [ticket.generation])[-100:]
+            st["cancelled"] = c
+            self._write(self.root / "scopes" / f"{ticket.scope_key}.json", st)
+            return True
+
     # --- 조회 ---
     def current(self, source_id: str, analysis_scope: str = "full") -> list[dict[str, Any]]:
         st = self._state(self.scope_key(source_id, analysis_scope))
@@ -293,13 +306,15 @@ class ObservationRegistry:
                 st = self._state(key)
             except RegistryError:
                 st = None
-            stale = st is None or st["generation"] != ticket.generation or st["revision"] != ticket.revision
+            cancelled = st is not None and ticket.generation in (st.get("cancelled") or [])
+            stale = cancelled or st is None or st["generation"] != ticket.generation or st["revision"] != ticket.revision
             run_id = "ex-" + uuid.uuid4().hex[:20]
             if stale:
-                rec = self._run_record("STALE", "stale_request", ticket, source, provider, resp, [], run_id,
+                why = "cancelled_request" if cancelled else "stale_request"
+                rec = self._run_record("STALE", why, ticket, source, provider, resp, [], run_id,
                                        {"provider_state": status, "current_generation": st["generation"] if st else None,
                                         "current_revision": st["revision"] if st else None})
-                return self._record_only(Outcome("STALE", "stale_request", run_id=run_id, run=rec), rec)
+                return self._record_only(Outcome("STALE", why, run_id=run_id, run=rec), rec)
             if status != "SUCCESS":
                 rec = self._run_record(status, reason, ticket, source, provider, resp, [], run_id, {"previous_kept": True})
                 return self._record_only(Outcome(status, reason, run_id=run_id, run=rec), rec)
