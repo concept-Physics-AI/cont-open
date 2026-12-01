@@ -292,14 +292,15 @@ def _load_results_core(st: dict[str, Any]) -> dict[str, Any]:
                 sr[role]["ref"] = refs[role]
         st["saved_result"] = sr
         out["state"] = "ok"
-        if cr == "current_prior":
-            # 조건을 바꾼 뒤 계산이 끝나지 않은(실패·대기) 채 저장된 마지막 유효 결과: 현재 조건의 결과로 승인하지 않고 '이전 조건의 결과'로 따로 알린다(원래 조건·결과 ID 그대로).
+        if cr in ("current", "current_prior"):
+            # current_prior: 조건을 바꾼 뒤 계산이 끝나지 않은(실패·대기) 채 저장된 마지막 유효 결과. current라도 저장 뒤 입력이 달라진 세션(낡은 저장·손으로 고친 파일)은 같은 방식으로 판정한다.
+            # 어느 쪽이든 현재 조건의 결과로 승인하지 않고 '이전 조건의 결과'로 따로 알린다(원래 조건·결과 ID 그대로, 복원은 계산하지 않는다).
             kd = st.get("kind")
             hp = dict(((st.get("params") or {}).get(kd)) or {})
             diff = _diff_keys(cur.get("conditions") or {}, hp)
-            out["roles"]["current_prior"]["conditions_match"] = not diff
+            out["roles"][cr]["conditions_match"] = not diff
             if diff:
-                out["roles"]["current_prior"]["diff_keys"] = diff
+                out["roles"][cr]["diff_keys"] = diff
                 sr["prior_conditions"] = {"diff_keys": diff, "result_conditions": cur.get("conditions"), "result_cond_sha": cur.get("cond_sha"), "current_inputs": {k: hp.get(k) for k in diff}}
                 out["state"] = "ok_prior_conditions"
                 out["messages"].append("저장된 결과는 이전 조건으로 계산한 결과입니다(현재 입력과 다른 값: " + ", ".join(diff) + "). 현재 입력 조건의 결과가 아니며 자동으로 다시 계산하지 않았습니다. 필요하면 [재계산]을 눌러 주세요.")
@@ -371,6 +372,7 @@ def load(sid: str) -> dict[str, Any]:
     st["restore_check"] = restore_check(st)
     st["restore_check"]["fem"] = _fem_check(st)
     st["restore_check"]["results"] = _load_results(st)
+    st["restore_check"]["validity"] = result_validity(st, st["restore_check"]["results"], st["restore_check"]["fem"])      # 서버 판정(저장값만 읽는다: 계산·모델 호출 없음)
     st["restore_check"]["session_sha256"] = hashlib.sha256(p.read_bytes()).hexdigest()
     return body
 
@@ -438,3 +440,101 @@ def restore_check(st: dict[str, Any]) -> dict[str, Any]:
         if ref not in refs:
             out["messages"].append(f"저장 때 선택했던 대상({ref})이 현재 형상에 없습니다. 대상을 다시 선택해 주세요.")
     return out
+
+
+# ---------------------------------------------------------------- 결과 유효성 판정(서버가 판정한다. 복원은 판정만 하고 다시 계산하지 않는다)
+# 결과 파일의 식별자·해시가 맞는 것(무결성)과 그 결과가 '지금 입력·형상의 결과인지'(유효성)는 별개다.
+# 근거(코드): 열 data.heat_payload는 lx·ly·재질(alpha)·t_init·t_edge·duration·nx·steps만 풀고 두께는 표시용, 구멍·형상 연산은 입력이 아니다(geometry.cad=False).
+#            보 data.beam_payload는 length·width·depth·load_n·load_at·e_mpa만 푼다. FEM(fem_conditions.to_plate_request→femplate.tension_request)은 형상 버전(치수·구멍)·
+#            재질·하중·지지면·격자에 의존하며, 이는 결과의 cad_version·condition_set 해시로 대조한다(fem_store.classify).
+_SOLVER_INPUTS = {"heat": ("lx", "ly", "material", "alpha", "t_init", "t_edge", "duration", "nx", "steps"), "beam": ("length", "width", "depth", "load_n", "load_at", "e_mpa")}
+_DISPLAY_ONLY = {"heat": ("thickness",), "beam": ()}
+_SCOPE_NOTE = {"heat": "이 열 결과는 2차원 직사각형 판의 열전달(유한차분, 네 변 온도 고정)입니다. 판의 구멍·형상 연산은 이 계산에 반영되지 않습니다(두께는 표시용).",
+               "beam": "이 보 결과는 양 끝 단순 지지보의 집중하중 해석해입니다. 판의 구멍·형상 연산은 이 계산에 쓰이지 않습니다."}
+_FEM_DEPENDS = ("dims", "holes", "material", "load", "support", "mesh")
+_FEM_STATE = {"current": "valid", "previous": "older_run", "prev_conditions": "stale_conditions", "prev_geometry": "stale_geometry"}
+
+
+def _judge_inputs(kind: str, cond: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
+    """결과의 계산 조건(cond)과 지금 입력(params)을 계산에 쓰는 입력 기준으로 대조한다(계산하지 않는다)."""
+    used, shown = _SOLVER_INPUTS.get(kind, ()), _DISPLAY_ONLY.get(kind, ())
+    diff = _diff_keys(cond, params)
+    known = set(used) | set(shown)
+    unknown = sorted(k for k in known if (k in (cond or {})) != (k in params))           # 한쪽에만 있는 입력은 같은 조건인지 알 수 없다
+    unknown = [k for k in unknown if k not in diff]
+    return {"diff": diff, "solver": [k for k in diff if k in used or k not in known], "display": [k for k in diff if k in shown], "unknown": unknown}
+
+
+def _result_validity(st: dict[str, Any], rs: dict[str, Any]) -> dict[str, Any]:
+    kind = st.get("kind")
+    out: dict[str, Any] = {"kind": kind, "state": "none", "relation": "none", "affects_result": False, "recompute_needed": False, "messages": []}
+    if kind not in _SOLVER_INPUTS:
+        return out
+    out.update({"depends_on": list(_SOLVER_INPUTS[kind]), "display_only": list(_DISPLAY_ONLY[kind]), "scope_note": _SCOPE_NOTE[kind],
+                "solver_inputs_changed": [], "display_inputs_changed": [], "unknown_keys": []})
+    if kind == "heat":
+        out["not_used"] = {"holes": len(st.get("holes") or []), "features": len(st.get("features") or [])}
+    sr = st.get("saved_result") if isinstance(st.get("saved_result"), dict) else None
+    role = next((r for r in ("current", "current_prior") if r in (rs.get("roles") or {})), None)
+    if not sr or not role or (rs.get("roles") or {}).get(role, {}).get("status") != "ok":
+        out["reason"] = rs.get("state")
+        if rs.get("state") == "legacy_inline":
+            out.update({"state": "unknown", "relation": "unknown"})
+            out["messages"].append("옛 형식으로 저장된 결과라 어떤 입력으로 계산했는지 확인할 수 없습니다. 확인 필요: 현재 입력의 결과라고 단정하지 않습니다.")
+        return out
+    if sr.get("kind") != kind or not isinstance(sr.get("conditions"), dict) or not sr["conditions"]:
+        out.update({"state": "unknown", "relation": "unknown"})
+        out["messages"].append("결과에 계산 조건이 기록되어 있지 않아 지금 입력의 결과인지 확인할 수 없습니다(확인 필요). 자동으로 다시 계산하지 않았습니다.")
+        return out
+    params = dict(((st.get("params") or {}).get(kind)) or {})
+    j = _judge_inputs(kind, sr["conditions"], params)
+    out.update({"role": role, "solver_inputs_changed": j["solver"], "display_inputs_changed": j["display"], "unknown_keys": j["unknown"], "result_id": sr.get("result_id"), "run_id": sr.get("run_id")})
+    if j["diff"]:
+        out["relation"] = "prev_conditions"
+        out["affects_result"] = bool(j["solver"])
+        out["recompute_needed"] = bool(j["solver"])
+        out["state"] = "stale" if j["solver"] else "valid"
+        if j["solver"]:
+            out["messages"].append("이전 조건 기준의 결과입니다(현재 입력과 다른 값: " + ", ".join(j["solver"]) + "). 현재 입력의 결과가 아니며 자동으로 다시 계산하지 않았습니다. 결과 파일은 그대로 보존했고, 필요하면 [재계산]을 눌러 주세요.")
+        if j["display"]:
+            out["messages"].append("계산에 쓰이지 않는 표시용 입력(" + ", ".join(j["display"]) + ")이 결과가 기록한 값과 다릅니다. 결과 수치는 같지만 결과에 적힌 값은 이전 입력입니다.")
+    elif j["unknown"]:
+        out.update({"state": "unknown", "relation": "unknown"})
+        out["messages"].append("결과를 계산한 입력과 지금 입력의 항목이 달라(" + ", ".join(j["unknown"]) + ") 같은 조건인지 확인할 수 없습니다(확인 필요). 자동으로 다시 계산하지 않았습니다.")
+    else:
+        out.update({"state": "valid", "relation": "current"})
+    return out
+
+
+def _fem_validity(f: dict[str, Any], ver: str | None) -> dict[str, Any]:
+    rel = f.get("relation")
+    out: dict[str, Any] = {"run_id": f.get("run_id"), "result_id": f.get("result_id"), "cad_version": f.get("cad_version"), "current_version": ver, "file_status": f.get("file_status"),
+                           "relation": rel, "depends_on": list(_FEM_DEPENDS), "can_recompute": f.get("can_recompute"), "recompute_needed": False, "messages": []}
+    if f.get("file_status") != "ok":
+        out.update({"state": "unavailable", "relation": "unknown"})
+        out["messages"].append("FEM 결과 파일을 읽지 못해(" + str(f.get("file_status")) + ") 유효성을 판단할 수 없습니다. 자동으로 다시 계산하지 않았습니다.")
+        return out
+    if not ver or not f.get("cad_version"):
+        out.update({"state": "unknown", "relation": "unknown"})
+        out["messages"].append("현재 형상 버전 또는 결과의 형상 버전을 확인할 수 없어 지금 형상의 결과인지 판단할 수 없습니다(확인 필요). 자동으로 다시 계산하지 않았습니다.")
+        return out
+    out["state"] = _FEM_STATE.get(str(rel), "unknown")
+    if rel == "prev_geometry":
+        out["recompute_needed"] = True
+        out["messages"].append(f"이전 형상 기준의 결과입니다(결과 형상 {f.get('cad_version')} → 현재 형상 {ver}). 현재 형상의 결과가 아니며 자동으로 다시 계산하지 않았습니다. 결과 파일은 그대로 보존했습니다.")
+    elif rel == "prev_conditions":
+        out["recompute_needed"] = True
+        out["messages"].append("이전 조건(하중·재질 등) 기준의 결과입니다. 현재 확정 조건의 결과가 아니며 자동으로 다시 계산하지 않았습니다. 결과 파일은 그대로 보존했습니다.")
+    return out
+
+
+def result_validity(st: dict[str, Any], rs: dict[str, Any], fem: list[dict[str, Any]]) -> dict[str, Any]:
+    """저장된 결과가 지금 입력·형상의 결과인지 판정한다(저장값만 읽는다. 물리 재계산·모델 호출·CAD 재생성은 하지 않는다)."""
+    from cont.view.phys3d import fem_store
+    ver = None
+    if fem:
+        p = st.get("params") or {}
+        p = p.get(st["kind"], p) if isinstance(p.get(st["kind"]), dict) else p
+        ver = fem_store.current_version(st["kind"], p, st.get("holes") or [], st.get("features") or [])
+    return {"recompute_on_restore": False, "result": _result_validity(st, rs), "fem": [_fem_validity(f, ver) for f in fem or []]}
+
