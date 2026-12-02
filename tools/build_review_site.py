@@ -1,0 +1,65 @@
+"""공개 검토 배포(서버 없이 열리는 정적 화면)를 만든다.
+
+    python tools/build_review_site.py --sha <SHA> --out <dir> [--api-base <URL|빈값>]
+
+만드는 파일: index.html(Studio) · physics.html(Physics) · fab.html(FAB 고르기) · physics-work.html(Physics 작업 화면).
+- 기존 기준 화면 3개는 .github/workflows/demo.yml과 같은 모듈(serve_fastening·physics_page·fab.store)로 만들고 기능은 그대로 둔다.
+- 검토본에만 더하는 것: 화면 SHA(빌드 때 주입, 서버 SHA와 구분), 공통 상단 메뉴의 프로젝트 표시, Physics의 작업 화면 진입.
+- --api-base를 생략하면 환경 변수 CONT_API_BASE를, 그것도 없으면 빈 값(서버 없음)을 쓴다. 키·비밀은 받지도 쓰지도 않는다.
+- 서버 실행·배포·CORS·인증은 이 도구의 일이 아니다.
+"""
+from __future__ import annotations
+
+import argparse
+import os
+import re
+import sys
+from pathlib import Path
+
+_SHA = re.compile(r"^[0-9A-Za-z._-]{1,64}$")
+_BASE = re.compile(r"^https?://[A-Za-z0-9.-]+(:\d+)?(/[A-Za-z0-9._~/-]*)?$")
+
+
+def _clean_base(v: str) -> str:
+    v = (v or "").strip().rstrip("/")
+    if v and not _BASE.match(v):
+        raise SystemExit(f"--api-base는 http(s)://호스트[:포트][/경로] 형식이어야 합니다(계정·질의·조각 불가): {v!r}")
+    return v
+
+
+def build(sha: str, out: str | Path, api_base: str = "") -> list[str]:
+    if not _SHA.match(sha or ""):
+        raise SystemExit(f"--sha 형식이 올바르지 않습니다: {sha!r}")
+    api_base = _clean_base(api_base)
+    out = Path(out)
+    out.mkdir(parents=True, exist_ok=True)
+    # 전환 틀의 이동 주소는 같은 폴더의 파일(demo.yml과 같은 방식)
+    os.environ.update({"CONT_STUDIO_URL": "index.html", "CONT_PHYSICS_URL": "physics.html", "CONT_FAB_URL": "fab.html"})
+    from cont.dialogue import serve_fastening
+    from cont.fab import store
+    from cont.view import physics_page
+    from cont.view.phys3d import static_export as se
+
+    serve_fastening.main(["--out", str(out / "index.html")])
+    physics_page.main(["--out", str(out / "physics.html")])
+    store.main(["--out", str(out / "fab.html")])
+    for key, name in se.PAGES.items():
+        p = out / name
+        p.write_text(se.decorate_page(p.read_text(encoding="utf-8"), key, sha, api_base), encoding="utf-8")
+    (out / se.WORK_FILE).write_text(se.work_page(api_base, sha, se.PAGES), encoding="utf-8")
+    return [*se.PAGES.values(), se.WORK_FILE]
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--sha", required=True, help="화면에 주입할 빌드 SHA(커밋)")
+    ap.add_argument("--out", required=True, help="출력 폴더")
+    ap.add_argument("--api-base", default=os.environ.get("CONT_API_BASE", ""), help="서버 API 기준 주소(빈 값이면 서버 없음)")
+    a = ap.parse_args(argv)
+    files = build(a.sha, a.out, a.api_base)
+    print("written " + " ".join(files))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

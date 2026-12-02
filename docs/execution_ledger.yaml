@@ -3556,7 +3556,10 @@ public_ui_connection:   # 담당 W1(공개 UI 기준 화면·API 기준 주소).
   spec: ARCHITECTURE.md '공개 UI 기준 화면과 실행 서버 연결'
   stages:
     document: true
-    code: false          # phys3d 화면의 기준 주소·연결 필요·SHA 비교 최소판은 가지 feat/public-ui-api-base 에만 있고 정본 반영 전
-    screen: false
+    code: true           # phys3d 기준 주소·연결 필요·SHA 비교 최소판(feat/public-ui-api-base)과 정적 검토 화면 빌드(tools/build_review_site.py, 가지 feat/review-site-physics). 둘 다 정본 반영 전
+    automated_tests: true   # tests/test_review_site.py, tests/test_phys3d_api_base.py (시험한 SHA에만 연결)
+    screen: false        # 대표 화면 승인 없음(담당 스크린샷은 승인이 아님)
+    review_deploy: false    # 담당 A1 가 .github/workflows/review-site.yml 을 만드는 중
+    live_connection: false  # 실제 실행 서버 연결 없음
     deploy: false
   not_built: [공개 배포, CORS, 인증(초대 이메일 최초 인증+유효기간 유지), 사용자별 접근·계산 요청 제한, Studio·FAB 정적 화면의 기준 주소 연결, 공통 상태 공유 대조표]
