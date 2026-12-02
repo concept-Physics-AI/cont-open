@@ -3563,3 +3563,23 @@ public_ui_connection:   # 담당 W1(공개 UI 기준 화면·API 기준 주소).
     live_connection: false  # 실제 실행 서버 연결 없음
     deploy: false
   not_built: [공개 배포, CORS, 인증(초대 이메일 최초 인증+유효기간 유지), 사용자별 접근·계산 요청 제한, Studio·FAB 정적 화면의 기준 주소 연결, 공통 상태 공유 대조표]
+deploy_plan_handoff:   # 담당 P3(읽기·설계). 대표 지시 2026-12-02 12:06. 문서 단계만. 병합·배포·workflow_dispatch·환경 설정 변경은 하지 않았다
+  decision_date: '2026-12-02'
+  doc: docs/review_deploy_plan.md
+  base_sha: a93e60a77c8b9d81065264ed21dcbc46b4aae316
+  stages:
+    document: true
+    code: false
+    automated_tests: false
+    screen: false
+    review_deploy: false        # 배포 미시도
+    live_connection: false
+    deploy: false
+  facts:
+    - 현재 a93e60a 배포안은 기존 공개본 그대로 두기가 아니다(루트 b30c92c 재생성, main 배포 때 review/ 소멸, 루트 되돌림 위험)
+    - 원본 github-pages 아티팩트(실행 46328109336)는 목록에 없음(total_count 0). 원본 아티팩트 재사용 불가
+    - 같은 SHA 재빌드에서 physics.html 은 run- 번호가 매번 달라 바이트가 다름(정규화하면 같음, 로컬 실측)
+  not_verified: [github-pages 환경 규칙(조회 실패 프록시 403), Pages 설정, 조직 저장소 생성 권한, 원본 공개본과의 해시 대조, torch 설치가 physics.html 에 주는 영향]
+  rejected_by_session_checker: [workflow_dispatch 호출]   # 우회하지 않음
+  lookup_failed_proxy: [environments, deployment-branch-policies, pages, actions/permissions, github.io, 아티팩트 blob 호스트]
+  decisions_needed_from_owner: [방식 A/B/B', 조직 저장소 생성 가능 여부, 환경 규칙 현재값 확인(웹), 공개본 사본·해시 확보]

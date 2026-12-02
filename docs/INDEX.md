@@ -38,6 +38,7 @@
 | [docs/physics_roadmap.md](physics_roadmap.md) | 기록 |
 | [docs/femplate_hole_plate.md](femplate_hole_plate.md) | 보조 |
 | [docs/physics_viewer.md](physics_viewer.md) | 참고 |
+| [docs/review_deploy_plan.md](review_deploy_plan.md) | 보조 |
 | [docs/roadmap.md](roadmap.md) | 정본 |
 | [docs/product_switcher.md](product_switcher.md) | 보조 |
 | [docs/ui_handoff_u1_u7.md](ui_handoff_u1_u7.md) | 보조 |
