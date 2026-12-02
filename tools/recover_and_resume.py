@@ -178,6 +178,21 @@ def _as_count(v):
     return v if isinstance(v, int) and not isinstance(v, bool) else None
 
 
+def instrumentation_state(requested_log: str, proc_env_log, provider: str, server_started: bool) -> dict:
+    """계측 활성 상태: 호출 로그 경로 지정이 '실행 중인 서버 프로세스의 환경'에 실제 적용됐는지(읽어 온 값과 대조)와 기록 방식.
+    proc_env_log 는 psutil 로 서버 프로세스에서 읽은 CONT_PHYS3D_LLM_LOG. 읽지 못하면(None) 통과가 아니라 unconfirmed."""
+    base = {"log_path_requested": requested_log, "log_path_in_server_env": proc_env_log, "log_mode": "append_jsonl(서버가 모델 호출마다 JSON 한 줄을 덧붙임; 파일은 첫 호출 때 생김)",
+            "provider_attached": bool(provider), "provider": provider or None}
+    if not server_started:
+        return {**base, "status": UNCONFIRMED, "reason": "서버를 띄우지 못해 계측 적용 여부를 확인하지 못함"}
+    if not proc_env_log:
+        return {**base, "status": UNCONFIRMED, "reason": "서버 프로세스의 환경에서 CONT_PHYS3D_LLM_LOG를 읽지 못함"}
+    if norm(str(proc_env_log)) != norm(requested_log):
+        return {**base, "status": FAIL, "reason": "서버 환경의 로그 경로가 지정한 경로와 다름"}
+    note = "" if provider else " (공급자 미연결: 모델 호출 0은 호출 경로가 없어서일 수 있으므로 호출 0의 증거 가치가 약함)"
+    return {**base, "status": PASS, "reason": "서버 프로세스 환경의 로그 경로가 지정한 경로와 같음" + note}
+
+
 def judge_compute_runs(before, after) -> dict:
     """화면 점검 전후 compute_runs 0→0. 값이 없거나 정수가 아니면 unconfirmed."""
     b, a = _as_count(before), _as_count(after)
@@ -455,6 +470,10 @@ def main(argv: list[str] | None = None) -> int:
         hits = [h for p in R["process_proof"]["procs"] for h in p.get("forbidden_hits", [])]
         check("no_original_path_reference", not hits and all(p.get("cwd_under_code_dst") for p in R["process_proof"]["procs"] if p["pid"] == server.pid), hits)
         check("server_data_is_restored_path", all(p.get("data_env_is_data_dst") for p in R["process_proof"]["procs"] if p["pid"] == server.pid))
+        env_seen = next((p.get("CONT_PHYS3D_LLM_LOG") for p in R["process_proof"]["procs"] if p.get("pid") == server.pid), None)
+        instr = instrumentation_state(a.llm_log, env_seen, a.llm, True)
+        R["zero_proof"]["instrumentation"] = instr
+        check("llm_log_instrumentation_active", instr["status"] == PASS, instr, status=instr["status"])
         runs_after = None
         if not a.no_screen:
             from playwright.sync_api import sync_playwright
@@ -516,7 +535,9 @@ def finish(a, rc: int, server=None, so=None, se=None, hl=None, rec=None) -> int:
             pass
     if server is not None or "before" in mc:
         mc["after"] = log_state(a.llm_log)
-        j = judge_llm_calls(mc.get("before") or {"state": "unknown", "reason": "서버 기동 전 상태 없음"}, mc["after"], server is not None)
+        instr = zp.get("instrumentation") or instrumentation_state(getattr(a, "llm_log", ""), None, getattr(a, "llm", ""), server is not None)
+        zp["instrumentation"] = instr
+        j = judge_llm_calls(mc.get("before") or {"state": "unknown", "reason": "서버 기동 전 상태 없음"}, mc["after"], server is not None and instr["status"] != FAIL)
         mc.update(j)
         check("model_calls_zero", j["status"] == PASS, j, status=j["status"])
     else:
@@ -525,6 +546,9 @@ def finish(a, rc: int, server=None, so=None, se=None, hl=None, rec=None) -> int:
     cr = zp.get("compute_runs") or judge_compute_runs(None, None)
     zp["compute_runs"] = cr
     check("compute_runs_zero_to_zero", cr["status"] == PASS, cr, status=cr["status"])
+    zp["summary"] = {"evidence_run_id": zp.get("evidence_run_id"), "instrumentation": (zp.get("instrumentation") or {}).get("status", UNCONFIRMED),
+                     "log_path": mc.get("log_path"), "model_calls": mc.get("calls"), "model_calls_status": mc.get("status"),
+                     "compute_runs_before": cr.get("before"), "compute_runs_after": cr.get("after"), "compute_runs_status": cr["status"]}
     if hl is not None and rec is not None:
         R["lock_released"] = bool(hl.release(a.lock, rec["token"]))
         check("lock_released", R["lock_released"] and not os.path.exists(a.lock))

@@ -166,3 +166,46 @@ def test_screen_count_lines(tmp_path):
 def test_docstring_has_usage_with_placeholders():
     d = rec.__doc__
     assert re.search(r"<[^>]+>", d) and "evidence_run_id" in d and "노트북에서만" in d
+
+
+# ---- 계측 활성 상태(호출 로그 경로가 서버 환경에 실제 적용됐는지)
+def test_instrumentation_state(tmp_path):
+    log = str(tmp_path / "llm_calls.jsonl")
+    ok = rec.instrumentation_state(log, log, "provider_x", True)
+    assert ok["status"] == rec.PASS and ok["provider_attached"] is True and ok["log_path_in_server_env"] == log and "append" in ok["log_mode"]
+    assert rec.instrumentation_state(log, None, "provider_x", True)["status"] == rec.UNCONFIRMED          # 서버 환경에서 읽지 못함
+    assert rec.instrumentation_state(log, str(tmp_path / "other.jsonl"), "provider_x", True)["status"] == rec.FAIL
+    assert rec.instrumentation_state(log, log, "provider_x", False)["status"] == rec.UNCONFIRMED          # 서버 미기동
+    noprov = rec.instrumentation_state(log, log, "", True)
+    assert noprov["status"] == rec.PASS and noprov["provider_attached"] is False and "공급자 미연결" in noprov["reason"]
+
+
+def test_finish_writes_instrumentation_and_summary_in_same_file(tmp_path):
+    import json
+    import types
+    out = tmp_path / "out"
+    out.mkdir()
+    log = str(out / "llm_calls.jsonl")
+    rec.R.clear()
+    rec.R.update({"checks": {}, "zero_proof": {"evidence_run_id": "e|x|1", "model_calls": {"log_path": log, "before": rec.log_state(log)},
+                                               "instrumentation": rec.instrumentation_state(log, log, "provider_x", True),
+                                               "compute_runs": rec.judge_compute_runs(0, 0)}})
+
+    class _P:                       # 서버가 떴다고 보는 최소 대역(정상 종료 성공)
+        pid = 1
+        def send_signal(self, *_): pass
+        def wait(self, timeout=None): return 0
+    a = types.SimpleNamespace(llm_log=log, llm="provider_x", out=str(out), port=1, lock="", preserved="", code_dst="")
+    orig = rec.graceful_stop
+    rec.graceful_stop = lambda p, timeout=60.0: {"pid": 1, "stopped": True, "exit_code": 0}
+    try:
+        rc = rec.finish(a, 0, server=_P())
+    finally:
+        rec.graceful_stop = orig
+    d = json.loads((out / "recover_result.json").read_text(encoding="utf-8"))
+    zp = d["zero_proof"]
+    assert zp["instrumentation"]["status"] == rec.PASS
+    assert zp["summary"]["model_calls"] == 0 and zp["summary"]["compute_runs_before"] == 0 and zp["summary"]["compute_runs_after"] == 0
+    assert zp["summary"]["instrumentation"] == rec.PASS and zp["summary"]["log_path"] == log
+    assert "model_calls_zero" in d["checks"]
+    rec.R.clear(); rec.R["checks"] = {}
