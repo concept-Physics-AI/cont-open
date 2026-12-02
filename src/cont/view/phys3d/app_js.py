@@ -175,7 +175,7 @@ function showReady(st,msg){const e=$('ready');setReadyState(st==='ok','ok'===st?
 function fillAxis(){const a=S.kind==='beam'?['길이 방향 (x)','높이 방향 (y)','폭 방향 (z)']:['길이 방향 (x)','두께 방향 (y)','폭 방향 (z)'];$('axis').innerHTML=a.map((t,i)=>'<option value="'+i+'">'+t+'</option>').join('')}
 
 // ---------- 대화·선택·근거 ----------
-const CH={hist:[],msgs:0,pending:null,seq:0,src:{beam:{},heat:{}},holes:[],prev:[],features:[],prevF:[],log:[],sid:null,rev:null,stale:false,fem:{saved:null,pending:null,results:[]},femCls:[],femCard:{},femHide:{},cmp:false,rseq:0,gver:null};
+const CH={hist:[],msgs:0,pending:null,seq:0,src:{beam:{},heat:{}},holes:[],prev:[],features:[],prevF:[],log:[],sid:null,rev:null,stale:false,fem:{saved:null,pending:null,results:[]},femCls:[],femCard:{},femHide:{},cmp:false,rseq:0,gver:null,link:null};
 S.cadMesh=null;
 const SUGG={beam:['양 끝을 받치고 가운데에 1000N을 걸어줘','어디가 가장 많이 휘나요?','높이를 늘리면 얼마나 좋아지나요?'],heat:['가장자리를 20도로 유지해줘','왜 가운데가 늦게 식나요?','알루미늄과 비교해줘']};
 function suggFor(){const r=selRef();if(S.kind==='beam'&&S.prev)return['이전과 비교해줘',(r&&r.type==='load'?'이 하중을':'하중을')+' 반으로 줄여줘','하중 변화가 처짐에 미친 영향을 설명해줘'];if(S.kind==='beam'){if(r&&r.type==='load')return['이 하중을 반으로 줄여줘','어디가 가장 많이 휘나요?','내부를 잘라서 보여줘'];if(r&&r.type==='body')return['높이를 늘리면 얼마나 좋아지나요?','어디가 가장 많이 휘나요?','내부를 잘라서 보여줘'];if(r&&r.type==='support')return['가운데에 1000N을 걸어줘','어디가 가장 많이 휘나요?','높이를 늘리면 얼마나 좋아지나요?']}
@@ -279,7 +279,7 @@ function analyticNow(){const d=S.data;if(!d||!d.results)return null;const pm=d.p
  if(S.kind==='beam'&&d.results.deflection)return{kind:'beam',target_id:d.target_id,version:d.version,values:{max_mm:d.results.deflection.max_mm,max_at_x_mm:d.results.deflection.max_at_x_mm},units:{max_mm:'mm',max_at_x_mm:'mm'},method:pm};
  if(S.kind==='heat'&&d.results.temperature)return{kind:'heat',target_id:d.target_id,version:d.version,values:{t_min_C:d.results.temperature.min,t_max_C:d.results.temperature.max},units:{t_min_C:'°C',t_max_C:'°C'},method:pm};return null}
 function anText(a){return Object.keys(a.values||{}).map(k=>k+' = '+fmt(a.values[k],6)+' '+((a.units||{})[k]||'')).join(', ')}
-async function saveNow(){const sid0=CH.sid,gen0=SV.gen,kind0=S.kind,rid=++SV.req;try{saveState('저장 중…','saving');const st={kind:S.kind,params:P,sources:CH.src,holes:CH.holes,features:CH.features,prev_holes:CH.prev,prev_features:CH.prevF,pending:CH.pending,history:CH.hist,messages:CH.log,run_ids:CH.runIds||[],step_refs:CH.steps||[],fem:CH.fem,analytic:S.kind==='heat'?analyticNow():null,
+async function saveNow(){const sid0=CH.sid,gen0=SV.gen,kind0=S.kind,rid=++SV.req;try{saveState('저장 중…','saving');const st={kind:S.kind,params:P,sources:CH.src,holes:CH.holes,features:CH.features,prev_holes:CH.prev,prev_features:CH.prevF,pending:CH.pending,history:CH.hist,messages:CH.log,run_ids:CH.runIds||[],step_refs:CH.steps||[],link:CH.link||undefined,fem:CH.fem,analytic:S.kind==='heat'?analyticNow():null,
  view:{look:Object.assign({},VIEWSET),b_material:S.kind==='heat'?S.B.material:null,tab:S.tab,pdlg:!!PD.open,sel_ref:(S.partRef&&S.partRef[S.sel])||(S.sel>=20&&S.sel<100?'hole.'+(S.sel-20)+'.wall':null),cam:V1&&V1.cam,frame:S.frame,sel_stable:stableSel(),had_prev:!!S.prev,scale:S.kind==='beam'&&S.data?{auto:!!S.auto,value:S.scale,range_max:sharedMax()}:(S.kind==='heat'&&S.data&&S.data.results&&S.data.results.temperature?{range:(()=>{const r=legendRange();return{lo:r.lo,hi:r.hi}})(),policy:S.dataB&&S.tab==='compare'?'A·B 공통':'전체 시간 범위 고정'}:null)},result_refs:Object.assign({},S.resultRefs||{},refsNow())};
  const r=await fetch(apiUrl('/api/session'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:CH.sid,base_revision:CH.rev,state:st})});const j=await r.json().catch(()=>({}));
  if(gen0!==SV.gen){if(r.ok&&sid0)SV.other[sid0]=j.revision;return}if(rid<SV.done)return;if(r.status===409){await onConflict(j);return}
@@ -305,7 +305,7 @@ function camValid(c){return !!c&&['az','el','dist','fov'].every(k=>Number.isFini
 async function rsOwn(R){   // ① 요청·세션 소유권: 응답이 아직 이 복원의 것일 때만 화면 상태(세션 ID·개정·대화·FEM 목록)를 가져온다
  const r=await fetch(apiUrl('/api/session?id='+encodeURIComponent(R.id)));const j=await r.json();if(!r.ok)throw new Error(j.error);if(!rsLive(R))return false;
  const st=j.state;R.st=st;R.rc=st.restore_check||{};
- CH.sid=R.id;CH.rev=j.revision||0;CH.gver=j.geom_version||null;CH.stale=false;SV.dirty=false;CH.log=[];$('msgs').innerHTML='';for(const m of st.messages||[])addMsg(m.cls,m.text,m.small,false);
+ CH.sid=R.id;CH.rev=j.revision||0;CH.gver=j.geom_version||null;CH.link=st.link||null;CH.stale=false;SV.dirty=false;CH.log=[];$('msgs').innerHTML='';for(const m of st.messages||[])addMsg(m.cls,m.text,m.small,false);
  CH.steps=(st.step_refs||[]).map(x=>({artifact_id:x.artifact_id,sha256:x.sha256||null}));CH.runIds=(st.runs||[]).map(x=>x.run_id).filter(Boolean);CH.fem=st.fem||{saved:null,pending:null,results:[]};CH.femCls=R.rc.fem||[];CH.femCard={};CH.femHide={};for(const c of CH.femCls)if(c.card)CH.femCard[c.run_id]=c.card;paintFem();
  return true}
 function rsResult(R){   // ② 저장 결과 조회·검증 결과 반영(입력값·결과 참조·실행 표식). 계산 없음

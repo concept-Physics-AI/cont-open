@@ -88,6 +88,7 @@ def save(state: dict[str, Any], sid: str | None = None, base_revision: int | Non
             raise SessionConflict(cur, base_revision)
         stored = _stored_refs(p) if cur is not None else {}
         run_info.merge_for_save(state, _stored_runs(p) if cur is not None else None)       # 실행정보: 화면이 보낸 run_ids를 서버 레코드로 채운다(이미 저장된 레코드는 불변)
+        _apply_link(state, _stored_link(p) if cur is not None else None)     # 연결 참조(선택): 형식만 검사해 ID·개정·해시를 그대로 담는다. 없으면 기존 저장본의 것을 보존, 어느 쪽에도 없으면 키를 만들지 않는다
         _validate_steps(state, p if cur is not None else None)       # STEP 산출물 참조(ID·해시)를 보관소와 대조해 서버 값으로 다시 쓴다
         refs = _validate_refs(state, stored)               # 산출물 검증 → (같은 잠금 안에서) revision 검사 뒤 참조 갱신
         if refs:
@@ -305,6 +306,95 @@ def _stored_refs(p: Path) -> dict[str, Any]:
         return {}
 
 
+# ---------------------------------------------------------------- 연결 참조 state.link(선택 필드)
+# 프로젝트·Studio 결과·world·선택·형상 참조를 ID·개정·해시로만 담는다(값 복사 없음). 세션 스키마 문자열·세션 ID·결과 ID·형상 버전의 계산에는 들어가지 않는다.
+# 읽기(load·read_state)는 link를 해석하지도 쓰지도 않는다. 사용자가 수정·저장해 새 revision을 만들 때만 기록된다.
+LINK_V = 1
+_LINK_KEYS = ("v", "project_id", "studio_result", "world", "geom_at_open", "selection", "target")
+_RE_PROJECT = re.compile(r"^prj-\d{3,}$")
+_RE_RESULT = re.compile(r"^(str|scn|img)-\d{3,}-[0-9a-f]{12}$")
+_RE_SHA64 = re.compile(r"^[0-9a-f]{64}$")
+_RE_SHA12 = re.compile(r"^[0-9a-f]{12}$")
+_RE_WORLD_ID = re.compile(r"^[a-z][a-z0-9_]*(\.[a-z0-9_]+)*$")           # cont.world.spec.ID_RE와 같은 형식
+_RE_REGION = re.compile(r"^[A-Za-z0-9._-]{1,80}$")
+
+
+def _only(d: Any, keys: tuple[str, ...], what: str, required: tuple[str, ...] = ()) -> dict[str, Any]:
+    if not isinstance(d, dict):
+        raise SessionError(f"link.{what}은 객체여야 합니다")
+    extra = sorted(set(d) - set(keys))
+    if extra:
+        raise SessionError(f"link.{what}에 알 수 없는 키가 있습니다: {', '.join(map(str, extra))}")
+    missing = [k for k in required if k not in d]
+    if missing:
+        raise SessionError(f"link.{what}에 필요한 키가 없습니다: {', '.join(missing)}")
+    return d
+
+
+def _fmt(v: Any, rx: re.Pattern[str], what: str) -> str:
+    if not isinstance(v, str) or not rx.match(v):
+        raise SessionError(f"link.{what} 형식이 올바르지 않습니다")
+    return v
+
+
+def validate_link(link: Any) -> dict[str, Any]:
+    """link를 형식만 검사해 정규화한 사본을 돌려준다(Studio·CAD를 읽거나 계산하지 않는다). 위반하면 SessionError."""
+    d = _only(link, _LINK_KEYS, "", ("v",))
+    if d["v"] != LINK_V or isinstance(d["v"], bool):
+        raise SessionError("link.v는 1이어야 합니다")
+    out: dict[str, Any] = {"v": LINK_V}
+    if d.get("project_id") is not None:
+        out["project_id"] = _fmt(d["project_id"], _RE_PROJECT, "project_id")
+    if d.get("studio_result") is not None:
+        r = _only(d["studio_result"], ("id", "version", "sha256"), "studio_result", ("id", "version", "sha256"))
+        if isinstance(r["version"], bool) or not isinstance(r["version"], int) or r["version"] < 1:
+            raise SessionError("link.studio_result.version은 1 이상의 정수여야 합니다")
+        out["studio_result"] = {"id": _fmt(r["id"], _RE_RESULT, "studio_result.id"), "version": r["version"], "sha256": _fmt(r["sha256"], _RE_SHA64, "studio_result.sha256")}
+    if d.get("world") is not None:
+        w = _only(d["world"], ("id", "version", "target_id"), "world", ("id", "version"))
+        o = {"id": _fmt(w["id"], _RE_WORLD_ID, "world.id"), "version": _fmt(w["version"], _RE_SHA64, "world.version")}
+        if w.get("target_id") is not None:
+            o["target_id"] = _fmt(w["target_id"], _RE_WORLD_ID, "world.target_id")
+        out["world"] = o
+    if d.get("geom_at_open") is not None:
+        out["geom_at_open"] = _fmt(d["geom_at_open"], _RE_SHA12, "geom_at_open")
+    if d.get("selection") is not None:
+        sel = _only(d["selection"], ("region", "geo"), "selection", ("region",))
+        o = {"region": _fmt(sel["region"], _RE_REGION, "selection.region")}
+        if sel.get("geo") is not None:
+            g = _only(sel["geo"], ("d", "x", "y"), "selection.geo")
+            if not all(isinstance(v, (int, float)) and not isinstance(v, bool) and v == v and abs(v) < 1e9 for v in g.values()):
+                raise SessionError("link.selection.geo는 유한한 숫자여야 합니다")
+            o["geo"] = {k: g[k] for k in ("d", "x", "y") if k in g}
+        out["selection"] = o
+    if d.get("target") is not None:
+        t = _only(d["target"], ("kind", "cad_version", "geom_hash"), "target", ("kind", "cad_version", "geom_hash"))
+        if t["kind"] != "cadmodel":
+            raise SessionError("link.target.kind는 cadmodel만 읽기 참조로 담을 수 있습니다")
+        out["target"] = {"kind": "cadmodel", "cad_version": _fmt(t["cad_version"], _RE_SHA12, "target.cad_version"), "geom_hash": _fmt(t["geom_hash"], _RE_SHA12, "target.geom_hash")}
+    return out
+
+
+def _stored_link(p: Path) -> dict[str, Any] | None:
+    """이미 저장된 세션의 link(읽기만). 없거나 읽을 수 없으면 None."""
+    try:
+        lk = (json.loads(p.read_text(encoding="utf-8")).get("state") or {}).get("link")
+    except (ValueError, OSError, AttributeError):
+        return None
+    return lk if isinstance(lk, dict) else None
+
+
+def _apply_link(state: dict[str, Any], stored: dict[str, Any] | None) -> None:
+    """저장 요청의 link를 검사해 정규화한다. 키가 없으면(옛 화면 등) 저장본의 link를 보존하고, 둘 다 없으면 키를 만들지 않는다. 명시적 null은 연결 해제."""
+    if "link" in state:
+        if state["link"] is None:
+            del state["link"]
+        else:
+            state["link"] = validate_link(state["link"])
+    elif stored is not None:
+        state["link"] = stored
+
+
 def _stored_runs(p: Path) -> list[dict[str, Any]]:
     """이미 저장된 세션의 실행 레코드(읽기만)."""
     try:
@@ -513,8 +603,28 @@ def load(sid: str) -> dict[str, Any]:
     st["restore_check"]["run_info"] = run_info.restore_view(st)       # 저장된 실행정보만 읽는다(없으면 기록 없음 · 소급해 채우지 않음)
     st["restore_check"]["validity"] = result_validity(st, st["restore_check"]["results"], st["restore_check"]["fem"], st["restore_check"].get("shape"))      # 서버 판정(저장값만 읽는다: 계산·모델 호출 없음)
     st["restore_check"]["notice"] = st["restore_check"]["results"].get("notice", "")      # 화면의 복원 안내가 한 곳에서 읽는 요약(없으면 빈 문자열)
+    if "link" in st:
+        st["restore_check"]["link"] = _link_check(st)                 # link가 있는 세션에만 추가한다(없는 세션의 응답은 그대로). 해석·계산 없이 형식·형상 토큰 대조만
     st["restore_check"]["session_sha256"] = hashlib.sha256(p.read_bytes()).hexdigest()
     return body
+
+
+def _link_check(st: dict[str, Any]) -> dict[str, Any]:
+    """저장된 link의 형식과, 열 때의 형상 토큰이 지금 저장된 입력의 토큰과 같은지(순수 해시 대조, CAD 재생성·계산 없음)."""
+    try:
+        lk = validate_link(st.get("link"))
+    except SessionError as e:
+        return {"present": True, "valid": False, "reason": str(e)}
+    out: dict[str, Any] = {"present": True, "valid": True, "project_id": lk.get("project_id")}
+    if lk.get("geom_at_open") or lk.get("target"):
+        from cont.view.phys3d import chat
+        now = chat.saved_version(st)
+        out["geom_now"] = now
+        if lk.get("geom_at_open"):
+            out.update({"geom_at_open": lk["geom_at_open"], "geom_changed": lk["geom_at_open"] != now})
+        if lk.get("target"):
+            out["target_geom_changed"] = lk["target"]["geom_hash"] != now           # 참조한 CadModel 형상과 지금 저장된 형상이 같은가(다르면 자동으로 이어 붙이지 않고 표시만)
+    return out
 
 
 def _fem_check(st: dict[str, Any]) -> list[dict[str, Any]]:
