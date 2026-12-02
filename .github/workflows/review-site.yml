@@ -1,0 +1,107 @@
+# 검토 화면(정적 UI) 빌드: 대표가 열어 볼 '공개 검토 주소'용. 계산 서버는 없다(연결 필요 상태로 표시).
+#   기준 화면 보존: 사이트 루트에는 baseline_ref(기본 b30c92c = 현재 공개본 배포 SHA)의 demo.yml 빌드를 그대로 재생성하고,
+#   검토 빌드는 같은 사이트의 하위 경로 review/<짧은SHA>/ 에만 둔다.
+#   안전장치: deploy 입력의 기본값은 false. false이면 빌드와 아티팩트(내려받기)까지만 하고 Pages 배포는 하지 않는다.
+#   deploy=true는 사이트 전체를 교체한다. 저장소 설정의 github-pages 환경 가지 규칙이 main만 허용하면 이 가지 실행의 배포는 거부된다.
+#   한계: main이 바뀌어 demo.yml이 돌면 사이트가 다시 교체되어 review/ 경로가 사라진다(검토본은 이 워크플로를 다시 실행해 복원).
+name: review-site
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "검토할 가지·태그·SHA (비우면 실행한 ref)"
+        required: false
+        default: ""
+      baseline_ref:
+        description: "루트에 재생성할 기준 화면 SHA (현재 공개본 = main b30c92c)"
+        required: false
+        default: "b30c92cf7db27dd47c6ad6764a2783ae9bf9edf7"
+      deploy:
+        description: "true이면 Pages에 배포(사이트 전체 교체). 기본 false = 빌드·아티팩트만"
+        type: boolean
+        required: false
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: review-site-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      short_sha: ${{ steps.meta.outputs.short_sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+          path: review
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.baseline_ref }}
+          path: baseline
+      - id: meta
+        working-directory: review
+        run: |
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "short_sha=$(git rev-parse --short=7 HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: echo "CONT_STUDIO_URL=index.html" >> "$GITHUB_ENV" && echo "CONT_PHYSICS_URL=physics.html" >> "$GITHUB_ENV" && echo "CONT_FAB_URL=fab.html" >> "$GITHUB_ENV"
+      # 1) 기준 화면: demo.yml(기준 SHA 시점)과 같은 빌드 단계
+      - name: 기준 화면 빌드 (루트)
+        working-directory: baseline
+        run: |
+          pip install -e .
+          mkdir -p "$GITHUB_WORKSPACE/site"
+          python -m cont.dialogue.serve_fastening --out "$GITHUB_WORKSPACE/site/index.html"
+          python -m cont.view.physics_page --out "$GITHUB_WORKSPACE/site/physics.html"
+          grep -q "PINN" "$GITHUB_WORKSPACE/site/physics.html" && grep -q "지문" "$GITHUB_WORKSPACE/site/physics.html"
+          python -m cont.fab.store --out "$GITHUB_WORKSPACE/site/fab.html"
+          python -m cont.dialogue.serve_diagnosis --out "$GITHUB_WORKSPACE/site/diagnosis.html"
+      # 2) 검토 화면: tools/build_review_site.py가 있으면 우선 사용, 없으면 demo.yml 빌드 단계를 그대로 쓰는 임시 호출
+      - name: 검토 화면 빌드 (review/<짧은SHA>/)
+        working-directory: review
+        env:
+          REVIEW_SHA: ${{ steps.meta.outputs.sha }}
+          SHORT: ${{ steps.meta.outputs.short_sha }}
+        run: |
+          pip install -e .
+          mkdir -p "$GITHUB_WORKSPACE/rv"
+          if [ -f tools/build_review_site.py ]; then
+            echo "tools/build_review_site.py 사용"
+            python tools/build_review_site.py --sha "$REVIEW_SHA" --out "$GITHUB_WORKSPACE/rv/site"
+          else
+            echo "tools/build_review_site.py 없음: demo.yml 빌드 단계 임시 호출"
+            O="$GITHUB_WORKSPACE/rv/site"; mkdir -p "$O"
+            python -m cont.dialogue.serve_fastening --out "$O/index.html"
+            python -m cont.view.physics_page --out "$O/physics.html"
+            python -m cont.fab.store --out "$O/fab.html"
+            python -m cont.dialogue.serve_diagnosis --out "$O/diagnosis.html"
+          fi
+          test -f "$GITHUB_WORKSPACE/rv/site/index.html"
+          mkdir -p "$GITHUB_WORKSPACE/site/review/$SHORT"
+          cp -r "$GITHUB_WORKSPACE/rv/site/." "$GITHUB_WORKSPACE/site/review/$SHORT/"
+          printf '%s\n' "$REVIEW_SHA" > "$GITHUB_WORKSPACE/site/review/$SHORT/SHA.txt"
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - uses: actions/upload-artifact@v4
+        with:
+          name: review-site-${{ steps.meta.outputs.short_sha }}
+          path: site/review
+  deploy:
+    needs: build
+    if: ${{ inputs.deploy }}
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}review/${{ needs.build.outputs.short_sha }}/
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
