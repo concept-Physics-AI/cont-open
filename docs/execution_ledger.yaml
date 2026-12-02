@@ -3563,3 +3563,14 @@ public_ui_connection:   # 담당 W1(공개 UI 기준 화면·API 기준 주소).
     live_connection: false  # 실제 실행 서버 연결 없음
     deploy: false
   not_built: [공개 배포, CORS, 인증(초대 이메일 최초 인증+유효기간 유지), 사용자별 접근·계산 요청 제한, Studio·FAB 정적 화면의 기준 주소 연결, 공통 상태 공유 대조표]
+static_to_server_handoff:   # 담당 T2(정적 화면→실제 서버 상태 전환, 대표 지시 2026-12-02 5항). 병합·노트북 실행·사용자 화면 승인은 하지 않았다
+  branch: feat/static-to-server-state
+  spec: ARCHITECTURE.md '공개 UI 기준 화면과 실행 서버 연결'(연결 상태기계)
+  stages:
+    document: true
+    code: true             # 커밋 A: static_export.py 상태기계, session.list_sessions, GET /api/sessions
+    automated_tests: true  # tests/test_static_to_server_state.py, tests/test_review_site.py (시험한 SHA에만 연결)
+    screen: false          # 대표 화면 승인 없음
+    real_model: false      # 실제 AI 모델 미호출(테스트 모드 서버)
+    deploy: false
+  not_verified: [실제 공개 주소에서의 동작, 실제 GPU, CORS·인증 포함 환경, 프로젝트 단위 선택(서버에 프로젝트 개념 없음)]

@@ -145,6 +145,9 @@ def make_server(port: int = 8801, build: str = "", provider=None) -> ThreadingHT
                         return self._json(200, out)
                 except (data.ViewerDataError, ValueError) as e:
                     return self._json(400, {"error": str(e)})
+            if u.path == "/api/sessions":                      # 화면이 '어느 세션을 열지' 고르는 최소 목록(읽기 전용, 기존 응답 계약은 바꾸지 않는다)
+                from cont.view.phys3d import session
+                return self._json(200, {"schema": "cont.phys3d.sessions/0.1", "sessions": session.list_sessions()})
             if u.path == "/api/session":
                 try:
                     from cont.view.phys3d import session

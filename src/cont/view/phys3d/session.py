@@ -495,6 +495,33 @@ def read_state(sid: str) -> dict[str, Any] | None:
     return st if isinstance(st, dict) else None
 
 
+def list_sessions(limit: int = 30) -> list[dict[str, Any]]:
+    """저장된 세션의 최소 목록(최근 저장 순). 화면이 '어느 세션을 열지' 고를 때만 쓴다.
+
+    각 항목은 ID·종류·개정·저장 시각·대화 줄 수만 담는다(대화 내용·결과·형상 이력은 싣지 않는다). 손상된 파일은 건너뛴다.
+    세션을 열거나 바꾸지 않고 파일도 만들지 않는다(읽기 전용).
+    """
+    items: list[tuple[float, dict[str, Any]]] = []
+    try:
+        files = list(data_dir().glob("*.json"))
+    except OSError:
+        return []
+    for p in files:
+        if not _ID.match(p.stem):
+            continue
+        try:
+            body = json.loads(p.read_text(encoding="utf-8"))
+            st = body.get("state") if body.get("schema") == SCHEMA else None
+            if not isinstance(st, dict):
+                continue
+            items.append((p.stat().st_mtime, {"id": p.stem, "kind": st.get("kind"), "revision": int(body.get("revision") or 0),
+                                              "saved_at": body.get("saved_at"), "messages": len(st.get("messages") or [])}))
+        except (OSError, ValueError):
+            continue
+    items.sort(key=lambda x: x[0], reverse=True)
+    return [i for _, i in items[: max(1, min(int(limit), 100))]]
+
+
 def load(sid: str) -> dict[str, Any]:
     p = _path(sid)
     if not p.exists():

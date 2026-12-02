@@ -323,6 +323,9 @@ def test_recheck_succeeds_when_server_appears(browser, static_server, site_with_
         state["up"] = True
         pg.click("#recheck")
         pg.wait_for_selector("#connreq", state="hidden", timeout=15000)
+        assert pg.evaluate("window.__static.state") == "server_reachable" and pg.is_disabled("#chatsend")   # 서버가 보여도 세션을 고르기 전에는 잠겨 있다(tests/test_static_to_server_state.py가 자세히 본다)
+        pg.click("#sessnew")                                                                                 # 새 세션으로 시작하면 session_bound
+        pg.wait_for_function("window.__static.state==='session_bound'", timeout=10000)
         assert pg.input_value("#chatin") == "서버가 켜지면 보낼 문장" and pg.evaluate("window.__phys.S.tab") == "section"
         assert pg.is_enabled("#chatsend") and pg.evaluate("[...document.querySelectorAll('#condBox input')].every(e=>!e.disabled)")
         assert pg.evaluate("window.__static.online") is True and pg.evaluate("window.__conn") == "ok"
