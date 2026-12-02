@@ -1,0 +1,38 @@
+{
+  "schema": "cont.review.bundle/0.1",
+  "source_kind": "github_artifact",
+  "source_sha": "a93e60a77c8b9d81065264ed21dcbc46b4aae316",
+  "run_id": "46791534500",
+  "artifact_name": "review-site-a93e60a",
+  "note": "실제 GitHub 아티팩트(upload-artifact, 경로 site/review)를 노트북에서 gh run download로 받아 해시를 낸 것. 기준 루트(index/physics/fab/diagnosis)는 이 묶음에 없음. 아티팩트 zip 1306314바이트.",
+  "file_count": 5,
+  "total_bytes": 5469284,
+  "bundle_sha256": "8f2fb0c359ed9514ed16c12009d8345a6a9f34be1a0734e3828f4bccabe7122c",
+  "files": [
+    {
+      "path": "a93e60a/SHA.txt",
+      "bytes": 41,
+      "sha256": "2fd0c682ecac17587cfb047316fe5bbf436b83224efe314f1537f40939f90b65"
+    },
+    {
+      "path": "a93e60a/fab.html",
+      "bytes": 3438405,
+      "sha256": "9d82f073484b3fe0f1fa4e923422b9fbc86e312290da846bf96fca9eb4ccf9d8"
+    },
+    {
+      "path": "a93e60a/index.html",
+      "bytes": 1311802,
+      "sha256": "e7fe8190743574ba3080b80893522b760d53ca902346b03fa613dc2ddb1847aa"
+    },
+    {
+      "path": "a93e60a/physics-work.html",
+      "bytes": 679444,
+      "sha256": "bb3b76cd5de925fcda207f9de878c8a8d1555cb88d92da5c3e5b502c257d0fc6"
+    },
+    {
+      "path": "a93e60a/physics.html",
+      "bytes": 39592,
+      "sha256": "0c6f1d9d8980397b7c350a58b94bc5957eb13b03272808d3e3cd7df412475054"
+    }
+  ]
+}

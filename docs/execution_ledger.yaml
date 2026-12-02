@@ -3583,3 +3583,15 @@ deploy_plan_handoff:   # 담당 P3(읽기·설계). 대표 지시 2026-12-02 12:
   rejected_by_session_checker: [workflow_dispatch 호출]   # 우회하지 않음
   lookup_failed_proxy: [environments, deployment-branch-policies, pages, actions/permissions, github.io, 아티팩트 blob 호스트]
   decisions_needed_from_owner: [방식 A/B/B', 조직 저장소 생성 가능 여부, 환경 규칙 현재값 확인(웹), 공개본 사본·해시 확보]
+review_artifact_record_handoff:   # 담당 배포 포크. 대표 지시 2026-12-02 13:05 6항 준비. 코드는 읽기 전용 도구 1개, 배포·저장소 생성·푸시(배포용)·workflow_dispatch 없음
+  doc: docs/review_artifact_record.md
+  tool: tools/bundle_manifest.py
+  records: [docs/review_artifact_records/a93e60a.manifest.json, docs/review_artifact_records/a93e60a.record.yaml]
+  base: docs/review-deploy-plan a017194
+  stages: {document: true, code: true, automated_tests: true, screen: false, review_deploy: false, live_connection: false, deploy: false}
+  facts:
+    - 실제 review-site 아티팩트(run 46791534500)에는 기준 루트가 없다. github-pages 아티팩트(사이트 전체)와 구성이 다르다
+    - 같은 소스 SHA의 재빌드는 실제 아티팩트와 크기가 달라(원인 미확인) 화면 파일의 증거로 쓰지 않는다. 확인 기록은 묶음 해시에 건다
+  not_verified: [github-pages 환경 규칙, 조직 저장소 생성 권한, Pages 배포 주소, 실제 묶음의 7개 화면 전체 캡처]
+  decision_needed_from_owner: 새 검토 저장소 생성 권한과 저장소 이름 한 가지
+  followup_candidate: 재현 가능한 빌드(무작위 run- 번호·프로세스 번호 제거, 의존성 고정). 별도 작업

@@ -1,0 +1,17 @@
+# 배포 후보 묶음 해시 ↔ 화면 확인 기록 (서식은 docs/review_artifact_record.md 3절)
+schema: cont.review.record/0.1
+bundle_sha256: 8f2fb0c359ed9514ed16c12009d8345a6a9f34be1a0734e3828f4bccabe7122c   # a93e60a.manifest.json
+manifest: docs/review_artifact_records/a93e60a.manifest.json
+bundle_source: {kind: github_artifact, run_id: '46791534500', artifact_name: review-site-a93e60a, source_sha: a93e60a77c8b9d81065264ed21dcbc46b4aae316}
+deploy_state: {deployed: false, review_url_opened: false}     # 배포 미시도. 공개 주소 없음
+user_approval: none                                            # 대표 화면 승인 응답 없음
+checks:
+  # 증거가 이 묶음(실제 아티팩트)인 항목. 노트북 Chrome, 경량 정적 서버(서버 계산 없음). 화면 캡처 파일은 노트북에만 있음
+  - {id: menu_nav_subpath, what: "4개 화면 × 상단 메뉴 3회, 하위 경로에서 루트로 새지 않음", env: notebook_chrome, result: pass, evidence_bundle_sha256: 8f2fb0c359ed9514ed16c12009d8345a6a9f34be1a0734e3828f4bccabe7122c}
+  - {id: work_connection_needed, what: "작업 화면에 연결 필요 안내", env: notebook_chrome, result: pass, evidence_bundle_sha256: 8f2fb0c359ed9514ed16c12009d8345a6a9f34be1a0734e3828f4bccabe7122c}
+  - {id: recheck_preserves_state, what: "다시 확인 전후 문장·재생 위치(seek 30)·시점(side) 보존", env: notebook_chrome, result: pass, evidence_bundle_sha256: 8f2fb0c359ed9514ed16c12009d8345a6a9f34be1a0734e3828f4bccabe7122c}
+  - {id: dev_info_sha, what: "화면 SHA 표시, 서버 SHA 연결 안 됨", env: notebook_chrome, result: pass, evidence_bundle_sha256: 8f2fb0c359ed9514ed16c12009d8345a6a9f34be1a0734e3828f4bccabe7122c}
+  # 증거가 같은 소스 SHA의 재빌드인 항목: 이 묶음의 통과로 세지 않는다(result는 observed_on_rebuild)
+  - {id: full_7_screens_21_nav, what: "7개 화면 × 3회 이동, 전체 캡처", env: sandbox_rebuild, result: observed_on_rebuild, evidence_bundle_sha256: null, note: "재빌드와 실제 묶음은 index·fab·physics-work 크기가 다름(원인 미확인)"}
+  - {id: root_baseline_screens, what: "루트 기준 화면", env: sandbox_rebuild_of_b30c92c, result: observed_on_rebuild, evidence_bundle_sha256: null, note: "실제 review-site 아티팩트에는 루트가 없음"}
+not_checked: [Pages 배포 URL, 서버 연결, 실제 모델, 7개 화면 전체의 실제 묶음 캡처, 콘솔 상세(실제 묶음)]
