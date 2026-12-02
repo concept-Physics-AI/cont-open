@@ -42,6 +42,8 @@ class StudioApp:
         self.build = build or os.environ.get("CONT_BUILD_ID", "") or "개발 검토본(배포 이름 미지정)"
         self.jobs = jobs or StudioJobs(self.ws.root, self._execute)
         self.identity: dict[str, Any] = {}                 # make_server가 시작할 때 한 번 채운다
+        from cont.dialogue import studio_link
+        self.physics_base = studio_link.clean_base(os.environ.get("CONT_PHYS3D_URL"))    # Physics 작업 화면 서버 주소(없으면 열기 링크를 만들지 않는다)
 
     def _execute(self, job: dict[str, Any], ctx: Any) -> tuple[dict[str, Any], dict[str, Any]]:
         t = self.ws.get(job.get("project")).run_turn(job["text"], ctx)
@@ -60,7 +62,7 @@ class StudioApp:
 
     def snapshot(self, session: StudioSession | None = None) -> dict[str, Any]:
         return {**(session or self.session).state_json(), "jobs": self.jobs.snapshot(), "build": self.build,
-                "projects": [{"id": p["id"], "name": p["name"]} for p in self.ws.projects]}
+                "projects": [{"id": p["id"], "name": p["name"]} for p in self.ws.projects], "physics_url": self.physics_base}
 
 
 CONNECTED_TOOLS = frozenset({"structure.pipe", "structure.cup", "structure.beam", "calc.beam_deflection"})      # 이 서버에서 실제로 연결된 도구(Studio 구조 단면·보 처짐 계산)
@@ -183,6 +185,10 @@ def make_handler(app: StudioApp, port: int):
                 except ValueError:
                     return self._json(400, {"error": "before·offset·limit은 정수여야 합니다"})
                 return self._json(200, sess.turns_page(a, b) if path == "/api/turns" else sess.flux.page(a, b))
+            m = re.fullmatch(r"/api/result/((?:img|scn|str)-\d{3,}-[0-9a-f]{12})/physics_seed", path)
+            if m:                                           # Physics 작업 화면에 넘길 참조(읽기 전용). 다른 프로젝트의 결과나 없는 ID는 404
+                seed = sess.physics_seed(m.group(1), app.physics_base)
+                return self._json(200, seed) if seed else self._json(404, {"error": "그 결과가 없습니다"})
             m = re.fullmatch(r"/api/result/((?:img|scn|str)-\d{3,}-[0-9a-f]{12})(/versions)?", path)
             if m:
                 got = sess.versions(m.group(1)) if m.group(2) else sess.result(m.group(1))
@@ -465,6 +471,8 @@ main{display:flex;flex-direction:column;flex:1;min-width:0;height:100%;max-width
 .bar{display:flex;align-items:center;gap:8px;padding:12px 0 8px}.bar h1{font-size:18px;margin:0;flex:1}
 #log{flex:1;overflow:auto;padding:8px 2px 16px;display:flex;flex-direction:column;gap:12px;min-height:200px}
 .empty{margin:auto;text-align:center;color:var(--sub);max-width:46ch}.empty b{display:block;font-size:22px;color:var(--ink);margin-bottom:6px}.empty p{margin:0 0 12px}.empty small{display:block;margin-top:12px;font-size:13px}
+.phl{font-size:13px;color:var(--sub)}.phl a,.phl span.t{display:block;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:#fff;margin-top:6px;overflow-wrap:anywhere}.phl a{color:var(--sig);text-decoration:none}.phl p{margin:6px 0 0}
+.start{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin:14px 0;text-align:left}.start button{font:inherit;display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:#fff;color:var(--ink);cursor:pointer;height:auto;text-align:left}.start button:hover:not(:disabled){border-color:var(--sig)}.start button:disabled{color:var(--sub);cursor:default;background:var(--panel)}.start b{font-size:15px}.start span{font-size:13px;color:var(--sub)}
 .vs{font-size:12.5px;color:var(--sig)}.vs.old{color:var(--hyp,#A96F4F)}
 .ex{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}.ex button{font:inherit;padding:6px 14px;border:1px solid var(--sig);border-radius:999px;background:#fff;color:var(--sig);cursor:pointer;min-height:40px}.ex button:hover{background:var(--me)}
 #pj{font:inherit;font-size:14px;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:0 10px;height:40px;max-width:210px;min-width:0}
@@ -486,10 +494,11 @@ form button{min-width:84px}
 PAGE = """<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ConT Studio</title><style>""" + VIEWER_CSS + PAGE_CSS + """</style></head><body>
 <div class="shell"><aside id="side" aria-label="목록"><h2>프로젝트</h2><select id="pj" aria-label="프로젝트"></select><button type="button" id="np">새 프로젝트</button>
+<h2>Physics</h2><button type="button" id="phb" aria-expanded="false" aria-controls="phl">보 대상을 Physics에서 열기</button><div id="phl" class="phl" hidden></div>
 <h2>검토 지점</h2><button type="button" id="pb">FLUX 검토 지점 <span id="pn"></span></button>
 <h2>결과</h2><button type="button" id="gb">결과 모음 <span id="gn"></span></button><button type="button" id="ib">실행 정보</button></aside>
 <main>
-<div class="bar"><button type="button" id="sb" aria-controls="side" aria-expanded="true" aria-label="왼쪽 목록 접기·펼치기">☰</button><h1>대화</h1></div>
+<div class="bar"><button type="button" id="sb" aria-controls="side" aria-expanded="true" aria-label="왼쪽 목록 접기·펼치기">☰</button><h1 id="h1">대화</h1></div>
 <div id="brn" class="m a st" hidden></div>
 <div id="log" role="log" aria-live="polite"></div>
 <form id="f"><textarea id="t" rows="1" maxlength="600" placeholder="무엇이든 말씀해 보세요" aria-label="말 입력"></textarea><button id="b" class="pri" type="submit">보내기</button></form>
@@ -507,12 +516,23 @@ const $=id=>document.getElementById(id),log=$("log"),esc=ConT.esc;let busy=false
 try{PJ=new URLSearchParams(location.search).get("project")||sessionStorage.getItem("cont.project")}catch(e){PJ=new URLSearchParams(location.search).get("project")}
 const U=u=>PJ?u+(u.includes("?")?"&":"?")+"project="+encodeURIComponent(PJ):u;
 const R=ConT.result,num=R.num,badge=R.badge,sbadge=R.sbadge;
-const item=r=>Object.assign(R.item(r),{open:r.kind==="scene"||r.kind==="structure"?"/physics?result="+encodeURIComponent(r.id)+(r.project?"&project="+encodeURIComponent(r.project):""):null});     // 같은 결과 ID를 Physics에서 연다
+let PHYS="";
+const physUrl=r=>PHYS&&r.project?PHYS+"/?project="+encodeURIComponent(r.project)+"&result="+encodeURIComponent(r.id):null;     // 보 결과만, 프로젝트·결과 ID만 담아 Physics 작업 화면을 연다
+const item=r=>Object.assign(R.item(r),{open:r.kind==="structure"&&r.structure_kind==="beam"&&physUrl(r)?physUrl(r):r.kind==="scene"||r.kind==="structure"?"/physics?result="+encodeURIComponent(r.id)+(r.project?"&project="+encodeURIComponent(r.project):""):null});     // 같은 결과 ID를 Physics에서 연다     // 같은 결과 ID를 Physics에서 연다
 function near(){return log.scrollHeight-log.scrollTop-log.clientHeight<80}
 function add(cls,txt){const d=document.createElement("div");d.className="m "+cls;d.textContent=txt;log.appendChild(d);return d}
 const EXAMPLES=[["열 전달 설명","뜨거운 컵이 식는 이유를 쉽게 설명해줘."],["관 단면","가운데가 좁은 관을 단면으로 보여줘."],["컵 단면","컵을 단면으로 보여줘. 높이 90mm, 지름 80mm."],["보 단면","양 끝이 받쳐진 강재 보를 단면으로 보여줘."]];
+function startCard(t,sub,on,fn){const b=document.createElement("button");b.type="button";const x=document.createElement("b");x.textContent=t;const y=document.createElement("span");y.textContent=sub;b.appendChild(x);b.appendChild(y);if(on)b.onclick=fn;else b.disabled=true;return b}
+function startArea(){const w=document.createElement("div");w.className="start";w.setAttribute("role","group");w.setAttribute("aria-label","시작하기");
+ const others=Math.max(0,$("pj").options.length-1);
+ w.appendChild(startCard("새 프로젝트 만들기","이름을 정해 새 작업을 시작합니다. 기존 프로젝트는 그대로 남습니다.",true,()=>$("np").click()));
+ w.appendChild(startCard("기존 프로젝트 이어 열기",others?"저장된 다른 프로젝트 "+others+"개 · 왼쪽 목록에서 고릅니다":"이어 열 다른 프로젝트가 없습니다",others>0,()=>{if($("side").offsetParent===null)$("sb").click();$("pj").focus()}));
+ w.appendChild(startCard("저장된 결과 열기",total?"이 프로젝트에 저장된 결과 "+total+"건 · 결과 모음에서 엽니다":"이 프로젝트에 저장된 결과가 없습니다",total>0,()=>$("gb").click()));
+ w.appendChild(startCard("보 대상을 Physics에서 열기","Studio에서 만든 보를 Physics 작업 화면으로 열 수 있습니다. 관·컵·구멍 판은 아직 열 수 없습니다.",true,()=>{if($("side").offsetParent===null)$("sb").click();$("phb").click();$("phb").focus()}));
+ return w}
 function emptyState(){const d=document.createElement("div");d.className="empty";const h=document.createElement("b");h.textContent="무엇을 함께 살펴볼까요?";d.appendChild(h);
  const p=document.createElement("p");p.textContent="궁금한 것을 말하거나, 보고 싶은 그림·구조를 요청해 보세요. 예시를 누르면 입력칸에 채워지고, 보내기를 눌러야 실행됩니다.";d.appendChild(p);
+ d.appendChild(startArea());const fine=document.createElement("small");fine.textContent="파일 올리기는 아직 지원하지 않습니다. 여기서 열 수 있는 자료는 이 서버에 저장된 프로젝트와 결과입니다.";d.appendChild(fine);
  const w=document.createElement("div");w.className="ex";for(const [k,t] of EXAMPLES){const b=document.createElement("button");b.type="button";b.textContent=k;b.title=t;b.onclick=()=>{const i=$("t");i.value=t;i.focus()};w.appendChild(b)}d.appendChild(w);
  return d}
 function verState(r,list){if(!r.target_id)return"";const newer=list.some(x=>x.kind==="structure"&&x.target_id===r.target_id&&x.version>r.version);
@@ -530,7 +550,8 @@ function jobLine(j){const d=document.createElement("div");d.className="m a st";d
  d.appendChild(document.createTextNode(statusText(j)+"　"));
  if(j.status!=="cancel_requested"){const c=document.createElement("button");c.type="button";c.textContent="취소";c.onclick=()=>cancel(j.job_id);d.appendChild(c)}return d}
 function paint(s){const keep=near(),top=log.scrollTop;log.textContent="";total=s.results_total||s.images_total||0;$("gn").textContent=total?"("+total+")":"";
- const pid=s.project.id;
+ const pid=s.project.id;PHYS=s.physics_url||"";
+ $("h1").textContent="대화 · "+s.project.name+" ("+pid+")";try{sessionStorage.setItem("cont.project_name",s.project.name+" ("+pid+")")}catch(e){}
  const act=((s.jobs&&s.jobs.active)||[]).filter(j=>(j.project||s.projects[0].id)===pid);lastJobs=act;PJ=pid;try{sessionStorage.setItem("cont.project",pid)}catch(e){}
  $("pn").textContent=s.points_total?"("+s.points_total+")":"";const br=$("brn");br.hidden=!s.branched;br.textContent=s.branched?"이 대화 흐름 밖에 다른 갈래 "+s.other_turns+"턴이 저장되어 있습니다. '검토 지점'에서 이어 하기로 오갈 수 있고, 어느 쪽도 지워지지 않습니다.":"";
  const sel=$("pj");if(sel.dataset.n!==String(s.projects.length)||sel.value!==pid){sel.textContent="";for(const p of s.projects){const o=document.createElement("option");o.value=p.id;o.textContent=p.name+" ("+p.id+")";sel.appendChild(o)}sel.value=pid;sel.dataset.n=String(s.projects.length)}
@@ -549,6 +570,15 @@ function paint(s){const keep=near(),top=log.scrollTop;log.textContent="";total=s
   +((s.jobs||{}).persist_error?'<div class="jl">작업 기록 저장 실패: '+esc(s.jobs.persist_error)+'</div>':"");
  if(act.length&&!poll)poll=setInterval(load,1000);if(!act.length&&poll){clearInterval(poll);poll=null}}
 try{const sy=new URLSearchParams(location.search).get("say");if(sy){$("t").value=sy.slice(0,400)}}catch(e){}
+async function physList(){const box=$("phl");box.textContent="";let all;
+ try{all=(await (await fetch(U("/api/results?limit=100"))).json()).results}catch(e){box.textContent="결과 목록을 불러오지 못했습니다.";return}
+ const best={};for(const r of all)if(r.kind==="structure"&&r.structure_kind==="beam"&&r.target_id&&(!best[r.target_id]||best[r.target_id].version<r.version))best[r.target_id]=r;
+ const list=Object.values(best);
+ if(!list.length){const p=document.createElement("p");p.textContent="이 프로젝트에는 아직 보 구조가 없습니다. 대화로 보를 만들면 여기서 열 수 있습니다.";box.appendChild(p);return}
+ for(const r of list){const lab=r.name+" · "+r.target_id+" · v"+r.version;const u=physUrl(r);let e;
+  if(u){e=document.createElement("a");e.href=u;e.target="_blank";e.rel="noopener";e.textContent=lab+" 열기"}else{e=document.createElement("span");e.className="t";e.textContent=lab+" · Physics 작업 화면 주소가 정해지지 않았습니다"}box.appendChild(e)}
+ const p=document.createElement("p");p.textContent="주소에는 프로젝트와 결과 ID만 담깁니다. 열린 Physics 화면이 이 대상을 이어 받는 기능은 아직 연결되지 않았습니다.";box.appendChild(p)}
+$("phb").onclick=()=>{const box=$("phl"),open=box.hidden;box.hidden=!open;$("phb").setAttribute("aria-expanded",String(open));if(open)physList()};
 async function load(){try{paint(await (await fetch(U("/api/state"))).json())}catch(e){}}
 function rid(){const a=new Uint8Array(12);crypto.getRandomValues(a);return"req-"+Array.from(a,x=>x.toString(16).padStart(2,"0")).join("")}
 async function post(body,tries){for(let i=0;i<tries;i++){try{return await fetch("/api/turn",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(Object.assign({project:PJ},body))})}catch(e){await new Promise(r=>setTimeout(r,800))}}return null}

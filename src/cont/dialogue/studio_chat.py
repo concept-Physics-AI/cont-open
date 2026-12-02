@@ -617,6 +617,22 @@ class StudioSession:
         got = self._structure_body(iid)
         return self.result(iid) if got else None
 
+    def physics_seed(self, iid: str, base: str = "") -> dict[str, Any] | None:
+        """결과 하나를 Physics 작업 화면에 넘길 참조(읽기 전용: 파일을 쓰지 않고 계산·모델을 부르지 않는다). 기록이 없으면 None."""
+        from cont.dialogue import studio_link
+        rec = self.result(iid)
+        if rec is None:
+            return None
+        world = None
+        got = self._structure_body(iid) if rec["kind"] == "structure" else None
+        if got is not None and isinstance(got[1].get("world"), Mapping):
+            try:
+                w = WorldSpec.from_dict(got[1]["world"])
+                world = {"id": w.id, "version": w.version}
+            except Exception:                                   # 읽을 수 없는 world는 참조에 넣지 않는다(다른 값으로 대신하지 않음)
+                world = None
+        return studio_link.physics_seed(rec, world, base)
+
     def structure_svg(self, iid: str, scale: float | None = None) -> tuple[str, dict[str, Any]] | None:
         """저장된 명세에서 단면 SVG를 그린다(생성 모델 없음). 계산 결과는 그 구조 version으로 계산된 것일 때만 붙는다. (svg, 출처 기록)."""
         got = self._structure_body(iid)
