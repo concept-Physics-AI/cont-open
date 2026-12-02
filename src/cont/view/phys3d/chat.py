@@ -15,6 +15,7 @@ import re
 import tempfile
 import threading
 import time
+import uuid
 from typing import Any, Mapping
 
 from cont.view.phys3d import cad, cadjob, data, look, step_store
@@ -422,8 +423,28 @@ ALLOWED_OPS = {"look", "set", "scale", "ask", "show", "compare_material", "switc
 CALL_LOG: list[dict[str, Any]] = []
 
 
+# 진단 기록 설정: 요청·응답 원문(시스템·사용자 메시지, 모델 응답 원문)은 기본으로 저장하지 않는다.
+# CONT_PHYS3D_LLM_LOG_BODY=1 일 때만, 항목마다 CONT_PHYS3D_LLM_LOG_BODY_MAX(기본 4000자)로 잘라 기록한다. 이름만 .env.example에 있다.
+LOG_BODY_ENV = "CONT_PHYS3D_LLM_LOG_BODY"
+LOG_BODY_MAX_ENV = "CONT_PHYS3D_LLM_LOG_BODY_MAX"
+LOG_BODY_MAX_DEFAULT = 4000
+
+
+def log_body_enabled() -> bool:
+    return os.environ.get(LOG_BODY_ENV, "").strip().lower() in ("1", "true", "yes", "on")
+
+
+def _body_max() -> int:
+    try:
+        return max(200, min(20000, int(os.environ.get(LOG_BODY_MAX_ENV, "") or LOG_BODY_MAX_DEFAULT)))
+    except ValueError:
+        return LOG_BODY_MAX_DEFAULT
+
+
 def _log_call(rec: dict[str, Any]) -> None:
-    """실제 모델 호출 기록(성공·실패 모두). 응답 원문은 길이를 제한한다. CONT_PHYS3D_LLM_LOG 파일이 있으면 JSON 줄로 덧붙인다."""
+    """실제 모델 호출 기록(성공·실패 모두). 기본 기록은 진단 정보(선택 요지·개정·명령 요지·응답 op·호출 ID·시각)만 담는다.
+    원문은 log_body_enabled()일 때만 호출부가 `body` 항목으로 넣는다. CONT_PHYS3D_LLM_LOG 파일이 있으면 JSON 줄로 덧붙인다."""
+    rec.setdefault("call_id", len(CALL_LOG) + 1)
     CALL_LOG.append(rec)
     del CALL_LOG[:-200]
     path = os.environ.get("CONT_PHYS3D_LLM_LOG")
@@ -432,13 +453,70 @@ def _log_call(rec: dict[str, Any]) -> None:
             f.write(json.dumps(rec, ensure_ascii=False) + "\n")
 
 
-def llm_parse(text: str, state: Mapping[str, Any], provider: Any) -> tuple[list[dict[str, Any]] | None, str, int]:
-    """실제 모델에 현재 형상·선택·최근 대화를 주고 명령 JSON을 받는다. (명령 목록 또는 None, 원문, 지연 ms)."""
+def _selection_brief(state: Mapping[str, Any]) -> dict[str, Any] | None:
+    sel = state.get("selection")
+    if not isinstance(sel, Mapping) or not sel:
+        return None
+    return {k: sel.get(k) for k in ("type", "index", "label") if sel.get(k) is not None}
+
+
+def _acts_brief(acts: Any) -> list[dict[str, Any]] | None:
+    """명령 요지: op·항목·수치·단위·번호만(원문·그 밖의 필드는 싣지 않는다)."""
+    if not isinstance(acts, list):
+        return None
+    out = []
+    for a in acts[:8]:
+        if not isinstance(a, Mapping):
+            continue
+        item = a.get("param") or next((k for k in ("d", "r", "depth", "width", "height", "x", "y") if a.get(k) is not None), None)
+        val = a.get("value") if a.get("value") is not None else (a.get(item) if item in ("d", "r", "depth", "width", "height", "x", "y") else a.get("factor"))
+        out.append({"op": a.get("op"), "item": item, "value": val if isinstance(val, (int, float)) else None, "unit": a.get("unit"), "index": a.get("index")})
+    return out
+
+
+def _acts_structured(acts: Any) -> list[dict[str, Any]] | None:
+    """모델이 낸 명령 목록에서 자유 문장(text·reason: 되묻는 말·거절 사유)을 뺀 것. 원문이 아니라 구조화된 명령이다."""
+    if not isinstance(acts, list):
+        return None
+    return [{k: v for k, v in a.items() if k not in ("text", "reason")} for a in acts if isinstance(a, Mapping)]
+
+
+def _diag_rec(state: Mapping[str, Any], provider: Any, ok: bool, ms: int, acts: Any, attempt: int, stage: str, error: str | None = None) -> dict[str, Any]:
+    try:
+        ver = geom_version(state)
+    except Exception:       # 진단 기록 때문에 대화가 실패하면 안 된다
+        ver = None
+    rec: dict[str, Any] = {"ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "provider": provider.name, "model": getattr(provider, "model", ""), "ok": ok, "latency_ms": ms,
+                           "attempt": attempt, "stage": stage, "selection": _selection_brief(state), "revision": {"geom_version": ver},
+                           "command": _acts_brief(acts), "actions": _acts_structured(acts), "response_op": (acts[0].get("op") if isinstance(acts, list) and acts and isinstance(acts[0], Mapping) else None)}
+    if error:
+        rec["error"] = error
+    return rec
+
+
+def _body_rec(rec: dict[str, Any], messages: list[Any], raw: str | None) -> None:
+    """원문 기록(별도 설정에서만). 길이를 잘라 `body`에 둔다."""
+    if not log_body_enabled():
+        return
+    n = _body_max()
+    rec["body"] = {"messages": [{"role": m.role, "content": m.content[:n], "truncated": len(m.content) > n} for m in messages], "raw": (raw or "")[:n], "max_chars": n}
+
+
+def _build_messages(text: str, state: Mapping[str, Any], extra_system: str | None = None) -> list[Any]:
     from cont_models.llm.base import Message
     ctx = {"kind": state.get("kind"), "params": state.get("params"), "holes": state.get("holes") or ([state["hole"]] if state.get("hole") else []),
            "features": state.get("features") or [], "selection": state.get("selection"), "pending": state.get("pending"), "recent": (state.get("recent") or [])[-6:], "last_change": (state.get("history") or [None])[-1]}
+    msgs = [Message("system", SYSTEM_PROMPT)]
+    if extra_system:
+        msgs.append(Message("system", extra_system))                   # 재질의 보조 메시지(어댑터가 시스템 메시지를 합친다)
+    msgs.append(Message("user", json.dumps(ctx, ensure_ascii=False) + "\n사용자 말: " + text))
+    return msgs
+
+
+def llm_parse(text: str, state: Mapping[str, Any], provider: Any, extra_system: str | None = None) -> tuple[list[dict[str, Any]] | None, str, int]:
+    """실제 모델에 현재 형상·선택·최근 대화를 주고 명령 JSON을 받는다. (명령 목록 또는 None, 원문, 지연 ms). extra_system은 재질의 때만 쓴다."""
     t0 = time.time()
-    r = provider.complete([Message("system", SYSTEM_PROMPT), Message("user", json.dumps(ctx, ensure_ascii=False) + "\n사용자 말: " + text)])
+    r = provider.complete(_build_messages(text, state, extra_system))
     ms = int((time.time() - t0) * 1000)
     raw = r.text.strip()
     body = raw
@@ -452,6 +530,74 @@ def llm_parse(text: str, state: Mapping[str, Any], provider: Any) -> tuple[list[
     if not isinstance(acts, list) or not acts or any(not isinstance(a, dict) or a.get("op") not in ALLOWED_OPS for a in acts):
         return None, raw, ms
     return acts, raw, ms
+
+
+# ---------------------------------------------------------------- 되묻기 개선(필요한 경우로 제한)
+# 대상(선택)·변경 항목·수치·단위가 문장과 화면 선택에 모두 있는데 모델이 대상을 다시 묻는 경우에만 자동 재질의를 한 번 한다.
+# 정보가 부족하거나 요청이 모순·모호하면 되묻기(need)를 그대로 둔다. 재질의 결과도 기존 검증(_ground_actions·_revalidate_holes·범위 검사)을 다시 통과해야 적용된다.
+RETRY_MAX = 1
+RETRY_NOTE = ("[재질의 안내] 사용자가 고른 대상은 이미 선택되어 있다(selection: {selection}). 대상을 다시 묻지 말고(op:need로 대상을 묻는 것 금지), "
+              "사용자가 말한 변경 항목·수치·단위로 변경 명령 JSON({{\"physics\":{{\"actions\":[...]}}}})으로만 답한다. 말하지 않은 값은 만들지 않는다.")
+_TARGET_ASK = re.compile(r"어느\s*(구멍|부위|부분|대상|것|곳)|어떤\s*(구멍|부위|부분|대상)|(대상|구멍|부위|부분)을?\s*(선택|알려|말씀|지정)|몇\s*번|번호")
+_ITEM_WORDS = {"hole": {"d": re.compile(r"지름|직경|[φØ]")},
+               "fillet": {"r": re.compile(r"반지름|반경")},
+               "chamfer": {"d": re.compile(r"모따기\s*(거리|크기)|거리|크기")},
+               "pocket": {"d": re.compile(r"지름|직경"), "depth": re.compile(r"깊이")}}
+_LEN_NUM = re.compile(r"(-?\d+(?:\.\d+)?)\s*(mm|㎜|cm|m(?![A-Za-z]))")
+_ANY_NUM = re.compile(r"-?\d+(?:\.\d+)?")
+_INDEX_REF = re.compile(r"(구멍|필렛|모따기|포켓|연산)\s*\d+|\d+\s*번(째)?")
+_ALL_TARGETS = re.compile(r"모든|전부|모두|둘\s*다|각각|구멍들|여러")
+_UP = re.compile(r"키우|늘리|늘려|크게|넓히|넓혀|키워")
+_DOWN = re.compile(r"줄이|줄여|작게|좁히|좁혀|낮추|낮춰")
+_MIXED = re.compile(r"그대로|유지|건드리지|말고|제외")
+
+
+def judge_redundant_need(acts: Any, text: str, state: Mapping[str, Any]) -> tuple[bool, str]:
+    """모델이 '선택된 대상을 다시 묻는' 불필요한 need를 냈는지 판정한다. (재질의할지, 이유 코드).
+    참이 되려면 모두 필요: 응답이 need 하나이고 그 문장이 대상을 묻는다 · 화면 선택이 구멍/필렛/모따기/포켓이고 번호가 현재 형상에 있다 ·
+    문장에 변경 항목이 정확히 하나 · 길이 수치가 정확히 하나이고 단위가 붙어 있다 · 다른 대상·충돌 지시가 없다."""
+    if not isinstance(acts, list) or len(acts) != 1 or not isinstance(acts[0], Mapping) or acts[0].get("op") != "need":
+        return False, "not_need"
+    if not _TARGET_ASK.search(str(acts[0].get("text") or "")):
+        return False, "need_not_about_target"
+    sel = state.get("selection")
+    if not isinstance(sel, Mapping) or not sel:
+        return False, "no_selection"
+    typ = sel.get("type")
+    key = "hole" if typ == "hole" else (sel.get("op") if typ == "feature" else None)
+    if key not in _ITEM_WORDS:
+        return False, "selection_not_editable"
+    try:
+        idx = int(sel.get("index"))
+    except (TypeError, ValueError):
+        return False, "selection_no_index"
+    pool = (state.get("holes") or ([state["hole"]] if state.get("hole") else [])) if typ == "hole" else (state.get("features") or [])
+    if not 1 <= idx <= len(pool):
+        return False, "selection_not_in_shape"
+    if _ALL_TARGETS.search(text):
+        return False, "ambiguous_target"
+    for m in re.finditer(r"(구멍|필렛|모따기|포켓|연산)\s*(\d+)", text):
+        if int(m.group(2)) != idx:
+            return False, "target_conflict"
+    if re.search(r"(\d+)\s*번", text) and any(int(n) != idx for n in re.findall(r"(\d+)\s*번", text)):
+        return False, "target_conflict"
+    if (_UP.search(text) and _DOWN.search(text)) or _MIXED.search(text):
+        return False, "conflicting_instruction"
+    if typ == "hole" and re.search(r"반지름|반경", text):
+        return False, "radius_ambiguous"
+    items = [name for name, rx in _ITEM_WORDS[key].items() if rx.search(text)]
+    if len(items) != 1:
+        return False, "missing_item" if not items else "multiple_items"
+    rest = _INDEX_REF.sub(" ", text)
+    nums = _ANY_NUM.findall(rest)
+    with_unit = _LEN_NUM.findall(rest)
+    if not nums:
+        return False, "missing_value"
+    if len(nums) != 1:
+        return False, "multiple_values"
+    if not with_unit:
+        return False, "missing_unit"
+    return True, "target_already_selected"
 
 
 _POS_CUE = re.compile(r"위치|좌표|옮겨|이동|중심|가운데|중앙|\bx\s*=?\s*-?\d|\by\s*=?\s*-?\d|[xy]\s*좌표")
@@ -923,7 +1069,7 @@ def _rules_scoped(an: Mapping[str, Any], text: str, state: Mapping[str, Any]) ->
     return rules_parse(an["text"], state)
 
 
-def handle(text: str, state: Mapping[str, Any], provider: Any = None) -> dict[str, Any]:
+def handle(text: str, state: Mapping[str, Any], provider: Any = None, request_id: str | None = None) -> dict[str, Any]:
     """대화 한 번을 처리한다. state: {kind, params, sources, selection, pending}. 상태 저장은 클라이언트가 한다(서버는 무상태)."""
     kind = state.get("kind", "beam")
     an = analyze_scope(text, state)
@@ -945,6 +1091,18 @@ def handle(text: str, state: Mapping[str, Any], provider: Any = None) -> dict[st
             return {"ok": True, "reply": "알겠습니다. 아무것도 바꾸지 않았습니다. 원하시는 동작을 다시 말씀해 주세요.", "kind": kind, "pending": None, "changes": [], "ui": {}, "engine": engine}
     if acts is None and provider is not None and getattr(provider, "name", "") != "echo":
         label = f"{provider.name} · {getattr(provider, 'model', '')}"
+        from cont.view.phys3d import runlog
+        rid = request_id or runlog.current_request_id() or uuid.uuid4().hex[:12]       # 최초 응답·재질의·최종 판정을 같은 요청 ID로 묶는다(기존 X-Request-Id가 있으면 그것)
+        recs: list[dict[str, Any]] = []
+
+        def _flush(first_op: Any, retry_reason: Any, final_op: Any, skipped: Any = None) -> None:
+            for r_ in recs:
+                r_.update({"request_id": rid, "first_op": first_op, "retry_reason": retry_reason, "final_op": final_op})
+                if skipped:
+                    r_["retry_skipped"] = skipped
+                _log_call(r_)
+            recs.clear()
+
         attempts = 0
         while True:
             attempts += 1
@@ -952,16 +1110,50 @@ def handle(text: str, state: Mapping[str, Any], provider: Any = None) -> dict[st
             try:
                 acts, raw, ms = llm_parse(text, state, provider)
             except Exception as e:      # 모델 오류·시간 초과는 규칙 응답으로 조용히 대체하지 않고 실패로 기록한다(재시도하지 않는다)
-                _log_call({"ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "provider": provider.name, "model": getattr(provider, "model", ""), "ok": False, "error": f"{type(e).__name__}: {e}", "latency_ms": int((time.time() - t0) * 1000), "user_text": text, "attempt": attempts})
+                rec = _diag_rec(state, provider, False, int((time.time() - t0) * 1000), None, attempts, "initial", f"{type(e).__name__}: {e}")
+                _body_rec(rec, _build_messages(text, state), None)
+                recs.append(rec)
+                _flush(None, None, None)
                 return {"ok": False, "reply": f"AI 호출에 실패했습니다({type(e).__name__}: {str(e)[:200]}). 규칙 응답으로 대체하지 않았습니다. 잠시 후 다시 시도해 주세요.", "kind": kind, "pending": state.get("pending"), "changes": [], "ui": {},
                         "engine": {"mode": "llm", "label": label, "failed": True}}
-            _log_call({"ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "provider": provider.name, "model": getattr(provider, "model", ""), "ok": acts is not None, "latency_ms": ms, "user_text": text,
-                       "raw": raw[:2000], "actions": acts, "attempt": attempts})
+            rec = _diag_rec(state, provider, acts is not None, ms, acts, attempts, "initial")
+            _body_rec(rec, _build_messages(text, state), raw)
+            recs.append(rec)
             if acts is not None or attempts >= LLM_MAX_ATTEMPTS:
                 break                   # 빈 출력·JSON이 아닌 출력은 한 번만 다시 묻는다
         if acts is None:
+            _flush(None, None, None)
             return _unreadable_reply(text, state, label, kind, attempts)
+        first_op = acts[0].get("op") if acts and isinstance(acts[0], dict) else None
+        retry_reason = None
+        retry_info = None
+        redundant, why = judge_redundant_need(acts, text, state)
+        if redundant:                  # 필요한 정보가 모두 있는데 대상을 다시 물었다: 자동 재질의는 최대 RETRY_MAX(1)회
+            retry_reason = why
+            note = RETRY_NOTE.format(selection=json.dumps(_selection_brief(state), ensure_ascii=False))
+            t1 = time.time()
+            try:
+                acts2, raw2, ms2 = llm_parse(text, state, provider, extra_system=note)
+            except Exception as e:     # 재질의 실패는 최초 응답(되묻기)을 그대로 사용자에게 전한다. 규칙으로 대체하지 않는다
+                rec2 = _diag_rec(state, provider, False, int((time.time() - t1) * 1000), None, attempts + 1, "retry_need", f"{type(e).__name__}: {e}")
+                _body_rec(rec2, _build_messages(text, state, note), None)
+                recs.append(rec2)
+                retry_info = {"attempted": True, "reason": why, "result": "failed"}
+            else:
+                rec2 = _diag_rec(state, provider, acts2 is not None, ms2, acts2, attempts + 1, "retry_need")
+                _body_rec(rec2, _build_messages(text, state, note), raw2)
+                recs.append(rec2)
+                if acts2 is not None:
+                    acts = acts2
+                    ms = ms2
+                    retry_info = {"attempted": True, "reason": why, "result": "answered", "final_op": acts2[0].get("op")}
+                else:
+                    retry_info = {"attempted": True, "reason": why, "result": "unreadable"}
+        final_op = acts[0].get("op") if acts and isinstance(acts[0], dict) else None
+        _flush(first_op, retry_reason, final_op, skipped=(why if first_op == "need" and not redundant else None))
         engine = {"mode": "llm", "label": label, "provider": provider.name, "latency_ms": ms, "call_id": len(CALL_LOG)}
+        if retry_info:
+            engine["retry"] = {**retry_info, "request_id": rid, "first_op": first_op}
         if _fem_misrouted(text, state, acts):
             return {"ok": True, "reply": FEM_NOT_CONNECTED, "kind": kind, "pending": state.get("pending"), "changes": [], "ui": {}, "engine": {**engine, "blocked": "fem_not_connected"}, "unsupported": "fem_chat_not_connected"}
     acts = _ground_actions(acts, text, state) if acts and engine.get("mode") == "llm" else (acts or _rules_scoped(an, text, state))

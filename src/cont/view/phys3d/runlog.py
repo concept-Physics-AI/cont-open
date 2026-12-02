@@ -23,6 +23,11 @@ def set_exec(exec_id: str | None, request_id: str | None = None) -> None:
     _TL.exec = (clean(exec_id), clean(request_id))
 
 
+def current_request_id() -> str | None:
+    """이 스레드가 처리 중인 요청의 ID(헤더 X-Request-Id). 없으면 None. 대화 호출 기록을 같은 요청으로 묶을 때 쓴다."""
+    return getattr(_TL, "exec", (None, None))[1]
+
+
 def record(kind: str, entry: str) -> dict[str, Any]:
     ex, rq = getattr(_TL, "exec", (None, None))
     with _LOCK:

@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 from copy import deepcopy
 import json
+import os
 import statistics
 import subprocess
 import time
@@ -55,6 +56,7 @@ def classify(out: dict, expect_compare: bool, calls: list[dict]) -> dict:
 
 def run_case(chat, provider, phrase: str, expect_compare: bool) -> dict:
     # 전용 CLI 프로세스에서만 사용한다. 200건 순환 버퍼의 길이를 커서로 쓰지 않는다.
+    os.environ.setdefault("CONT_PHYS3D_LLM_LOG_BODY", "1")      # 이 전용 시험 도구는 모델 응답 원문(raw)을 결과표에 싣는다. 서버·화면 기본 기록에는 원문이 없다
     chat.CALL_LOG.clear()
     t0 = time.monotonic()
     try:

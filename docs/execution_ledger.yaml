@@ -3574,3 +3574,14 @@ static_to_server_handoff:   # 담당 T2(정적 화면→실제 서버 상태 전
     real_model: false      # 실제 AI 모델 미호출(테스트 모드 서버)
     deploy: false
   not_verified: [실제 공개 주소에서의 동작, 실제 GPU, CORS·인증 포함 환경, 프로젝트 단위 선택(서버에 프로젝트 개념 없음)]
+retry_policy_handoff:   # 담당 T2(되묻기 개선, 대표 지시 2026-12-02 6항). 병합·노트북 실행·사용자 화면 승인은 하지 않았다
+  branch: feat/static-to-server-state
+  spec: docs/physics_roadmap.md 'A. 실제 AI 경로'(되묻기 개선·진단 기록)
+  stages:
+    document: true
+    code: true             # 커밋 B: chat.judge_redundant_need, 자동 재질의 1회, 호출 기록 개편(요청 ID 연결·원문 기본 꺼짐)
+    automated_tests: true  # tests/test_phys3d_need_retry.py (테스트용 응답 공급자, 시험한 SHA에만 연결)
+    screen: false
+    real_model: false      # 실제 AI 모델에서 재질의가 통하는지 확인하지 않았다
+    deploy: false
+  not_verified: [실제 모델의 재질의 응답 품질, 화면(브라우저)에서의 대화 흐름, 기존 호출 로그 소비 도구(recover_and_resume)의 원문 의존 여부]
