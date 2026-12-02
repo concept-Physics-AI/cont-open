@@ -65,7 +65,9 @@ jobs:
           mkdir -p "$GITHUB_WORKSPACE/site"
           python -m cont.dialogue.serve_fastening --out "$GITHUB_WORKSPACE/site/index.html"
           python -m cont.view.physics_page --out "$GITHUB_WORKSPACE/site/physics.html"
-          grep -q "PINN" "$GITHUB_WORKSPACE/site/physics.html" && grep -q "지문" "$GITHUB_WORKSPACE/site/physics.html"
+          P="$GITHUB_WORKSPACE/site/physics.html"
+          # demo.yml과 같은 점검: 해석식·유한차분 행 + (PINN 행 없음 안내 또는 학습한 모형·지문)
+          grep -q "해석식" "$P" && grep -q "유한차분" "$P" && { grep -q "PINN 행을 만들지 않았습니다" "$P" || { grep -q "학습한 모형" "$P" && grep -q "지문" "$P"; }; }
           python -m cont.fab.store --out "$GITHUB_WORKSPACE/site/fab.html"
           python -m cont.dialogue.serve_diagnosis --out "$GITHUB_WORKSPACE/site/diagnosis.html"
       # 2) 검토 화면: tools/build_review_site.py 직접 호출 (출력: index·physics·fab·physics-work)
