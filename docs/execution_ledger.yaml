@@ -3560,3 +3560,32 @@ public_ui_connection:   # 담당 W1(공개 UI 기준 화면·API 기준 주소).
     screen: false
     deploy: false
   not_built: [공개 배포, CORS, 인증(초대 이메일 최초 인증+유효기간 유지), 사용자별 접근·계산 요청 제한, Studio·FAB 정적 화면의 기준 주소 연결, 공통 상태 공유 대조표]
+shared_state_map_handoff:   # 담당 C1(세 화면 공유 상태 대조표·읽기 어댑터 설계). 대표 지시 2026-12-02 3항. 병합·노트북 실행·사용자 화면 승인은 하지 않았다
+  decision_date: '2026-12-02'
+  base_sha: eb0b47c447bb33d7c3d5959687f0532ad4f83682
+  branch: docs/shared-state-map
+  spec: docs/shared_state_map.md
+  stages:
+    document: true
+    code: false          # 어댑터 구현 없음. 코드 변경 0
+    screen: false
+    deploy: false
+  changed_files:
+    - docs/shared_state_map.md (신규: 8개 항목 대조표, 불일치 M1~M15, 읽기 어댑터 A1~A9 설계, 구현 단위 U1~U10)
+    - docs/INDEX.md (문서 목록에 한 줄)
+    - ARCHITECTURE.md (공개 UI 절에 링크 한 줄)
+    - docs/execution_ledger.yaml (이 블록)
+  not_built: [어댑터 전부(phys3d 세션 link 필드, ref_reader, FAB 보드 phys3d 참조 항목, Studio 시드·변경 가져오기, 지점 확장, 전환 맥락 운반), 구멍 판 Studio 대상]
+  open_decisions:
+    - D1 구멍 판을 Studio 대상으로 두는 방법(구조 종류 추가 vs 참조 종류 추가 vs 보 대상으로 먼저 연결). 결정 전에는 완료 조건 ③을 닫을 수 없다
+    - D2 Physics의 자리(phys3d 독립 서버 유지 vs Studio 서버 /physics 합침)
+    - D3 서버 사이 읽기 방식(직접 파일 vs HTTP)
+  recommended_first_unit: U1 (phys3d 세션 link 필드 + 기존 ID·해시 불변 시험)
+  not_verified:
+    - 새 phys3d 세션이 열릴 때 계산(/api/beam)을 곧바로 부르는지
+    - 화면이 state의 모르는 키(link)를 다루는 전체 경로
+    - Studio 구조 기록 body에 키를 더했을 때 복구 경로(_recovered) 호환
+    - Studio 프로젝트 이름 변경·삭제 경로 유무
+    - 화면·실제 모델에서의 동작(이 문서는 코드 읽기와 BeamSpec version 비교 한 건의 실행만 했다)
+  facts_checked_by_execution:
+    - "같은 치수·지지의 보라도 Studio 쪽 BeamSpec.version과 phys3d 쪽 BeamSpec.version이 다르다(하중 ID·dimension_status 차이). 모형 호출·파일 쓰기 없음"
