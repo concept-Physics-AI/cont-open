@@ -4,8 +4,15 @@
 #   안전장치: deploy 입력의 기본값은 false. false이면 빌드와 아티팩트(내려받기)까지만 하고 Pages 배포는 하지 않는다.
 #   deploy=true는 사이트 전체를 교체한다. 저장소 설정의 github-pages 환경 가지 규칙이 main만 허용하면 이 가지 실행의 배포는 거부된다.
 #   한계: main이 바뀌어 demo.yml이 돌면 사이트가 다시 교체되어 review/ 경로가 사라진다(검토본은 이 워크플로를 다시 실행해 복원).
+#   실행 경로 둘: (1) workflow_dispatch (기본 가지에 이 파일이 있어야 API로 실행 가능)
+#                 (2) push: 가지 이름이 review/public-ui-build-** 이면 빌드+아티팩트만, review/public-ui-deploy-** 이면 배포까지.
+#   push 실행에는 입력이 없으므로 ref=푸시된 가지, baseline_ref=아래 고정 SHA, deploy=아님이 기본이다.
 name: review-site
 on:
+  push:
+    branches:
+      - "review/public-ui-build-**"
+      - "review/public-ui-deploy-**"
   workflow_dispatch:
     inputs:
       ref:
@@ -25,7 +32,7 @@ permissions:
   contents: read
 concurrency:
   group: review-site-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: true  # 빌드 중복만 취소. 배포 job은 별도 그룹(아래)에서 취소 없이 순서대로
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -38,7 +45,7 @@ jobs:
           path: review
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.baseline_ref }}
+          ref: ${{ inputs.baseline_ref || 'b30c92cf7db27dd47c6ad6764a2783ae9bf9edf7' }}
           path: baseline
       - id: meta
         working-directory: review
@@ -61,7 +68,7 @@ jobs:
           grep -q "PINN" "$GITHUB_WORKSPACE/site/physics.html" && grep -q "지문" "$GITHUB_WORKSPACE/site/physics.html"
           python -m cont.fab.store --out "$GITHUB_WORKSPACE/site/fab.html"
           python -m cont.dialogue.serve_diagnosis --out "$GITHUB_WORKSPACE/site/diagnosis.html"
-      # 2) 검토 화면: tools/build_review_site.py가 있으면 우선 사용, 없으면 demo.yml 빌드 단계를 그대로 쓰는 임시 호출
+      # 2) 검토 화면: tools/build_review_site.py 직접 호출 (출력: index·physics·fab·physics-work)
       - name: 검토 화면 빌드 (review/<짧은SHA>/)
         working-directory: review
         env:
@@ -69,22 +76,29 @@ jobs:
           SHORT: ${{ steps.meta.outputs.short_sha }}
         run: |
           pip install -e .
-          mkdir -p "$GITHUB_WORKSPACE/rv"
-          if [ -f tools/build_review_site.py ]; then
-            echo "tools/build_review_site.py 사용"
-            python tools/build_review_site.py --sha "$REVIEW_SHA" --out "$GITHUB_WORKSPACE/rv/site"
-          else
-            echo "tools/build_review_site.py 없음: demo.yml 빌드 단계 임시 호출"
-            O="$GITHUB_WORKSPACE/rv/site"; mkdir -p "$O"
-            python -m cont.dialogue.serve_fastening --out "$O/index.html"
-            python -m cont.view.physics_page --out "$O/physics.html"
-            python -m cont.fab.store --out "$O/fab.html"
-            python -m cont.dialogue.serve_diagnosis --out "$O/diagnosis.html"
-          fi
-          test -f "$GITHUB_WORKSPACE/rv/site/index.html"
+          python tools/build_review_site.py --sha "$REVIEW_SHA" --out "$GITHUB_WORKSPACE/rv/site"
+          for f in index.html physics.html fab.html physics-work.html; do test -s "$GITHUB_WORKSPACE/rv/site/$f"; done
           mkdir -p "$GITHUB_WORKSPACE/site/review/$SHORT"
           cp -r "$GITHUB_WORKSPACE/rv/site/." "$GITHUB_WORKSPACE/site/review/$SHORT/"
           printf '%s\n' "$REVIEW_SHA" > "$GITHUB_WORKSPACE/site/review/$SHORT/SHA.txt"
+      - name: 산출물 요약 (job summary)
+        env:
+          SHORT: ${{ steps.meta.outputs.short_sha }}
+        run: |
+          {
+            echo "## 검토 빌드 산출물 (review/$SHORT/)"
+            echo "검토 SHA: ${{ steps.meta.outputs.sha }}"
+            echo "기준 화면 SHA: ${{ inputs.baseline_ref || 'b30c92cf7db27dd47c6ad6764a2783ae9bf9edf7' }}"
+            echo
+            echo '| 파일 | 크기(바이트) |'
+            echo '|---|---|'
+            (cd site && find . -type f | sort | while read -r f; do echo "| $f | $(stat -c %s "$f") |"; done)
+            echo
+            echo '### review/'"$SHORT"'/ 하위 구조'
+            echo '```'
+            (cd site/review && find "$SHORT" | sort)
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
@@ -94,7 +108,11 @@ jobs:
           path: site/review
   deploy:
     needs: build
-    if: ${{ inputs.deploy }}
+    # 배포 조건: dispatch에서 deploy=true, 또는 가지 review/public-ui-deploy-** 푸시. build-** 푸시는 배포하지 않는다.
+    if: ${{ (github.event_name == 'workflow_dispatch' && inputs.deploy) || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/review/public-ui-deploy-')) }}
+    concurrency:
+      group: review-site-pages-deploy
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     permissions:
       pages: write
