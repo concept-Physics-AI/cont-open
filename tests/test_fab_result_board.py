@@ -267,3 +267,34 @@ def test_project_board_view_reports_target_revision_previous_result_and_preview(
     html = page()
     assert "이전 결과 · 새 version" in html and "대상 " in html and "그림 미리보기 없음" in html
     assert b.snapshot()["items"][0]["pinned_version"] == 1                                   # 보여 주기만 하고 보드는 바꾸지 않는다
+
+
+def test_server_made_condition_is_labelled_as_specified_condition_and_server_calculated(browser):
+    """서버로 띄운 화면에서 조건을 바꿔 다시 만든 결과는 '기본 조건'이 아니라 '지정 조건', 생성 방법은 '서버에서 방금 계산'이다(브라우저)."""
+    from cont.fab.store import make_server
+    srv = make_server(0)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        ctx = browser.new_context(viewport={"width": 1440, "height": 900})
+        pg = ctx.new_page()
+        pg.goto(f"http://127.0.0.1:{srv.server_address[1]}/")
+        pg.wait_for_selector('body[data-ready="1"]')
+        pg.click('.item[data-k="fastening_hidden"] [data-open]')
+        pg.wait_for_selector("#detail[open]")
+        pg.select_option("#mk-size", "M12")
+        pg.fill("#mk-torque", "60")
+        pg.click("#mk button[type=submit]")
+        pg.wait_for_function("document.querySelector('#d-prov').innerText.includes('방금 계산')", timeout=60000)
+        prov = pg.inner_text("#d-prov")
+        assert "예제 볼트 조인트 M12" in prov and "조임 토크 60" in prov and "계산 서버 연결됨" in prov
+        assert pg.inner_text("#d-st") == "지정 조건 계산 결과 · 검증 전"
+        pg.click("#d-add")
+        pg.click("#d-close")
+        pg.click("#bopen")
+        pg.click("#b-save")
+        d = json.loads(pg.evaluate("localStorage.getItem('cont-fab-mine')"))
+        assert d["source_mode"] == "server" and d["items"][0]["provenance"]["target"] == "예제 볼트 조인트 M12"
+        ctx.close()
+    finally:
+        srv.shutdown()
+        srv.server_close()

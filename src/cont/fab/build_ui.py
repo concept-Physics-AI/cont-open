@@ -50,15 +50,15 @@ BUILD_JS = r"""
 var picks=[],reqs=[],seq=0,sel=null,activeV=null,plTimer=null,STORE_KEY='cont-fab-mine',YAW=-0.785,PITCH=0.36;
 var PARTS=[['bolt','볼트'],['plate_head','위 판'],['plate_nut','아래 판'],['zone','눌리는 영역']],UI={bolt_head:'bolt',bolt_shank:'bolt',nut:'bolt',plate_head:'plate_head',plate_nut:'plate_nut',zone:'zone'};
 var C3={bolt:[174,182,191],plate_head:[74,84,95],plate_nut:[61,70,80],zone:[217,164,65]},R3=[[0,[168,178,188]],[.5,[184,153,92]],[.8,[217,164,65]],[1,[245,204,112]]];
-function basisText(it){return it.basis==='synthetic'?'합성 데이터 위 계산 결과 · 실측 아님':'기본 조건 계산 결과';}
+function basisText(it,s){return it.basis==='synthetic'?'합성 데이터 위 계산 결과 · 실측 아님':(s&&s.made?'지정 조건 계산 결과':'기본 조건 계산 결과');}
 function methodText(s){return s.made?'서버에서 이 조건으로 방금 계산':'화면을 만들 때 미리 계산해 넣은 결과';}
 function serverText(){return D.make_url?'계산 서버 연결됨 (조건을 바꿔 다시 계산할 수 있음)':'계산 서버 미연결 (미리 계산한 조건만 보임)';}
 function condText(s){var q=s.params||{};return q.size?('규격 '+q.size+(q.torque!=null&&q.torque!==''?' · 조임 토크 '+q.torque+' N·m':'')):s.label;}
 function curFp(f){return (f.s.prov&&f.s.prov.fp)||'';}
 function staleOf(p){var f=found(p),c=curFp(f);return !!(p.fp&&c&&p.fp!==c);}
-function provRows(it,s){var pv=s.prov||{},c=(D.calculators||{})[it.calculator]||{};return [['대상',pv.target||s.label],['조건',condText(s)],['계산기',c.name||it.calculator],['데이터 성격',basisText(it)],['생성 방법',methodText(s)],['계산 서버',serverText()],['결과 개정',pv.fp?'지문 '+pv.fp+' (그림·값·조건이 같으면 같음)':'기록 없음']];}
+function provRows(it,s){var pv=s.prov||{},c=(D.calculators||{})[it.calculator]||{};return [['대상',pv.target||s.label],['조건',condText(s)],['계산기',c.name||it.calculator],['데이터 성격',basisText(it,s)],['생성 방법',methodText(s)],['계산 서버',serverText()],['결과 개정',pv.fp?'지문 '+pv.fp+' (그림·값·조건이 같으면 같음)':'기록 없음']];}
 function provHtml(it,s){return provRows(it,s).map(function(r){return '<dt>'+esc(r[0])+'</dt><dd>'+esc(r[1])+'</dd>';}).join('');}
-function provPanel(it,s){$('#d-st').textContent=basisText(it)+' · 검증 전';$('#d-prov').innerHTML=provHtml(it,s);}
+function provPanel(it,s){$('#d-st').textContent=basisText(it,s)+' · 검증 전';$('#d-prov').innerHTML=provHtml(it,s);}
 function uid(){seq+=1;return 'c'+Date.now().toString(36)+seq;}
 function has(k){return picks.some(function(p){return p.key===k;});}
 function labelOf(k,si){var it=item(k),s=it.samples[si]||it.samples[0];return s.label;}
@@ -116,7 +116,7 @@ var mk=$('#mk');mk.hidden=!it.makeable;var live=!!D.make_url;all('input,select,b
 $('#mk-msg').textContent=live?'규격과 조임 토크를 바꾸면 엔진이 다시 계산합니다. 토크를 비우면 추천 엔진이 고릅니다.':'공개 화면에서는 준비된 조건만 볼 수 있습니다. 서버로 실행하면 규격과 조임 토크를 바꿔 다시 계산합니다.';}
 var detailView=null,detailKey=null;
 /* ---------- 구성 화면 ---------- */
-function statusOf(p){var it=item(p.key);return p.data.source==='engine'?'데이터: '+basisText(it)+' · 검증 전':'데이터: 현장 신호 '+(p.data.channel?'“'+esc(p.data.channel)+'”':'(이름 미입력)')+' · 연결 정보만 적음, 실제 연결은 아직 없음';}
+function statusOf(p){var it=item(p.key);return p.data.source==='engine'?'데이터: '+basisText(it,found(p).s)+' · 검증 전':'데이터: 현장 신호 '+(p.data.channel?'“'+esc(p.data.channel)+'”':'(이름 미입력)')+' · 연결 정보만 적음, 실제 연결은 아직 없음';}
 function tileHtml(p){var f=found(p),it=f.it,opts=it.samples.map(function(x){return '<option'+(x.label===f.s.label?' selected':'')+'>'+esc(x.label)+'</option>';}).join('');
 var ctrl='<div class="tc" role="group" aria-label="배치">'+['S','M','L'].map(function(z){return '<button type="button" data-sz="'+z+'" aria-pressed="'+(p.size===z)+'">'+z+'</button>';}).join('')+'<button type="button" data-mv="-1" aria-label="앞으로">◀</button><button type="button" data-mv="1" aria-label="뒤로">▶</button><select data-cond aria-label="조건">'+opts+'</select><button type="button" data-rm aria-label="빼기">×</button></div>'+(isPlay(it,f.s)?'<div class="tc"><input type="range" min="0" max="'+(figs(f.s.html).length-1)+'" value="'+(p.view.frame||0)+'" data-frame aria-label="단계"></div>':'');
 return '<article class="tile s-'+p.size+(sel===p.id?' sel':'')+'" data-id="'+esc(p.id)+'"><div class="pv'+pad(it)+'"></div><div class="tb"><h3>'+esc(it.name)+'</h3><div class="cd">'+esc(p.label)+'</div>'+(staleOf(p)?'<div class="warn stale">이전 결과: 저장한 뒤 이 조건의 계산 결과가 바뀌었습니다. 그림은 지금 결과이고 저장했던 결과와 다를 수 있습니다. <button type="button" data-repin>지금 결과로 바꾸기</button></div>':'')+(!p.fp&&!f.missing?'<div class="sm">저장 당시 개정 기록이 없는 이전 형식 파일입니다. 바뀌었는지는 알 수 없습니다.</div>':'')+'<div class="sm prov1">대상 '+esc((f.s.prov&&f.s.prov.target)||f.s.label)+' · 개정 '+esc(p.fp||'기록 없음')+'</div>'+(f.missing?'<div class="warn">'+esc(p.runmsg||'저장한 조건이 이 목록에 없어 첫 조건 그림을 보입니다.')+'</div>':'')+(p.run_id?'<div class="sm">실행 ID '+esc(p.run_id)+'</div>':'')+'<div class="stt" data-st>'+statusOf(p)+'</div>'+ctrl+'</div></article>';}
