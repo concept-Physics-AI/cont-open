@@ -385,7 +385,7 @@ def test_load_selection_shows_force_and_position_guidance(browser, static_server
     pg.wait_for_selector("#pdlg:not([hidden])", timeout=10000)
     assert pg.evaluate("window.__phys.selRef().type") == "load"
     sel = pg.inner_text("#selbar")
-    assert "중앙 하중" in sel and "힘(N) 변경" in sel and "위치(mm) 이동" in sel and "1000 N" in sel
+    assert "중앙 하중" in sel and "힘(N) 변경" in sel and "위치(mm) 이동" in sel   # 상세값(N·mm)은 조건 패널에만 둔다(first_screen 규칙)
     assert "지름" not in pg.get_attribute("#pdin", "placeholder") and "지름" not in pg.inner_text("#pdhelp")
     assert "힘(N)" in pg.inner_text("#pdhelp") and "800N" in pg.get_attribute("#pdin", "placeholder")
     assert not pg.errs
@@ -434,3 +434,20 @@ def test_connection_notice_is_in_one_place_and_dev_commands_are_hidden(browser, 
     # 변형 표시 배율과 실제 처짐값은 계속 따로 보인다
     assert "표시 배율" in pg.inner_text("#defchip") or "배율" in pg.inner_text("#defchip")
     assert "실제 최대 처짐" in pg.inner_text("#defchip")
+
+
+def test_view_changes_do_not_touch_calculation_inputs_or_time(browser, static_server, site):
+    """시점·단면·외형·재생 속도·재생은 보기 상태다: 계산 조건(S.data)·서버 요청·실행 상태가 변하지 않는다."""
+    pg = _open_work(browser, static_server(site))
+    reqs = []
+    pg.on("request", lambda r: reqs.append(r.url) if "/api/" in r.url else None)
+    snap = "JSON.stringify([window.__phys.S.data, window.__phys.RUN.state, window.__phys.CH.gver, window.__phys.CH.sid])"
+    before = pg.evaluate(snap)
+    # 일부 조절기는 보이는 표현에 따라 숨겨질 수 있어, 화면에 있는 그대로 값을 바꾸고 change 이벤트를 낸다
+    pg.evaluate("""()=>{const set=(id,v)=>{const e=document.getElementById(id);if(!e)return;if(e.type==='checkbox')e.checked=!!v;else e.value=v;e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}))};
+      set('camSel','front');set('speed','5');set('clipon',true);set('cpos','0.7');const l=document.getElementById('lookSel');if(l&&l.options.length>1)set('lookSel',l.options[1].value);
+      const tb=document.getElementById('timebar'),p=document.getElementById('play');if(p&&tb&&!tb.hidden){p.click();p.click()}}   // 시간 막대는 시간 결과가 있을 때만 보인다""")
+    pg.wait_for_timeout(300)
+    assert pg.evaluate(snap) == before
+    assert reqs == [], reqs
+    assert not pg.errs

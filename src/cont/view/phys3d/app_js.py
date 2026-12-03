@@ -232,7 +232,7 @@ function paintSel(){if(PD.open){selRef()?pdSync():pdHide(true)}paintSelCore();pa
 function clearSel(){pdHide();S.sel=-1;S.probe=null;if(V1){V1.selPart=-1;V1.dirty=true}$('tip').hidden=true;$('sel').textContent='없음';paintGraphs();paintSel()}
 function paintSelCore(){const r=selRef(),e=$('selbar');if(!r){e.innerHTML='';markEv();return}
  const b=(lab,say,fill)=>'<button type=\"button\" data-'+(say?'say':'fill')+'=\"'+esc(say||fill)+'\">'+lab+'</button>';let h='',pb=P.beam,ph=P.heat;
- if(r.type==='load'){const lp=S.kind==='beam'&&S.data&&S.data.geometry.parts[S.sel];h='선택: <b>'+esc(r.label)+'</b>'+(lp?' · '+esc(partDetail(lp)):'')+' '+b('힘(N) 변경','','이 하중을 ')+b('위치(mm) 이동','','하중 위치를 ')}
+ if(r.type==='load'){h='선택: <b>'+esc(r.label)+'</b>'+' '+b('힘(N) 변경','','이 하중을 ')+b('위치(mm) 이동','','하중 위치를 ')}
  else if(r.type==='support')h='선택: <b>'+esc(r.label)+'</b> · <span class="note">단순지지만 지원합니다(위치·형식 변경은 아직 안 됩니다)</span>';
  else if(r.type==='body')h=b('치수 변경','','높이를 ')+b('재료 변경','','재질을 ')+b('단면 보기','내부를 잘라서 보여줘');
  else if(r.type==='hole'){const H=CH.holes[r.index-1];h='선택: <b>'+esc(r.label)+'</b>'+(H?' · 지름 '+H.d+' mm · 중심 ('+H.x+', '+H.y+') mm '+b('지름 변경','','이 구멍 지름을 '):'')}
