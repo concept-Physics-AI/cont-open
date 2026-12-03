@@ -76,7 +76,8 @@ def test_existing_screen_features_kept(site):
     """demo.yml의 점검과 같은 기준: Physics 화면에 해석식·유한차분 행과 PINN 안내가 그대로 있다. Studio·FAB 본문이 비지 않았다."""
     phys = (site / "physics.html").read_text(encoding="utf-8")
     assert "해석식" in phys and "유한차분" in phys and ("PINN 행을 만들지 않았습니다" in phys or ("학습한 모형" in phys and "지문" in phys))
-    assert "<svg" in (site / "index.html").read_text(encoding="utf-8") or "체결" in (site / "index.html").read_text(encoding="utf-8")
+    assert "체결" in (site / "fastening.html").read_text(encoding="utf-8")          # 체결 화면은 시작 템플릿(fastening.html)으로 보존
+    assert 'id="pj"' in (site / "index.html").read_text(encoding="utf-8")            # index.html은 일반 Studio
     assert "ConT FAB" in (site / "fab.html").read_text(encoding="utf-8")
 
 

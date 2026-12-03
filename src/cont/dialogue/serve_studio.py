@@ -462,52 +462,63 @@ PAGE_CSS = """
 .m.st button{font:inherit;padding:2px 10px;border:1px solid var(--line,#E2E7E7);border-radius:8px;background:#fff;cursor:pointer}
 .jl{margin-top:10px;font-size:.85em;color:var(--sub,#596674)}.jl div{overflow-wrap:anywhere}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,"Malgun Gothic","Apple SD Gothic Neo",sans-serif}
+body .psw{background:#fff;color:var(--ink);border-bottom:1px solid var(--line)}body .psw .psn{color:var(--ink);font-weight:700}body .psw a,body .psw span.tab{color:var(--sub);font-size:14px}body .psw a:hover{background:var(--me)}body .psw [aria-current=page]{background:var(--me);color:var(--sig);font-weight:700}body .psw span.tab{color:#7B8794}body .psw .psr{display:none}body .psw a:focus-visible{outline:2px solid var(--sig)}body .psw .psp{color:var(--sub);border-color:var(--line)}
 .shell{display:flex;height:calc(100dvh - var(--psw,0px))}
-#side{width:230px;flex:none;border-right:1px solid var(--line);background:var(--panel);padding:12px;overflow:auto;display:flex;flex-direction:column;gap:8px}#side h2{font-size:13px;color:var(--sub);margin:10px 0 0;font-weight:600}#side select,#side button{width:100%;text-align:left;max-width:none}
+#side{width:272px;flex:none;border-right:1px solid var(--line);background:var(--panel);padding:12px;overflow:auto;display:flex;flex-direction:column;gap:8px}#side h2{font-size:13px;color:var(--sub);margin:12px 0 0;font-weight:600}#side select,#side button,#side input{width:100%;text-align:left;max-width:none}
 #side button{font:inherit;font-size:14px;min-height:40px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:#fff;cursor:pointer}.shell.closed #side{display:none}
+#hq{font:inherit;font-size:14px;min-height:40px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
+.hl{display:flex;flex-direction:column;gap:6px}.hl .hi{display:flex;gap:10px;align-items:center;padding:6px;border:1px solid var(--line);border-radius:10px;background:#fff}.hl .hi img,.hl .hi .ph{width:44px;height:44px;border-radius:6px;object-fit:cover;background:var(--bg);flex:none;border:1px solid var(--line)}
+.hl .hi .tx{flex:1;min-width:0;font-size:13.5px;line-height:1.35}.hl .hi .tx b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.hl .hi .tx small{color:var(--sub)}#side .hl .hi button{width:auto;flex:none;min-height:40px;padding:0 10px;color:var(--sig);border-color:var(--sig);font-size:13px}#side .hl .hi{flex-wrap:wrap}.hl .hi .tx{flex:1 1 90px}.hl p{margin:0;font-size:13px;color:var(--sub)}
+#sbx{display:none}#side .grow{flex:1}#side .foot{border-top:1px solid var(--line);padding-top:8px;display:flex;flex-direction:column;gap:6px}
 #sb{font:inherit;width:40px;height:40px;border:1px solid var(--line);border-radius:10px;background:#fff;cursor:pointer;padding:0}
-@media(max-width:760px){#side{position:fixed;z-index:30;top:var(--psw,0px);bottom:0;left:0;width:min(280px,86vw);box-shadow:4px 0 24px rgba(0,0,0,.2)}}
-main{display:flex;flex-direction:column;flex:1;min-width:0;height:100%;max-width:880px;margin:0 auto;padding:0 16px}
+@media(max-width:760px){#side #sbx{display:block;width:auto;align-self:flex-end}#side{position:fixed;z-index:30;top:var(--psw,0px);bottom:0;left:0;width:min(300px,88vw);box-shadow:4px 0 24px rgba(24,44,64,.2)}}
+main{display:flex;flex-direction:column;flex:1;min-width:0;height:100%;max-width:1040px;margin:0 auto;padding:0 20px}
 .bar{display:flex;align-items:center;gap:8px;padding:12px 0 8px}.bar h1{font-size:18px;margin:0;flex:1}
+#ctx{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;padding:6px 12px;margin-bottom:6px;border:1px solid var(--line);border-left:3px solid var(--hyp);border-radius:8px;background:#fff;font-size:14px;color:var(--sub)}#ctx button{min-height:40px;padding:0 10px;color:var(--sig);border-color:var(--sig)}
 #log{flex:1;overflow:auto;padding:8px 2px 16px;display:flex;flex-direction:column;gap:12px;min-height:200px}
-.empty{margin:auto;text-align:center;color:var(--sub);max-width:46ch}.empty b{display:block;font-size:22px;color:var(--ink);margin-bottom:6px}.empty p{margin:0 0 12px}.empty small{display:block;margin-top:12px;font-size:13px}
+.empty{margin:auto;text-align:center;color:var(--sub);max-width:52ch}.empty b{display:block;font-size:22px;color:var(--ink);margin-bottom:6px}.empty p{margin:0 0 12px}.empty small{display:block;margin-top:12px;font-size:13px}
 .phl{font-size:13px;color:var(--sub)}.phl a,.phl span.t{display:block;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:#fff;margin-top:6px;overflow-wrap:anywhere}.phl a{color:var(--sig);text-decoration:none}.phl p{margin:6px 0 0}
 .start{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin:14px 0;text-align:left}.start button{font:inherit;display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:#fff;color:var(--ink);cursor:pointer;height:auto;text-align:left}.start button:hover:not(:disabled){border-color:var(--sig)}.start button:disabled{color:var(--sub);cursor:default;background:var(--panel)}.start b{font-size:15px}.start span{font-size:13px;color:var(--sub)}
 .vs{font-size:12.5px;color:var(--sig)}.vs.old{color:var(--hyp,#A96F4F)}
 .ex{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}.ex button{font:inherit;padding:6px 14px;border:1px solid var(--sig);border-radius:999px;background:#fff;color:var(--sig);cursor:pointer;min-height:40px}.ex button:hover{background:var(--me)}
-#pj{font:inherit;font-size:14px;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:0 10px;height:40px;max-width:210px;min-width:0}
-.m{max-width:72ch;padding:9px 14px;border-radius:12px;white-space:pre-wrap;overflow-wrap:anywhere}
+#pj{font:inherit;font-size:14px;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:0 10px;height:40px;max-width:none;min-width:0}
+.m{max-width:min(86%,78ch);padding:9px 14px;border-radius:12px;white-space:pre-wrap;overflow-wrap:anywhere}
 .u{align-self:flex-end;background:var(--me)}.a{align-self:flex-start;background:var(--panel);border:1px solid var(--line)}.a.refused{border-color:var(--bad);color:var(--bad)}
-.rc{display:flex;gap:12px;align-items:center;margin-top:8px;padding:8px;border:1px solid var(--line);border-radius:10px;background:var(--bg);width:max-content;max-width:100%;cursor:pointer;text-align:left;color:var(--ink)}
-.rc img{width:112px;height:112px;object-fit:cover;border-radius:6px;background:#fff;flex:none}.rc .cap{display:flex;flex-direction:column;gap:4px;align-items:flex-start;font-size:14px}.rc .cap span.go{color:var(--sig);font-weight:600}
-form{display:flex;gap:8px;padding:10px 0 14px;border-top:1px solid var(--line)}
-textarea{flex:1;resize:none;font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:9px 12px;height:48px}
-form button{min-width:84px}
+.rc{display:flex;gap:10px;align-items:center;margin:8px 8px 0 0;padding:6px 10px 6px 6px;border:1px solid var(--line);border-radius:10px;background:var(--bg);width:max-content;max-width:100%;cursor:pointer;text-align:left;color:var(--ink);min-height:40px}
+.rc img{width:72px;height:72px;object-fit:cover;border-radius:6px;background:#fff;flex:none}.rc .cap{display:flex;flex-direction:column;gap:4px;align-items:flex-start;font-size:14px}.rc .cap span.go{color:var(--sig);font-weight:600}
+#comp{padding:8px 0 14px}.chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px;align-items:center}.chip{display:inline-flex;align-items:center;min-height:40px;padding:0 12px;border:1px solid var(--line);border-radius:999px;background:#fff;font-size:14px;color:var(--sub);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}button.chip{cursor:pointer;color:var(--sig);border-color:var(--sig);font:inherit;font-size:14px}button.chip:disabled{color:var(--sub);border-color:var(--line)}
+form{display:flex;gap:8px;align-items:flex-end;padding:8px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}
+textarea{flex:1;resize:none;font:inherit;color:inherit;background:transparent;border:0;border-radius:10px;padding:9px 8px;height:48px;outline-offset:0}
+form button{min-width:84px}form button#att{min-width:40px;width:40px;padding:0;font-size:20px}#atn{font-size:12.5px;color:var(--sub);margin:6px 4px 0}
 .gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;padding:14px;overflow:auto}
 .gal button{flex-direction:column;align-items:stretch;height:auto;padding:6px;text-align:left;gap:4px;font-size:13px}.gal img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:6px;background:#fff}
 .pane{padding:14px;overflow:auto}.cap1{padding:8px 0;border-top:1px solid var(--line);font-size:14px}.cap1:first-child{border-top:0}.cap1 small{display:block;color:var(--sub)}
 .st{display:inline-block;font-size:12.5px;padding:0 8px;border-radius:10px;border:1px solid var(--line);margin-left:6px;color:var(--sub)}.st.on{border-color:var(--sig);color:var(--sig)}
 #env{margin-top:10px;padding-top:10px;border-top:1px solid var(--line);font-size:13px;color:var(--sub)}
-@media(max-width:600px){main{padding:0 10px}.rc img{width:88px;height:88px}}
+@media(max-width:600px){main{padding:0 10px}.rc img{width:64px;height:64px}.m{max-width:94%}}
 """
 
 PAGE = """<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ConT Studio</title><style>""" + VIEWER_CSS + PAGE_CSS + """</style></head><body>
-<div class="shell"><aside id="side" aria-label="목록"><h2>프로젝트</h2><select id="pj" aria-label="프로젝트"></select><button type="button" id="np">새 프로젝트</button>
+<div class="shell"><aside id="side" aria-label="목록"><button type="button" id="sbx" aria-label="목록 닫기">닫기 ✕</button><h2 style="margin-top:0">검토 기록</h2><input type="search" id="hq" placeholder="검토 찾기" aria-label="검토 찾기"><div id="hl" class="hl" role="list" aria-label="검토 기록 목록"></div><button type="button" id="pb">검토 기록 전체 보기 <span id="pn"></span></button>
+<h2>프로젝트</h2><select id="pj" aria-label="프로젝트"></select><button type="button" id="np">새 프로젝트</button>
 <h2>Physics</h2><button type="button" id="phb" aria-expanded="false" aria-controls="phl">보 대상을 Physics에서 열기</button><div id="phl" class="phl" hidden></div>
-<h2>검토 지점</h2><button type="button" id="pb">FLUX 검토 지점 <span id="pn"></span></button>
-<h2>결과</h2><button type="button" id="gb">결과 모음 <span id="gn"></span></button><button type="button" id="ib">실행 정보</button></aside>
+<h2>결과</h2><button type="button" id="gb">결과 모음 <span id="gn"></span></button>
+<div class="grow"></div><div class="foot"><button type="button" id="ib">설정 · 개발 정보</button></div></aside>
 <main>
 <div class="bar"><button type="button" id="sb" aria-controls="side" aria-expanded="true" aria-label="왼쪽 목록 접기·펼치기">☰</button><h1 id="h1">대화</h1></div>
+<div id="ctx" role="status" hidden><span id="ctxt"></span><button type="button" id="ctxo">열기 ›</button></div>
 <div id="brn" class="m a st" hidden></div>
 <div id="log" role="log" aria-live="polite"></div>
-<form id="f"><textarea id="t" rows="1" maxlength="600" placeholder="무엇이든 말씀해 보세요" aria-label="말 입력"></textarea><button id="b" class="pri" type="submit">보내기</button></form>
+<div id="comp"><div class="chips"><span class="chip" id="cur">현재 작업 · 열린 프로젝트 없음</span><button type="button" class="chip" id="sv" title="지금 대화 위치를 검토 기록으로 남깁니다(모델 호출·계산 없음)">검토 기록 저장</button></div>
+<form id="f"><button type="button" id="att" disabled aria-label="파일 올리기(아직 연결되지 않음)" aria-describedby="atn" title="파일 올리기는 아직 연결되지 않았습니다">＋</button><textarea id="t" rows="1" maxlength="600" placeholder="무엇이든 말씀해 보세요" aria-label="말 입력"></textarea><button id="b" class="pri" type="submit">보내기</button></form>
+<div id="atn">파일 올리기는 아직 연결되지 않았습니다. 지금은 글로 요청하고, 서버에 저장된 프로젝트·결과를 열 수 있습니다.</div></div>
 </main></div>
 <div class="ov" id="gal" role="dialog" aria-modal="true" aria-labelledby="galt" hidden><div class="box"><header><h2 id="galt">결과 모음</h2><button type="button" id="galx" aria-label="닫기">닫기</button></header>
  <div class="gal" id="galg"></div><div class="vtools"><span id="galn" class="badge"></span><span class="sp"></span><button type="button" id="galm">더 보기</button></div></div></div>
-<div class="ov" id="pts" role="dialog" aria-modal="true" aria-labelledby="ptst" hidden><div class="box" style="width:min(640px,100%)"><header><h2 id="ptst">검토 지점</h2><button type="button" id="ptsx" aria-label="닫기">닫기</button></header>
- <div class="pane"><p class="cap1"><small>지점에서 이어 하면 그 위치 뒤에 새 갈래가 생기고, 원래 대화·결과는 그대로 남습니다. 결과를 크게 연 뒤 '지점 저장'으로 카메라·선택·재생 위치까지 남길 수 있습니다.</small></p>
- <button type="button" id="ptsn">지금 위치 저장</button><div id="ptsl"></div><button type="button" id="ptsm" hidden>더 보기</button></div></div></div>
+<div class="ov" id="pts" role="dialog" aria-modal="true" aria-labelledby="ptst" hidden><div class="box" style="width:min(640px,100%)"><header><h2 id="ptst">검토 기록</h2><button type="button" id="ptsx" aria-label="닫기">닫기</button></header>
+ <div class="pane"><p class="cap1"><small>검토 기록에서 이어서 검토하면 그 위치 뒤에 새 갈래가 생기고, 원래 대화·결과는 그대로 남습니다. 결과를 크게 연 뒤 '검토 기록 저장'으로 카메라·선택·재생 위치까지 남길 수 있습니다.</small></p>
+ <button type="button" id="ptsn">검토 기록 저장</button><div id="ptsl"></div><button type="button" id="ptsm" hidden>더 보기</button></div></div></div>
 <div class="ov" id="inf" role="dialog" aria-modal="true" aria-labelledby="inft" hidden><div class="box" style="width:min(560px,100%)"><header><h2 id="inft">지금 할 수 있는 일과 실행 정보</h2><button type="button" id="infx" aria-label="닫기">닫기</button></header>
  <div class="pane"><div id="caps"></div><div id="env"></div></div></div></div>
 """ + VIEWER_HTML + """
@@ -553,7 +564,9 @@ function paint(s){const keep=near(),top=log.scrollTop;log.textContent="";total=s
  const pid=s.project.id;PHYS=s.physics_url||"";
  $("h1").textContent="대화 · "+s.project.name+" ("+pid+")";try{sessionStorage.setItem("cont.project_name",s.project.name+" ("+pid+")")}catch(e){}
  const act=((s.jobs&&s.jobs.active)||[]).filter(j=>(j.project||s.projects[0].id)===pid);lastJobs=act;PJ=pid;try{sessionStorage.setItem("cont.project",pid)}catch(e){}
- $("pn").textContent=s.points_total?"("+s.points_total+")":"";const br=$("brn");br.hidden=!s.branched;br.textContent=s.branched?"이 대화 흐름 밖에 다른 갈래 "+s.other_turns+"턴이 저장되어 있습니다. '검토 지점'에서 이어 하기로 오갈 수 있고, 어느 쪽도 지워지지 않습니다.":"";
+ $("pn").textContent=s.points_total?"("+s.points_total+")":"";$("cur").textContent="현재 작업 · "+s.project.name+" · 대화 "+s.turns_total+"턴 · 결과 "+total+"건";
+ if(CTX.pid!==pid){CTX.pid=pid;CTX.text="";}$("ctx").hidden=!CTX.text;$("ctxt").textContent=CTX.text;
+ const hk=pid+":"+s.points_total;if(hk!==HK){HK=hk;hist()}const br=$("brn");br.hidden=!s.branched;br.textContent=s.branched?"이 대화 흐름 밖에 다른 갈래 "+s.other_turns+"턴이 저장되어 있습니다. '검토 기록'에서 이어서 검토로 오갈 수 있고, 어느 쪽도 지워지지 않습니다.":"";
  const sel=$("pj");if(sel.dataset.n!==String(s.projects.length)||sel.value!==pid){sel.textContent="";for(const p of s.projects){const o=document.createElement("option");o.value=p.id;o.textContent=p.name+" ("+p.id+")";sel.appendChild(o)}sel.value=pid;sel.dataset.n=String(s.projects.length)}
  if(!s.turns.length&&!act.length){log.innerHTML="";log.appendChild(emptyState())}
  const imgs=s.turns.filter(t=>t.kind==="image"||t.kind==="scene"||t.kind==="structure").map(t=>Object.assign({project:pid,version:1,parent:null},t.kind==="scene"?t.data.scene:t.kind==="structure"?t.data.structure:Object.assign({kind:"image"},t.data.image)));
@@ -583,9 +596,9 @@ async function load(){try{paint(await (await fetch(U("/api/state"))).json())}cat
 function rid(){const a=new Uint8Array(12);crypto.getRandomValues(a);return"req-"+Array.from(a,x=>x.toString(16).padStart(2,"0")).join("")}
 async function post(body,tries){for(let i=0;i<tries;i++){try{return await fetch("/api/turn",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(Object.assign({project:PJ},body))})}catch(e){await new Promise(r=>setTimeout(r,800))}}return null}
 async function cancel(id){try{paint((await (await fetch("/api/job/"+id+"/cancel",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"})).json()))}catch(e){}}
-let SEEN={};
+let SEEN={},HK="",CTX={pid:null,text:""},HP=[];
 (function(){const sh=document.querySelector(".shell"),sb=$("sb");let closed=innerWidth<=760;try{const v=localStorage.getItem("cont.side");if(v!==null)closed=v==="0"}catch(e){}
- function set(c){closed=c;sh.classList.toggle("closed",c);sb.setAttribute("aria-expanded",String(!c));try{localStorage.setItem("cont.side",c?"0":"1")}catch(e){}}set(closed);sb.onclick=()=>set(!closed)})();
+ function set(c){closed=c;sh.classList.toggle("closed",c);sb.setAttribute("aria-expanded",String(!c));try{localStorage.setItem("cont.side",c?"0":"1")}catch(e){}}set(closed);sb.onclick=()=>set(!closed);$("sbx").onclick=()=>{set(true);sb.focus()};window.__closeSide=()=>{if(innerWidth<=760)set(true)}})();
 async function send(over,extra){if(busy)return;const v=(over||$("t").value).trim();if(!v)return;busy=true;
  const id=rid();pending=true;
  try{const r=await post(Object.assign({text:v,request_id:id,seen:SEEN},extra||{}),3);                         // 응답을 잃으면 같은 요청 ID로 다시 보내므로 두 번 만들어지지 않는다
@@ -607,19 +620,29 @@ for(const id of ["gal","inf"])$(id).addEventListener("mousedown",e=>{if(e.target
 $("pj").onchange=()=>{PJ=$("pj").value;try{sessionStorage.setItem("cont.project",PJ)}catch(e){}load()};
 $("np").onclick=async()=>{const n=prompt("새 프로젝트 이름");if(!n)return;const r=await fetch("/api/project",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:n})});const j=await r.json();if(!r.ok){add("a refused",j.error||"만들지 못했습니다");return}PJ=j.new_project.id;await load()};
 document.addEventListener("cont:results-changed",load);
+const pthumb=p=>{const id=p.selection&&p.selection.result_id;if(!id)return null;const q=PJ?"?project="+encodeURIComponent(PJ):"";return id.startsWith("img-")?"/api/image/"+id+q:id.startsWith("scn-")?"/api/scene/"+id+"/thumb.svg"+q:id.startsWith("str-")?"/api/structure/"+id+"/thumb.svg"+q:null};
+function hrow(p){const d=document.createElement("div");d.className="hi";d.setAttribute("role","listitem");const u=pthumb(p);let im;if(u){im=document.createElement("img");im.alt="";im.loading="lazy";im.src=u}else{im=document.createElement("span");im.className="ph";im.setAttribute("aria-hidden","true")}
+ const tx=document.createElement("span");tx.className="tx";const b=document.createElement("b");b.textContent=p.label||p.id;const sm=document.createElement("small");sm.textContent="대화 "+p.turn_count+"턴"+(p.subject&&p.subject.name?" · "+p.subject.name:"");tx.appendChild(b);tx.appendChild(sm);
+ const go=document.createElement("button");go.type="button";go.textContent="이어서 검토";go.setAttribute("aria-label",(p.label||p.id)+" 이어서 검토");go.onclick=()=>resume(p.id);d.appendChild(im);d.appendChild(tx);d.appendChild(go);return d}
+function histPaint(){const box=$("hl"),q=$("hq").value.trim().toLowerCase();box.textContent="";const list=HP.filter(p=>!q||((p.label||"")+" "+(p.subject&&p.subject.name||"")+" "+p.id).toLowerCase().includes(q));
+ if(!list.length){const e=document.createElement("p");e.textContent=HP.length?"찾는 검토 기록이 없습니다.":"아직 저장한 검토 기록이 없습니다. 대화 아래 '검토 기록 저장'으로 남길 수 있습니다.";box.appendChild(e);return}
+ for(const p of list)box.appendChild(hrow(p))}
+async function hist(){try{const j=await (await fetch(U("/api/points?offset=0&limit=50"))).json();HP=j.points||[]}catch(e){HP=[]}histPaint()}
+$("hq").addEventListener("input",histPaint);
 async function ptsMore(reset){if(reset){ptsOff=0;$("ptsl").textContent=""}const j=await (await fetch(U("/api/points?offset="+ptsOff+"&limit=24"))).json();ptsOff+=j.points.length;
  for(const p of j.points){const d=document.createElement("div");d.className="cap1";const sel=p.selection&&p.selection.result_id;
   d.innerHTML='<b>'+esc(p.label)+'</b> <span class="st">'+esc(p.id)+'</span><small>대화 '+p.turn_count+'턴 위치'+(p.subject?" · 대상: "+esc(p.subject.kind==="scene"||p.subject.kind==="structure"?p.subject.name:"이미지"):" · 대상 없음")+(sel?" · 선택 결과 "+esc(sel)+(p.conditions?" (version "+p.conditions.result_version+")":""):"")+(p.camera?" · 카메라 저장":"")+(p.playback_t?" · 재생 "+p.playback_t.toFixed(1)+"초":"")+'</small>';
-  const b=document.createElement("button");b.type="button";b.textContent="여기서 이어 하기";b.onclick=()=>resume(p.id);d.appendChild(b);$("ptsl").appendChild(d)}
- $("ptsm").hidden=ptsOff>=j.total;if(!j.total)$("ptsl").innerHTML='<p class="cap1">아직 저장한 지점이 없습니다.</p>'}
+  const b=document.createElement("button");b.type="button";b.textContent="이어서 검토";b.onclick=()=>resume(p.id);d.appendChild(b);$("ptsl").appendChild(d)}
+ $("ptsm").hidden=ptsOff>=j.total;if(!j.total)$("ptsl").innerHTML='<p class="cap1">아직 저장한 검토 기록이 없습니다.</p>'}
 async function resume(id){const r=await fetch("/api/point/"+id+"/resume",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({project:PJ})});const j=await r.json();
- if(!r.ok){alert(j.error||"이어 하지 못했습니다");return}ConT.modal.close($("pts"));paint(j);
+ if(!r.ok){alert(j.error||"이어 하지 못했습니다");return}ConT.modal.close($("pts"));CTX.text="이어서 검토 중 · 이전 결과는 그대로 보관";if(window.__closeSide)window.__closeSide();paint(j);
  if(j.warnings&&j.warnings.length)add("a refused",j.warnings.join(" "));
  const sid=j.restore&&j.restore.selection&&j.restore.selection.result_id;
  if(sid){const all=(await (await fetch(U("/api/results?limit=100"))).json()).results,i=all.findIndex(x=>x.id===sid);
   if(i>=0){const c=j.restore.camera||{};ConT.viewer.open(all.map(item),i,$("pb"),j.restore.camera||j.restore.selection.parts.length?Object.assign({},c,{playback_t:j.restore.playback_t,parts:j.restore.selection.parts}):null)}}}
 $("pb").onclick=async e=>{await ptsMore(true);ConT.modal.open($("pts"),e.currentTarget)};$("ptsm").onclick=()=>ptsMore(false);$("ptsx").onclick=()=>ConT.modal.close($("pts"));
-$("ptsn").onclick=async()=>{const r=await fetch("/api/point",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({project:PJ,label:""})});if(r.ok){await ptsMore(true);load()}};
+async function savePt(){const r=await fetch("/api/point",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({project:PJ,label:""})});if(r.ok){HK="";await load();if(!$("pts").hidden)await ptsMore(true)}else{try{add("a refused",(await r.json()).error||"검토 기록을 저장하지 못했습니다")}catch(e){add("a refused","검토 기록을 저장하지 못했습니다")}}}
+$("ptsn").onclick=savePt;$("sv").onclick=savePt;$("ctxo").onclick=e=>{ptsMore(true).then(()=>ConT.modal.open($("pts"),e.target))};
 $("pts").addEventListener("mousedown",e=>{if(e.target===$("pts"))ConT.modal.close($("pts"))});
 load();
 </script></body></html>"""

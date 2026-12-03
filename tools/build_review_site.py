@@ -2,8 +2,10 @@
 
     python tools/build_review_site.py --sha <SHA> --out <dir> [--api-base <URL|빈값>]
 
-만드는 파일: index.html(Studio) · physics.html(Physics) · fab.html(FAB 고르기) · physics-work.html(Physics 작업 화면).
-- 기존 기준 화면 3개는 .github/workflows/demo.yml과 같은 모듈(serve_fastening·physics_page·fab.store)로 만들고 기능은 그대로 둔다.
+만드는 파일: index.html(Studio: 일반 Studio 화면) · fastening.html(체결 시작 템플릿) · physics.html(Physics) · fab.html(FAB 고르기) · physics-work.html(Physics 작업 화면).
+- index.html은 serve_studio.PAGE(프로젝트·이전 대화·갈래·검토 지점·결과 모음·대화 입력)를 그대로 쓰고(cont.dialogue.serve_studio_static), 체결(M10 볼트) 정적 화면은 fastening.html 시작 템플릿으로 남긴다.
+  Studio 서버 주소(--studio-server)가 없으면 index.html은 네트워크 요청 없이 '서버 연결 필요'를 보이고 과거 대화·프로젝트를 흉내 내지 않는다. 사용자 프로젝트·대화 기록은 산출물에 넣지 않는다.
+- physics.html·fab.html은 .github/workflows/demo.yml과 같은 모듈(physics_page·fab.store)로 만들고 기능은 그대로 둔다.
 - 검토본에만 더하는 것: 화면 SHA(빌드 때 주입, 서버 SHA와 구분), 공통 상단 메뉴의 프로젝트 표시, Physics의 작업 화면 진입.
 - --api-base를 생략하면 환경 변수 CONT_API_BASE를, 그것도 없으면 빈 값(서버 없음)을 쓴다. 키·비밀은 받지도 쓰지도 않는다.
 - 서버 실행·배포·CORS·인증은 이 도구의 일이 아니다.
@@ -40,19 +42,30 @@ def build(sha: str, out: str | Path, api_base: str = "", studio_server: str = ""
     out.mkdir(parents=True, exist_ok=True)
     # 전환 틀의 이동 주소는 같은 폴더의 파일(demo.yml과 같은 방식)
     os.environ.update({"CONT_STUDIO_URL": "index.html", "CONT_PHYSICS_URL": "physics.html", "CONT_FAB_URL": "fab.html"})
-    from cont.dialogue import serve_fastening
+    from cont.dialogue import serve_fastening, serve_studio_static as studio_static
     from cont.fab import store
     from cont.view import physics_page
     from cont.view.phys3d import static_export as se
 
-    serve_fastening.main(["--out", str(out / "index.html")])
+    # 체결 시작 템플릿(기존 정적 체결 화면)은 fastening.html로 보존하고, 제품 기본 진입 index.html은 일반 Studio 화면으로 만든다
+    serve_fastening.main(["--out", str(out / studio_static.TEMPLATE_FILE)])
     physics_page.main(["--out", str(out / "physics.html")])
     store.main(["--out", str(out / "fab.html")])
+    old_note, new_note = studio_static.server_note(studio_server)
+    tpl = out / studio_static.TEMPLATE_FILE
+    tpl.write_text(studio_static.template_bar(se.decorate_page(tpl.read_text(encoding="utf-8"), "studio", sha, studio_server)), encoding="utf-8")
+    (out / "index.html").write_text(se.decorate_page(studio_static.page(studio_server, se.PAGES), "studio", sha, studio_server), encoding="utf-8")
     for key, name in se.PAGES.items():
+        if key == "studio":
+            continue
         p = out / name
         p.write_text(se.decorate_page(p.read_text(encoding="utf-8"), key, sha, api_base), encoding="utf-8")
+    if new_note != old_note:                              # 서버 주소가 있으면 Studio 두 화면의 서버 줄을 사실대로 바꾼다
+        for name in ("index.html", studio_static.TEMPLATE_FILE):
+            p = out / name
+            p.write_text(p.read_text(encoding="utf-8").replace(old_note, new_note), encoding="utf-8")
     (out / se.WORK_FILE).write_text(se.work_page(api_base, sha, se.PAGES), encoding="utf-8")
-    return [*se.PAGES.values(), se.WORK_FILE]
+    return [*se.PAGES.values(), studio_static.TEMPLATE_FILE, se.WORK_FILE]
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -40,6 +40,7 @@
 | [docs/physics_viewer.md](physics_viewer.md) | 참고 |
 | [docs/roadmap.md](roadmap.md) | 정본 |
 | [docs/product_switcher.md](product_switcher.md) | 보조 |
+| [docs/studio_feature_preservation.md](studio_feature_preservation.md) | 보조 |
 | [docs/ui_handoff_u1_u7.md](ui_handoff_u1_u7.md) | 보조 |
 | [docs/ui_feature_spec.md](ui_feature_spec.md) | 보조 |
 | [docs/shape.md](shape.md) | 보조 |
@@ -55,6 +56,7 @@
 | [docs/structure_world_min.md](structure_world_min.md) | 보조 |
 | [docs/asset_registry.md](asset_registry.md) | 보조 |
 | [docs/shared_state_map.md](shared_state_map.md) | 보조 |
+| [docs/ui_studio_gap.md](ui_studio_gap.md) | 보조 |
 | docs/INDEX.md (이 문서) | 보조 |
 
 제품 통합 작업의 기계 판독용 정의: [integration_jobs.yaml](integration_jobs.yaml). 현재 제품 상태 파일과 구분하며 자동 실행기는 아직 없다.
