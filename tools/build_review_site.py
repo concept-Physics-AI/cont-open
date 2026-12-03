@@ -2,11 +2,11 @@
 
     python tools/build_review_site.py --sha <SHA> --out <dir> [--api-base <URL|빈값>]
 
-만드는 파일: index.html(Studio: 일반 Studio 화면) · fastening.html(체결 시작 템플릿) · physics.html(Physics) · fab.html(FAB 고르기) · physics-work.html(Physics 작업 화면).
+만드는 파일: index.html(Studio: 일반 Studio 화면) · fastening.html(체결 시작 템플릿) · physics.html(Physics 작업 화면, 기본 진입) · physics-tools.html(계산 도구·계산 방법) · fab.html(FAB) · physics-work.html(옛 작업 화면 주소 → physics.html 이동).
 - index.html은 serve_studio.PAGE(프로젝트·이전 대화·갈래·검토 지점·결과 모음·대화 입력)를 그대로 쓰고(cont.dialogue.serve_studio_static), 체결(M10 볼트) 정적 화면은 fastening.html 시작 템플릿으로 남긴다.
   Studio 서버 주소(--studio-server)가 없으면 index.html은 네트워크 요청 없이 '서버 연결 필요'를 보이고 과거 대화·프로젝트를 흉내 내지 않는다. 사용자 프로젝트·대화 기록은 산출물에 넣지 않는다.
-- physics.html·fab.html은 .github/workflows/demo.yml과 같은 모듈(physics_page·fab.store)로 만들고 기능은 그대로 둔다.
-- 검토본에만 더하는 것: 화면 SHA(빌드 때 주입, 서버 SHA와 구분), 공통 상단 메뉴의 프로젝트 표시, Physics의 작업 화면 진입.
+- physics-tools.html·fab.html은 .github/workflows/demo.yml과 같은 모듈(physics_page·fab.store)로 만들고 기능은 그대로 둔다.
+- 검토본에만 더하는 것: 화면 SHA(빌드 때 주입, 서버 SHA와 구분), 공통 상단 메뉴의 프로젝트 표시, Physics 메뉴가 작업 화면을 바로 여는 것.
 - --api-base를 생략하면 환경 변수 CONT_API_BASE를, 그것도 없으면 빈 값(서버 없음)을 쓴다. 키·비밀은 받지도 쓰지도 않는다.
 - 서버 실행·배포·CORS·인증은 이 도구의 일이 아니다.
 """
@@ -49,23 +49,23 @@ def build(sha: str, out: str | Path, api_base: str = "", studio_server: str = ""
 
     # 체결 시작 템플릿(기존 정적 체결 화면)은 fastening.html로 보존하고, 제품 기본 진입 index.html은 일반 Studio 화면으로 만든다
     serve_fastening.main(["--out", str(out / studio_static.TEMPLATE_FILE)])
-    physics_page.main(["--out", str(out / "physics.html")])
+    physics_page.main(["--out", str(out / se.TOOLS_FILE)])      # 계산 도구·계산 방법(기존 Physics 화면)은 보조 화면으로
     store.main(["--out", str(out / "fab.html")])
     old_note, new_note = studio_static.server_note(studio_server)
     tpl = out / studio_static.TEMPLATE_FILE
     tpl.write_text(studio_static.template_bar(se.decorate_page(tpl.read_text(encoding="utf-8"), "studio", sha, studio_server)), encoding="utf-8")
     (out / "index.html").write_text(se.decorate_page(studio_static.page(studio_server, se.PAGES), "studio", sha, studio_server), encoding="utf-8")
-    for key, name in se.PAGES.items():
-        if key == "studio":
-            continue
+    for name, cur in (("fab.html", "fab"), (se.TOOLS_FILE, "tools")):
         p = out / name
-        p.write_text(se.decorate_page(p.read_text(encoding="utf-8"), key, sha, api_base), encoding="utf-8")
+        p.write_text(se.decorate_page(p.read_text(encoding="utf-8"), cur, sha, api_base), encoding="utf-8")
     if new_note != old_note:                              # 서버 주소가 있으면 Studio 두 화면의 서버 줄을 사실대로 바꾼다
         for name in ("index.html", studio_static.TEMPLATE_FILE):
             p = out / name
             p.write_text(p.read_text(encoding="utf-8").replace(old_note, new_note), encoding="utf-8")
-    (out / se.WORK_FILE).write_text(se.work_page(api_base, sha, se.PAGES), encoding="utf-8")
-    return [*se.PAGES.values(), studio_static.TEMPLATE_FILE, se.WORK_FILE]
+    # Physics 메뉴·physics.html은 작업 화면을 바로 연다. 옛 작업 화면 주소(physics-work.html)는 이동 화면으로 보존한다.
+    (out / se.PAGES["physics"]).write_text(se.work_page(api_base, sha, se.PAGES), encoding="utf-8")
+    (out / se.WORK_FILE).write_text(se.redirect_page(se.PAGES["physics"]), encoding="utf-8")
+    return [*se.PAGES.values(), studio_static.TEMPLATE_FILE, se.TOOLS_FILE, se.WORK_FILE]
 
 
 def main(argv: list[str] | None = None) -> int:
