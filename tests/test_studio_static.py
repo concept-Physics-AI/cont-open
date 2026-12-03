@@ -248,8 +248,11 @@ def _routed_page(browser, api, log, same_origin=True):
         log.append((r.method, r.url))
         if r.method == "OPTIONS":
             return route.fulfill(status=204, headers=cors)
-        resp = route.fetch(headers={k: v for k, v in r.headers.items() if not (same_origin and k.lower() == "origin")})
-        route.fulfill(response=resp, headers={**resp.headers, **cors})
+        try:
+            resp = route.fetch(headers={k: v for k, v in r.headers.items() if not (same_origin and k.lower() == "origin")})
+            route.fulfill(response=resp, headers={**resp.headers, **cors})
+        except sync_api.Error:                                                              # 시험이 끝나 문맥이 닫히는 중의 요청
+            pass
 
     ctx.route("**/*", lambda route: route.continue_() if route.request.url.startswith(("file:", api)) else route.abort())   # 서버·파일 밖 요청은 막고 센다
     ctx.route(api + "/**", h)
@@ -333,6 +336,7 @@ def test_state_labels_unreached_noproject_open(browser, syn, tool, tmp_path):
     pg3 = _routed_page(browser, syn["api"], [])
     pg3.goto((syn["site"] / "index.html").as_uri())
     pg3.wait_for_function("document.getElementById('sstate').dataset.s==='open'", timeout=10000)
+    pg3.context.close()
 
 
 def test_synthetic_data_not_in_static_output_and_marked(syn):
