@@ -23,6 +23,7 @@ button:hover:not(:disabled),.btn:hover{border-color:var(--sig)}
 .box{background:var(--panel);border-radius:12px;border:1px solid var(--line);width:min(1100px,100%);max-height:100%;display:flex;flex-direction:column;overflow:hidden}
 .box>header{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line)}
 .box>header h2{font-size:16px;margin:0;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vtabs{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 14px 0}.vtabs button{border-radius:999px;min-height:40px}.vtabs button[aria-selected=true]{background:var(--me);border-color:var(--sig);color:var(--sig);font-weight:600}.vtabs button:disabled{opacity:1;color:#7B8794;background:var(--bg)}.vtr{font-size:13px;color:var(--sub)}
 .vstage{flex:1;min-height:240px;overflow:auto;background:#EFF1EE;display:flex;padding:12px}
 .vstage img{margin:auto;display:block;max-width:none;background:#fff}
 .vstage.fit img{max-width:100%;max-height:calc(100dvh - 340px);object-fit:contain}
@@ -39,12 +40,13 @@ button:hover:not(:disabled),.btn:hover{border-color:var(--sig)}
 HTML = """
 <div class="ov" id="vw" role="dialog" aria-modal="true" aria-labelledby="vwt" hidden>
  <div class="box"><header><h2 id="vwt">결과 보기</h2><span id="vwb"></span><button id="vwx" type="button" aria-label="닫기">닫기</button></header>
+  <div class="vtabs" role="tablist" aria-label="보기 방식"><button type="button" role="tab" id="vtb1" aria-selected="true">이미지</button><button type="button" role="tab" id="vtb2" aria-selected="false" disabled>그래프</button><button type="button" role="tab" id="vtb3" aria-selected="false" disabled>3D</button><span id="vtbr" class="vtr"></span></div>
   <div class="vstage fit" id="vws" tabindex="0" aria-label="결과 확대 영역"></div>
   <div class="vcalc" id="vwcalc" role="status" hidden></div>
   <div class="vtools" id="vwtl">
    <button type="button" id="vwp" aria-label="이전 결과">이전</button><button type="button" id="vwn" aria-label="다음 결과">다음</button>
    <button type="button" id="vwf">맞춤</button><button type="button" id="vwm" aria-label="축소">−</button><button type="button" id="vwa" aria-label="확대">+</button>
-   <span class="sp"></span><span id="vwmsg" class="badge" role="status" hidden></span><button type="button" id="vwv" hidden>이 보기 저장</button><button type="button" id="vwc" hidden>이전 버전과 비교</button><button type="button" id="vwk">지점 저장</button><a class="btn" id="vwo" hidden>Physics에서 열기</a><a class="btn" id="vwd" download>원본 받기</a>
+   <span class="sp"></span><span id="vwmsg" class="badge" role="status" hidden></span><button type="button" id="vwv" hidden>이 보기 저장</button><button type="button" id="vwc" hidden>이전 버전과 비교</button><button type="button" id="vwk">검토 기록 저장</button><a class="btn" id="vwo" hidden>Physics에서 편집</a><a class="btn" id="vwd" download>원본 받기</a>
   </div>
   <details class="vinfo" id="vwi"><summary>실행 정보</summary><dl id="vwdl"></dl></details>
  </div>
@@ -97,11 +99,15 @@ window.ConT=window.ConT||{};
   if(st.classList.contains("fit")){const w=im.clientWidth||im.naturalWidth;st.classList.remove("fit");base=w;sc=1}
   sc=Math.max(.25,Math.min(8,sc*k));im.style.width=(base*sc)+"px"}
  function calcStrip(it){const el=$("vwcalc");const c=it.calc;if(!c){el.hidden=true;el.textContent="";return}el.textContent="";const a=(t,b)=>{const e=document.createElement(b?"b":"span");e.textContent=t;el.appendChild(e)};a("계산 결과(해석해) ");a("최대 처짐 "+pnum(c.max_deflection_mm)+" mm",1);a(" · 위치 "+pnum(c.max_at_x_mm)+" mm · 하중(N) "+pnum(c.inputs.P)+" · 탄성계수(MPa) "+pnum(c.inputs.E)+". ");if((c.assumptions||[]).length)a("탄성계수는 재질 기본 가정값이며 시험값이 아닙니다. ");a("그림의 변형은 보기 좋게 확대한 것입니다.");el.hidden=false}
+ function tabs(it,supported,isScene){const a=$("vtb1"),g=$("vtb2"),d=$("vtb3");a.setAttribute("aria-selected",String(supported));d.setAttribute("aria-selected",String(isScene));g.setAttribute("aria-selected","false");
+  a.disabled=!supported;d.disabled=!isScene;g.disabled=true;g.title="그래프 보기는 아직 연결되지 않았습니다";
+  $("vtbr").textContent=isScene?"3D·4D 장면으로 열려 있습니다. 이미지·그래프 보기는 이 결과에 연결되어 있지 않습니다.":supported?"그래프는 아직 연결되지 않았고, 이 결과는 3D 장면이 아닙니다.":""}
  function show(){const it=items[idx];calcStrip(it);const st=stage();st.style.flexDirection="";st.classList.add("fit");sc=1;st.textContent="";
   $("vwt").textContent=it.title||"결과";$("vwb").innerHTML=it.badge||"";
   const supported=it.kind==="image"||it.kind==="structure",isScene=it.kind==="scene",isStruct=it.kind==="structure";
   for(const id of ["vwf","vwm","vwa","vwd"])$(id).hidden=!supported;
   $("vwo").hidden=!it.open;if(it.open)$("vwo").href=it.open;$("vwv").hidden=!isScene;$("vwc").hidden=!(isStruct&&it.parent);$("vwk").hidden=!it.rid;msg("");
+  tabs(it,supported,isScene);
   $("vwp").hidden=$("vwn").hidden=items.length<2;$("vwp").disabled=idx===0;$("vwn").disabled=idx===items.length-1;
   if(supported){const im=new Image();im.alt=it.alt||it.title||"결과 이미지";im.src=it.src;im.onerror=()=>{st.innerHTML='<div class="vnone">이 결과를 불러오지 못했습니다. 파일이 없거나 기록된 해시와 달라 내주지 않았을 수 있습니다.</div>';$("vwd").hidden=true};st.appendChild(im);$("vwd").href=it.src;$("vwd").setAttribute("download",it.filename||"result.png")}
   else if(isScene){st.classList.remove("fit");const fr=document.createElement("iframe");fr.className="vframe";fr.title=it.alt||it.title||"3D·4D 장면";fr.src=it.src;
@@ -125,7 +131,7 @@ window.ConT=window.ConT||{};
   msg(o.ok?(o.j.created?"version "+o.j.result.version+"으로 저장했습니다(원본 유지)":"같은 보기가 이미 version "+o.j.result.version+"에 있습니다"):(o.j.error||"저장하지 못했습니다"));if(o.ok&&o.j.created)document.dispatchEvent(new CustomEvent("cont:results-changed"))}
  async function savePoint(){const it=items[idx];let s=null;if(it.kind==="scene")s=await askState();
   const body={project:it.project,label:"",selection:{result_id:it.rid,parts:s?s.parts:[]}};if(s){body.camera={azimuth:s.azimuth,elevation:s.elevation,distance:s.distance};body.playback_t=s.playback_t}
-  const o=await post("/api/point",body);msg(o.ok?"지점 "+o.j.point.id+"을 저장했습니다":(o.j.error||"저장하지 못했습니다"));if(o.ok)document.dispatchEvent(new CustomEvent("cont:results-changed"))}
+  const o=await post("/api/point",body);msg(o.ok?"검토 기록 "+o.j.point.id+"을 저장했습니다":(o.j.error||"저장하지 못했습니다"));if(o.ok)document.dispatchEvent(new CustomEvent("cont:results-changed"))}
  C.viewer={open(list,index,opener,restore){items=list;idx=Math.max(0,Math.min(index||0,list.length-1));show();
   if(restore){const f=stage().querySelector("iframe");if(f)f.addEventListener("load",()=>f.contentWindow.postMessage({cont:"set-view",state:restore},location.origin))}
   C.modal.open($("vw"),opener||document.activeElement)},close(){C.modal.close($("vw"))}};

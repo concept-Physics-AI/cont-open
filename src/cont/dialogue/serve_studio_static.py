@@ -58,7 +58,7 @@ if(!B){
  const WHY="서버 연결이 필요합니다";
  setBar("offline","화면 탐색 가능 · Studio 서버 미연결","이 검토 화면은 정적 파일이라 저장된 프로젝트와 대화를 읽지 못합니다. 서버 주소가 지정되면 같은 화면이 프로젝트 목록·이전 대화·검토 기록·결과 모음을 서버에서 읽어 옵니다. 연결 정보는 화면 아래 '개발 정보'에 있습니다.");
  const sel=$("pj");sel.textContent="";const o=document.createElement("option");o.textContent="서버 연결 필요";sel.appendChild(o);sel.disabled=true;
- for(const id of ["np","phb","pb","gb","ib"])dis(id,WHY);
+ for(const id of ["np","phb","pb","gb","ib","sv","ctxo"])dis(id,WHY);
  $("h1").textContent="Studio · 서버 미연결";
  $("t").placeholder="서버에 연결되면 입력할 수 있습니다. 작성한 문장은 지워지지 않습니다";dis("b","서버 연결 전에는 보낼 수 없습니다");
  const log=$("log");log.textContent="";const e=document.createElement("div");e.className="empty";
@@ -103,18 +103,8 @@ if(!B){
 })();</script>"""
 
 
-# 사용자에게 보이는 표시명만 바꾼다(FLUX 지점 → 검토 기록 / 이어서 검토). id·API·저장 키(studio_flux.json, ckp-…)·함수 이름은 그대로다.
+# 표시명(검토 기록 / 이어서 검토)은 이제 serve_studio.PAGE·result_viewer가 직접 쓴다. 남은 표시명 치환이 필요하면 여기에 추가한다. id·API·저장 키(studio_flux.json, ckp-…)·함수 이름은 그대로다.
 DISPLAY_RENAMES = (
-    ('id="pb">FLUX 검토 지점 ', 'id="pb">검토 기록 '),
-    ('<h2>검토 지점</h2>', '<h2>검토 기록</h2>'),
-    ('<h2 id="ptst">검토 지점</h2>', '<h2 id="ptst">검토 기록</h2>'),
-    ("'검토 지점'에서 이어 하기로", "'검토 기록'에서 이어서 검토로"),
-    ('b.textContent="여기서 이어 하기"', 'b.textContent="이어서 검토"'),
-    ("지점에서 이어 하면 그 위치 뒤에", "검토 기록에서 이어서 검토하면 그 위치 뒤에"),
-    ("'지점 저장'으로", "'검토 기록 저장'으로"),
-    (">지점 저장</button>", ">검토 기록 저장</button>"),
-    ('msg(o.ok?"지점 "+o.j.point.id+"을', 'msg(o.ok?"검토 기록 "+o.j.point.id+"을'),
-    ("아직 저장한 지점이 없습니다", "아직 저장한 검토 기록이 없습니다"),
 )
 
 
