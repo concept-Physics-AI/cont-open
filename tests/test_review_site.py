@@ -256,7 +256,7 @@ def test_offline_exploration_and_preserved_result(browser, static_server, site):
     pg.click('#tabs button[data-tab="compare"]')
     pg.wait_for_function("window.__phys.S.dataB && window.__phys.S.dataB.preserved", timeout=15000)
     # 3D 선택(실제 캔버스 클릭)
-    pg.click('#tabs button[data-tab="field"]')
+    pg.click('#modeSeg button[data-mode="phys"]')
     box = pg.locator("#cv").bounding_box()
     pg.mouse.click(box["x"] + box["width"] * 0.5, box["y"] + box["height"] * 0.5)
     pg.wait_for_function("window.__phys.S.sel !== -1 || window.__phys.S.probe !== null", timeout=10000)
