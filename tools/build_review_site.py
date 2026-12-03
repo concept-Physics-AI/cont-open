@@ -3,7 +3,7 @@
     python tools/build_review_site.py --sha <SHA> --out <dir> [--api-base <URL|빈값>]
 
 만드는 파일: index.html(Studio: 일반 Studio 화면) · fastening.html(체결 시작 템플릿) · physics.html(Physics) · fab.html(FAB 고르기) · physics-work.html(Physics 작업 화면).
-- index.html은 serve_studio.PAGE(프로젝트·이전 대화·갈래·검토 지점·결과 모음·대화 입력)를 그대로 쓰고(cont.dialogue.studio_static), 체결(M10 볼트) 정적 화면은 fastening.html 시작 템플릿으로 남긴다.
+- index.html은 serve_studio.PAGE(프로젝트·이전 대화·갈래·검토 지점·결과 모음·대화 입력)를 그대로 쓰고(cont.dialogue.serve_studio_static), 체결(M10 볼트) 정적 화면은 fastening.html 시작 템플릿으로 남긴다.
   Studio 서버 주소(--studio-server)가 없으면 index.html은 네트워크 요청 없이 '서버 연결 필요'를 보이고 과거 대화·프로젝트를 흉내 내지 않는다. 사용자 프로젝트·대화 기록은 산출물에 넣지 않는다.
 - physics.html·fab.html은 .github/workflows/demo.yml과 같은 모듈(physics_page·fab.store)로 만들고 기능은 그대로 둔다.
 - 검토본에만 더하는 것: 화면 SHA(빌드 때 주입, 서버 SHA와 구분), 공통 상단 메뉴의 프로젝트 표시, Physics의 작업 화면 진입.
@@ -42,7 +42,7 @@ def build(sha: str, out: str | Path, api_base: str = "", studio_server: str = ""
     out.mkdir(parents=True, exist_ok=True)
     # 전환 틀의 이동 주소는 같은 폴더의 파일(demo.yml과 같은 방식)
     os.environ.update({"CONT_STUDIO_URL": "index.html", "CONT_PHYSICS_URL": "physics.html", "CONT_FAB_URL": "fab.html"})
-    from cont.dialogue import serve_fastening, studio_static
+    from cont.dialogue import serve_fastening, serve_studio_static as studio_static
     from cont.fab import store
     from cont.view import physics_page
     from cont.view.phys3d import static_export as se

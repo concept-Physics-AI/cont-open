@@ -74,10 +74,31 @@ if(!B){
  window.addEventListener("keydown",ev=>{if(ev.target&&ev.target.id==="t"&&ev.key==="Enter"&&!ev.shiftKey&&!ev.isComposing){ev.stopImmediatePropagation();ev.preventDefault();note(msg)}},true);
  $("f").addEventListener("submit",ev=>{ev.stopImmediatePropagation();ev.preventDefault();note(msg)},true);
 }else{
- async function probe(){try{const r=await fetch("/api/state");if(!r.ok)throw new Error("state "+r.status);await r.json();
-   setBar("ok","Studio 서버 연결됨","서버: "+B+" · 프로젝트·대화·결과는 이 서버에서 읽습니다. 이 화면 파일에는 저장되지 않습니다.");return true}
-  catch(e){setBar("fail","Studio 서버에 연결하지 못했습니다(연결된 서버의 장애일 수 있음)","서버: "+B+" · 서버가 꺼져 있거나 이 화면의 출처를 허용하지 않을 수 있습니다. 화면 탐색은 되고, 프로젝트·대화는 서버가 응답한 뒤에 열립니다.",{label:"다시 확인",fn:async()=>{if(await probe()&&typeof window.load==="function")window.load()}});return false}}
+ const Q=p=>"project="+encodeURIComponent(p);
+ let reached=false;
+ async function upd(){
+  if(!reached)return;const pj=$("pj").value;
+  if(!pj){setBar("noproject","서버에 연결됨 · 프로젝트를 선택하세요","서버: "+B+" · 서버에는 닿았지만 열린 프로젝트가 없습니다. 왼쪽 목록에서 프로젝트를 고르거나 새 프로젝트를 만드세요. 프로젝트를 열기 전에는 대화를 보낼 수 없습니다.");return}
+  let n="",t="";try{const r=await fetch("/api/state?"+Q(pj));if(r.ok){const j=await r.json();n=" · 대화 "+j.turns_total+"턴 · 결과 "+j.results_total+"개 · 검토 지점 "+j.points_total+"개"}}catch(e){}
+  setBar("open","프로젝트 열림 · "+($("pj").selectedOptions[0]||{}).textContent+n,"서버: "+B+" · 열기와 조회는 읽기만 합니다(모델 호출·계산·저장 없음). 이전 대화 조회는 화면 기록을 읽는 것이며 모델이 이 기록을 문맥으로 쓰는지와는 별개입니다.")}
+ async function probe(){try{const r=await fetch("/api/state");if(!r.ok)throw new Error("state "+r.status);await r.json();reached=true;await upd();return true}
+  catch(e){reached=false;setBar("fail","서버에 닿지 못했습니다(연결된 서버의 장애일 수 있음)","서버: "+B+" · 서버가 꺼져 있거나 이 화면의 출처를 허용하지 않을 수 있습니다. 화면 탐색과 체결 시작 템플릿은 계속 쓸 수 있습니다.",{label:"다시 확인",fn:async()=>{if(await probe()&&window.load)window.load()}});return false}}
  probe();
+ new MutationObserver(()=>upd()).observe($("h1"),{childList:true,characterData:true,subtree:true});
+ $("pj").addEventListener("change",()=>setTimeout(upd,300));
+ function row(c,t){const d=document.createElement("div");d.className="m "+c;d.textContent=t;return d}
+ let oldest=0,box=null;
+ async function older(btn){
+  const pj=$("pj").value;if(!pj)return;
+  if(!oldest){const j=await (await fetch("/api/state?"+Q(pj))).json();oldest=j.turns.length?j.turns[0].seq:0}
+  const r=await fetch("/api/turns?before="+oldest+"&limit=40&"+Q(pj));if(!r.ok){note("이전 대화를 불러오지 못했습니다("+r.status+")");return}
+  const j=await r.json();
+  if(!box){box=document.createElement("div");box.id="older";const h=document.createElement("div");h.className="phl";h.textContent="보관된 이전 대화(화면 조회 · 읽기 전용)";box.appendChild(h);btn.parentNode.parentNode.insertBefore(box,btn.parentNode.nextSibling)}
+  const frag=document.createDocumentFragment();for(const t of j.turns){if(t.text)frag.appendChild(row("u",t.text));frag.appendChild(row("a"+(t.kind==="refused"?" refused":""),t.reply))}
+  const h=box.firstChild;h.after(frag);if(j.turns.length)oldest=j.turns[0].seq;
+  btn.disabled=!j.has_more;btn.textContent=j.has_more?"더 이전 대화 불러오기":"가장 처음 대화까지 모두 불러옴";h.textContent="보관된 이전 대화(화면 조회 · 읽기 전용) · "+box.querySelectorAll(".m").length+"개 표시"}
+ new MutationObserver(()=>{for(const m of $("log").querySelectorAll(".m.a")){if(m.dataset.older||!m.textContent.startsWith("(이전 대화"))continue;m.dataset.older="1";oldest=0;box=null;
+   const b=document.createElement("button");b.type="button";b.id="olderbtn";b.textContent="이전 대화 불러오기";b.onclick=()=>older(b);m.appendChild(document.createElement("br"));m.appendChild(b)}}).observe($("log"),{childList:true});
 }
 })();</script>"""
 
