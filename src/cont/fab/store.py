@@ -199,6 +199,9 @@ build();apply();document.body.dataset.ready='1';
 """
 
 
+from .workspace_ui import WS_CSS, wrap_page
+
+
 def render_store(items: Sequence[Mapping[str, Any]], data: Mapping[str, Any] | None = None, make_url: str | None = None, analyze_url: str | None = None, title: str = "ConT FAB · 고르기") -> str:
     if not items:
         raise ValueError("the catalog is empty")
@@ -272,7 +275,7 @@ def render_store(items: Sequence[Mapping[str, Any]], data: Mapping[str, Any] | N
     fonts = ('<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
              '<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@300;400;500;600&display=swap" rel="stylesheet">')
     page = (f'<!DOCTYPE html>\n<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">\n'
-            f"<title>{e(title)}</title>{fonts}<style>{CSS}{EXTRA_CSS}{FIELD_CSS}{STORE_CSS}{BUILD_CSS}{SKETCH_CSS}</style></head><body>\n{body}\n</body></html>")
+            f"<title>{e(title)}</title>{fonts}<style>{CSS}{EXTRA_CSS}{FIELD_CSS}{STORE_CSS}{BUILD_CSS}{SKETCH_CSS}{WS_CSS}</style></head><body>\n{wrap_page(body)}\n</body></html>")
     return with_switcher(page, "fab")
 
 
