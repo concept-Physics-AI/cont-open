@@ -29,7 +29,7 @@ def _clean_base(v: str) -> str:
     return v
 
 
-def build(sha: str, out: str | Path, api_base: str = "", studio_server: str = "") -> list[str]:
+def build(sha: str, out: str | Path, api_base: str = "", studio_server: str = "", assets_dir: str = "") -> list[str]:
     if not _SHA.match(sha or ""):
         raise SystemExit(f"--sha 형식이 올바르지 않습니다: {sha!r}")
     api_base = _clean_base(api_base)
@@ -38,6 +38,12 @@ def build(sha: str, out: str | Path, api_base: str = "", studio_server: str = ""
         os.environ["CONT_STUDIO_SERVER_URL"] = studio_server
     else:
         os.environ.pop("CONT_STUDIO_SERVER_URL", None)
+    # FAB 탐색 카드 이미지: GPT가 만든 참조 이미지라 공개 번들에 넣어도 되는지 확정되지 않았다. 기본은 '참조 이미지 없음'이며
+    # (주변 환경의 CONT_ASSETS_DIR가 공개 번들로 새지 않게 항상 제거), 공개해도 되는 폴더를 --assets-dir로 명시할 때만 넣는다.
+    if assets_dir:
+        os.environ["CONT_ASSETS_DIR"] = assets_dir
+    else:
+        os.environ.pop("CONT_ASSETS_DIR", None)
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     # 전환 틀의 이동 주소는 같은 폴더의 파일(demo.yml과 같은 방식)
@@ -73,9 +79,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--sha", required=True, help="화면에 주입할 빌드 SHA(커밋)")
     ap.add_argument("--out", required=True, help="출력 폴더")
     ap.add_argument("--studio-server", default=os.environ.get("CONT_STUDIO_SERVER_URL", ""), help="Studio 서버 주소(비우면 시작 영역의 서버 필요 항목은 '서버 연결 필요'로 표시)")
+    ap.add_argument("--assets-dir", default="", help="FAB 탐색 카드 참조 이미지 폴더(registry.json). 공개 번들에 넣어도 되는 자료만. 기본: 없음('참조 이미지 없음' 표시)")
     ap.add_argument("--api-base", default=os.environ.get("CONT_API_BASE", ""), help="서버 API 기준 주소(빈 값이면 서버 없음)")
     a = ap.parse_args(argv)
-    files = build(a.sha, a.out, a.api_base, a.studio_server)
+    files = build(a.sha, a.out, a.api_base, a.studio_server, a.assets_dir)
     print("written " + " ".join(files))
     return 0
 

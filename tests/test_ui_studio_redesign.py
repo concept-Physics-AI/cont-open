@@ -125,6 +125,10 @@ def test_send_follows_single_rule_enter_and_button_once_each(browser, live):
     pg.fill("#t", "합성 질문(테스트용)")
     pg.press("#t", "Enter")
     pg.wait_for_function("document.querySelectorAll('#log .m.u').length>=3")
+    for _ in range(100):                                                          # 사용자 말풍선은 화면이 먼저 그리고 서버 호출은 뒤따른다: 호출 수를 기다린 뒤 판정
+        if live["prov"].calls >= n0 + 1:
+            break
+        pg.wait_for_timeout(100)
     assert live["prov"].calls == n0 + 1 and pg.input_value("#t") == ""
     pg.press("#t", "Enter")                                                       # 빈 입력은 보내지 않는다
     assert live["prov"].calls == n0 + 1

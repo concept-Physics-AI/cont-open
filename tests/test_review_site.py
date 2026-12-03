@@ -452,3 +452,16 @@ def test_view_changes_do_not_touch_calculation_inputs_or_time(browser, static_se
     assert pg.evaluate(snap) == before
     assert reqs == [], reqs
     assert not pg.errs
+
+
+def test_ambient_assets_dir_never_leaks_into_public_bundle(tool, tmp_path, monkeypatch):
+    """FAB 참조 이미지는 공개 가능 여부가 확정되지 않았다: 주변 환경의 CONT_ASSETS_DIR가 있어도 기본 빌드에는 들어가지 않고 '참조 이미지 없음'이다."""
+    amb = tmp_path / "ambient_assets"
+    amb.mkdir()
+    monkeypatch.setenv("CONT_ASSETS_DIR", str(amb))
+    out = tmp_path / "site_noassets"
+    tool.main(["--sha", SHA, "--out", str(out)])
+    import os
+    assert "CONT_ASSETS_DIR" not in os.environ
+    fab = (out / "fab.html").read_text(encoding="utf-8")
+    assert str(amb) not in fab and "참조 이미지" in fab
