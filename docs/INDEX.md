@@ -40,6 +40,7 @@
 | [docs/physics_viewer.md](physics_viewer.md) | 참고 |
 | [docs/roadmap.md](roadmap.md) | 정본 |
 | [docs/product_switcher.md](product_switcher.md) | 보조 |
+| [docs/studio_feature_preservation.md](studio_feature_preservation.md) | 보조 |
 | [docs/ui_handoff_u1_u7.md](ui_handoff_u1_u7.md) | 보조 |
 | [docs/ui_feature_spec.md](ui_feature_spec.md) | 보조 |
 | [docs/shape.md](shape.md) | 보조 |
