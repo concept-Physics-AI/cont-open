@@ -128,7 +128,7 @@ def _open(browser, site):
     pg = ctx.new_page()
     pg.errs = []
     pg.on("pageerror", lambda e: pg.errs.append(str(e)))
-    pg.goto(site)
+    pg.goto(site + "#cat")
     pg.wait_for_selector('body[data-ready="1"]')
     return ctx, pg
 
@@ -171,7 +171,7 @@ def test_pick_place_save_and_reopen_keeps_order_size_condition_and_revision(brow
     assert [i["provenance"]["fingerprint"] for i in saved["items"]] and all(re.fullmatch(r"[0-9a-f]{12}", i["provenance"]["fingerprint"]) for i in saved["items"])
     assert saved["source_mode"] == "static" and {i["provenance"]["basis"] for i in saved["items"]} == {"engine", "synthetic"}
     pg2 = ctx.new_page()                                                           # 새 창(다시 열기)
-    pg2.goto(site)
+    pg2.goto(site + "#cat")
     pg2.wait_for_selector('body[data-ready="1"]')
     pg2.click("#bopen")
     pg2.click("#b-local")
@@ -277,7 +277,7 @@ def test_server_made_condition_is_labelled_as_specified_condition_and_server_cal
     try:
         ctx = browser.new_context(viewport={"width": 1440, "height": 900})
         pg = ctx.new_page()
-        pg.goto(f"http://127.0.0.1:{srv.server_address[1]}/")
+        pg.goto(f"http://127.0.0.1:{srv.server_address[1]}/#cat")
         pg.wait_for_selector('body[data-ready="1"]')
         pg.click('.item[data-k="fastening_hidden"] [data-open]')
         pg.wait_for_selector("#detail[open]")
