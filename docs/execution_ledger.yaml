@@ -3624,3 +3624,63 @@ fab_result_board_handoff:   # 담당 F(FAB 결과 배치). 대표 지시 2026-12
   - 공개 정적 화면의 '배치'는 이 브라우저 저장(localStorage)·내려받기 파일이다. 프로젝트 보드(fab_board.json)와 같은 저장소가 아니며 둘을 잇지 않았다
   - 저장 당시의 이전 그림 보존(지문만 저장하므로 이전 결과의 그림은 다시 보이지 않는다)
   not_verified: [서버로 띄운 화면에서 조건을 바꿔 다시 계산한 결과의 이전 결과 표시(브라우저), 실제 사용자 화면 승인, 배포된 공개 주소에서의 동작]
+shared_state_map_handoff:   # 담당 C1(세 화면 공유 상태 대조표·읽기 어댑터 설계). 대표 지시 2026-12-02 3항. 병합·노트북 실행·사용자 화면 승인은 하지 않았다
+  decision_date: '2026-12-02'
+  base_sha: eb0b47c447bb33d7c3d5959687f0532ad4f83682
+  branch: docs/shared-state-map
+  spec: docs/shared_state_map.md
+  stages:
+    document: true
+    code: false          # 어댑터 구현 없음. 코드 변경 0
+    screen: false
+    deploy: false
+  changed_files:
+    - docs/shared_state_map.md (신규: 8개 항목 대조표, 불일치 M1~M15, 읽기 어댑터 A1~A9 설계, 구현 단위 U1~U10)
+    - docs/INDEX.md (문서 목록에 한 줄)
+    - ARCHITECTURE.md (공개 UI 절에 링크 한 줄)
+    - docs/execution_ledger.yaml (이 블록)
+  not_built: [어댑터 전부(phys3d 세션 link 필드, ref_reader, FAB 보드 phys3d 참조 항목, Studio 시드·변경 가져오기, 지점 확장, 전환 맥락 운반), 구멍 판 Studio 대상]
+  open_decisions:
+    - D1 구멍 판을 Studio 대상으로 두는 방법(구조 종류 추가 vs 참조 종류 추가 vs 보 대상으로 먼저 연결). 결정 전에는 완료 조건 ③을 닫을 수 없다
+    - D2 Physics의 자리(phys3d 독립 서버 유지 vs Studio 서버 /physics 합침)
+    - D3 서버 사이 읽기 방식(직접 파일 vs HTTP)
+  recommended_first_unit: U1 (phys3d 세션 link 필드 + 기존 ID·해시 불변 시험)
+  not_verified:
+    - 새 phys3d 세션이 열릴 때 계산(/api/beam)을 곧바로 부르는지
+    - 화면이 state의 모르는 키(link)를 다루는 전체 경로
+    - Studio 구조 기록 body에 키를 더했을 때 복구 경로(_recovered) 호환
+    - Studio 프로젝트 이름 변경·삭제 경로 유무
+    - 화면·실제 모델에서의 동작(이 문서는 코드 읽기와 BeamSpec version 비교 한 건의 실행만 했다)
+  facts_checked_by_execution:
+    - "같은 치수·지지의 보라도 Studio 쪽 BeamSpec.version과 phys3d 쪽 BeamSpec.version이 다르다(하중 ID·dimension_status 차이). 모형 호출·파일 쓰기 없음"
+shared_state_u1u2_handoff:   # 담당 S2(U1 phys3d 세션 link, U2 ref_reader). 대표 지시 2026-12-02 4항. 병합·배포·화면 승인은 하지 않았다
+  decision_date: '2026-12-02'
+  base_sha: 089acc37b1caec0bc0c9c1923a542b8c0b5e1bcd
+  branch: feat/shared-state-u1u2
+  spec: docs/shared_state_map.md
+  implementation_sha: f7cbfd528c1e766bbaac60a9dbd7811beec7f4ad     # 아래 시험을 실행한 코드 개정. 이 블록을 더한 문서 커밋은 시험 대상이 아니다
+  stages:
+    document: true
+    code: true
+    automated_test: true
+    screen: false          # 브라우저·사용자 화면에서 link 저장·복원을 확인하지 않았다
+    real_model: false      # 실제 AI 모형 호출 없음(호출 횟수를 세는 테스트용 공급자로 0회 확인)
+    deploy: false
+  changed_files:
+    - src/cont/view/phys3d/session.py (선택 필드 state.link 형식 검사·보존, link가 있을 때만 restore_check.link)
+    - src/cont/view/phys3d/ref_reader.py (신규: Studio 구조 기록·phys3d 세션·FAB 보드 항목 읽기 전용, read_link)
+    - src/cont/view/phys3d/app_js.py (변경 3곳: CH 초기값 link:null, saveNow 상태에 link, rsOwn에서 CH.link 복원)
+    - tests/test_shared_state_u1u2.py (신규 37건)
+    - ARCHITECTURE.md (공개 UI 절: U1·U2 규칙과 '필요 시 선행 변경')
+  tested:
+    - {sha: f7cbfd528c1e766bbaac60a9dbd7811beec7f4ad, command: "pytest tests/test_shared_state_u1u2.py", result: "37 passed"}
+    - {sha: f7cbfd528c1e766bbaac60a9dbd7811beec7f4ad, command: "pytest tests -k 'phys3d or devplan or docs_status or control_tower or shared_state or authority or layer or fab_board or studio'", result: "731 passed, 794 deselected"}
+    - {sha: f7cbfd528c1e766bbaac60a9dbd7811beec7f4ad, command: "pytest tests -k 'not (같은 식)' (위 선택의 나머지)", result: "793 passed, 1 skipped"}
+  not_built: [Studio 쓰기(U6~U8), FAB 보드 쓰기(U4), 전환 맥락 운반(U3), 시드 열기(U5), 화면의 URL 질의 읽기·link 채우기, 구멍 판 Studio 대상(D1), HTTP 읽기 백엔드(D3), 공개 배포]
+  prerequisite_changes_if_needed:     # 구현하지 않음. 코드보다 ARCHITECTURE.md·config/authority.yaml을 먼저 고친다
+    - 구멍 판을 Studio 대상으로 두려면 cont.structure 종류 추가 또는 StructureRef.kind 확장(D1). worldspec@1 문자열은 바꾸지 않는다
+  not_verified:
+    - 화면에서 link가 있는 세션을 저장·복원했을 때의 동작(JS 변경 3곳은 화면 시험 없음)
+    - 새 세션이 열릴 때 계산을 부르는지(A2 미확인 항목은 이번 범위 밖)
+    - Windows에서의 심볼릭 링크 거절 경로
+  note: 보 대상 연결 확인은 가능하지만 '선택 구멍 편집 흐름 완료'가 아니다. 구멍 판은 link.target 읽기 참조까지만이며 Studio 대상·편집 흐름은 없다
