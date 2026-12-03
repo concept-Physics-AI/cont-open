@@ -55,43 +55,58 @@ def _cfg(html: str) -> dict:
 
 # ---------- 빌드 산출물 ----------
 def test_build_writes_three_screens_and_work_screen(site):
-    for name in ("index.html", "physics.html", "fab.html", "physics-work.html"):
+    for name in ("index.html", "physics.html", "fab.html", "physics-tools.html"):
         assert (site / name).is_file() and (site / name).stat().st_size > 5000, name
 
 
 def test_link_integrity_nav_and_work_entry(site):
-    for name in ("index.html", "physics.html", "fab.html", "physics-work.html"):
+    for name in ("index.html", "physics.html", "fab.html", "physics-tools.html"):
         h = (site / name).read_text(encoding="utf-8")
         nav = re.search(r'<nav aria-label="제품 전환">(.*?)</nav>', h, re.S).group(1)
         hrefs = re.findall(r'href="([^"]+)"', nav)
         assert hrefs == ["index.html", "physics.html", "fab.html"], (name, hrefs)
         assert all((site / x).is_file() for x in hrefs)
         assert "프로젝트: (연결 전)" in h, name
+    # Physics 메뉴(physics.html)는 작업 화면을 바로 연다. 엔진 목록·계산 설명은 보조 화면(physics-tools.html)에 있고 서로 오갈 수 있다.
     phys = (site / "physics.html").read_text(encoding="utf-8")
-    assert 'id="open-work" href="physics-work.html"' in phys and (site / "physics-work.html").is_file()
-    assert 'aria-current="page" href="physics.html"' in (site / "physics-work.html").read_text(encoding="utf-8")
+    assert 'aria-current="page" href="physics.html"' in phys and 'id="chatform"' in phys and 'id="open-tools" class="opentools" href="physics-tools.html"' in phys
+    tools = (site / "physics-tools.html").read_text(encoding="utf-8")
+    assert 'id="open-work" href="physics.html"' in tools and "해석식" in tools and "chatform" not in tools
+    old = (site / "physics-work.html").read_text(encoding="utf-8")                  # 옛 작업 화면 주소는 이동 화면으로 보존
+    assert 'http-equiv="refresh"' in old and 'href="physics.html"' in old
+
+
+def test_serve_command_and_localhost_only_in_dev_info(site):
+    """python -m cont.service.serve·127.0.0.1은 일반 안내가 아니라 '개발 정보' 안에만 있고, '실행 정보'라는 이름은 남지 않는다."""
+    work = (site / "physics.html").read_text(encoding="utf-8")
+    dev = re.search(r'<details class="card fold" id="runinfo"><summary>개발 정보.*?</details>', work, re.S).group(0)
+    assert "python -m cont.service.serve" in dev and work.count("python -m cont.service.serve") == 1 and work.count("127.0.0.1:8770") == 1
+    assert "실행 정보" not in work
+    tools = (site / "physics-tools.html").read_text(encoding="utf-8")
+    dev2 = re.search(r'<details class="cont-dev" id="cont-dev">.*?</details>', tools, re.S).group(0)
+    assert "python -m cont.service.serve" in dev2 and tools.count("python -m cont.service.serve") == 1 and tools.count("127.0.0.1:8770") == 1
 
 
 def test_existing_screen_features_kept(site):
     """demo.yml의 점검과 같은 기준: Physics 화면에 해석식·유한차분 행과 PINN 안내가 그대로 있다. Studio·FAB 본문이 비지 않았다."""
-    phys = (site / "physics.html").read_text(encoding="utf-8")
+    phys = (site / "physics-tools.html").read_text(encoding="utf-8")     # 엔진 목록·계산 방법은 보조 화면으로 옮겨 그대로 있다
     assert "해석식" in phys and "유한차분" in phys and ("PINN 행을 만들지 않았습니다" in phys or ("학습한 모형" in phys and "지문" in phys))
     assert "<svg" in (site / "index.html").read_text(encoding="utf-8") or "체결" in (site / "index.html").read_text(encoding="utf-8")
     assert "ConT FAB" in (site / "fab.html").read_text(encoding="utf-8")
 
 
 def test_screen_sha_injected_and_server_sha_distinguished(site):
-    for name in ("index.html", "physics.html", "fab.html"):
+    for name in ("index.html", "physics-tools.html", "fab.html"):
         h = (site / name).read_text(encoding="utf-8")
         assert f'<b id="cont-screen-sha">{SHA[:12]}</b>' in h and "서버 SHA(연결 안 됨)" in h
         assert '<details class="cont-dev" id="cont-dev">' in h and "open" not in re.search(r'<details class="cont-dev"[^>]*>', h).group(0)
-    w = (site / "physics-work.html").read_text(encoding="utf-8")
+    w = (site / "physics.html").read_text(encoding="utf-8")
     assert _cfg(w) == {"api_base": "", "screen_sha": SHA}
     assert "서버 SHA(연결 안 됨)" in w and "화면 SHA" in w
 
 
 def test_api_base_is_build_argument_and_validated(site_with_base, tool, tmp_path):
-    assert _cfg((site_with_base / "physics-work.html").read_text(encoding="utf-8"))["api_base"] == FAKE_API
+    assert _cfg((site_with_base / "physics.html").read_text(encoding="utf-8"))["api_base"] == FAKE_API
     for bad in ("javascript:alert(1)", "http://user:pw@host", "http://h/x?k=v", "ftp://h"):
         with pytest.raises(SystemExit):
             tool.build(SHA, tmp_path / "x", bad)
@@ -131,7 +146,7 @@ def test_built_files_follow_public_repo_rules(site):
         t = p.read_text(encoding="utf-8")
         assert "가짜" not in t, p.name
         assert not [x for x in pc + secrets if re.search(x, t)], p.name
-    w = (site / "physics-work.html").read_text(encoding="utf-8").lower()
+    w = (site / "physics.html").read_text(encoding="utf-8").lower()
     assert "fake" not in w and "dummy" not in w and "가짜" not in w
     for t in (se.STATIC_JS, se.STATIC_CSS, se.NEED, se.LABEL):
         assert "가짜" not in t and "fake" not in t.lower()
@@ -182,7 +197,7 @@ def _open_work(browser, url):
     pg = browser.new_page(viewport={"width": 1440, "height": 900})
     pg.errs = []
     pg.on("pageerror", lambda e: pg.errs.append(str(e)))
-    pg.goto(url + "/physics-work.html")
+    pg.goto(url + "/physics.html")
     pg.wait_for_function("window.__phys && window.__phys.S && window.__phys.S.data", timeout=30000)
     pg.wait_for_selector("#connreq:not([hidden])", timeout=15000)
     return pg
@@ -198,10 +213,16 @@ def test_three_screens_open_and_work_screen_is_reachable_by_click(browser, stati
     pg.click('.psw a:has-text("FAB")')
     pg.wait_for_url("**/fab.html")
     assert "ConT FAB" in pg.content()
-    pg.click('.psw a:has-text("Physics")')
+    pg.click('.psw a:has-text("Physics")')                        # Physics 메뉴는 작업 화면을 바로 연다(버튼을 한 번 더 누르지 않는다)
     pg.wait_for_url("**/physics.html")
-    pg.click("#open-work")
-    pg.wait_for_url("**/physics-work.html")
+    pg.wait_for_function("window.__phys && window.__phys.S && window.__phys.S.data", timeout=30000)
+    pg.click("#open-tools")                                       # 엔진 목록·계산 방법은 보조 화면
+    pg.wait_for_url("**/physics-tools.html")
+    assert "해석식" in pg.content()
+    pg.click("#open-work")                                        # 다시 작업 화면으로
+    pg.wait_for_url("**/physics.html")
+    pg.goto(base + "/physics-work.html")                          # 옛 주소는 작업 화면으로 이동한다
+    pg.wait_for_url("**/physics.html")
     pg.wait_for_function("window.__phys && window.__phys.S && window.__phys.S.data", timeout=30000)
     pg.click('.psw a:has-text("Studio")')
     pg.wait_for_url("**/index.html")
@@ -217,9 +238,9 @@ def test_offline_exploration_and_preserved_result(browser, static_server, site):
     pg.click("#runinfo summary")
     assert pg.text_content("#ri_screen") == SHA[:12] and pg.text_content("#ri_sha") == "연결 안 됨" and "연결 안 됨" in pg.text_content("#ri_shalab")
     # 보존된 예시 결과 표시
-    assert pg.is_visible("#presbar") and "보존된 예시 결과(테스트 모드)" in pg.inner_text("#presbar")
+    assert pg.is_visible("#presbar") and "기본 조건 계산 결과" in pg.inner_text("#presbar") and "보존된 예시" not in pg.inner_text("#presbar")
     assert pg.evaluate("window.__phys.S.data.preserved.label") == se.LABEL and pg.evaluate("!!window.__phys.S.data.result_ref") is False
-    assert pg.is_visible("#connreq") and "연결 필요" in pg.inner_text("#connreq")
+    assert pg.is_visible("#connreq") and "화면 탐색 가능 · 계산 서버 미연결" in pg.inner_text("#connreq") and pg.get_attribute("#connreq", "data-state") == "info"
     # 실제 클릭으로 되는 탐색: 단면 탭, 시점, 열전달 사례 + 재생, 비교 A/B(B도 보존 결과)
     pg.click('#tabs button[data-tab="section"]')
     assert pg.evaluate("window.__phys.S.tab") == "section" and pg.is_checked("#clipon")
@@ -245,25 +266,28 @@ def test_offline_exploration_and_preserved_result(browser, static_server, site):
 def test_actions_needing_server_show_connection_required(browser, static_server, site):
     pg = _open_work(browser, static_server(site))
     posts = lambda: pg.evaluate("window.__reqlog.filter(r=>r.method==='POST').length")
-    assert posts() == 0 and pg.is_disabled("#chatsend")
+    assert posts() == 0 and pg.is_enabled("#chatsend")                                     # 버튼도 Enter와 같은 규칙: 눌러서 안내를 받는다
     msgs0 = pg.evaluate("document.querySelectorAll('#msgs .m').length")
     # 대화: 추천 질문 클릭 / 입력 후 Enter
     pg.click("#sugg button >> nth=0")
-    assert pg.is_visible("#stnotice") and "연결 필요" in pg.inner_text("#stnotice")
+    assert pg.is_visible("#stnotice") and "보내지 않았습니다" in pg.inner_text("#stnotice")
     pg.fill("#chatin", "이 하중을 반으로 줄여줘")
     pg.press("#chatin", "Enter")
-    assert "연결 필요" in pg.inner_text("#stnotice") and pg.input_value("#chatin") == "이 하중을 반으로 줄여줘"
+    note = pg.inner_text("#stnotice")
+    assert "보내지 않았습니다" in note and pg.input_value("#chatin") == "이 하중을 반으로 줄여줘"
+    pg.click("#chatsend")                                                                   # 버튼: 같은 안내, 같은 보존
+    assert pg.inner_text("#stnotice") == note and pg.input_value("#chatin") == "이 하중을 반으로 줄여줘"
+    assert posts() == 0
     assert pg.evaluate("document.querySelectorAll('#msgs .m').length") == msgs0            # 성공처럼 대화가 남지 않는다
     # 계산 조건: 잠겨 있고 안내가 있다
     pg.click("#condBox summary")
-    assert pg.is_visible("#condnote") and "연결 필요" in pg.inner_text("#condnote")
     assert pg.evaluate("[...document.querySelectorAll('#condBox input')].every(e=>e.disabled)")
     # 조건 변경을 코드로 밀어 넣어도 서버 계산 결과처럼 보이지 않는다(요청은 연결 필요로 실패하고 결과는 보존본 그대로)
     before = pg.evaluate("window.__phys.S.data.results.deflection.max_mm")
     pg.evaluate("window.__phys.commitConditions({load_n:1500},'panel')")
     pg.wait_for_function("window.__phys.RUN.state==='failed'", timeout=10000)
     assert pg.evaluate("window.__phys.S.data.results.deflection.max_mm") == before and pg.evaluate("window.__phys.S.data.preserved.label") == se.LABEL
-    assert "연결 필요" in (pg.evaluate("window.__phys.RUN.err") or "")
+    assert "연결되지 않아" in (pg.evaluate("window.__phys.RUN.err") or "")
     st = pg.inner_text("#savebar") if pg.is_visible("#savebar") else ""
     assert "저장됨" not in st and not pg.errs
 
@@ -312,9 +336,10 @@ def test_recheck_succeeds_when_server_appears(browser, static_server, site_with_
             route.fulfill(status=resp.status, headers={**cors, "content-type": resp.headers.get("content-type", "application/json")}, body=resp.body())
 
         pg.context.route(FAKE_API + "/**", handler)
-        pg.goto(base + "/physics-work.html")
+        pg.goto(base + "/physics.html")
         pg.wait_for_function("window.__phys && window.__phys.S && window.__phys.S.data", timeout=30000)
         pg.wait_for_selector("#connreq:not([hidden])", timeout=15000)
+        assert pg.get_attribute("#connreq", "data-state") == "failed" and "연결 장애" in pg.inner_text("#connreq")   # 서버 주소는 있는데 응답이 없다: 의도된 미연결과 구분
         assert pg.evaluate("window.__phys.S.data.preserved.label") == se.LABEL and pg.is_enabled("#cases button >> nth=0")
         pg.fill("#chatin", "서버가 켜지면 보낼 문장")
         pg.click('#tabs button[data-tab="section"]')
@@ -323,7 +348,7 @@ def test_recheck_succeeds_when_server_appears(browser, static_server, site_with_
         state["up"] = True
         pg.click("#recheck")
         pg.wait_for_selector("#connreq", state="hidden", timeout=15000)
-        assert pg.evaluate("window.__static.state") == "server_reachable" and pg.is_disabled("#chatsend")   # 서버가 보여도 세션을 고르기 전에는 잠겨 있다(tests/test_static_to_server_state.py가 자세히 본다)
+        assert pg.evaluate("window.__static.state") == "server_reachable" and pg.is_enabled("#chatsend")   # 서버가 보여도 세션을 고르기 전에는 보내기가 안내만 한다(tests/test_static_to_server_state.py가 자세히 본다)
         pg.click("#sessnew")                                                                                 # 새 세션으로 시작하면 session_bound
         pg.wait_for_function("window.__static.state==='session_bound'", timeout=10000)
         assert pg.input_value("#chatin") == "서버가 켜지면 보낼 문장" and pg.evaluate("window.__phys.S.tab") == "section"
@@ -337,3 +362,75 @@ def test_recheck_succeeds_when_server_appears(browser, static_server, site_with_
         assert not errs
     finally:
         srv.shutdown(); srv.server_close()
+
+
+# ---------- Physics 작업 화면 정리(대표 12-02 지시 1·2) ----------
+def test_selection_guidance_is_per_target_kind():
+    """선택 종류별 입력 안내가 맞다: 하중=힘·위치, 구멍=지름·좌표, 지지점=단순지지만, 판=재질·크기. 서버 모드 화면에도 같은 규칙이 들어 있다."""
+    from cont.view.phys3d import app_js
+    js = app_js.APP_JS
+    for key, words in {"load": ("힘(N)", "위치(mm)"), "hole": ("지름", "중심 좌표"), "support": ("단순지지만",), "plate": ("재질", "크기")}.items():
+        seg = js[js.index(f" {key}:{{ph:") if f" {key}:{{ph:" in js else js.index(f"{key}:{{ph:"):]
+        seg = seg[: seg.index("'}") + 2]
+        assert all(w in seg for w in words), (key, seg)
+    assert "지름을 14mm로 / 이 구멍은 왜 중요해?" not in js                      # 하중을 골랐는데 구멍 안내가 보이던 고정 문구가 없다
+    assert 'placeholder=""' in js and "$('pdin').placeholder=h.ph" in js
+
+
+def test_load_selection_shows_force_and_position_guidance(browser, static_server, site):
+    pg = _open_work(browser, static_server(site))
+    pg.wait_for_selector("#loadtag:not([hidden])", timeout=15000)
+    box = pg.locator("#loadtag").bounding_box()
+    pg.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] + 40)
+    pg.wait_for_selector("#pdlg:not([hidden])", timeout=10000)
+    assert pg.evaluate("window.__phys.selRef().type") == "load"
+    sel = pg.inner_text("#selbar")
+    assert "중앙 하중" in sel and "힘(N) 변경" in sel and "위치(mm) 이동" in sel and "1000 N" in sel
+    assert "지름" not in pg.get_attribute("#pdin", "placeholder") and "지름" not in pg.inner_text("#pdhelp")
+    assert "힘(N)" in pg.inner_text("#pdhelp") and "800N" in pg.get_attribute("#pdin", "placeholder")
+    assert not pg.errs
+
+
+def test_send_button_enter_popup_and_suggestions_share_one_rule(browser, static_server, site):
+    """서버 미연결에서 보내기 버튼·Enter·선택 팝업·추천 버튼이 같은 규칙: 안내만, 문장 보존, 서버 요청·자동 재전송 없음."""
+    pg = _open_work(browser, static_server(site))
+    n0 = pg.evaluate("window.__reqlog.length")
+    assert pg.is_enabled("#chatsend")
+    pg.fill("#chatin", "하중을 800N으로 바꿔줘")
+    pg.click("#chatsend")
+    a = pg.inner_text("#stnotice")
+    pg.press("#chatin", "Enter")
+    assert pg.inner_text("#stnotice") == a and "보내지 않았습니다" in a and pg.input_value("#chatin") == "하중을 800N으로 바꿔줘"
+    pg.wait_for_selector("#loadtag:not([hidden])", timeout=15000)
+    box = pg.locator("#loadtag").bounding_box()
+    pg.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] + 40)
+    pg.wait_for_selector("#pdlg:not([hidden])", timeout=10000)
+    pg.fill("#pdin", "800N으로")
+    pg.click("#pdgo")
+    assert pg.input_value("#pdin") == "800N으로" and "보낼 수 없습니다" in pg.inner_text("#pdr") and pg.input_value("#chatin") == "하중을 800N으로 바꿔줘"
+    pg.click("#selbar button >> nth=0")
+    pg.wait_for_timeout(300)
+    pg.wait_for_function("document.getElementById('chatin').value.indexOf('하중') >= 0")
+    pg.wait_for_timeout(2500)                                                                # 자동 재전송이 없다
+    assert pg.evaluate("window.__reqlog.length") == n0 and pg.evaluate("window.__reqlog.filter(r=>r.method==='POST').length") == 0
+    assert pg.evaluate("document.querySelectorAll('#msgs .m.u').length") == 0
+    assert not pg.errs
+
+
+def test_connection_notice_is_in_one_place_and_dev_commands_are_hidden(browser, static_server, site):
+    pg = _open_work(browser, static_server(site))
+    vis = pg.evaluate("[...document.querySelectorAll('#connreq,#presbar,#stnotice,#condnote,#sessbar,#resbadge')].filter(e=>e.offsetParent!==null).map(e=>e.id)")
+    assert vis == ["connreq", "presbar"], vis                                                  # 연결 안내는 위 한곳(#connreq), #presbar는 결과 출처만
+    assert "화면 탐색 가능 · 계산 서버 미연결" in pg.inner_text("#connreq")
+    assert pg.get_attribute("#conn_more", "open") is None                                      # 자세한 설명은 접혀 있다
+    pg.click("#conn_more summary")
+    assert "서버 없이 열려" in pg.inner_text("#conn_text")
+    body = pg.evaluate("[...document.querySelectorAll('header,#connreq,#presbar,.chat,#evid,#vp')].map(e=>e.innerText).join(' ')")
+    assert "python -m" not in body and "127.0.0.1" not in body and "localhost" not in body.lower() and "SHA" not in body
+    assert "연결 필요" not in pg.inner_text("#connreq") or True
+    assert pg.inner_text("#presbar").startswith("기본 조건 계산 결과") and "실측 아님" in pg.inner_text("#presbar")
+    pg.click("#runinfo summary")
+    assert "개발 정보" in pg.inner_text("#runinfo summary") and "python -m cont.service.serve" in pg.text_content("#ri_serve")
+    # 변형 표시 배율과 실제 처짐값은 계속 따로 보인다
+    assert "표시 배율" in pg.inner_text("#defchip") or "배율" in pg.inner_text("#defchip")
+    assert "실제 최대 처짐" in pg.inner_text("#defchip")

@@ -3684,3 +3684,14 @@ shared_state_u1u2_handoff:   # 담당 S2(U1 phys3d 세션 link, U2 ref_reader). 
     - 새 세션이 열릴 때 계산을 부르는지(A2 미확인 항목은 이번 범위 밖)
     - Windows에서의 심볼릭 링크 거절 경로
   note: 보 대상 연결 확인은 가능하지만 '선택 구멍 편집 흐름 완료'가 아니다. 구멍 판은 link.target 읽기 참조까지만이며 Studio 대상·편집 흐름은 없다
+physics_entry_ui_handoff:   # 담당 UI(대표 지시 2026-12-02 13:05 의 1·2항). 병합·노트북 실행·사용자 화면 승인은 하지 않았다
+  branch: feat/physics-entry-ui
+  spec: ARCHITECTURE.md '공개 UI 기준 화면과 실행 서버 연결'(Physics 기본 진입과 화면 정리)
+  stages:
+    document: true
+    code: true             # static_export.py(연결 안내 한곳·보내기 한 규칙·진입 구조), build_review_site.py, app_js.py(선택 안내·__sendGate 호출), page.py('개발 정보')
+    automated_tests: true  # tests/test_review_site.py, tests/test_static_to_server_state.py (시험한 SHA에만 연결)
+    screen: false          # 대표 화면 승인 없음(담당 캡처는 승인이 아님)
+    real_model: false
+    deploy: false
+  not_built: [Studio 시작점(별도 가지), FAB 결과 배치(별도 가지), link 채우기·이어 열기, 서버 장애 시 서버 모드 화면의 안내 통일(서버 모드는 기존 connLost 동작 유지)]

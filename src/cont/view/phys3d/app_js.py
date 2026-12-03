@@ -232,8 +232,8 @@ function paintSel(){if(PD.open){selRef()?pdSync():pdHide(true)}paintSelCore();pa
 function clearSel(){pdHide();S.sel=-1;S.probe=null;if(V1){V1.selPart=-1;V1.dirty=true}$('tip').hidden=true;$('sel').textContent='없음';paintGraphs();paintSel()}
 function paintSelCore(){const r=selRef(),e=$('selbar');if(!r){e.innerHTML='';markEv();return}
  const b=(lab,say,fill)=>'<button type=\"button\" data-'+(say?'say':'fill')+'=\"'+esc(say||fill)+'\">'+lab+'</button>';let h='',pb=P.beam,ph=P.heat;
- if(r.type==='load')h=b('크기 변경','','이 하중을 ')+b('위치 이동','','하중 위치를 ');
- else if(r.type==='support')h='<span class="note">단순지지만 지원합니다</span>';
+ if(r.type==='load'){const lp=S.kind==='beam'&&S.data&&S.data.geometry.parts[S.sel];h='선택: <b>'+esc(r.label)+'</b>'+(lp?' · '+esc(partDetail(lp)):'')+' '+b('힘(N) 변경','','이 하중을 ')+b('위치(mm) 이동','','하중 위치를 ')}
+ else if(r.type==='support')h='선택: <b>'+esc(r.label)+'</b> · <span class="note">단순지지만 지원합니다(위치·형식 변경은 아직 안 됩니다)</span>';
  else if(r.type==='body')h=b('치수 변경','','높이를 ')+b('재료 변경','','재질을 ')+b('단면 보기','내부를 잘라서 보여줘');
  else if(r.type==='hole'){const H=CH.holes[r.index-1];h='선택: <b>'+esc(r.label)+'</b>'+(H?' · 지름 '+H.d+' mm · 중심 ('+H.x+', '+H.y+') mm '+b('지름 변경','','이 구멍 지름을 '):'')}
  else if(r.type==='feature')h='선택: <b>'+esc(r.label)+'</b> · CAD 이력의 '+r.op+' 연산 '+(r.op==='fillet'?b('반지름 변경','','이 필렛 반지름을 '):r.op==='chamfer'?b('거리 변경','','이 모따기 거리를 '):'');
@@ -254,7 +254,7 @@ function paintEvidence(){const d=S.data;if(!d||!d.evidence)return;const e=d.evid
  for(const x of document.querySelectorAll('#evidbody .hl'))x.onclick=()=>{if(x.dataset.hl==='result'){S.marker=true;rebuild(true)}else{const i=S.kind==='beam'?S.data.geometry.parts.findIndex(p=>p&&p.kind==='load'):1;if(i>=0){S.sel=i;V1.selPart=i;V1.dirty=true;paintSel()}}};markEv()}
 function selRefId(){return (S.partRef&&S.partRef[S.sel])||(S.sel>=20&&S.sel<100?'hole.'+(S.sel-20)+'.wall':null)}
 function reselect(ref){const hm=/^hole\.(\d+)\.wall$/.exec(ref||'');const nid=hm?String(20+(+hm[1])):Object.keys(S.partRef||{}).find(k=>S.partRef[k]===ref);if(nid&&V1){S.sel=+nid;V1.selPart=+nid;V1.dirty=true;paintSel();return true}return false}
-async function send(text){text=(text||'').trim();if(!text)return;if($('chatsend').disabled){addMsg('e','앞선 요청을 처리하는 중입니다. 끝나면 다시 보내 주세요.');return}addMsg('u',text);$('chatin').value='';const k0=S.kind,my=++CH.seq;PD.restored=false;$('chatsend').disabled=true;if(PD.el)$('pdgo').disabled=true;await saveFlush();const tgt0=selRefId(),tgtName=tgt0?pdName():'',hm0=/^hole\.(\d+)\.wall$/.exec(tgt0||''),hg=hm0&&k0==='heat'?CH.holes[+hm0[1]-1]:null,req={session:CH.sid||PD.sid,client:PD.sid,seq:++CH.rseq,base_version:CH.gver||null,init:!CH.gver&&!CH.sid,target:tgt0,target_geo:hg?{d:hg.d,x:hg.x,y:hg.y}:null};
+async function send(text){text=(text||'').trim();if(!text)return;if(window.__sendGate&&window.__sendGate(text))return;if($('chatsend').disabled){addMsg('e','앞선 요청을 처리하는 중입니다. 끝나면 다시 보내 주세요.');return}addMsg('u',text);$('chatin').value='';const k0=S.kind,my=++CH.seq;PD.restored=false;$('chatsend').disabled=true;if(PD.el)$('pdgo').disabled=true;await saveFlush();const tgt0=selRefId(),tgtName=tgt0?pdName():'',hm0=/^hole\.(\d+)\.wall$/.exec(tgt0||''),hg=hm0&&k0==='heat'?CH.holes[+hm0[1]-1]:null,req={session:CH.sid||PD.sid,client:PD.sid,seq:++CH.rseq,base_version:CH.gver||null,init:!CH.gver&&!CH.sid,target:tgt0,target_geo:hg?{d:hg.d,x:hg.x,y:hg.y}:null};
  const state={kind:k0,params:Object.assign({},P[k0]),sources:CH.src[k0]||{},selection:selRef(),pending:CH.pending,holes:S.kind==='heat'?CH.holes:[],features:S.kind==='heat'?CH.features:[],prev_holes:CH.prev,prev_features:CH.prevF,fem_saved:CH.fem.saved,fem_pending:CH.fem.pending,fem_results:CH.fem.results,recent:CH.log.slice(-9,-1).map(m=>({role:m.cls==='u'?'user':'assistant',text:String(m.text).slice(0,160)})),history:CH.hist};
  try{const r=await fetch(apiUrl('/api/chat'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,state,req})});const j=await r.json();noteRuns(j.runs);if(my!==CH.seq)return;
   if(!r.ok){if(r.status===409){await chatConflict(j,text,{id:tgt0,name:tgtName});return}addMsg('e',(tgtName?'['+tgtName+'] ':'')+(j.error||'요청을 처리하지 못했습니다'));pdSay(j.error||'요청을 처리하지 못했습니다',true,{id:tgt0,name:tgtName});return}if(j.geom_version)CH.gver=j.geom_version;const txt=j.reply,sc=pdScopeText(j);if(tgt0&&j.ok)j.reply='['+tgtName+(sc?' · '+sc:'')+'] '+txt;await applyChat(j);pdSay(txt,!j.ok,{id:tgt0,name:tgtName,scope:sc})}
@@ -428,12 +428,22 @@ function tagLoop(){try{updateLoadTag()}catch(e){}requestAnimationFrame(tagLoop)}
 const PD={sid:'w'+Math.random().toString(36).slice(2,10),restored:false,el:null,draft:'',open:false,at:null,hov:-1};
 function pdName(){const r=selRef();return r?(r.label||r.type):''}
 function pdBuild(){if(PD.el)return PD.el;const e=document.createElement('div');e.id='pdlg';e.setAttribute('role','dialog');e.setAttribute('aria-label','선택한 부위에게 말하기');e.hidden=true;
- e.innerHTML='<div class="pdh"><b id="pdn"></b><span id="pds" class="pds"></span><button type="button" id="pdx" aria-label="부위 대화 닫기(Esc)">×</button></div><div id="pdr" class="pdr" aria-live="polite"></div><form id="pdf"><input id="pdin" maxlength="500" autocomplete="off" placeholder="예: 지름을 14mm로 / 이 구멍은 왜 중요해?" aria-label="선택한 부위에게 말하기"><button type="submit" id="pdgo">보내기</button></form>';
- $('vp').appendChild(e);PD.el=e;$('pdx').onclick=()=>pdHide();$('pdf').onsubmit=ev=>{ev.preventDefault();const v=$('pdin').value.trim();if(!v||!selRef())return;if($('chatsend').disabled){pdSay('앞선 요청을 처리하는 중입니다. 끝나면 다시 보내 주세요(입력한 내용은 그대로 둡니다).',true);return}PD.draft='';$('pdin').value='';pdSay('보내는 중… 대상: '+pdName());send(v)};
+ e.innerHTML='<div class="pdh"><b id="pdn"></b><span id="pds" class="pds"></span><button type="button" id="pdx" aria-label="부위 대화 닫기(Esc)">×</button></div><div id="pdr" class="pdr" aria-live="polite"></div><form id="pdf"><input id="pdin" maxlength="500" autocomplete="off" placeholder="" aria-label="선택한 부위에게 말하기"><button type="submit" id="pdgo">보내기</button></form><div id="pdhelp" class="pdhelp"></div>';
+ $('vp').appendChild(e);PD.el=e;$('pdx').onclick=()=>pdHide();$('pdf').onsubmit=ev=>{ev.preventDefault();const v=$('pdin').value.trim();if(!v||!selRef())return;if(window.__sendGate&&window.__sendGate(v)){pdSay('지금은 보낼 수 없습니다. 입력한 내용은 그대로 둡니다.',true);return}if($('chatsend').disabled){pdSay('앞선 요청을 처리하는 중입니다. 끝나면 다시 보내 주세요(입력한 내용은 그대로 둡니다).',true);return}PD.draft='';$('pdin').value='';pdSay('보내는 중… 대상: '+pdName());send(v)};
  $('pdin').oninput=()=>{PD.draft=$('pdin').value};$('pdin').onkeydown=ev=>{if(ev.key==='Escape'){ev.stopPropagation();pdHide()}};e.addEventListener('pointerdown',ev=>ev.stopPropagation());return e}
+const PDHINT={load:{ph:'예: 800N으로 / x=150mm로',help:'하중: 힘(N)과 위치(mm)를 바꿀 수 있습니다'},
+ support:{ph:'예: 이 지지점은 무슨 역할이야?',help:'지지점: 현재 단순지지만 지원합니다(위치·형식 변경은 아직 안 됩니다)'},
+ hole:{ph:'예: 지름 14mm / 중심 x=40, y=30',help:'구멍: 지름과 중심 좌표(mm)를 바꿀 수 있습니다'},
+ body:{ph:'예: 높이 40mm / 알루미늄으로',help:'부품: 치수·재질을 바꾸거나 설명을 물을 수 있습니다'},
+ feature:{ph:'예: 반지름을 3mm로',help:'CAD 연산: 반지름·거리를 바꿀 수 있습니다'},
+ face:{ph:'예: 이 면은 무엇인가요?',help:'CAD 면: 지금은 설명만 물을 수 있습니다'},
+ edge:{ph:'예: 가장자리를 30도로',help:'가장자리: 고정 온도를 바꿀 수 있습니다'},
+ point:{ph:'예: 왜 이 위치가 늦게 식나요?',help:'위치 값: 이유를 물을 수 있습니다'},
+ plate:{ph:'예: 알루미늄으로 / 판 크기 120mm',help:'판 전체: 재질·크기를 바꿀 수 있습니다'}};
+function pdHint(){const r=selRef();return r?(PDHINT[r.type]||PDHINT.plate):null}
 const PDSCOPE={whole:'판 전체',part:'선택 부위'};   // A가 응답에 scope_label을 주면 그것을 우선 사용한다(서버 계약 필드). 없으면 scope(whole|part)로 표시
 function pdScopeText(j){if(!j||!j.ok)return '';return j.scope_label||PDSCOPE[j.scope]||''}
-function pdSync(){if(!PD.el)return;$('pdn').textContent=pdName();const o=PD.own,mine=!!(o&&o.id&&o.id===selRefId()),r=$('pdr');$('pds').textContent=mine&&o.scope?'적용 범위: '+o.scope:mine&&o.bad?'적용 범위: 적용 안 됨(거절된 요청)':'적용 범위: '+pdLastScope();
+function pdSync(){if(!PD.el)return;$('pdn').textContent=pdName();{const h=pdHint();if(h){$('pdin').placeholder=h.ph;$('pdhelp').textContent=h.help}}const o=PD.own,rid=selRefId(),mine=!!(o&&(o.id?o.id===rid:(!rid&&o.name&&o.name===pdName()))),r=$('pdr');$('pds').textContent=mine&&o.scope?'적용 범위: '+o.scope:mine&&o.bad?'적용 범위: 적용 안 됨(거절된 요청)':'적용 범위: '+pdLastScope();
  if(mine&&o.text){const t=String(o.text);r.textContent=t.length>140?t.slice(0,140)+'… (전체는 오른쪽 대화 기록)':t;r.className='pdr'+(o.bad?' bad':'')}else{r.textContent='';r.className='pdr'}}
 function pdLastScope(){if(!PD.restored)return '답변 후 표시';const h=CH.hist.length?CH.hist[CH.hist.length-1]:null;return h&&h.applies_to?h.applies_to+' (마지막으로 확정된 실행)':'기록 없음(저장본에 정보가 없습니다)'}
 function pdSay(t,bad,own){PD.own=Object.assign({id:selRefId(),name:pdName()},own||{},{text:t,bad:!!bad});pdSync()}   // 답변은 보낸 대상에 묶어 두고, 다른 부위가 선택돼 있으면 그 상자에는 보이지 않는다(오른쪽 대화 기록에는 대상 이름과 함께 남는다)

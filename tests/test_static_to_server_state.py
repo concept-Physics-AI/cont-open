@@ -86,7 +86,7 @@ def test_static_state_texts_and_bar_texts_are_defined_for_every_state():
     assert se.STATES == ("static", "server_reachable", "session_bound")
     assert set(se.STATE_TEXT) == set(se.BAR_TEXT) == set(se.STATES)
     assert "기본 조건 계산 결과 · 서버 미연결" in se.BAR_TEXT["static"] and se.LABEL in se.BAR_TEXT["static"]
-    assert all("서버 결과 아님" in se.BAR_TEXT[k] or "서버 결과로 바뀐 것이 아니며" in se.BAR_TEXT[k] or "서버에서 계산하거나 저장한 결과가 아니며" in se.BAR_TEXT[k] for k in se.STATES)
+    assert all("서버 결과 아님" in se.BAR_TEXT[k] or "서버 결과로 바뀐 것이 아니며" in se.BAR_TEXT[k] or "서버 결과·실측 아님" in se.BAR_TEXT[k] for k in se.STATES)
     for bad in ("가짜", "fake", "dummy"):
         assert bad not in json.dumps([se.STATE_TEXT, se.BAR_TEXT, se.NEED_SESSION], ensure_ascii=False).lower()
 
@@ -114,7 +114,7 @@ def _env(browser, static_server, site, api, up=True, query=""):
         route.fulfill(status=resp.status, headers={**cors, "content-type": resp.headers.get("content-type", "application/json")}, body=resp.body())
 
     pg.context.route(FAKE_API + "/**", handler)
-    pg.goto(static_server(site) + "/physics-work.html" + query)
+    pg.goto(static_server(site) + "/physics.html" + query)
     pg.wait_for_function("window.__phys && window.__phys.S && " + ("window.__static" if query else "window.__phys.S.data"), timeout=30000)   # ?session= 은 저장된 결과가 없으면 S.data가 없을 수 있다
     try:
         yield pg, state, log
@@ -122,8 +122,21 @@ def _env(browser, static_server, site, api, up=True, query=""):
         pg.close()
 
 
+def _send_gated(pg) -> bool:
+    """보내기 버튼·Enter·선택 팝업은 잠긴 상태에서 한 규칙: 안내만 하고 문장은 지우지 않으며 서버로 가는 요청이 없다."""
+    n0 = pg.evaluate("window.__reqlog.length")
+    prev = pg.input_value("#chatin")          # 점검이 사용자가 쓰던 문장을 지우지 않도록 원래 값을 되돌린다
+    pg.fill("#chatin", "잠긴 상태에서 보낼 문장")
+    pg.click("#chatsend")
+    ok = "보내지 않았습니다" in pg.inner_text("#stnotice") and pg.input_value("#chatin") == "잠긴 상태에서 보낼 문장"
+    pg.press("#chatin", "Enter")
+    ok = ok and pg.input_value("#chatin") == "잠긴 상태에서 보낼 문장" and pg.evaluate("window.__reqlog.length") == n0
+    pg.fill("#chatin", prev)
+    return ok and pg.is_enabled("#chatsend")
+
+
 def _locked(pg) -> bool:
-    return pg.evaluate("[...document.querySelectorAll('#condBox input,#condBox select')].every(e=>e.disabled)") and pg.is_disabled("#chatsend")
+    return pg.evaluate("[...document.querySelectorAll('#condBox input,#condBox select')].every(e=>e.disabled)") and _send_gated(pg)
 
 
 def _unlocked(pg) -> bool:
@@ -139,21 +152,21 @@ def test_state_transitions_are_explicit_and_reachable_alone_does_not_enable_edit
     with _env(browser, static_server, site, api, up=False) as (pg, state, log):
         # 1) static
         pg.wait_for_selector("#connreq:not([hidden])", timeout=15000)
-        assert pg.evaluate("window.__static.state") == "static" and "서버 미연결" in pg.inner_text("#cstate") and _locked(pg)
+        assert pg.evaluate("window.__static.state") == "static" and "서버 미연결" in pg.text_content("#cstate") and _locked(pg)
         assert pg.evaluate("document.body.dataset.connstate") == "static"
         bar = pg.inner_text("#presbar")
-        assert "기본 조건 계산 결과 · 서버 미연결" in bar and se.LABEL in bar and pg.evaluate("!!window.__phys.S.data.preserved")
+        assert "기본 조건 계산 결과" in bar and "서버 결과·실측 아님" in bar and se.LABEL in bar and pg.evaluate("!!window.__phys.S.data.preserved")
         # 2) server_reachable: 서버가 살아났다(다시 확인). 세션은 아직 없다
         pg.fill("#chatin", "서버가 켜져도 지켜질 문장")
         state["up"] = True
         pg.click("#recheck")
         pg.wait_for_function("window.__static.state==='server_reachable'", timeout=15000)
-        assert "세션 미선택" in pg.inner_text("#cstate") and pg.is_visible("#sessbar") and pg.is_hidden("#connreq")
+        assert "세션 미선택" in pg.text_content("#cstate") and pg.is_visible("#sessbar") and pg.is_hidden("#connreq")
         assert _locked(pg), "reachable만으로 수정·계산을 켜면 안 된다"
         pg.wait_for_selector("#sesslist button.sessitem", timeout=15000)
         assert pg.locator("#sesslist button.sessitem").first.get_attribute("data-sid") == sid
         assert "연결 안 됨" not in pg.text_content("#ri_shalab") and len(pg.text_content("#ri_sha")) == 12                # 서버 SHA는 보이되
-        pg.wait_for_function("document.getElementById('presbar_t').textContent.includes('서버 결과로 바뀐 것이 아니며')", timeout=5000)
+        pg.wait_for_function("document.getElementById('presbar_t').textContent.includes('서버 결과 아님(저장되지 않음)')", timeout=5000)
         assert pg.is_hidden("#resbadge")                    # 보이는 결과는 여전히 내장 결과
         # 수정·계산·저장을 억지로 시도해도 서버 계산·저장 요청이 가지 않는다
         pg.evaluate("window.__phys.commitConditions({load_n:1500},'panel')")
@@ -171,7 +184,7 @@ def test_state_transitions_are_explicit_and_reachable_alone_does_not_enable_edit
         pg.click("#sesslist button.sessitem")
         pg.wait_for_function("window.__static.state==='session_bound'", timeout=20000)
         pg.wait_for_function("window.__phys.CH.sid && !window.__execId", timeout=20000)
-        assert _unlocked(pg) and pg.is_hidden("#sessbar") and "세션 연결됨" in pg.inner_text("#cstate") and sid[:8] in pg.inner_text("#cstate")
+        assert _unlocked(pg) and pg.is_hidden("#sessbar") and "세션 연결됨" in pg.text_content("#cstate") and sid[:8] in pg.text_content("#cstate")
         assert pg.evaluate("window.__static.history") == ["static", "server_reachable", "session_bound"]
         assert pg.input_value("#chatin") == "서버가 켜져도 지켜질 문장"                                                  # 작성 중 문장 보존
         assert ("GET", f"/api/session?id={sid}") in log
@@ -192,7 +205,7 @@ def test_new_session_binds_keeps_valid_selection_and_builtin_result_is_never_pro
         pg.wait_for_timeout(300)
         assert pg.evaluate("window.__phys.S.sel") == 1, "같은 대상·같은 형상의 선택은 이어 간다"
         # 내장 결과는 서버 결과로 승격되지 않는다: 문구가 '내장 결과(서버 결과 아님, 저장되지 않음)'
-        assert "서버 결과 아님, 저장되지 않음" in pg.inner_text("#presbar") and pg.is_hidden("#resbadge")
+        assert "서버 결과 아님(계산하면 서버 결과로 바뀜)" in pg.inner_text("#presbar") and pg.is_hidden("#resbadge")
         assert pg.evaluate("!!window.__phys.S.data.preserved") and pg.evaluate("!!window.__phys.S.data.result_ref") is False
         # 이 상태에서 세션을 저장해도 내장 결과가 서버 결과 참조로 저장되지 않는다
         pg.evaluate("window.__phys.saveSession()")

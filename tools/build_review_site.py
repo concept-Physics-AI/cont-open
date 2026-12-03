@@ -2,9 +2,9 @@
 
     python tools/build_review_site.py --sha <SHA> --out <dir> [--api-base <URL|빈값>]
 
-만드는 파일: index.html(Studio) · physics.html(Physics) · fab.html(FAB 고르기) · physics-work.html(Physics 작업 화면).
+만드는 파일: index.html(Studio) · physics.html(Physics 작업 화면, 기본 진입) · physics-tools.html(계산 도구·계산 방법) · fab.html(FAB 고르기) · physics-work.html(옛 작업 화면 주소 → physics.html 이동).
 - 기존 기준 화면 3개는 .github/workflows/demo.yml과 같은 모듈(serve_fastening·physics_page·fab.store)로 만들고 기능은 그대로 둔다.
-- 검토본에만 더하는 것: 화면 SHA(빌드 때 주입, 서버 SHA와 구분), 공통 상단 메뉴의 프로젝트 표시, Physics의 작업 화면 진입.
+- 검토본에만 더하는 것: 화면 SHA(빌드 때 주입, 서버 SHA와 구분), 공통 상단 메뉴의 프로젝트 표시, Physics 메뉴가 작업 화면을 바로 여는 것.
 - --api-base를 생략하면 환경 변수 CONT_API_BASE를, 그것도 없으면 빈 값(서버 없음)을 쓴다. 키·비밀은 받지도 쓰지도 않는다.
 - 서버 실행·배포·CORS·인증은 이 도구의 일이 아니다.
 """
@@ -46,13 +46,17 @@ def build(sha: str, out: str | Path, api_base: str = "", studio_server: str = ""
     from cont.view.phys3d import static_export as se
 
     serve_fastening.main(["--out", str(out / "index.html")])
-    physics_page.main(["--out", str(out / "physics.html")])
+    physics_page.main(["--out", str(out / se.TOOLS_FILE)])      # 계산 도구·계산 방법(기존 Physics 화면)은 보조 화면으로
     store.main(["--out", str(out / "fab.html")])
-    for key, name in se.PAGES.items():
+    for key, name, cur in (("studio", "index.html", "studio"), ("fab", "fab.html", "fab")):
         p = out / name
-        p.write_text(se.decorate_page(p.read_text(encoding="utf-8"), key, sha, api_base), encoding="utf-8")
-    (out / se.WORK_FILE).write_text(se.work_page(api_base, sha, se.PAGES), encoding="utf-8")
-    return [*se.PAGES.values(), se.WORK_FILE]
+        p.write_text(se.decorate_page(p.read_text(encoding="utf-8"), cur, sha, api_base), encoding="utf-8")
+    pt = out / se.TOOLS_FILE
+    pt.write_text(se.decorate_page(pt.read_text(encoding="utf-8"), "tools", sha, api_base), encoding="utf-8")
+    # Physics 메뉴·physics.html은 작업 화면을 바로 연다. 옛 작업 화면 주소(physics-work.html)는 이동 화면으로 보존한다.
+    (out / se.PAGES["physics"]).write_text(se.work_page(api_base, sha, se.PAGES), encoding="utf-8")
+    (out / se.WORK_FILE).write_text(se.redirect_page(se.PAGES["physics"]), encoding="utf-8")
+    return [*se.PAGES.values(), se.TOOLS_FILE, se.WORK_FILE]
 
 
 def main(argv: list[str] | None = None) -> int:
