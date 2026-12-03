@@ -59,7 +59,7 @@ def site_srv(tool, tmp_path_factory):
 
 def test_index_is_general_studio_and_fastening_is_template(site):
     idx = (site / "index.html").read_text(encoding="utf-8")
-    assert 'id="pj"' in idx and "FLUX" in idx and "결과" in idx                 # serve_studio.PAGE의 프로젝트 선택·지점·결과 갤러리
+    assert 'id="pj"' in idx and "검토 기록" in idx and "결과" in idx                 # serve_studio.PAGE의 프로젝트 선택·지점·결과 갤러리
     assert "fastening.html" in idx and "체결 시작 템플릿" in idx   # 링크는 시작 카드에서 생성
     fa = (site / "fastening.html").read_text(encoding="utf-8")
     assert "체결" in fa and "일반 Studio(프로젝트" in fa and 'href="index.html"' in fa
@@ -149,9 +149,10 @@ def test_connected_reads_projects_from_server_only(browser, site_srv_live, tmp_p
         resp = route.fetch()
         route.fulfill(response=resp, headers={**resp.headers, **cors})
 
+    ctx.route(api + "/**", h)
     pg = ctx.new_page()
     pg.goto((site_dir / "index.html").as_uri())
-    pg.wait_for_function("document.getElementById('sstate') && document.getElementById('sstate').textContent.includes('연결됨')", timeout=15000)
+    pg.wait_for_function("document.getElementById('sstate').dataset.s==='open'", timeout=15000)
     ctx.route(api + "/**", h)
     opts = pg.eval_on_selector_all("#pj option", "e=>e.map(x=>x.textContent)")
     assert any("서버시험" in o for o in opts)                                              # 서버에 있는 프로젝트만 보인다
@@ -348,3 +349,26 @@ def test_cross_origin_post_is_refused_by_server(syn):
     c.request("POST", "/api/turn", _json.dumps({"text": "x"}), {"Content-Type": "application/json", "Origin": "https://example.test"})
     r = c.getresponse()
     assert r.status == 400 and syn["prov"].calls == 0
+
+
+def test_display_names_renamed_but_internal_ids_kept(site, syn):
+    """표시명은 검토 기록 / 이어서 검토, 내부 키·API·ID는 그대로(옛 지점·링크 호환)."""
+    idx = (site / "index.html").read_text(encoding="utf-8")
+    assert "FLUX" not in idx and "검토 지점" not in idx and "여기서 이어 하기" not in idx
+    assert 'id="pb"' in idx and "/api/point/" in idx and "/api/points" in idx and "/physics?result=" in idx
+    import http.client
+    import json as _json
+    host = syn["api"].split("//")[1]
+    c = http.client.HTTPConnection(host)
+    c.request("GET", "/api/points?offset=0&limit=50")
+    pts = _json.loads(c.getresponse().read())
+    ids = [p["id"] for p in pts["points"]]
+    assert ids and all(re.fullmatch(r"ckp-\d{3,}", i) for i in ids)                  # 옛 형식 ID 그대로
+    assert (syn["root"] / "studio_flux.json").is_file()                                   # 저장 파일 이름 그대로
+    before = _chain_sig(syn["sess"])
+    c = http.client.HTTPConnection(host)
+    c.request("POST", "/api/point/" + syn["pa"] + "/resume", _json.dumps({}), {"Content-Type": "application/json"})   # 옛 지점 ID로 이어 하기(API)
+    assert c.getresponse().status == 200 and len(_chain_sig(syn["sess"])) == 30
+    c = http.client.HTTPConnection(host)
+    c.request("POST", "/api/point/" + syn["pb"] + "/resume", _json.dumps({}), {"Content-Type": "application/json"})
+    assert c.getresponse().status == 200 and _chain_sig(syn["sess"]) == before

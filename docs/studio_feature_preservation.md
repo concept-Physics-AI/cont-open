@@ -15,13 +15,22 @@
 | 공개 주소에서 대화 실행 | **안 함** — 공개 주소에 서버 없음, CORS·인증 미연결 |
 | 실제 모델 대화, 이미지 생성 | 안 함 |
 
+## 표시명 변경 / 내부 ID 유지 (v4)
+
+| 구분 | 내용 | 근거 |
+| --- | --- | --- |
+| 표시명 변경(사용자에게 보임) | "FLUX 검토 지점" → **검토 기록**, "여기서 이어 하기" → **이어서 검토**, "지점 저장" → 검토 기록 저장 | `serve_studio_static.DISPLAY_RENAMES`(원본 `serve_studio.PAGE`는 바꾸지 않음; 문구가 바뀌면 빌드가 실패한다), `test_display_names_renamed_but_internal_ids_kept` |
+| 내부 ID·저장 키·API 유지 | `studio_flux.json`, `ckp-NNN` ID, `/api/point(s)`, `/api/point/<id>/resume`, 화면 요소 id(`pb`, `ptsl` 등), `/physics?result=` 링크 | 같은 시험: 합성 데이터의 옛 ID로 API 이어 하기가 그대로 되고, 원래 흐름으로 복귀해 기록이 같다 |
+| 실제 이미지 공급자 명칭 | 일반 화면 문구에 두지 않는다(실행 정보 쪽). 이 작업은 공급자 명칭을 바꾸지 않았다 | 원본 화면 확인만, 별도 시험 없음 |
+| 합성 데이터 한계 | 실제 과거 사용자 지점·링크는 열어 보지 않았다 | — |
+
 ## 서버·프로젝트 준비 상태 표시 (화면의 연결 줄)
 
 | 상태 | 화면 표시 | 자동시험 |
 | --- | --- | --- |
 | 서버 미도달 | "서버에 닿지 못했습니다" + 다시 확인 | `test_state_labels_unreached_noproject_open` |
 | 서버 도달 · 프로젝트 미선택 | "서버에 연결됨 · 프로젝트를 선택하세요" (없는 프로젝트를 주소로 지정해 확인) | 같은 시험 |
-| 프로젝트 열림 | "프로젝트 열림 · 이름 · 대화 N턴 · 결과 · 검토 지점" | 같은 시험, `test_older_turns_branch_and_readonly_open` |
+| 프로젝트 열림 | "프로젝트 열림 · 이름 · 대화 N턴 · 결과 · 검토 기록" | 같은 시험, `test_older_turns_branch_and_readonly_open` |
 | 서버 없음(정적) | "Studio 서버 미연결" | `test_offline_screen_needs_server_and_sends_nothing` |
 
 ## 합성 데이터로 본 것 (실제 과거 사용자 데이터 복구가 아니다)
@@ -60,7 +69,7 @@
 | 대화 보내기·Enter | `serve_studio.PAGE`, `/api/turn` | 서버 없음 Enter 안내, 서버 연결 보내기(테스트용 공급자) | — | 합성 서버에서 보내기 확인 | 합성 폴더에 저장됨 확인 | — | — | — |
 | 이전 대화 조회(60턴 초과) | `/api/turns`, 이번에 추가한 불러오기 버튼 | `test_older_turns_branch_and_readonly_open` | — | 합성 데이터 | 조회는 저장 안 함(계측) | — | — | — |
 | 다른 갈래 안내 | `#brn` | 같은 시험 | — | 합성 데이터 | — | — | — | — |
-| 지점에서 새 갈래 이어 쓰기 | `save_point`, `resume` | 같은 시험 | — | 합성 데이터 | 새 턴만 늘고 기존 불변 | 지점 B로 돌아와 처음 흐름과 일치 | — | — |
+| 검토 기록에서 이어서 검토(새 갈래) | `save_point`, `resume` | 같은 시험 | — | 합성 데이터 | 새 턴만 늘고 기존 불변 | 지점 B로 돌아와 처음 흐름과 일치 | — | — |
 | 프로젝트 목록·선택 | `/api/projects` | 서버 연결 시험 | — | 합성 프로젝트 확인 | — | — | — | — |
 | 새 프로젝트 만들기(화면 클릭) | `/api/project` | — | — | 안 봄 | — | — | — | — |
 | 결과 갤러리·결과 보기 | `/api/results` | — | — | 서버 없음: 잠금 안내만 | — | — | — | — |
@@ -76,6 +85,6 @@
 | 구분 | 내용 |
 | --- | --- |
 | A | modellayer의 `studio_data`, `studio_data2` — 서버로 이어 열기는 하지 않음(읽기 조사만) |
-| C | M1 보존 project_data — 파일 12개, 프로젝트 2개, FLUX 지점 3개, 결과 6개, 60턴 초과 대화 없음 |
+| C | M1 보존 project_data — 파일 12개, 프로젝트 2개, 검토 기록 3개, 결과 6개, 60턴 초과 대화 없음 |
 
 사용자 프로젝트·대화 데이터는 공개 정적 산출물에 넣지 않는다(`tests/test_studio_static.py::test_static_output_has_no_user_data`).

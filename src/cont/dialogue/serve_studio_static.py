@@ -56,7 +56,7 @@ function setBar(s,t,detail,btn){bar.dataset.s=s;bar.textContent="";const d=docum
 function dis(id,why){const e=$(id);if(e){e.disabled=true;e.title=why}}
 if(!B){
  const WHY="서버 연결이 필요합니다";
- setBar("offline","화면 탐색 가능 · Studio 서버 미연결","이 검토 화면은 정적 파일이라 저장된 프로젝트와 대화를 읽지 못합니다. 서버 주소가 지정되면 같은 화면이 프로젝트 목록·이전 대화·검토 지점·결과 모음을 서버에서 읽어 옵니다. 연결 정보는 화면 아래 '개발 정보'에 있습니다.");
+ setBar("offline","화면 탐색 가능 · Studio 서버 미연결","이 검토 화면은 정적 파일이라 저장된 프로젝트와 대화를 읽지 못합니다. 서버 주소가 지정되면 같은 화면이 프로젝트 목록·이전 대화·검토 기록·결과 모음을 서버에서 읽어 옵니다. 연결 정보는 화면 아래 '개발 정보'에 있습니다.");
  const sel=$("pj");sel.textContent="";const o=document.createElement("option");o.textContent="서버 연결 필요";sel.appendChild(o);sel.disabled=true;
  for(const id of ["np","phb","pb","gb","ib"])dis(id,WHY);
  $("h1").textContent="Studio · 서버 미연결";
@@ -67,7 +67,7 @@ if(!B){
  const w=document.createElement("div");w.className="start";w.setAttribute("role","group");w.setAttribute("aria-label","시작하기");
  const a=document.createElement("a");a.className="card";a.href=C.template||"fastening.html";a.id="open-template";
  a.innerHTML="<b>체결 시작 템플릿 열기</b><span>M10 볼트 조인트 체결 화면(서버 없이 열립니다)</span>";w.appendChild(a);
- for(const [t,s] of [["새 프로젝트 만들기","서버 연결 필요"],["기존 프로젝트 이어 열기","서버 연결 필요"],["저장된 결과·검토 지점 열기","서버 연결 필요"],["보 대상을 Physics에서 열기","서버 연결 필요"]]){
+ for(const [t,s] of [["새 프로젝트 만들기","서버 연결 필요"],["기존 프로젝트 이어 열기","서버 연결 필요"],["저장된 결과·검토 기록 열기","서버 연결 필요"],["보 대상을 Physics에서 열기","서버 연결 필요"]]){
   const b=document.createElement("button");b.type="button";b.disabled=true;const x=document.createElement("b");x.textContent=t;const y=document.createElement("span");y.textContent=s;b.appendChild(x);b.appendChild(y);w.appendChild(b)}
  e.appendChild(w);log.appendChild(e);
  const msg="서버 연결 필요: 대화는 Studio 서버가 연결된 뒤에 보낼 수 있습니다. 작성 중인 문장은 그대로 남아 있습니다. 자동으로 다시 보내지 않습니다.";
@@ -79,7 +79,7 @@ if(!B){
  async function upd(){
   if(!reached)return;const pj=$("pj").value;
   if(!pj){setBar("noproject","서버에 연결됨 · 프로젝트를 선택하세요","서버: "+B+" · 서버에는 닿았지만 열린 프로젝트가 없습니다. 왼쪽 목록에서 프로젝트를 고르거나 새 프로젝트를 만드세요. 프로젝트를 열기 전에는 대화를 보낼 수 없습니다.");return}
-  let n="",t="";try{const r=await fetch("/api/state?"+Q(pj));if(r.ok){const j=await r.json();n=" · 대화 "+j.turns_total+"턴 · 결과 "+j.results_total+"개 · 검토 지점 "+j.points_total+"개"}}catch(e){}
+  let n="",t="";try{const r=await fetch("/api/state?"+Q(pj));if(r.ok){const j=await r.json();n=" · 대화 "+j.turns_total+"턴 · 결과 "+j.results_total+"개 · 검토 기록 "+j.points_total+"개"}}catch(e){}
   setBar("open","프로젝트 열림 · "+($("pj").selectedOptions[0]||{}).textContent+n,"서버: "+B+" · 열기와 조회는 읽기만 합니다(모델 호출·계산·저장 없음). 이전 대화 조회는 화면 기록을 읽는 것이며 모델이 이 기록을 문맥으로 쓰는지와는 별개입니다.")}
  async function probe(){try{const r=await fetch("/api/state");if(!r.ok)throw new Error("state "+r.status);await r.json();reached=true;await upd();return true}
   catch(e){reached=false;setBar("fail","서버에 닿지 못했습니다(연결된 서버의 장애일 수 있음)","서버: "+B+" · 서버가 꺼져 있거나 이 화면의 출처를 허용하지 않을 수 있습니다. 화면 탐색과 체결 시작 템플릿은 계속 쓸 수 있습니다.",{label:"다시 확인",fn:async()=>{if(await probe()&&window.load)window.load()}});return false}}
@@ -103,12 +103,31 @@ if(!B){
 })();</script>"""
 
 
+# 사용자에게 보이는 표시명만 바꾼다(FLUX 지점 → 검토 기록 / 이어서 검토). id·API·저장 키(studio_flux.json, ckp-…)·함수 이름은 그대로다.
+DISPLAY_RENAMES = (
+    ('id="pb">FLUX 검토 지점 ', 'id="pb">검토 기록 '),
+    ('<h2>검토 지점</h2>', '<h2>검토 기록</h2>'),
+    ('<h2 id="ptst">검토 지점</h2>', '<h2 id="ptst">검토 기록</h2>'),
+    ("'검토 지점'에서 이어 하기로", "'검토 기록'에서 이어서 검토로"),
+    ('b.textContent="여기서 이어 하기"', 'b.textContent="이어서 검토"'),
+    ("지점에서 이어 하면 그 위치 뒤에", "검토 기록에서 이어서 검토하면 그 위치 뒤에"),
+    ("'지점 저장'으로", "'검토 기록 저장'으로"),
+    (">지점 저장</button>", ">검토 기록 저장</button>"),
+    ('msg(o.ok?"지점 "+o.j.point.id+"을', 'msg(o.ok?"검토 기록 "+o.j.point.id+"을'),
+    ("아직 저장한 지점이 없습니다", "아직 저장한 검토 기록이 없습니다"),
+)
+
+
 def _inject(page: str, cfg: dict[str, str]) -> str:
     if page.count("</style></head>") != 1 or page.count('<div id="brn"') != 1 or page.count("</body></html>") != 1:
         raise ValueError("Studio page anchors changed")
     if _PHYS_OPEN not in page:
         raise ValueError("physics open anchor not found")
     page = page.replace(_PHYS_OPEN, '(window.__SSB||"")+' + _PHYS_OPEN)
+    for old, new in DISPLAY_RENAMES:
+        if old not in page:
+            raise ValueError("display name anchor changed: " + old)
+        page = page.replace(old, new)
     page = page.replace("가짜 자리표시 그림", "테스트용 자리표시 그림")        # 공개 검토 화면의 표기 규칙(원본 PAGE는 건드리지 않는다)
     conf = "<script>window.__STUDIO_STATIC__=" + json.dumps(cfg, ensure_ascii=False).replace("</", "<\\/") + ";</script>"
     page = page.replace("</style></head>", _CSS + "</style></head>", 1)
