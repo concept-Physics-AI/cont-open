@@ -11,7 +11,7 @@ CSS = """*{box-sizing:border-box}body{margin:0;font:14px/1.55 system-ui,'Noto Sa
 h1{font-size:17px;margin:0}header p{margin:2px 0 0;color:#5b6773;font-size:13px}main{max-width:760px;margin:0 auto;padding:16px 18px}
 .it{display:grid;grid-template-columns:1fr auto;gap:8px;border:1px solid #dde2e7;border-radius:12px;padding:10px 12px;margin-bottom:10px}
 .it h2{font-size:14px;margin:0}.meta{color:#5b6773;font-size:12.5px}.tag{display:inline-block;border:1px solid #c5ccd3;border-radius:999px;padding:0 8px;font-size:12px;margin-right:4px}
-.tag.new{border-color:#b45309;color:#b45309}.tag.bad{border-color:#b91c1c;color:#b91c1c}
+.tag.new{border-color:#b45309;color:#b45309}.pvw{display:block;max-width:100%;max-height:150px;border:1px solid #eef0f3;border-radius:8px;margin:0 0 6px;background:#f5f6f8}.nopv{font-size:12.5px;color:#5b6773;margin:0 0 6px}.tag.bad{border-color:#b91c1c;color:#b91c1c}
 button,a.b{font:inherit;border:1px solid #c5ccd3;background:#fff;border-radius:8px;padding:5px 10px;min-height:34px;cursor:pointer;text-decoration:none;color:inherit;display:inline-block}
 button:focus-visible,a.b:focus-visible{outline:3px solid #2a6df4}.acts{display:flex;flex-wrap:wrap;gap:6px;align-items:flex-start;justify-content:flex-end}
 #msg{min-height:22px;color:#b91c1c;margin:8px 0}.empty{color:#5b6773;border:1px dashed #c5ccd3;border-radius:12px;padding:22px;text-align:center}
@@ -27,8 +27,10 @@ async function load(keep){const r=await fetch(U('/api/fab/board'));const j=await
  $('list').innerHTML=L.map((it,i)=>{const tags=[];
   tags.push(`<span class="tag">${it.kind==='asset'?'자산':'결과'}</span>`);if(it.pinned_version)tags.push(`<span class="tag">version ${it.pinned_version} 고정</span>`);
   if(it.state==='missing')tags.push('<span class="tag bad">원본을 찾을 수 없음</span>');else if(it.state&&it.state!=='ok'&&it.state!=='unchecked')tags.push(`<span class="tag bad">파일 상태: ${esc(it.state)}</span>`);
-  if(it.newer)tags.push(`<span class="tag new">새 version ${it.newer.version} 있음</span>`);
-  return `<div class="it" data-id="${esc(it.item_id)}"><div><h2>${esc(it.title)}</h2><div class="meta">${tags.join('')}</div></div><div class="acts">
+  if(it.newer)tags.push(`<span class="tag new">이전 결과 · 새 version ${it.newer.version} 있음</span>`);else if(it.stale)tags.push('<span class="tag new">이전 결과 · 현재 구조·조건과 맞지 않음</span>');
+  const pv=it.preview?`<img class="pvw" src="${esc(it.preview)}" alt="${esc(it.title)} 미리보기" loading="lazy">`:(it.kind==='result'&&it.open_url?'<div class="nopv">그림 미리보기 없음 · 열기에서 3D·장면으로 확인합니다</div>':'');
+  const src=it.kind==='result'?`<div class="meta">대상 ${esc(it.target||it.ref_id)} · 개정 version ${esc(it.pinned_version||'?')}${it.current_version&&it.current_version!==it.pinned_version?` (지금 최신 ${esc(it.current_version)})`:''}</div>`:'';
+  return `<div class="it" data-id="${esc(it.item_id)}"><div>${pv}<h2>${esc(it.title)}</h2><div class="meta">${tags.join('')}</div>${src}</div><div class="acts">
   ${it.open_url?`<a class="b" href="${esc(it.open_url)}">열기</a>`:''}
   ${it.newer?`<button data-a="repin" data-i="${i}">새 version으로 바꾸기</button>`:''}
   <button data-a="up" data-i="${i}" ${i===0?'disabled':''} aria-label="위로">↑</button><button data-a="down" data-i="${i}" ${i===L.length-1?'disabled':''} aria-label="아래로">↓</button>
@@ -89,6 +91,8 @@ def view(board: Board, sess: Any) -> dict[str, Any]:
             out["state"] = "missing" if rec is None else str(rec.get("status", "ok"))
             out["newer"] = {"id": newest["id"], "version": newest.get("version")} if newest and newest["id"] != it["ref_id"] else None
             out["open_url"] = open_url(it["ref_id"], rec, snap["project"])
+            out["target"], out["current_version"], out["stale"] = rec.get("root"), rec.get("version"), bool(rec.get("stale"))
+            out["preview"] = out["open_url"] if out["open_url"] and (it["ref_id"].startswith("img-") or (it["ref_id"].startswith("str-") and rec.get("structure_kind") != "beam")) else ""
         else:
             out["state"], out["newer"], out["open_url"] = "unchecked", None, ""        # 자산 등록부는 이 경로에 아직 연결되지 않았다
         items.append(out)
