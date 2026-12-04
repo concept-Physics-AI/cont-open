@@ -58,6 +58,7 @@
 | [docs/structure_world_min.md](structure_world_min.md) | 보조 |
 | [docs/asset_registry.md](asset_registry.md) | 보조 |
 | [docs/shared_state_map.md](shared_state_map.md) | 보조 |
+| [docs/beam_link_contract.md](beam_link_contract.md) | 보조 |
 | [docs/ui_studio_gap.md](ui_studio_gap.md) | 보조 |
 | docs/INDEX.md (이 문서) | 보조 |
 
