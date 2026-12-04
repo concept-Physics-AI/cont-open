@@ -140,6 +140,7 @@ class Workers:
         self.data, self.public_base, self.cmd, self.max_workers, self.idle_s, self.env = Path(data), public_base, cmd, max_workers, idle_s, env or {}
         self._w: dict[str, dict[str, Any]] = {}
         self._lock = threading.Lock()
+        self.min_evict_idle_s = 60.0
 
     def dirs(self, uid: str) -> tuple[Path, Path]:
         if not UID_RE.match(uid):
@@ -158,13 +159,13 @@ class Workers:
                 return w["port"]
             self._reap_locked()
             live = [k for k, v in self._w.items() if v["proc"].poll() is None]
-            if len(live) >= self.max_workers:
+            if len(live) >= self.max_workers and not self._evict_lru_locked():
                 return None
             studio, phys = self.dirs(uid)
             port = free_port()
             log = open(self.data / "users" / uid / "worker.log", "ab")
             proc = subprocess.Popen(self.cmd(uid, port, studio, phys), stdout=log, stderr=subprocess.STDOUT, env={**os.environ, **self.env})
-            self._w[uid] = {"proc": proc, "port": port, "last": _now()}
+            self._w[uid] = {"proc": proc, "port": port, "last": _now(), "inflight": 0}
         end = _now() + 60
         while _now() < end:
             if proc.poll() is not None:
@@ -178,13 +179,61 @@ class Workers:
                 time.sleep(0.4)
         return None
 
+    def begin(self, uid: str) -> None:
+        with self._lock:
+            w = self._w.get(uid)
+            if w:
+                w["inflight"] += 1
+                w["last"] = _now()
+
+    def end(self, uid: str) -> None:
+        with self._lock:
+            w = self._w.get(uid)
+            if w:
+                w["inflight"] = max(0, w["inflight"] - 1)
+                w["last"] = _now()
+
+    def _busy(self, w: dict[str, Any]) -> bool:
+        """요청 처리 중이거나, 워커가 진행 중인 작업(대화 작업·S8 계산)을 알리면 바쁘다. 확인하지 못하면 바쁜 것으로 본다."""
+        if w["inflight"] > 0:
+            return True
+        try:
+            c = http.client.HTTPConnection("127.0.0.1", w["port"], timeout=3)
+            c.request("GET", "/api/activity", headers={"Host": f"127.0.0.1:{w['port']}"})
+            r = c.getresponse()
+            d = json.loads(r.read())
+            c.close()
+            return bool(d.get("jobs_active") or d.get("s8_active"))
+        except (OSError, ValueError, http.client.HTTPException):
+            return True
+
+    def _stop(self, uid: str) -> None:
+        w = self._w.pop(uid, None)
+        if w:
+            w["proc"].terminate()
+            try:
+                w["proc"].wait(10)
+            except subprocess.TimeoutExpired:
+                w["proc"].kill()
+
     def _reap_locked(self) -> None:
         for uid, w in list(self._w.items()):
             if w["proc"].poll() is not None:
                 del self._w[uid]
             elif _now() - w["last"] > self.idle_s:
-                w["proc"].terminate()
-                del self._w[uid]
+                if self._busy(w):
+                    w["last"] = _now()            # 진행 중인 작업이 있으면 끊지 않는다
+                else:
+                    self._stop(uid)
+
+    def _evict_lru_locked(self) -> bool:
+        """자리가 없을 때, 일정 시간 쉬었고 진행 중인 일이 없는 가장 오래된 워커를 내린다(데이터는 폴더에 남는다)."""
+        cands = sorted((w["last"], uid) for uid, w in self._w.items() if w["proc"].poll() is None and _now() - w["last"] > self.min_evict_idle_s)
+        for _, uid in cands:
+            if not self._busy(self._w[uid]):
+                self._stop(uid)
+                return True
+        return False
 
     def reap(self) -> None:
         with self._lock:
@@ -239,7 +288,8 @@ def landing(logged: bool) -> bytes:
 
 
 # ---------------------------------------------------------------- 서버
-def make_front(port: int, store: AuthStore, workers: Workers, public_base: str, *, secure_cookie: bool = True) -> ThreadingHTTPServer:
+def make_front(port: int, store: AuthStore, workers: Workers, public_base: str, *, secure_cookie: bool = True, legacy_admins: set[str] | None = None) -> ThreadingHTTPServer:
+    legacy_admins = {e.lower() for e in (legacy_admins or set())}
     host_ok = {urlsplit(public_base).netloc, f"127.0.0.1:{port}", f"localhost:{port}"}
     tries: dict[str, list[float]] = {}
 
@@ -294,6 +344,13 @@ def make_front(port: int, store: AuthStore, workers: Workers, public_base: str, 
             uid = store.session_user(st)
             if u.path == "/healthz":
                 return self.send(200, json.dumps({"front": "ready", "workers": workers.live_count()}).encode())
+            if u.path == "/__authcheck":                           # nginx auth_request용. 과거 화면(legacy=1)은 지정한 관리자만 통과
+                if not uid:
+                    return self.send(401, b"")
+                if parse_qs(u.query).get("legacy"):
+                    email = next((x["email"] for x in store.users() if x["uid"] == uid), "")
+                    return self.send(200 if email.lower() in legacy_admins else 403, b"")
+                return self.send(200, b"")
             if u.path == "/join":
                 return self.join(u, body)
             if u.path == "/logout" and self.command == "POST":
@@ -329,7 +386,14 @@ def make_front(port: int, store: AuthStore, workers: Workers, public_base: str, 
         def proxy(self, uid: str, body: bytes) -> None:
             wp = workers.ensure(uid)
             if wp is None:
-                return self.send(503, '{"error":"작업 공간을 지금 열 수 없습니다. 잠시 뒤 다시 시도하세요(동시에 열 수 있는 수 제한 또는 시작 실패)"}'.encode())
+                wait = 15
+                if "text/html" in (self.headers.get("Accept") or ""):
+                    page = ('<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+                            f'<meta http-equiv="refresh" content="{wait}"><title>ConT 대기 중</title></head><body style="font:16px/1.6 system-ui;max-width:460px;margin:12vh auto;padding:0 20px">'
+                            f'<h1 style="font-size:20px">지금은 작업 공간이 모두 사용 중입니다</h1><p>내 프로젝트와 결과는 그대로 저장돼 있습니다. {wait}초 뒤 자동으로 다시 시도합니다. 계속 안 열리면 잠시 뒤 새로고침하세요.</p></body></html>')
+                    return self.send(503, page.encode("utf-8"), "text/html; charset=utf-8", [("Retry-After", str(wait))])
+                return self.send(503, json.dumps({"error": f"작업 공간이 모두 사용 중입니다. {wait}초 뒤 다시 시도하세요. 저장된 작업은 그대로입니다", "retry_after_s": wait, "code": "workspace_busy"}, ensure_ascii=False).encode(), extra=[("Retry-After", str(wait))])
+            workers.begin(uid)
             headers = {k: v for k, v in self.headers.items() if k.lower() not in HOP and k.lower() != "cookie" and not k.lower().startswith("x-forwarded-")}
             c = http.client.HTTPConnection("127.0.0.1", wp, timeout=300)
             try:
@@ -347,6 +411,7 @@ def make_front(port: int, store: AuthStore, workers: Workers, public_base: str, 
                 self.send(502, b'{"error":"backend unavailable"}')
             finally:
                 c.close()
+                workers.end(uid)
 
         do_GET = do_POST = handle_any
 
@@ -354,6 +419,36 @@ def make_front(port: int, store: AuthStore, workers: Workers, public_base: str, 
         request_queue_size = 128
         daemon_threads = True
     return Srv(("127.0.0.1", port), H)
+
+
+def cleanup_test(data: Path, domain: str, apply: bool, archive: str | None) -> dict[str, Any]:
+    """이메일이 @domain으로 끝나는 시험 계정만 대상으로 한다(실제 사용자 계정·폴더는 건드리지 않는다). 지우기 전 폴더를 archive로 옮겨 보관할 수 있다."""
+    import shutil
+    store = AuthStore(data)
+    d = store._read()
+    dom = "@" + domain.lower().lstrip("@")
+    targets = {u: v["email"] for u, v in d["users"].items() if v["email"].endswith(dom)}
+    keep = [v["email"] for u, v in d["users"].items() if u not in targets]
+    out: dict[str, Any] = {"apply": apply, "test_users": sorted(targets.values()), "kept_users": sorted(keep)}
+    if not apply:
+        return out
+    for uid in targets:
+        src = data / "users" / uid
+        if src.exists():
+            if archive:
+                Path(archive).mkdir(parents=True, exist_ok=True)
+                shutil.move(str(src), str(Path(archive) / uid))
+            else:
+                shutil.rmtree(src)
+    with store._lock:
+        d = store._read()
+        for u in targets:
+            d["users"].pop(u, None)
+        d["sessions"] = {k: v for k, v in d["sessions"].items() if v["uid"] not in targets}
+        d["invites"] = {k: v for k, v in d["invites"].items() if v["email"] not in targets.values()}
+        store._write(d)
+    out["removed"] = len(targets)
+    return out
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -364,9 +459,12 @@ def main(argv: list[str] | None = None) -> None:
     rv = sub.add_parser("revoke", help="사용자의 로그인 세션을 모두 끊는다")
     rv.add_argument("--data", required=True); rv.add_argument("--email", required=True)
     ls = sub.add_parser("users"); ls.add_argument("--data", required=True)
+    ct = sub.add_parser("cleanup-test", help="시험 계정(이메일 도메인 지정)의 사용자와 폴더를 정리한다. --apply가 없으면 목록만 보인다")
+    ct.add_argument("--data", required=True); ct.add_argument("--domain", required=True); ct.add_argument("--apply", action="store_true"); ct.add_argument("--archive", help="지우기 전 보관할 폴더")
     sv = sub.add_parser("serve")
     sv.add_argument("--data", required=True, help="사용자 폴더·auth.json 위치(저장소 밖)"); sv.add_argument("--assets", required=True); sv.add_argument("--public-base", required=True)
     sv.add_argument("--port", type=int, default=8840); sv.add_argument("--s8-url", default=""); sv.add_argument("--llm", default="")
+    sv.add_argument("--legacy-admins", default="", help="과거 화면을 열 수 있는 이메일(쉼표). 비우면 아무도 못 연다")
     sv.add_argument("--max-workers", type=int, default=4); sv.add_argument("--idle-minutes", type=float, default=30); sv.add_argument("--insecure-cookie", action="store_true", help="HTTPS가 아닌 시험용")
     a = ap.parse_args(argv)
     if a.cmd == "invite":
@@ -379,10 +477,13 @@ def main(argv: list[str] | None = None) -> None:
     if a.cmd == "users":
         print(json.dumps(AuthStore(Path(a.data)).users(), ensure_ascii=False, indent=1))
         return
+    if a.cmd == "cleanup-test":
+        print(json.dumps(cleanup_test(Path(a.data), a.domain, a.apply, a.archive), ensure_ascii=False, indent=1))
+        return
     base = a.public_base.rstrip("/")
     store = AuthStore(Path(a.data))
     w = Workers(Path(a.data), base, default_cmd(a), max_workers=a.max_workers, idle_s=a.idle_minutes * 60)
-    srv = make_front(a.port, store, w, base, secure_cookie=not a.insecure_cookie)
+    srv = make_front(a.port, store, w, base, secure_cookie=not a.insecure_cookie, legacy_admins={e for e in a.legacy_admins.split(',') if e.strip()})
     threading.Thread(target=lambda: [(time.sleep(60), w.reap()) for _ in iter(int, 1)], daemon=True).start()
     print(json.dumps({"front": base, "port": a.port, "max_workers": a.max_workers}), flush=True)
     try:

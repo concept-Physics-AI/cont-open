@@ -90,6 +90,9 @@ def main():
     from cont_models.llm import get_provider
     from cont.buildinfo import git_sha
     provider=get_provider(a.llm) if a.llm else None
+    if provider is not None:
+        from cont_models.llm.logged import LoggedProvider
+        provider=LoggedProvider(provider,Path(a.root)/'llm_calls.jsonl')
     reg=AssetRegistry(Path(a.assets)/'registry.json',Path(a.assets)).load()
     sha=git_sha();nav={'studio':'/','physics':'/physics','fab':'/fab'}
     studio=studio_server(StudioSession(provider,root=a.root,generator=None),0,sha,assets=reg,identity_config={'llm':getattr(provider,'name',None),'root':a.root,'scope':'integrated-runtime'})

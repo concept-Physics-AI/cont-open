@@ -236,6 +236,13 @@ def make_handler(app: StudioApp, port: int):
             sess = app.ws.get(pid) if path.startswith("/api/") else app.session
             if path == "/api/assets" or path.startswith("/api/asset/"):
                 return self._assets(path)
+            if path == "/api/activity":                       # 진행 중인 작업 수(대화 작업·S8 계산). 앞단이 유휴 종료 전에 확인한다
+                s8 = sum(1 for r in list(app._s8_runners.values()) for t in list(r._live.values()) if t.is_alive())
+                return self._json(200, {"jobs_active": int(app.jobs.snapshot().get("active") or 0), "s8_active": s8})
+            if path == "/api/llm/calls":                      # 공급자 호출 기록(공급자·모델·요청 ID·성공/실패). 본문·비밀값 없음
+                from cont_models.llm.logged import read_calls
+                root = os.environ.get("CONT_STUDIO_ROOT")
+                return self._json(200, {"calls": read_calls(Path(root) / "llm_calls.jsonl") if root else []})
             if path == "/api/projects":
                 return self._json(200, {"projects": app.ws.listing(), "default": app.ws.default_id})
             mpin = re.fullmatch(r"/api/fab/pin/(pin-[0-9a-f]{24})", path)
