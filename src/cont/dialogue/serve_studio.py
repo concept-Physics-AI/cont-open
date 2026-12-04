@@ -14,7 +14,7 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import quote, parse_qs, urlsplit
 
 from cont.dialogue.s8_panel import S8_CSS, S8_HTML, S8_JS, S8_SIDE
 from cont.dialogue.studio_chat import MAX_TEXT, StaleVersion, StudioChatError, StudioSession
@@ -274,6 +274,16 @@ def make_handler(app: StudioApp, port: int):
             if path == "/fab/board":
                 from cont.fab import board_view as fv
                 return self._send(200, fv.page().encode("utf-8"), "text/html; charset=utf-8")
+            mfp = re.fullmatch(r"/fab/pin/(pin-[0-9a-f]{24})", path)
+            if mfp:                                                              # 고정된 S8 결과 화면(읽기 전용, 본문 사본에서만 그림)
+                from cont.fab import s8_pin as sp
+                q0 = parse_qs(urlsplit(self.path).query); p0 = q0.get("project", [None])[0]
+                if not app.ws.has(p0):
+                    return self._send(404, "그 프로젝트가 없습니다".encode("utf-8"), "text/plain; charset=utf-8")
+                s0 = app.ws.get(p0)
+                got = sp.read_s8_pin(s0.root, s0.project_id, mfp.group(1))
+                back = "/fab/board?project=" + quote(s0.project_id)
+                return self._send(200 if got.get("loadable") else 404, sp.render_html(got, back).encode("utf-8"), "text/html; charset=utf-8")
             if path == "/api/identity":                     # 실행본: 시작 때 고정한 기록. 소스 폴더의 현재 HEAD가 아니다
                 return self._json(200, app.identity)
             q = parse_qs(urlsplit(self.path).query)
@@ -296,6 +306,10 @@ def make_handler(app: StudioApp, port: int):
                 return self._json(200, {"projects": app.ws.listing(), "default": app.ws.default_id})
             mpin = re.fullmatch(r"/api/fab/pin/(pin-[0-9a-f]{24})", path)
             if mpin:                                                             # 고정 참조 읽기(읽기 전용: 계산·모형·저장 없음). 읽지 못하면 값을 돌려주지 않는다
+                from cont.fab import s8_pin as sp
+                if sp.is_s8_pin(sess.root, mpin.group(1)):                      # S8 열전도 결과 고정
+                    got = sp.read_s8_pin(sess.root, sess.project_id, mpin.group(1))
+                    return self._json(200 if got.get("loadable") else 404, got)
                 from cont.view.phys3d import pinned_ref as pr
                 got = pr.read_pin(sess.project_id, mpin.group(1))
                 return self._json(200 if got.get("loadable") else 404, got)
@@ -431,7 +445,8 @@ def make_handler(app: StudioApp, port: int):
                     if d["op"] == "add":
                         if d.get("kind") == "result" and str(d.get("ref_id", "")).startswith("pin-"):    # 고정 참조: 읽혀야만 담는다
                             from cont.view.phys3d import pinned_ref as pr
-                            got = pr.read_pin(sess.project_id, str(d.get("ref_id")))
+                            from cont.fab import s8_pin as sp
+                            got = sp.read_s8_pin(sess.root, sess.project_id, str(d.get("ref_id"))) if sp.is_s8_pin(sess.root, str(d.get("ref_id"))) else pr.read_pin(sess.project_id, str(d.get("ref_id")))
                             if not got.get("loadable"):
                                 return self._json(404, {"error": str(got.get("label"))})
                             ver = got["revision"]
@@ -452,6 +467,17 @@ def make_handler(app: StudioApp, port: int):
                             return self._json(400, {"error": str(pin.get("label"))})
                         be = pin["board"]
                         bd.add(be["kind"], be["ref_id"], be["version"], be["title"], exp)
+                    elif d["op"] == "pin_s8":                                    # 저장된 S8 결과를 고정 참조(본문 사본)로 쓰고 보드에 담는다. 명시적 고정이다(엔진 호출 없음)
+                        from cont.fab import s8_pin as sp
+                        from cont.dialogue import s8_link as sl
+                        rid = d.get("record_id")
+                        if not isinstance(rid, str):
+                            return self._json(400, {"error": "record_id가 필요합니다"})
+                        pin = sp.pin_s8(sess.root, sess.project_id, rid, sl.S8Store(sess.root, sess.project_id))
+                        if not pin.get("loadable"):
+                            return self._json(400, {"error": str(pin.get("label"))})
+                        be = pin["board"]
+                        bd.add(be["kind"], be["ref_id"], be["version"], be["title"], exp)
                     elif d["op"] == "remove":
                         bd.remove(str(d.get("item_id", "")), exp)
                     elif d["op"] == "move":
@@ -462,7 +488,7 @@ def make_handler(app: StudioApp, port: int):
                             return self._json(404, {"error": "그 결과가 이 프로젝트에 없습니다"})
                         bd.repin(str(d.get("item_id", "")), str(d.get("ref_id")), rec.get("version", 1), exp, lineage=fv.check_lineage(sess))
                     else:
-                        return self._json(400, {"error": "op는 add·pin_session·remove·move·repin 중 하나여야 합니다"})
+                        return self._json(400, {"error": "op는 add·pin_session·pin_s8·remove·move·repin 중 하나여야 합니다"})
                     return self._json(200, fv.view(bd, sess))
                 except fb.Conflict as e:
                     return self._json(409, {"error": str(e), "current_revision": e.current})

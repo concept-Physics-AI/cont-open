@@ -52,9 +52,12 @@ function show(b){S8.cur=b;const live=b.source==="live_run"||!!S8.mine[b.record_i
  else if(st==="failed"){h+=`<p class="s8n">실패 이유: <b>${E(b.reason||"")}</b>${b.error&&b.error.message?" · "+E(b.error.message):""}. 이 실행은 정상 결과로 표시하지 않습니다. 이전에 성공한 결과는 아래 목록에 그대로 있습니다.</p>`}
  else if(st==="interrupted")h+='<p class="s8n">서버가 다시 시작되어 이 실행의 결과를 받지 못했습니다. 필요하면 “다시 계산”을 선택하세요.</p>';
  h+=`<details><summary>개발 정보 (해시·키)</summary><table class="s8t"><tr><th>run_id</th><td>${E(b.run_id||"")}</td></tr><tr><th>code_sha256</th><td>${E(b.code_sha256||"")}</td></tr><tr><th>input_sha256</th><td>${E(b.input_sha256||"")}</td></tr><tr><th>산출물 sha256</th><td>${E((b.artifact||{}).sha256||"")}</td></tr><tr><th>caller_ref</th><td>${E(b.caller_ref||"")}</td></tr><tr><th>idempotency_key</th><td>${E(b.idempotency_key||"")}</td></tr></table></details>`;
- h+=`<div class="s8a">${["queued","running"].includes(st)?'<button type="button" id="s8cx">취소</button>':""}<button type="button" id="s8re">다시 계산(새 요청)</button></div>`;
- Q("s8r").innerHTML=h;const re=Q("s8re");if(re)re.onclick=()=>run(b.record_id);const cx=Q("s8cx");if(cx)cx.onclick=async()=>{const r=await api("POST","/api/s8/run/"+b.record_id+"/cancel",{});msg(r.status===200?"취소를 요청했습니다.":(r.body.error||"취소하지 못했습니다."),r.status!==200)};
+ h+=`<div class="s8a">${["queued","running"].includes(st)?'<button type="button" id="s8cx">취소</button>':""}<button type="button" id="s8re">다시 계산(새 요청)</button>${st==="succeeded"?`<button type="button" id="s8pin" title="이 결과의 입력 조건·그래프·근거를 FAB 내 작업에 고정합니다(엔진을 다시 부르지 않습니다)">FAB에 고정</button><a id="s8fab" href="${U("/fab/board")}" target="_blank" rel="noopener">FAB 내 작업 보기</a>`:""}</div>`;
+ Q("s8r").innerHTML=h;const re=Q("s8re");if(re)re.onclick=()=>run(b.record_id);const pn=Q("s8pin");if(pn)pn.onclick=()=>pinFab(b.record_id);const cx=Q("s8cx");if(cx)cx.onclick=async()=>{const r=await api("POST","/api/s8/run/"+b.record_id+"/cancel",{});msg(r.status===200?"취소를 요청했습니다.":(r.body.error||"취소하지 못했습니다."),r.status!==200)};
  if(b.input)S8.input=b.input;fillInput(b.input)}
+async function pinFab(id){const g=await api("GET","/api/fab/board");if(g.status!==200){msg(g.body.error||"FAB 내 작업을 읽지 못했습니다",true);return}
+ const r=await api("POST","/api/fab/board",{op:"pin_s8",record_id:id,expected_revision:g.body.revision});
+ msg(r.status===200?"FAB 내 작업에 고정했습니다. 고정한 내용은 이후 새 계산이 있어도 바뀌지 않습니다.":(r.body.error||"고정하지 못했습니다"),r.status!==200)}
 async function openRec(id){const r=await api("GET","/api/s8/run/"+id);if(r.status!==200){Q("s8r").innerHTML=`<p class="s8n">${E(r.body.error||"읽지 못했습니다")}</p>`;return}show(r.body);if(["queued","running"].includes(r.body.status))poll(id)}
 function poll(id){clearTimeout(S8.timer);S8.timer=setTimeout(async()=>{if(!Q("s8").hidden){await openRec(id);await list()}},700)}
 async function list(){const r=await api("GET","/api/s8/runs");const box=Q("s8l");if(r.status!==200){box.innerHTML=`<p class="s8n">${E(r.body.error||"목록을 불러오지 못했습니다")}</p>`;return}
