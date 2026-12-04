@@ -4,6 +4,7 @@
 환경 부재(브라우저·WebGL 없음)만 skip하고, 제품의 장면 준비 실패는 skip하지 않고 실패로 둔다."""
 from __future__ import annotations
 
+from phys_panel import show
 import json
 import re
 import subprocess
@@ -61,6 +62,7 @@ def _open(p, base, size=(1440, 960)):
 
 
 def _say(pg, text):
+    show(pg, "chat")
     pg.fill("#chatin", text)
     pg.click("#chatsend")
     pg.wait_for_function("!document.getElementById('chatsend').disabled", timeout=30000)

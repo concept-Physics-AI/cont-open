@@ -2,6 +2,7 @@
 Chrome/Playwright가 없으면 건너뛴다. 새 해석 기능은 없고, 표시용 설정이 계산으로 이어지지 않는지도 확인한다."""
 from __future__ import annotations
 
+from phys_panel import show
 import threading
 
 import pytest
@@ -45,6 +46,7 @@ def page(base):
 
 
 def _say(pg, text):
+    show(pg, "chat")
     pg.fill("#chatin", text)
     pg.click("#chatsend")
     pg.wait_for_function("!document.getElementById('chatsend').disabled", timeout=20000)
@@ -68,12 +70,15 @@ def test_view_tools_have_separate_roles(page):
 
 def test_suggestions_are_three_and_follow_selection(page):
     assert page.locator("#sugg button").count() == 3
+    show(page, "evid")
     page.click("#evidbody .hl[data-hl=cond]")                               # 하중 선택
     texts = page.eval_on_selector_all("#sugg button", "e=>e.map(x=>x.textContent)")
     assert len(texts) == 3 and texts[0] == "이 하중을 반으로 줄여줘"
     assert "하중" in page.inner_text("#intarget") and "선택됨" in page.inner_text("#intarget")
+    show(page, "chat")
     page.click("#selclear")
     assert "선택 없음" in page.inner_text("#intarget") and page.evaluate("window.__phys.S.sel") == -1
+    show(page, "evid")
     page.click("#evidbody .hl[data-hl=cond]")
     page.keyboard.press("Escape")
     assert page.evaluate("window.__phys.S.sel") == -1
@@ -141,6 +146,7 @@ def test_display_settings_never_recalculate_or_change_physics(page):
     p0 = page.evaluate("JSON.stringify(window.__phys.S.data.provenance)+JSON.stringify(window.__phys.S.data.results.deflection.max_mm)")
     page.evaluate("document.getElementById('viewBox').open = true")
     before = page.evaluate("JSON.stringify([window.__phys.S.data.target_id, window.__phys.S.data.version])")
+    show(page, "cond")                                                        # 화면 표현은 조건 패널에 있다
     for sel_id in ("lookSel", "dmodeSel", "lightSel"):
         vals = page.eval_on_selector_all(f"#{sel_id} option", "e=>e.map(x=>x.value)")
         for v in vals:
@@ -191,6 +197,7 @@ def _set_panel_load(pg, v):
 
 def test_selection_text_follows_current_version_values(page):
     _say(page, "가운데에 2000N을 걸어줘")
+    show(page, "evid")
     page.click("#evidbody .hl[data-hl=cond]")
     assert "2000" in page.text_content("#sel")
     _set_panel_load(page, 3500)
@@ -204,6 +211,7 @@ def test_selection_text_follows_current_version_values(page):
 
 def test_internal_ids_and_repeated_selection_text_are_not_shown(page):
     _say(page, "가운데에 2000N을 걸어줘")
+    show(page, "evid")
     page.click("#evidbody .hl[data-hl=cond]")
     shown = page.evaluate("[...document.querySelectorAll('header,#vp,.chat,#evid,#condBox')].map(e=>e.innerText).join(' ')")
     assert not re.search(r"beam\.review|load\.main|support\.(left|right)|세션 [0-9a-f]{8}", shown)
@@ -242,6 +250,7 @@ def test_scene_is_centered_outside_legend_and_auto_scale_change_is_announced(pag
 
 def test_final_scenario_edit_save_reopen_matches(page, base):
     _say(page, "가운데에 2000N을 걸어줘")
+    show(page, "evid")
     page.click("#evidbody .hl[data-hl=cond]")
     _set_panel_load(page, 3500)
     _say(page, "이 하중을 반으로 줄여줘")
@@ -253,12 +262,15 @@ def test_final_scenario_edit_save_reopen_matches(page, base):
     p2.goto(f"{base}/?session={sid}")
     p2.wait_for_function("window.__phys && window.__phys.ready === true", timeout=20000)
     p2.wait_for_function("window.__phys.S.fromSaved === true", timeout=20000)
+    show(p2, "evid")
     assert p2.is_visible("#resbar") and "저장된 결과" in p2.inner_text("#resbar")
     assert "1750" in p2.text_content("#sel")                                   # 같은 대상 선택 복원
+    show(p2, "cond")
     assert p2.input_value("#c_load_n") == "1750"
     assert p2.evaluate("window.__phys.S.data.results.deflection.max_mm") == saved_max
     assert "저장된 계산 결과를 표시합니다" in p2.inner_text("#msgs")
     assert re.search(r"최대 처짐 \S+ mm", p2.inner_text("#evidbody"))
+    show(p2, "evid")
     p2.click("#recalcbtn")                                                   # 재계산은 별도 동작
     p2.wait_for_function("window.__phys.S.fromSaved === false", timeout=10000)
     assert p2.is_hidden("#resbar")

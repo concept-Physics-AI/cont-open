@@ -4,6 +4,7 @@
 CONT_SCREEN_MATRIX_OUT 에 경로를 주면 15조합 결과 표를 JSON으로 남긴다. 소프트웨어 렌더러(SwiftShader)에서의 자동 측정이며 실제 GPU 측정이 아니다."""
 from __future__ import annotations
 
+from phys_panel import show
 import json
 import os
 import threading
@@ -57,6 +58,7 @@ def _open(browser, url, w=1440, h=960, need_ready=True):
 
 
 def _say(pg, text):
+    show(pg, "chat")
     pg.fill("#chatin", text)
     pg.click("#chatsend")
     pg.wait_for_function("!document.getElementById('chatsend').disabled", timeout=20000)
@@ -115,6 +117,7 @@ def test_reading_position_is_kept_when_new_reply_arrives_while_scrolled_up(brows
     held = []
     pg.route("**/api/chat", lambda route: held.append(route))                                       # 응답을 붙잡아 두었다가, 사용자가 위로 올려 읽는 도중에 풀어 준다
     n0 = pg.evaluate("document.getElementById('msgs').children.length")
+    show(pg, "chat")
     pg.fill("#chatin", "계산해줘 / 최대 처짐은?")
     pg.click("#chatsend")
     pg.wait_for_function("window.__phys && document.getElementById('chatsend').disabled", timeout=5000)
@@ -199,7 +202,7 @@ def test_fifteen_combinations_all_controls_reachable_not_covered(browser, base):
     for sz, (w, h) in SIZES.items():
         for st in STATES:
             pg = _prepare(browser, base, st, w, h)
-            res = {name: _reach(pg, sel, act) for name, sel, act in TARGETS[st]}
+            res = {name: (show(pg, "cond" if sel == "#c_load_n" else "chat"), _reach(pg, sel, act))[1] for name, sel, act in TARGETS[st]}
             over = pg.evaluate("document.documentElement.scrollWidth>innerWidth+1")                    # 가로 넘침
             if st == "long_chat":
                 m = pg.evaluate("(()=>{const m=document.getElementById('msgs');m.scrollTop=1e9;const l=m.lastElementChild.getBoundingClientRect(),i=document.getElementById('chatin').getBoundingClientRect();m.scrollTop=0;const f=m.firstElementChild.getBoundingClientRect(),mb=m.getBoundingClientRect();return {last_above_input:l.bottom<=i.top+1,first_in_box:f.top>=mb.top-1,scrollable:m.scrollHeight>m.clientHeight}})()")

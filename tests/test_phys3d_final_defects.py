@@ -3,6 +3,7 @@
 화면 시험은 소프트웨어 렌더러(SwiftShader) 테스트 모드 자동 측정이며 실제 GPU·실제 AI 모델 확인이 아니다. STEP 바이트는 보관·해시 계약을 보는 합성 데이터다(실제 CAD 형상 검증은 test_phys3d_step_artifact)."""
 from __future__ import annotations
 
+from phys_panel import show
 import base64
 import hashlib
 import importlib.util
@@ -248,6 +249,7 @@ def test_same_conditions_recalc_keeps_prev_and_screen_flags_equal_ids(browser, b
     b = _page(browser, f"{base}/?session={sid}")
     _restored(b)
     old = b.evaluate("window.__phys.S.dataAt")
+    show(b, "evid")
     b.click("#recalcbtn")                                                                           # 같은 1750 N 조건을 실제 '재계산' 단추로 다시 계산
     b.wait_for_function("old => window.__phys.S.dataAt !== old && window.__phys.RUN.state === 'done'", arg=old, timeout=30000)
     _saved(b)

@@ -2,6 +2,7 @@
 결과 파일 누락 시 선택 재계산, 조건 변경 시 이전 결과 구분, 화면 전환 시 선택·비교·대화 유지. Chrome/Playwright, Gmsh가 없으면 건너뛴다."""
 from __future__ import annotations
 
+from phys_panel import show
 import json
 import os
 import threading
@@ -137,6 +138,7 @@ def test_restore_shows_saved_fem_result_first_without_recompute_request(browser,
     errs: list[str] = []
     pg.on("pageerror", lambda e: errs.append(str(e)))
     pg.goto(f"{base}/?session={sv['id']}")
+    show(pg, "evid")
     pg.wait_for_selector(".femitem", timeout=20000)
     item = pg.locator(".femitem").first
     assert item.get_attribute("data-file") == "ok" and item.get_attribute("data-mode") == "exploratory" and item.get_attribute("data-produced") == "calculated"
@@ -159,6 +161,7 @@ def test_missing_artifact_is_reported_and_recompute_is_a_separate_user_action(br
     reqs: list[str] = []
     pg.on("request", lambda r: reqs.append(r.method + " " + r.url.split("?")[0].replace(base, "")))
     pg.goto(f"{base}/?session={sv['id']}")
+    show(pg, "evid")
     pg.wait_for_selector(".femitem", timeout=20000)
     item = pg.locator(".femitem").first
     assert item.get_attribute("data-file") == "missing" and "결과 파일이 없습니다" in item.inner_text() and "저장 때 요약만 남아 있습니다" in item.inner_text()
@@ -181,6 +184,7 @@ def test_condition_change_in_chat_marks_previous_result_and_survives_reload(brow
     for text in ("구멍 판 응력 해석해줘 8000 N 제안 조건으로 탐색 계산", "구멍 판 응력 해석해줘 4000 N 제안 조건으로 탐색 계산"):
         pg.wait_for_function("!document.getElementById('chatsend').disabled", timeout=120000)
         n = pg.locator(".femitem").count()
+        show(pg, "chat")
         pg.fill("#chatin", text)
         pg.press("#chatin", "Enter")
         try:
@@ -193,6 +197,7 @@ def test_condition_change_in_chat_marks_previous_result_and_survives_reload(brow
     pg.wait_for_function("document.getElementById('sessid').dataset.state === 'saved'", timeout=8000)
     sid = pg.evaluate("window.__phys.CH.sid")
     pg2 = _open(browser, f"{base}/?session={sid}")
+    show(pg2, "evid")
     pg2.wait_for_selector(".femitem", timeout=20000)
     pg2.wait_for_function("document.querySelectorAll('.femitem').length === 2")
     assert [pg2.locator(".femitem").nth(i).get_attribute("data-rel") for i in range(2)] == ["current", "prev_conditions"]

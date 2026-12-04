@@ -14,12 +14,13 @@ const P=()=>window.__phys;
 const UI={diffs:[],selDiff:null,plan:null,req:null};
 
 /* ---------- 접기/펼치기(왼쪽 조건 · 오른쪽 AI) ---------- */
-function fold(which,open){const m=$('mainGrid');m.dataset[which]=open?'open':'closed';
- const btn=$(which==='rail'?'railtoggle':'aitoggle');btn.setAttribute('aria-expanded',String(open));
- btn.textContent=which==='rail'?(open?'조건 접기':'조건 펼치기'):(open?'AI 접기':'AI 펼치기');
- btn.title=open?'접기':'펼치기';
+function aux(which){const m=$('mainGrid');const cur=m.dataset.aux;const next=(which===cur)?'none':which;m.dataset.aux=next;
+ for(const b of document.querySelectorAll('#auxSeg button')){const on=b.dataset.aux===next;b.setAttribute('aria-pressed',String(on));b.setAttribute('aria-expanded',String(on))}
+ if(next!=='none'&&window.matchMedia('(max-width:1000px)').matches){const el=$(next==='cond'?'rail':'aiside');el&&el.scrollIntoView({block:'nearest'})}
  const P0=P();if(P0&&P0.V1){requestAnimationFrame(()=>{P0.V1.dirty=true;P0.V2&&(P0.V2.dirty=true)});setTimeout(()=>{P0.V1.dirty=true},260)}}
-function wireFold(){$('railtoggle').onclick=()=>fold('rail',$('mainGrid').dataset.rail!=='open');$('aitoggle').onclick=()=>fold('ai',$('mainGrid').dataset.ai!=='open')}
+function wireFold(){for(const b of document.querySelectorAll('#auxSeg button'))b.onclick=()=>aux(b.dataset.aux);
+ const mark=(id,tab)=>{const e=$(id),b=document.querySelector('#auxSeg button[data-aux="'+tab+'"]');if(!e||!b)return;const f=()=>{if(e.hidden)b.removeAttribute('data-alert');else b.setAttribute('data-alert','1')};f();new MutationObserver(f).observe(e,{attributes:true,attributeFilter:['hidden']})};
+ mark('savebar','chat');mark('resbar','evid')}
 
 /* ---------- 모드: 구조 / 물리 / 차이 ---------- */
 function tabBtn(t){return document.querySelector('#tabs button[data-tab="'+t+'"]')}
@@ -131,7 +132,7 @@ function wirePlan(){$('planin').oninput=previewPlan;$('planin').onkeydown=ev=>{i
  const poll=()=>{paintPlan();checkReq()};setInterval(poll,300)}
 
 function init(){wireFold();wireMode();wireObs();wireHyp();wireAdd();wirePlan();paintDiffs();paintMode();
- window.__physUi={UI,setMode,fold,openObs,previewPlan,applyPlan,reqActive,
+ window.__physUi={UI,setMode,aux,openObs,previewPlan,applyPlan,reqActive,
   setDifferences(list){UI.diffs=Array.isArray(list)?list.slice():[];UI.selDiff=null;$('hypPanel').hidden=true;paintDiffs()}}}
 addEventListener('DOMContentLoaded',init);
 })();

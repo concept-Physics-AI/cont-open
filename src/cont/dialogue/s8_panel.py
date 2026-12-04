@@ -78,6 +78,7 @@ async function config(){const r=await api("GET","/api/s8/config");const c=Q("s8c
  for(const id of["s8_ma","s8_mb"]){Q(id).innerHTML=r.body.materials.map(m=>`<option>${E(m)}</option>`).join("")}Q("s8_mb").selectedIndex=Math.min(1,r.body.materials.length-1);
  Q("s8go").disabled=Q("s8ck").disabled=!r.body.configured||!r.body.storage}
 Q("s8b").onclick=async e=>{ConT.modal.open(Q("s8"),e.currentTarget);await config();await list()};Q("s8x").onclick=()=>{clearTimeout(S8.timer);ConT.modal.close(Q("s8"))};
+window.__s8open=async(id,from_el)=>{ConT.modal.open(Q("s8"),from_el||Q("s8b"));await config();await list();await openRec(id)};
 Q("s8ex").onclick=()=>{fillInput({area_m2:1e-4,flux_w_m2:1e5,t_bottom_k:280,r_area:1e-5,layers:[{material_id:"Al6061-T6",thickness_m:5e-4,k:153.17},{material_id:"SS304",thickness_m:5e-4,k:14.91}]});msg("예시 값을 채웠습니다. 값과 단위를 확인한 뒤 실행하세요(예시 값은 사용자가 확인한 입력이 아닙니다).")};
 Q("s8ck").onclick=check;Q("s8go").onclick=()=>run(null);
 })();

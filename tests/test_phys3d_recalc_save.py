@@ -3,6 +3,7 @@
 보 재계산은 현재·이전 결과 참조를 모두 저장한다. 소프트웨어 렌더러(SwiftShader)에서의 자동 시험이다."""
 from __future__ import annotations
 
+from phys_panel import show
 import threading
 
 import pytest
@@ -40,6 +41,7 @@ SESS = "async sid=>{const j=await (await fetch('/api/session?id='+sid)).json();c
 
 
 def _recalc_and_wait_saved(pg, sid, rev0, wait_done=True):
+    show(pg, "evid")
     pg.click("#recalcbtn")
     if wait_done:
         pg.wait_for_function("!window.__phys.S.fromSaved&&window.__phys.RUN.state==='done'", timeout=60000)

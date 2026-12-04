@@ -61,7 +61,7 @@ def test_fab_my_work_single_entry_and_studio_handoff():
     from cont.fab import workspace_ui as wu
     src = wu.WS_HTML + wu.WS_JS
     assert 'id="wkp-l"' in src and 'id="imp-d"' in src                           # 한 화면에 프로젝트 저장 결과와 가져오기(접힘)
-    assert "Studio 질문으로 보내기" in src and "ask='+encodeURIComponent" in src and "AI에게 보내기(미연결)" not in src
+    assert "Studio 질문으로 보내기" in src and "'/api/draft'" in src and "draft='+encodeURIComponent" in src and "ask='+encodeURIComponent" not in src and "AI에게 보내기(미연결)" not in src   # 질문·자료는 서버 초안 ID로 전달(URL에 본문 없음)
     assert "작업 화면에 바로 놓는다" in src                                       # 별도 놓기 단계 없음
 
 
