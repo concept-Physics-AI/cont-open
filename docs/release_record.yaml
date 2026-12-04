@@ -4,10 +4,10 @@
 # 이 기록은 배포·실행 사실이다. 기능 완료나 대표 인수를 뜻하지 않는다(원장 execution_ledger.yaml의 단계와 별개).
 schema_version: 1
 kind: release_record
-current: rel-20261204-1a59dfe-c1
+current: rel-20261204-fdf26bb-c1
 releases:
-- release_id: rel-20261204-1a59dfe-c1
-  recorded_at: "2026-12-04T20:50+09:00"
+- release_id: rel-20261204-fdf26bb-c1
+  recorded_at: "2026-12-04T20:58+09:00"
   public_address: https://cont.conception-ai.com
   access: "초대 링크 로그인(접근 통제). 과거 화면은 지정 관리자만(현재 지정 관리자 없음: CONT_LEGACY_ADMINS 비어 있음)"
   always_on_scope: >-
@@ -17,13 +17,13 @@ releases:
   code:
     repository: concept-Physics-AI/cont-open
     branch: review/integ-rt-s8
-    sha: 1a59dfe56d28b96f11b887c085b1c4d33975bcbd
+    sha: fdf26bb3a3f0bd5f9d9f2f4281c90f4163439e1d
     main_sha_at_record: 미확인(이 기록 작성 때 main 비교는 하지 않음. 이 가지는 main에 병합되지 않았다)
     build_artifact:
-      file: cont_1a59dfe.tar  # git archive HEAD (저장소 전체 트리)
-      sha256: bbd58045990c0e2c4410c81bc9dfbf3e3d4bb9b63e29d46da8d20d04b9fb0383
-      installed_at: /opt/cont-gateway/releases/1a59dfe
-      service_started: "2026-12-04T20:15:00+09:00"
+      file: cont_fdf26bb.tar  # git archive HEAD (저장소 전체 트리)
+      sha256: e96929f6fb228d7c04af6adb166890b22da357641f4a0e758568ce14ee99e79f
+      installed_at: /opt/cont-gateway/releases/fdf26bb
+      service_started: "2026-12-04T20:43:26+09:00"
   config:
     revision: c1
     changes:  # 비밀값 제외. 코드 SHA가 같아도 아래가 바뀌면 실행 상태가 달라진다
@@ -33,8 +33,8 @@ releases:
     - at: "2026-12-04T19:46+09:00"
       what: "대화 공급자 echo -> ollama_local (CONT_LLM)"
     - at: "2026-12-04T20:15+09:00"
-      what: "서비스 단위 PYTHONPATH/WorkingDirectory를 릴리스 1a59dfe로"
-      file_sha256: "8699a18dac4bf41b892a3dd61f63fc71cd4b2bfca1f47694d030fb85e5c2e638"
+      what: "서비스 단위 PYTHONPATH/WorkingDirectory를 릴리스 1a59dfe로(20:15), 이어 fdf26bb로(20:43)"
+      file_sha256: "1a30a9ebf7de0e6176d7bfa3e427f9e406bb7dec648c350f6d5672d0758a370a"
     active_provider: ollama_local   # /etc/cont-gateway/llm.env 의 CONT_LLM
     active_generator: 없음           # 공개 Studio 생성기 미연결(--generator 전달 코드만 있음, 이름 미지정)
     active_features: [초대 로그인, 사용자별 작업 공간 격리, 대화(자체 모델), S8 열전도 계산, 저장·재열기, 호출 기록, AI 상태 조회·연결 없음 시 접수 안 함]
@@ -113,18 +113,22 @@ releases:
   - id: "KF1"
     item: "tests/test_studio_static.py 2건(test_older_turns_branch_and_readonly_open, test_state_labels_unreached_noproject_open)"
     sha: "1a59dfe 이전 작업본"
-    status: "원인 확인·수정 후 재시험 중"
-    cause: "화면에 넣은 10초 주기 상태 조회가 이전 시험의 닫힌 서버로 계속 요청해 다음 시험의 브라우저 호출에서 오류가 됨. 주기 조회를 없애는 수정을 했고 묶음 재시험 결과로만 닫는다"
+    status: "수정 뒤 같은 묶음(화면 2개 파일+AI 상태 시험, 23건) 통과(작업본). 단독 통과가 아니라 실패했던 묶음 조건에서 통과했으며, 전체 시험 1회는 최종 후보에서 한다"
+    cause: "화면에 넣은 10초 주기 상태 조회가 이전 시험의 닫힌 서버로 계속 요청해 다음 시험의 브라우저 호출에서 오류가 됨. 주기 조회를 없애고 포커스·표시 복귀·연결 없음일 때만 다시 확인하도록 고쳤다"
   - id: "KF2"
     item: "Physics 간헐 실패"
     status: "미해결(단독 통과로 해결 처리하지 않음)"
   not_run: [브라우저(PC·모바일)에서 AI 장애 안내·작성 문장 유지·대기·취소 화면 확인, 보 왕복, S8 공통 카드·FAB 고정, 이미지 생성, 이미지 50종 화면별 로딩 확인, 전체 시험 1회(최종 후보에서만)]
   rollback:
-    previous_release: rel-20261204-f11f9e1-c1(1a59dfe 이전 코드). 서비스 단위 되돌리기는 /opt/cont-gateway/ROLLBACK.txt
-    code: "cp /etc/systemd/system/cont-front-candidate.service.before-1a59dfe /etc/systemd/system/cont-front-candidate.service; systemctl daemon-reload; systemctl restart cont-front-candidate"
+    previous_release: rel-20261204-1a59dfe-c1(릴리스 폴더 /opt/cont-gateway/releases/1a59dfe가 남아 있음). 서비스 단위 되돌리기는 /opt/cont-gateway/ROLLBACK.txt
+    code: "cp /etc/systemd/system/cont-front-candidate.service.before-fdf26bb /etc/systemd/system/cont-front-candidate.service; systemctl daemon-reload; systemctl restart cont-front-candidate"
     config: "공급자: cp /etc/cont-gateway/llm.env.before-ollama /etc/cont-gateway/llm.env 후 서비스 재시작(echo로 돌아감). nginx: ROLLBACK.txt의 before-* 사본"
     user_data: 사용자 폴더(state/data/users)와 auth.json은 코드·설정 되돌리기에 포함되지 않아 그대로 보존된다. 인증 저장 형식은 이번에 바뀌지 않았다(잠금 파일 auth.lock만 추가)
     old_cont: 과거 ConT(정적+8001)와 상태는 삭제하지 않았다. 쿠키 cont_legacy=1은 지정 관리자만 열 수 있다
+- release_id: rel-20261204-1a59dfe-c1
+  status: 이력(대체됨)
+  code_sha: 1a59dfe56d28b96f11b887c085b1c4d33975bcbd
+  note: 인증 저장 프로세스 간 잠금·상태 확인 세분화·생성기 선택 전달 도입. 주기 상태 조회가 화면 시험 묶음 실패를 일으켜 fdf26bb로 교체됨
 - release_id: rel-20261204-f11f9e1-c1
   status: 이력(대체됨)
   code_sha: f11f9e1(전체 SHA는 미확인 기록)
