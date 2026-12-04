@@ -127,7 +127,7 @@ def test_offline_screen_needs_server_and_sends_nothing(browser, site):
     pg.wait_for_selector("#sstate")
     assert "Studio 서버 미연결" in pg.inner_text("#sstate")
     assert pg.get_attribute("#open-template", "href") == "fastening.html"
-    assert pg.is_disabled("#np") and "서버 연결 필요" in pg.inner_text("#pj")
+    assert pg.is_disabled("#np") and "서버 연결 필요" in pg.text_content("#pj")
     pg.fill("textarea", "보를 보여줘")
     pg.keyboard.press("Enter")
     assert "서버 연결 필요" in pg.inner_text("#offnote") and pg.input_value("textarea") == "보를 보여줘"

@@ -125,7 +125,7 @@ def test_panel_fits_a_phone_width(tmp_path, browser):
     srv, port = serve(tmp_path, fake.url)
     try:
         ctx, pg = _page(browser, port, 390, 844)
-        pg.click("#sb")                                                                    # 좁은 화면에서는 왼쪽 목록을 열어야 항목이 보인다
+        # 열전도 계산 버튼은 입력칸 위 칩이라 왼쪽 목록(좁은 화면에서는 닫힘)을 열지 않는다
         pg.click("#s8b")
         pg.wait_for_function("document.getElementById('s8c').textContent.indexOf('개발용 연결')>=0")
         pg.click("#s8ex")

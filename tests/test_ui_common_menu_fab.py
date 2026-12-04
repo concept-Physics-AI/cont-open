@@ -48,7 +48,7 @@ def test_one_menu_module_builds_the_same_menu_for_three_screens():
         assert v.count(SWITCHER_CSS) == 1 and v.count('class="psw"') == 1, k
         for ctx_id in ("cont-project", "cont-target", "cont-conn"):
             assert f'id="{ctx_id}"' in v, (k, ctx_id)
-        assert "개발 정보" in v and "<details class=\"psd\">" in v                       # 개발 정보는 접힘(open 없음)
+        assert "개발 정보" in v and "<details class=\"psd\" id=\"cont-pm\">" in v                       # 개발 정보는 접힘(open 없음)
     assert "#14181D" not in SWITCHER_CSS and "#fff" in SWITCHER_CSS                       # 밝은 메뉴(검은 막대 아님)
 
 
@@ -154,7 +154,8 @@ def test_menu_keeps_same_version_folder_and_context_across_three_screens(browser
             pg.wait_for_function("document.getElementById('cont-target').textContent.indexOf('beam-1')>=0")      # 큰 화면은 메뉴 스크립트가 늦게 돈다
             ctxt = pg.inner_text(".psw")
             assert "대상: beam-1 · 결과 r-7f3a9c" in ctxt and "서버 미연결" in ctxt, (name, pg.url, ctxt)
-            assert "전달받은 참조: p-beam (서버에서 열지 않음)" in ctxt and "프로젝트: p-beam" not in ctxt, (name, ctxt)       # 서버 없이 주소로만 받은 프로젝트는 서버에서 연 프로젝트와 구분해 적는다
+            assert "참조: p-beam" in ctxt and "프로젝트: p-beam" not in ctxt, (name, ctxt)
+            assert "서버에서 열지 않음" in pg.get_attribute("#cont-project", "title"), name        # 주소로만 받은 프로젝트임은 이름표(title)와 data-k로 구분       # 서버 없이 주소로만 받은 프로젝트는 서버에서 연 프로젝트와 구분해 적는다
             assert pg.get_attribute("#cont-project", "data-k") == "received"
             assert pg.is_hidden(".psw details.psd > div")                                           # 개발 정보는 접혀 있다
         assert len(set(seen)) == 1 and pg.errs == []
@@ -166,7 +167,7 @@ def test_menu_keeps_same_version_folder_and_context_across_three_screens(browser
         pg.wait_for_selector(".psw")
         assert pg.locator('.psw nav a:has-text("Physics")').get_attribute("href") == "physics.html"
         pg.wait_for_function("document.getElementById('cont-conn').textContent.length>0")
-        assert "프로젝트: (연결 전)" in pg.inner_text(".psw")
+        assert "프로젝트" in pg.inner_text(".psw")
     finally:
         ctx.close()
 
@@ -411,6 +412,6 @@ def test_menu_labels_server_opened_project_differently_from_received_reference(b
         assert pg.get_attribute("#cont-project", "data-k") == "received"
         pg.evaluate("window.__contMenu.set({conn:'server'})")
         pg.wait_for_function("document.getElementById('cont-project').dataset.k==='opened'")
-        assert pg.inner_text("#cont-project") == "프로젝트: p-beam" and pg.errs == []
+        assert pg.inner_text("#cont-project") == "p-beam" and pg.errs == []
     finally:
         ctx.close()

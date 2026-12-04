@@ -181,8 +181,7 @@ def test_place_move_resize_save_and_reopen(browser, site):
         pg.click('#fx-list .fcard:nth-child(2) [data-tray]')
         assert pg.inner_text("#tray-n") == "2"
         pg.click("#tray-go")
-        pg.click('[data-place^="asset:"] >> nth=0')
-        pg.click('[data-place^="asset:"] >> nth=1')
+        assert pg.locator("#cv .blk").count() == 2                                       # 담으면 작업 화면에 바로 놓인다(별도 '놓기' 단계 없음)
         titles = pg.locator("#cv .blk .bh b").all_inner_texts()
         assert len(titles) == 2
         pg.click('[data-mv^="1:"] >> nth=0')                                               # 첫 블록을 뒤로
@@ -239,7 +238,6 @@ def test_one_failed_block_keeps_the_rest(browser, site):
         pg.click('#t-fx')
         pg.click('#fx-list .fcard:nth-child(1) [data-tray]')
         pg.click('#tray-go')
-        pg.click('[data-place^="asset:"] >> nth=0')
         d = pg.evaluate("window.__ws.doc()")
         d["blocks"].append({"id": "b99", "kind": "x-unknown", "ref": "없는-항목", "label": "", "title": "깨진 블록", "size": "M", "order": 5, "tab": d["blocks"][0]["tab"], "pin": {"fp": "x"}, "follow_latest": False})
         pg.evaluate("d=>{window.__ws.load(d);}", d)
@@ -253,7 +251,7 @@ def test_one_failed_block_keeps_the_rest(browser, site):
 def test_unconnected_features_are_shown_as_unconnected(browser, site):
     ctx, pg = _open(browser, site, tab="#work")
     try:
-        assert pg.is_disabled("#ai-send") and "미연결" in pg.inner_text("#ai-send")
+        assert not pg.is_disabled("#ai-send") and "Studio" in pg.inner_text("#ai-send")      # Studio 입력칸으로 질문 초안을 넘긴다(모델은 여기서 호출하지 않는다)
         assert pg.is_disabled("#w-play") and "미연결" in pg.inner_text("#w-play")
         pg.set_input_files("#csv-f", files=[{"name": "내신호.csv", "mimeType": "text/csv", "buffer": "시간,전류\n0,1\n1,2\n".encode()}])
         pg.wait_for_function("document.getElementById('csv-st').innerText.indexOf('완료')>=0")           # 파일 읽기는 비동기다

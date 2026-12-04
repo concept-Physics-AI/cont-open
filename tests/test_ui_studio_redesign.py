@@ -71,7 +71,7 @@ def _cap(pg, name):
 
 
 def test_page_markup_has_new_composition():
-    for need in ('id="hl"', 'id="hq"', 'id="cur"', 'id="sv"', 'id="ctx"', "설정 · 개발 정보", "검토 찾기", "이어서 검토", 'role="tablist"'):
+    for need in ('id="hl"', 'id="hq"', 'id="cur"', 'id="sv"', 'id="ctx"', "설정 · 개발 정보", "작업 검색", "이어서 검토", 'role="tablist"'):
         assert need in PAGE or need in __import__("cont.view.result_viewer", fromlist=["HTML"]).HTML, need
     assert "FLUX" not in PAGE and "지점" not in PAGE and "마이크" not in PAGE and "#2563EB" not in PAGE.upper()
     assert PAGE.count("<aside") == 1
@@ -86,7 +86,7 @@ def test_open_makes_no_model_call_or_write(browser, live):
     assert (live["prov"].calls, _fp(live["root"]), live["sess"].head, len(live["sess"].turns)) == before
     assert pg.is_visible("#side") and "합성 검토 기록 A" in pg.inner_text("#hl")
     assert pg.locator("#hl .hi img, #hl .hi .ph").count() == 1
-    assert "현재 작업" in pg.inner_text("#cur")
+    assert "저장됨" in pg.inner_text("#cur")
     _cap(pg, "studio_1440_conversation.png")
     pg.close()
 
@@ -139,6 +139,7 @@ def test_save_chip_adds_history_item_and_resume_shows_context_line(browser, live
     pg = browser.new_page(viewport={"width": 1440, "height": 900})
     pg.goto(live["url"])
     pg.wait_for_selector("#hl .hi")
+    pg.click("#mm summary")                                                  # 검토 기록 저장은 더 보기 메뉴에 있다
     pg.click("#sv")
     pg.wait_for_function("document.querySelectorAll('#hl .hi').length==2")
     assert pg.is_hidden("#ctx")
@@ -146,7 +147,7 @@ def test_save_chip_adds_history_item_and_resume_shows_context_line(browser, live
     pg.wait_for_selector("#ctx:not([hidden])")
     assert "이전 결과는 그대로 보관" in pg.inner_text("#ctx")
     pg.fill("#hq", "없는검색어")
-    assert "찾는 검토 기록이 없습니다" in pg.inner_text("#hl")
+    assert "찾는 작업이 없습니다" in pg.inner_text("#hl")
     _cap(pg, "studio_1440_review_history.png")
     pg.close()
 

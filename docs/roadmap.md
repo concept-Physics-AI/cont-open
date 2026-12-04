@@ -45,7 +45,7 @@ P1~P6은 사용자 흐름의 순서다. 저장 ID·버전·의존성 계약과 �
 
 ### 작업 단위 실행과 인수 계획
 
-P1~P6과 PINN 병행 범위를 실행하는 상세 명세는 [integration_control_plan.md](integration_control_plan.md), 작업별 의존·역할·재사용·산출물·인수·실패 시험·복귀는 [integration_jobs.yaml](integration_jobs.yaml)에 있다. CT 6개·GF 14개·PF 8개·QA 4개, 총 32개이며 제품 방향이나 현재 기능 상태를 대체하지 않는다. 모든 작업은 계획으로 등록했고 담당 배정과 실제 인수는 아직이다. 지금까지의 구현이 어느 인수 항목까지 증거가 있는지는 [integration_evidence_20261127.md](integration_evidence_20261127.md)(기록)에 정리했다. CT01 → GF01/GF02 및 PF01/PF02를 첫 착수 묶음으로 삼고 컨트롤타워 전체 완성을 기다리지 않는다.
+P1~P6과 PINN 병행 범위를 실행하는 상세 명세는 [integration_control_plan.md](integration_control_plan.md), 작업별 의존·역할·재사용·산출물·인수·실패 시험·복귀는 [integration_jobs.yaml](integration_jobs.yaml)에 있다. CT 6개·GF 14개·PF 8개·PC 5개·QA 4개, 총 37개이며 제품 방향이나 현재 기능 상태를 대체하지 않는다. 정의 파일의 planned 표시는 작업 계약 등록 상태다. 실제 담당·부분 구현·실행·인수 상태는 실행 원장을 따른다. 지금까지의 구현이 어느 인수 항목까지 증거가 있는지는 [integration_evidence_20261127.md](integration_evidence_20261127.md)(기록)에 정리했다. CT01 → GF01/GF02 및 PF01/PF02를 첫 착수 묶음으로 삼고 컨트롤타워 전체 완성을 기다리지 않는다.
 
 ### 이력 (2026-11-25): PINN 무학습 소프트웨어 병행 과제
 
@@ -330,4 +330,3 @@ R·V는 현재 사실과 통합 검증을 지원한다. S·T는 P1~P6에 연결�
 결정이 나거나 과제가 끝날 때만 고친다. 고칠 때는 7번 결정 기록에 날짜와 함께 한 줄을 더하고, `config/status.yaml`과 어긋나지 않게 한다.
 
 2026-11-25 상세화: 기존 32개 작업 ID를 유지하고 128개 구현 단계·핵심 동작 추적·모형 참조·인계 조건을 추가했다. [실행 정본](integration_control_plan.md)의 20작업일 편성안은 인력과 공급자 준비에 따른 추정이며 날짜 경과로 인수를 생략하지 않는다. [모형 계약](model_readiness.yaml)은 13개 능력/연산자 슬롯으로, 별도 거대모형 13개 학습을 뜻하지 않는다.
-

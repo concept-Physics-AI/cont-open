@@ -1,0 +1,31 @@
+name: documentation-sync
+on:
+  pull_request:
+  push:
+    branches: [main, review/integ-rt-s8]
+permissions:
+  contents: read
+jobs:
+  documentation-sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install PyYAML pytest
+      - name: Check documentation and impact records
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [ -n "$BASE_SHA" ] && [ "$BASE_SHA" != "0000000000000000000000000000000000000000" ]; then
+            python tools/check_documentation_sync.py --base "$BASE_SHA"
+          else
+            python tools/check_documentation_sync.py
+          fi
+      - name: Verify rejection of stale and missing records
+        env:
+          PYTEST_DISABLE_PLUGIN_AUTOLOAD: '1'
+        run: pytest -q tests/test_documentation_sync.py

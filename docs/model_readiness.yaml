@@ -6,12 +6,14 @@ notes:
 - 모형 능력 슬롯과 연산자 목록이다. 13개 독립 거대모형을 학습하는 계획이 아니다.
 - runtime_acceptance는 이 제품 흐름에 대한 인수 상태다. 기존 연구·단위 시험의 존재를 부정하지 않는다.
 - config_ref는 설정 위치 참조다. 공급자 설치·실행·편집 지원을 증명하지 않는다.
-- 2026-11-29 설계 검토: 대상(entity)·영역(region)·현상(phenomenon) 참조를 입출력에 더하는 것은 방향 확정·구현 전이며 아직 계약이 아니다(ARCHITECTURE.md '세계 현상 범위'). 현재 입출력은 본딩 ObjectSpec 기준이다.
+- 2026-11-29 설계 검토: 대상(entity)·영역(region)·현상(phenomenon) 참조를 입출력에 더하는 것은 방향 확정·구현 전이며 아직 계약이 아니다(ARCHITECTURE.md
+    '세계 현상 범위'). 현재 입출력은 본딩 ObjectSpec 기준이다.
 - 새 학습은 현재 필수가 아니며 자동 실행하지 않는다. 미학습 PINN 물리 값은 지원하는 기준 계산에서만 낸다.
-- '2026-11-29 코드 대조: 각 역할에 status_axes(code/provider/real_run/quality_eval/screen)를 따로 적었다. runtime_acceptance는 대표 인수 상태이므로 pending을 유지하며, 단위 시험·실제 실행·화면 연결의 증거는
-  status_axes에 있다. 설정 파일의 모델은 설치·실행 완료로 세지 않는다. 함수 앞에 ''(없음) 제안''이 붙은 것은 구현이 아니라 제안 API다. 표는 docs/model_function_map.md.'
-- 증거 SHA는 evidence_sha_code(코드·시험이 있는 커밋)와 evidence_sha_real_run(실제 모델·브라우저 실행 커밋)로 나눈다. 이전 실제 실행 SHA를 새 코드의 증거로 쓰지 않는다. 표(docs/model_function_map.md)는 tools/gen_model_map.py로
-  이 파일에서 만든 요약이며, 실행·증거 상태의 단일 기록은 docs/execution_ledger.yaml이다.
+- '2026-11-29 코드 대조: 각 역할에 status_axes(code/provider/real_run/quality_eval/screen)를 따로 적었다. runtime_acceptance는
+  대표 인수 상태이므로 pending을 유지하며, 단위 시험·실제 실행·화면 연결의 증거는 status_axes에 있다. 설정 파일의 모델은 설치·실행 완료로 세지 않는다. 함수 앞에 ''(없음) 제안''이
+  붙은 것은 구현이 아니라 제안 API다. 표는 docs/model_function_map.md.'
+- 증거 SHA는 evidence_sha_code(코드·시험이 있는 커밋)와 evidence_sha_real_run(실제 모델·브라우저 실행 커밋)로 나눈다. 이전 실제 실행 SHA를 새 코드의 증거로
+  쓰지 않는다. 표(docs/model_function_map.md)는 tools/gen_model_map.py로 이 파일에서 만든 요약이며, 실행·증거 상태의 단일 기록은 docs/execution_ledger.yaml이다.
 models:
 - id: LLM_CHAT
   area: M01
@@ -62,8 +64,9 @@ models:
   public_runtime_evidence:
     record: docs/release_record.yaml
     review_status: submitted_review_pending
-    repository_sha: bfb441eaf0387dc8d0e45158b0cd278bb0543c51
+    repository_sha: 709884a3385dc5cda6c60e2edac741ef6f6f3ef9
     quality_and_user_acceptance: 기존 상태 유지. 실제 생성 성공을 전문 품질·대표 인수로 확대하지 않음
+    release_id: rel-20261204-0a6c0ab-c3
 - id: LLM_PLAN
   area: M01
   kind: 기반모형 추론
@@ -132,7 +135,8 @@ models:
   model_kind4: '기반 AI 모델(설정만 있음: qwen3-vl:8b)'
   status_axes:
     code: '없음: 이미지를 모델에 넘기는 코드 경로가 없다(Message는 문자열만)'
-    provider: '설정만: ollama_vision=qwen3-vl:8b. 개발 PC 설치 목록(2026-11-29 ollama list)에는 qwen3-vl:8b-instruct만 있어 설정명과 설치명이 다르다. 호출한 기록 없음'
+    provider: '설정만: ollama_vision=qwen3-vl:8b. 개발 PC 설치 목록(2026-11-29 ollama list)에는 qwen3-vl:8b-instruct만 있어 설정명과
+      설치명이 다르다. 호출한 기록 없음'
     real_run: 미실행
     quality_eval: 미실행
     screen: 없음
@@ -202,8 +206,9 @@ models:
   public_runtime_evidence:
     record: docs/release_record.yaml
     review_status: submitted_review_pending
-    repository_sha: bfb441eaf0387dc8d0e45158b0cd278bb0543c51
+    repository_sha: 709884a3385dc5cda6c60e2edac741ef6f6f3ef9
     quality_and_user_acceptance: 기존 상태 유지. 실제 생성 성공을 전문 품질·대표 인수로 확대하지 않음
+    release_id: rel-20261204-0a6c0ab-c3
 - id: IMAGE_EDIT
   area: M04
   kind: 기반모형 추론
@@ -286,7 +291,8 @@ models:
   input_schema: ObjectSpec(parts, stages, 재료·치수) JSON
   output_schema: scene_data JSON, scene4d HTML, 장면 version(U4)
   engine: 코드 템플릿·자체 WebGL 뷰어(cont.view.scene4d, 외부 3D 라이브러리 없음). 생성형 3D 모델 아님
-  unsupported: 본딩 외 대상(보는 별도 구조 3D 뷰어 cont.view.structure_view3d 경로), 임의 CAD 형상. WorldSpec은 컵·관·보 구조 계약으로 구현돼 있다(cont.world.spec). 이 장면 경로에는 아직 연결되지 않았다
+  unsupported: 본딩 외 대상(보는 별도 구조 3D 뷰어 cont.view.structure_view3d 경로), 임의 CAD 형상. WorldSpec은 컵·관·보 구조 계약으로 구현돼 있다(cont.world.spec).
+    이 장면 경로에는 아직 연결되지 않았다
   failure_handling: 알 수 없는 부품·단계는 ObjectSpecError/SelectionError로 거절
   evidence_sha_code:
   - 762ef9a
@@ -584,4 +590,8 @@ models:
   - 9ec23eb
   evidence_sha_real_run: []
 baseline_commit_checked: 59b3f24
-
+documentation_review:
+  date: '2026-12-05'
+  repository_sha: 709884a3385dc5cda6c60e2edac741ef6f6f3ef9
+  release_id: rel-20261204-0a6c0ab-c3
+  scope: 실행 근거 연결만 갱신. baseline_commit_checked의 전체 함수 조사·품질 평가 재실시 아님
