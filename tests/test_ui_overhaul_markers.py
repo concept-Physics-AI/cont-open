@@ -45,7 +45,7 @@ def test_studio_sidebar_is_new_work_search_recent_only():
 def test_studio_start_is_input_centered_without_big_cards():
     from cont.dialogue.serve_studio import PAGE
     assert "function startCard" not in PAGE and 'class="start"' not in PAGE
-    assert "main.is-empty" in PAGE and "예시 질문" in PAGE and 'className="qa"' in PAGE
+    assert "main.is-empty" in PAGE and "예시 질문" in PAGE
 
 
 def test_top_bar_has_project_and_account_menus_and_hides_internal_info():

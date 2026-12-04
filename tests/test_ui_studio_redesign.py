@@ -147,7 +147,7 @@ def test_save_chip_adds_history_item_and_resume_shows_context_line(browser, live
     pg.wait_for_selector("#ctx:not([hidden])")
     assert "이전 결과는 그대로 보관" in pg.inner_text("#ctx")
     pg.fill("#hq", "없는검색어")
-    assert "찾는 검토 기록이 없습니다" in pg.inner_text("#hl")
+    assert "찾는 작업이 없습니다" in pg.inner_text("#hl")
     _cap(pg, "studio_1440_review_history.png")
     pg.close()
 

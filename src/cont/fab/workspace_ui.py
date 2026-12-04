@@ -174,7 +174,7 @@ WS_CSS = """
 .tray button{height:44px;padding:0 18px;border-radius:10px;border:0;background:#fff;color:#182C40;font-weight:600}
 .wk{display:grid;grid-template-columns:260px minmax(0,1fr) 300px;gap:16px;align-items:start}
 .wk>section,.wk>aside{background:#fff;border:1px solid #E2E7E7;border-radius:16px;padding:14px}.wk h2{margin-top:0}
-.fcard .ac .add{min-height:36px;padding:0 12px;border:1px solid #126F73;color:#126F73;background:#fff;border-radius:999px;font-size:13px;cursor:pointer}.fcard .ac .add.in{background:#E8F3F2}main.ws{padding-bottom:96px}#wkp-l .mi{margin-bottom:6px;justify-content:space-between}#wkp-l .mi em{font-style:normal;display:flex;flex-direction:column}#imp-d{margin:8px 0}#imp-d summary{cursor:pointer;font-size:13px;color:#52616C}
+#fx-h{font-size:20px;margin:6px 0}#fx-note{font-size:12.5px;margin:0 0 8px;padding:4px 10px}.fcard .ac .add{width:auto;align-self:flex-start;min-width:0;min-height:36px;padding:0 12px;border:1px solid #126F73;color:#126F73;background:#fff;border-radius:999px;font-size:13px;cursor:pointer}.fcard .ac .add.in{background:#E8F3F2}main.ws{padding-bottom:96px}#wkp-l .mi{margin-bottom:6px;justify-content:space-between}.wk .mi em{flex:1;min-width:0}.wk .mi .sm{flex:none;font-size:12px}#wkp-l .mi em{font-style:normal;display:flex;flex-direction:column}#imp-d{margin:8px 0}#imp-d summary{cursor:pointer;font-size:13px;color:#52616C}
 .wk .mat{display:flex;flex-direction:column;gap:8px}.wk .mi{display:flex;gap:8px;align-items:center;border:1px solid #E2E7E7;border-radius:12px;padding:6px 8px;background:#FAFAF7}
 .wk .mi img{width:44px;height:44px;border-radius:8px;object-fit:cover;flex:none;background:#EEF2F2}.wk .mi em{font-style:normal;font-size:13.5px;flex:1;min-width:0;overflow-wrap:anywhere}.wk .mi em small{display:block;color:#596674;font-size:12px}
 .wk .mi button{height:40px;min-width:40px;border-radius:10px;border:1px solid #397F83;background:#fff;color:#1F5C60;padding:0 10px;font-size:13px}
@@ -214,7 +214,6 @@ WS_NAV = """<nav class="wsn" aria-label="FAB 화면"><span class="nm">ConT FAB<s
 <span class="st" id="wst" role="status"></span></nav>"""
 
 WS_HTML = """<main class="ws" id="p-fx" aria-labelledby="fx-h"><h1 id="fx-h">기본 물리 탐색</h1>
-<p class="lead">열·유동·힘과 변형·진동·파동처럼 기본 물리 현상부터 둘러보고, 마음에 드는 것을 내 작업에 담아 보세요. 제품이나 공정을 먼저 고르지 않아도 됩니다.</p>
 <p class="note" id="fx-note"></p>
 <div class="fxbar"><input type="search" id="fx-q" aria-label="현상 찾기" placeholder="찾기: 대류, 보, 공진" autocomplete="off"><div class="chips" id="fx-chips" role="group" aria-label="분야"></div></div>
 <h2>분야<small id="fx-fn"></small></h2><div class="fgrid" id="fx-fields"></div>
@@ -298,7 +297,7 @@ var ordered=WD.field_order.map(function(f){return fields.filter(function(a){retu
 $('#fx-fields').innerHTML=ordered.length?ordered.map(function(a){return cardHtml(a,true);}).join(''):'<p class="sm">분야 카드가 없습니다.</p>';
 $('#fx-fn').textContent=ordered.length?'':'';
 $('#fx-list').innerHTML=ph.map(function(a){return cardHtml(a,false);}).join('');$('#fx-none').hidden=!!ph.length||!WD.assets.length;$('#fx-pn').textContent=ph.length?ph.length+'개'+(S.field?' · '+(FLBL[S.field]||S.field):''):'';
-var n=$('#fx-note');n.textContent=(WD.state!=='ok'?WD.note+' ':'')+'카드 이미지는 GPT가 만든 참조 이미지이며 ConT가 계산하거나 생성한 결과가 아닙니다. 상태 표시는 연결된 도구에서만 정해집니다.';
+var n=$('#fx-note');n.textContent=(WD.state!=='ok'?WD.note+' ':'')+'카드 이미지는 GPT가 만든 참조 이미지이며 ConT 계산·생성 결과가 아닙니다.';
 drawTray();}
 function drawTray(){var t=$('#tray');t.hidden=!S.tray.length||document.body.dataset.tab!=='fx';$('#tray-n').textContent=S.tray.length;$('#tray-l').innerHTML=S.tray.map(function(i){return '<span>'+esc(A[i].title)+'</span>';}).join('');$('#wn').textContent=S.blocks.length?' '+S.blocks.length:'';}
 function toggleTray(id){var i=S.tray.indexOf(id);if(i<0){S.tray.push(id);var a=A[id];if(a&&!S.blocks.some(function(b){return b.kind==='asset'&&b.ref===id&&!(b.label||'');}))addBlock({kind:'asset',ref:a.id,title:a.title,label:''});}else S.tray.splice(i,1);persist();drawFx();drawWork();}   // 담으면 작업 화면에 바로 놓는다(별도 '놓기' 단계 없음)

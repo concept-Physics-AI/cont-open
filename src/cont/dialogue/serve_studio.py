@@ -685,7 +685,7 @@ form button{min-width:84px}form button#att{min-width:40px;width:40px;padding:0;f
 .pane{padding:14px;overflow:auto}.cap1{padding:8px 0;border-top:1px solid var(--line);font-size:14px}.cap1:first-child{border-top:0}.cap1 small{display:block;color:var(--sub)}
 .st{display:inline-block;font-size:12.5px;padding:0 8px;border-radius:10px;border:1px solid var(--line);margin-left:6px;color:var(--sub)}.st.on{border-color:var(--sig);color:var(--sig)}
 #env{margin-top:10px;padding-top:10px;border-top:1px solid var(--line);font-size:13px;color:var(--sub)}
-#side #np{width:100%}
+#side #np{width:100%;background:var(--sig);border-color:var(--sig);color:#fff;font-weight:600}
 .mm{position:relative;flex:none}.mm>summary{list-style:none;cursor:pointer;width:40px;height:40px;display:flex;align-items:center;justify-content:center;border:1px solid var(--line);border-radius:10px;background:#fff;font-size:20px}.mm>summary::-webkit-details-marker{display:none}
 #pjw label{display:block;font-size:12px;color:var(--sub);margin-bottom:2px}#pjw select{width:100%}.mm>div{position:absolute;right:0;top:44px;z-index:20;min-width:220px;display:flex;flex-direction:column;gap:6px;padding:8px;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(24,44,64,.14)}
 .cur{font-size:13px;color:var(--sub);margin-right:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
@@ -701,7 +701,7 @@ PAGE = """<!doctype html><html lang="ko" data-ui-tokens="ui-tokens-2.0"><head><m
 <div id="ctx" role="status" hidden><span id="ctxt"></span><button type="button" id="ctxo">열기 ›</button></div>
 <div id="brn" class="m a st" hidden></div>
 <div id="log" role="log" aria-live="polite"></div>
-<div id="comp"><div class="chips"><span class="cur" id="cur">열린 프로젝트 없음</span><button type="button" class="chip" id="gb">결과 모음 <span id="gn"></span></button>"""+S8_SIDE+"""<button type="button" class="chip" id="phb" aria-expanded="false" aria-controls="phl">Physics에서 열기</button></div><div id="phl" class="phl" hidden></div>
+<div id="comp"><div class="chips"><span class="cur" id="cur">열린 프로젝트 없음</span><button type="button" class="chip" id="imgb" title="입력칸에 이미지 요청 문장을 채웁니다(보내기를 눌러야 실행)">이미지 만들기</button><button type="button" class="chip" id="gb">결과 모음 <span id="gn"></span></button>"""+S8_SIDE+"""<button type="button" class="chip" id="phb" aria-expanded="false" aria-controls="phl">Physics에서 열기</button></div><div id="phl" class="phl" hidden></div>
 <div id="ai" class="aistat" role="status" aria-live="polite" hidden></div>
 <form id="f"><textarea id="t" rows="1" maxlength="600" placeholder="무엇이든 말씀해 보세요" aria-label="말 입력"></textarea><button id="b" class="pri" type="submit">보내기</button></form></div>
 </main></div>
@@ -725,11 +725,7 @@ function near(){return log.scrollHeight-log.scrollTop-log.clientHeight<80}
 function add(cls,txt){const d=document.createElement("div");d.className="m "+cls;d.textContent=txt;log.appendChild(d);return d}
 const EXAMPLES=[["열 전달 설명","뜨거운 컵이 식는 이유를 쉽게 설명해줘."],["관 단면","가운데가 좁은 관을 단면으로 보여줘."],["컵 단면","컵을 단면으로 보여줘. 높이 90mm, 지름 80mm."],["보 단면","양 끝이 받쳐진 강재 보를 단면으로 보여줘."]];
 function emptyState(){const d=document.createElement("div");d.className="empty";const h=document.createElement("b");h.textContent="무엇을 함께 살펴볼까요?";d.appendChild(h);
- const p=document.createElement("p");p.textContent="아래에 질문을 입력하세요.";d.appendChild(p);
- const q=document.createElement("div");q.className="qa";q.setAttribute("role","group");q.setAttribute("aria-label","시작하기");
- const mk=(t,fn)=>{const b=document.createElement("button");b.type="button";b.className="chip";b.textContent=t;b.onclick=fn;return b};
- q.appendChild(mk("이미지 만들기",()=>{const i=$("t");if(!i.value)i.value="이미지를 만들어줘: ";i.focus()}));
- q.appendChild(mk("열전도 계산",()=>$("s8b").click()));d.appendChild(q);
+ const p=document.createElement("p");p.textContent="아래에 질문을 입력하세요. 이미지·계산은 입력칸 위 버튼에서 시작합니다.";d.appendChild(p);
  const x=document.createElement("details");x.className="exm";const sm=document.createElement("summary");sm.textContent="예시 질문";x.appendChild(sm);
  const w=document.createElement("div");w.className="ex";for(const [k,t] of EXAMPLES){const b=document.createElement("button");b.type="button";b.textContent=k;b.title=t;b.onclick=()=>{const i=$("t");i.value=t;i.focus()};w.appendChild(b)}x.appendChild(w);d.appendChild(x);
  return d}
@@ -794,7 +790,7 @@ function rid(){const a=new Uint8Array(12);crypto.getRandomValues(a);return"req-"
 async function post(body,tries){for(let i=0;i<tries;i++){try{return await fetch("/api/turn",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(Object.assign({project:PJ},body))})}catch(e){await new Promise(r=>setTimeout(r,800))}}return null}
 async function cancel(id){try{paint((await (await fetch("/api/job/"+id+"/cancel",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"})).json()))}catch(e){}}
 let SEEN={},HK="",CTX={pid:null,text:""},HP=[];
-(function(){const sh=document.querySelector(".shell"),sb=$("sb");let closed=innerWidth<=760;try{const v=localStorage.getItem("cont.side");if(v!==null)closed=v==="0"}catch(e){}
+(function(){const sh=document.querySelector(".shell"),sb=$("sb");let closed=innerWidth<=760;try{const v=localStorage.getItem("cont.side");if(v!==null)closed=v==="0"}catch(e){}if(innerWidth<=760)closed=true;   // 좁은 화면에서는 저장된 값과 관계없이 닫힌 채로 시작(대화가 가려지지 않게)
  function set(c){closed=c;sh.classList.toggle("closed",c);sb.setAttribute("aria-expanded",String(!c));try{localStorage.setItem("cont.side",c?"0":"1")}catch(e){}}set(closed);sb.onclick=()=>set(!closed);$("sbx").onclick=()=>{set(true);sb.focus()};window.__closeSide=()=>{if(innerWidth<=760)set(true)}})();
 async function send(over,extra){if(busy)return;const v=(over||$("t").value).trim();if(!v)return;busy=true;
  const id=rid();pending=true;
@@ -817,6 +813,7 @@ for(const id of ["gal","inf"])$(id).addEventListener("mousedown",e=>{if(e.target
 $("pj").onchange=()=>{PJ=$("pj").value;try{sessionStorage.setItem("cont.project",PJ)}catch(e){}load();if(window.__closeSide)window.__closeSide()};
 
 try{const ak=new URLSearchParams(location.search).get("ask");if(ak){$("t").value=ak.slice(0,600);$("t").focus()}}catch(e){}      // FAB에서 넘어온 질문 초안(채우기만 하고 보내지 않는다)
+$("imgb").onclick=()=>{const i=$("t");if(!i.value)i.value="이미지를 만들어줘: ";i.focus()};
 const psl=document.getElementById("cont-pslot");if(psl)psl.appendChild($("pjw"));      // 초대 로그인 앞단 뒤(HTTPS 공개 주소)에서만 로그아웃을 보인다
 $("np").onclick=async()=>{const n=prompt("새 프로젝트 이름");if(!n)return;const r=await fetch("/api/project",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:n})});const j=await r.json();if(!r.ok){add("a refused",j.error||"만들지 못했습니다");return}PJ=j.new_project.id;await load();if(window.__closeSide)window.__closeSide()};
 document.addEventListener("cont:results-changed",load);
@@ -825,7 +822,7 @@ function hrow(p){const d=document.createElement("div");d.className="hi";d.setAtt
  const tx=document.createElement("span");tx.className="tx";const b=document.createElement("b");b.textContent=p.label||p.id;const sm=document.createElement("small");sm.textContent="대화 "+p.turn_count+"턴"+(p.subject&&p.subject.name?" · "+p.subject.name:"");tx.appendChild(b);tx.appendChild(sm);
  const go=document.createElement("button");go.type="button";go.textContent="이어서 검토";go.setAttribute("aria-label",(p.label||p.id)+" 이어서 검토");go.onclick=()=>resume(p.id);d.appendChild(im);d.appendChild(tx);d.appendChild(go);return d}
 function histPaint(){const box=$("hl"),q=$("hq").value.trim().toLowerCase();box.textContent="";const list=HP.filter(p=>!q||((p.label||"")+" "+(p.subject&&p.subject.name||"")+" "+p.id).toLowerCase().includes(q));
- if(!list.length){const e=document.createElement("p");e.textContent=HP.length?"찾는 검토 기록이 없습니다.":"아직 저장한 검토 기록이 없습니다. 대화 아래 '검토 기록 저장'으로 남길 수 있습니다.";box.appendChild(e);return}
+ if(!list.length){const e=document.createElement("p");e.textContent=HP.length?"찾는 작업이 없습니다.":"아직 저장한 작업 기록이 없습니다. 오른쪽 위 ⋯ 메뉴의 '검토 기록 저장'으로 남길 수 있습니다.";box.appendChild(e);return}
  for(const p of list)box.appendChild(hrow(p))}
 async function hist(){try{const j=await (await fetch(U("/api/points?offset=0&limit=50"))).json();HP=j.points||[]}catch(e){HP=[]}histPaint()}
 $("hq").addEventListener("input",histPaint);
