@@ -63,3 +63,10 @@ def test_fab_my_work_single_entry_and_studio_handoff():
     assert 'id="wkp-l"' in src and 'id="imp-d"' in src                           # 한 화면에 프로젝트 저장 결과와 가져오기(접힘)
     assert "Studio 질문으로 보내기" in src and "ask='+encodeURIComponent" in src and "AI에게 보내기(미연결)" not in src
     assert "작업 화면에 바로 놓는다" in src                                       # 별도 놓기 단계 없음
+
+
+def test_top_bar_does_not_clip_open_menu_panels():
+    from cont.view.switcher import SWITCHER_CSS
+    rule = SWITCHER_CSS[SWITCHER_CSS.index(".psw .psr{"):]
+    rule = rule[:rule.index("}")]
+    assert "overflow:hidden" not in rule          # 열린 프로젝트·계정 메뉴 패널이 막대 안에서 잘리면 프로젝트 전환이 불가능해진다

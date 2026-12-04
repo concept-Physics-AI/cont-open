@@ -20,7 +20,7 @@ SWITCHER_CSS = f""":root{{--psw:{HEIGHT}px}}body{{padding-top:var(--psw)}}
 .psw .psn{{font-size:15px;font-weight:700;margin-right:10px;white-space:nowrap;color:#182C40}}.psw nav{{display:flex;gap:4px}}
 .psw a,.psw span.tab{{display:flex;align-items:center;height:30px;padding:0 14px;border-radius:15px;font-size:14px;color:#596674;text-decoration:none;white-space:nowrap}}
 .psw a:hover{{background:#E8F1F1}}.psw [aria-current=page]{{background:#E8F1F1;color:#2F6F73;font-weight:700}}.psw span.tab{{color:#7B8794;cursor:default}}
-.psw .psr{{margin-left:auto;display:flex;align-items:center;gap:6px;min-width:0;overflow:hidden;white-space:nowrap}}
+.psw .psr{{margin-left:auto;display:flex;align-items:center;gap:6px;min-width:0;white-space:nowrap}}
 .psw .psp{{font-size:12.5px;color:#596674;border:1px solid #E2E7E7;border-radius:12px;padding:1px 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:22em}}
 .psw .psp[data-s=ok]{{border-color:#397F83;color:#2F6F73}}.psw .psp[data-s=bad]{{border-color:#B3261E;color:#B3261E}}
 .psw details.psd{{position:relative;flex:none}}.psw details.psd>summary{{cursor:pointer;font-size:12.5px;color:#596674;list-style:none;padding:2px 8px;border-radius:12px}}.psw details.psd>summary::-webkit-details-marker{{display:none}}
