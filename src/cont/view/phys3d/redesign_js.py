@@ -3,7 +3,7 @@
 - 모드(구조/물리/차이)는 기존 보기 탭(실물/해석)을 누르는 것과 같다. 계산 입력을 바꾸지 않는다.
 - 관측과 예측 패널: 관측은 아직 화면에 연결되지 않았다(연결 전). 차이 목록은 `window.__physUi.setDifferences()`로만 채운다.
 - 숨은 물리 후보는 '가설'이며 확률·원인 확정을 쓰지 않는다.
-- 변경안(P03): 미리보기는 화면 안에서만 계산한다(원본·계산 불변). 적용은 기존 대화 전송 경로(서버 검증·sendGate)를 그대로 쓴다.
+- 변경안(P03): 미리보기는 화면 안에서만 계산한다(원본·계산 불변). 요청은 기존 대화 전송 경로(서버 검증·sendGate)를 그대로 쓰고, 진행은 요청 ID로 짝지은 단계(접수·반영·계산 중·완료·거절·실패)로만 보인다.
 """
 
 REDESIGN_JS = r"""
@@ -11,7 +11,7 @@ REDESIGN_JS = r"""
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const P=()=>window.__phys;
-const UI={diffs:[],selDiff:null,plan:null,pending:null};
+const UI={diffs:[],selDiff:null,plan:null,req:null};
 
 /* ---------- 접기/펼치기(왼쪽 조건 · 오른쪽 AI) ---------- */
 function fold(which,open){const m=$('mainGrid');m.dataset[which]=open?'open':'closed';
@@ -84,27 +84,54 @@ function previewPlan(){const r=planRef(),k=r&&PLAN[r.type];if(!k)return;const ra
  const snap=planSnap(r);UI.plan={snap,v};
  let t='현재 '+(snap.cur==null?'(조건 패널 참고)':fmtN(snap.cur)+' '+k.unit)+'  →  변경안 '+fmtN(v)+' '+k.unit;
  if(snap.cur!=null&&snap.cur!==0)t+=' · 현재의 '+fmtN(v/snap.cur)+'배';
- $('planprev').innerHTML='<b>미리보기</b> — 아직 적용하지 않았습니다(원본·계산 그대로)<br>'+esc(t)+'<br><span class="note">결과 변화는 적용 후 다시 계산한 값으로만 보입니다.</span>';
+ $('planprev').innerHTML='<b>미리보기</b> — 아직 요청하지 않았습니다(원본·계산 그대로)<br>'+esc(t)+'<br><span class="note">결과 변화는 요청이 서버에서 처리되고 계산이 끝난 값으로만 보입니다.</span>';
  $('planapply').disabled=false}
 function clearPlan(){UI.plan=null;$('planin').value='';$('planapply').disabled=true;paintPlan()}
-function applyPlan(){const r=planRef(),k=r&&PLAN[r.type],pl=UI.plan;if(!k||!pl)return;
+function reqActive(){const q=UI.req;return !!q&&(q.phase==='accepted'||q.phase==='reflected'||q.phase==='calc')}
+/* 변경 요청은 요청 ID로 짝지은 단계로만 보인다: 요청 접수 → 변경 반영 → 계산 중 → 계산 완료 / 거절·실패.
+   말풍선 수, 화면 새로고침 시각, 다른 계산(슬라이더 등)의 결과로는 완료로 올리지 않는다. */
+function curOf(q){const r=planRef();if(!r||r.type!==q.type)return{ok:false};const sn=planSnap(r);return{ok:sn&&sn.id===q.id,cur:sn&&sn.cur}}
+function paintReq(){const q=UI.req,ol=$('planstages'),n=$('plannote');
+ if(!q){ol.hidden=true;n.hidden=true;n.textContent='';n.dataset.state='';document.body.dataset.recalc='';return}
+ ol.hidden=false;ol.dataset.phase=q.phase;const order=['accepted','reflected','calc','done'];const at=order.indexOf(q.phase);
+ for(const li of ol.querySelectorAll('li')){const k=li.dataset.s;const cur=(k===q.phase)||(k==='rejected'&&(q.phase==='failed'||q.phase==='stale'||q.phase==='unconfirmed'));
+  li.setAttribute('aria-current',cur?'step':'false');li.classList.toggle('past',at>=0&&order.indexOf(k)>=0&&order.indexOf(k)<at)}
+ n.hidden=false;n.textContent=q.msg||'';n.dataset.state=q.phase==='done'?'done':reqActive()?'need':'fail';
+ document.body.dataset.recalc=reqActive()?'need':''}
+function setReq(patch){if(!UI.req)return;Object.assign(UI.req,patch);paintReq()}
+function onChat(ev){const d=ev.detail,q=UI.req;if(!q||d.rid!==q.rid||!reqActive())return;   // 다른 요청·다른 창의 사건은 이 변경 요청을 끝내지 않는다
+ if(d.phase==='sent'){setReq({phase:'accepted',msg:'요청을 보냈습니다. 서버 응답을 기다리는 중 — 현재 결과는 요청 전 값('+fmtN(q.before)+' '+q.unit+') 기준입니다.'})}
+ else if(d.phase==='reply'&&d.ok){setReq({phase:'reflected',msg:'서버가 변경을 받아들였습니다. 화면과 계산 결과를 맞추는 중입니다.'})}
+ else if(d.phase==='stale'){setReq({phase:'stale',msg:'다른 요청이 먼저 이 창의 대화를 이어받아 이 요청의 결과는 확인하지 못했습니다(완료로 보지 않음). 현재 값과 결과 표시를 확인하고 다시 요청하세요.'});$('planapply').disabled=!UI.plan}
+ else if(d.phase==='failed'){setReq({phase:'failed',msg:'요청을 끝까지 확인하지 못했습니다: '+(d.why||'연결 오류')+'. 변경이 서버에 반영됐는지는 확인되지 않았습니다 — 조건과 결과를 확인하세요. 변경안은 그대로 둡니다.'});$('planapply').disabled=!UI.plan}
+ else if(d.phase==='rejected'){const c=curOf(q);setReq({phase:'rejected',msg:'거절·실패: '+(d.status===409?'다른 창이나 이전 요청과 충돌해 적용하지 않았습니다. ':'')+(d.why?d.why+' ':'')+'요청은 적용하지 않았고 '+(c.ok?'현재 값은 '+fmtN(c.cur)+' '+q.unit+'입니다. ':'')+'변경안은 그대로 둡니다.'});$('planapply').disabled=!UI.plan}
+ else if(d.phase==='applied'){
+  if(d.echo!==q.rid){setReq({phase:'unconfirmed',msg:'서버가 이 요청의 ID를 확인해 주지 않아 완료로 보지 않습니다. 조건과 결과를 직접 확인하세요.'});$('planapply').disabled=!UI.plan;return}
+  q.res={result_id:d.result_id,geom_version:d.geom_version,has_payload:d.has_payload};
+  q.until=Date.now()+30000;if(!verifyReq())setReq({phase:'calc',msg:'변경은 반영됐습니다. 새 조건의 계산 결과를 기다리는 중 — 확인되기 전까지 화면의 결과는 이 요청의 결과로 보지 않습니다.'})}}
+/* 완료 조건: 이 요청의 응답이 가져온 결과 ID가 지금 표시된 결과의 ID와 같고, 대상·기준 리비전·값이 이 요청과 같을 때만 */
+function verifyReq(){const q=UI.req,p=P();if(!q||!q.res||!p)return false;const S=p.S,rr=S.data&&S.data.result_ref,r=q.res;const c=curOf(q);
+ const resOk=!!(rr&&rr.result_id)&&(r.has_payload?rr.result_id===r.result_id:rr.result_id!==q.result0);
+ const revOk=!r.geom_version||p.CH.gver===r.geom_version;
+ const valOk=c.ok&&c.cur===q.after;
+ if(resOk&&revOk&&valOk&&!S.busy){setReq({phase:'done',msg:'계산 완료: '+q.nm+' '+fmtN(q.before)+' → '+fmtN(q.after)+' '+q.unit+' · 결과 '+String(rr.result_id).slice(0,10)+(r.geom_version?' · 기준 '+String(r.geom_version).slice(0,8):'')+' (이 요청의 결과와 일치)'});UI.plan=null;$('planin').value='';$('planapply').disabled=true;paintPlan();return true}
+ return false}
+function checkReq(){const q=UI.req;if(!q||q.phase!=='calc'||!q.res)return;if(verifyReq())return;
+ if(Date.now()>q.until){setReq({phase:'unconfirmed',msg:'계산 결과가 이 요청과 일치하는지 확인하지 못했습니다(대상·값·결과 ID 불일치 또는 결과 없음). 완료로 보지 않습니다. 조건과 결과를 확인하세요.'});$('planapply').disabled=!UI.plan}}
+function applyPlan(){const r=planRef(),k=r&&PLAN[r.type],pl=UI.plan;if(!k||!pl||reqActive())return;
  const now=planSnap(r);
- if(!now||now.type!==pl.snap.type||now.id!==pl.snap.id||now.cur!==pl.snap.cur||now.at!==pl.snap.at){UI.plan=null;$('planapply').disabled=true;$('planprev').textContent='미리본 뒤에 선택이나 현재 값이 바뀌어 적용하지 않았습니다. 변경안을 다시 확인하세요.';return}
- const n0=document.querySelectorAll('#msgs .m').length,u0=document.querySelectorAll('#msgs .m.u').length,at0=now.at;
- $('chatin').value=k.cmd(fmtN(pl.v));$('chatform').requestSubmit();
- setTimeout(()=>{const u1=document.querySelectorAll('#msgs .m.u').length;
-  if(u1>u0){UI.pending={at0,type:now.type,id:now.id,before:pl.snap.cur,after:pl.v,unit:k.unit};markRecalc(true,'변경을 요청했습니다. 결과가 아직 이전 조건 기준입니다 — 재계산 필요');UI.plan=null;$('planapply').disabled=true}
-  else{$('planprev').textContent='보내지지 않아 적용하지 않았습니다(서버 연결·진행 중 요청을 확인하세요). 변경안은 그대로 둡니다.'}},120)}
-function markRecalc(on,msg){const e=$('plannote');e.hidden=!on;e.textContent=on?msg:'';e.dataset.state=on?'need':'';document.body.dataset.recalc=on?'need':''}
-function watchRecalc(){setInterval(()=>{const S=P()&&P().S;if(!S||!UI.pending)return;
- if((S.dataAt||'')!==UI.pending.at0){const pd=UI.pending;UI.pending=null;markRecalc(true,'반영됨: 새 계산 결과로 바뀌었습니다.');$('plannote').dataset.state='done';setTimeout(()=>{if(!UI.pending)markRecalc(false)},6000);paintPlan()}
- else{const last=document.querySelector('#msgs .m:last-child');if(last&&last.classList.contains('e')){UI.pending=null;markRecalc(true,'적용되지 않았습니다(요청이 거절되거나 실패). 원본은 그대로입니다.');$('plannote').dataset.state='fail'}}},400)}
+ if(!now||now.type!==pl.snap.type||now.id!==pl.snap.id||now.cur!==pl.snap.cur||now.at!==pl.snap.at){UI.plan=null;$('planapply').disabled=true;$('planprev').textContent='미리본 뒤에 선택이나 현재 값이 바뀌어 요청하지 않았습니다. 변경안을 다시 확인하세요.';return}
+ const rid='plan-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,6),rr0=P().S.data&&P().S.data.result_ref;
+ UI.req={rid,phase:'accepted',type:now.type,id:now.id,nm:k.nm,before:pl.snap.cur,after:pl.v,unit:k.unit,result0:rr0&&rr0.result_id||null,msg:'요청을 보내는 중입니다.',res:null};
+ $('planapply').disabled=true;window.__nextRid=rid;$('chatin').value=k.cmd(fmtN(pl.v));$('chatform').requestSubmit();
+ if(window.__nextRid===rid){window.__nextRid=null;UI.req=null;paintReq();$('planapply').disabled=false;$('planprev').textContent='보내지지 않았습니다(진행 중인 요청이 있거나 서버 연결을 확인하세요). 변경안은 그대로 둡니다.';return}
+ paintReq()}
 function wirePlan(){$('planin').oninput=previewPlan;$('planin').onkeydown=ev=>{if(ev.key==='Enter'){ev.preventDefault();if(!$('planapply').disabled)applyPlan();else previewPlan()}};
- $('planapply').onclick=applyPlan;$('plancancel').onclick=clearPlan;
- const poll=()=>{paintPlan()};setInterval(poll,300);watchRecalc()}
+ $('planapply').onclick=applyPlan;$('plancancel').onclick=clearPlan;document.addEventListener('phys-chat',onChat);
+ const poll=()=>{paintPlan();checkReq()};setInterval(poll,300)}
 
 function init(){wireFold();wireMode();wireObs();wireHyp();wireAdd();wirePlan();paintDiffs();paintMode();
- window.__physUi={UI,setMode,fold,openObs,previewPlan,applyPlan,
+ window.__physUi={UI,setMode,fold,openObs,previewPlan,applyPlan,reqActive,
   setDifferences(list){UI.diffs=Array.isArray(list)?list.slice():[];UI.selDiff=null;$('hypPanel').hidden=true;paintDiffs()}}}
 addEventListener('DOMContentLoaded',init);
 })();

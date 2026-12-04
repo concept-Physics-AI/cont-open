@@ -219,33 +219,137 @@ def test_plan_hidden_without_selection_and_preview_leaves_original_unchanged(pg)
     before, n = pg.evaluate(snap), _solves(pg)
     pg.fill("#planin", "3500")
     t = pg.inner_text("#planprev")
-    assert "미리보기" in t and "2000" in t and "3500" in t and "1.75배" in t and "아직 적용하지 않았습니다" in t
+    assert "미리보기" in t and "2000" in t and "3500" in t and "1.75배" in t and "아직 요청하지 않았습니다" in t
     assert _load(pg) == 2000 and pg.evaluate(snap) == before and _solves(pg) == n   # 원본·계산·대화 모두 그대로
     assert not pg.is_disabled("#planapply")
     pg.click("#plancancel")
     assert pg.input_value("#planin") == "" and pg.is_disabled("#planapply")
 
 
-def test_plan_apply_goes_through_chat_once_then_shows_recalc_and_done(pg):
+def _phase(pg):
+    return pg.evaluate("document.getElementById('planstages').hidden?null:document.getElementById('planstages').dataset.phase")
+
+
+def _cur_stage(pg):
+    return pg.evaluate("(document.querySelector('#planstages li[aria-current=step]')||{}).textContent||null")
+
+
+def _wait_phase(pg, ph, timeout=15000):
+    pg.wait_for_function("p=>!document.getElementById('planstages').hidden&&document.getElementById('planstages').dataset.phase===p", arg=ph, timeout=timeout)
+
+
+def _plan_ready(pg, v="3500"):
     _select_load(pg)
-    u0 = pg.evaluate("document.querySelectorAll('#msgs .m.u').length")
-    pg.fill("#planin", "3500")
+    pg.fill("#planin", v)
     pg.focus("#planin")
-    pg.keyboard.press("Enter")                                               # Enter 한 번 = 적용 한 번
-    pg.wait_for_function("window.__phys.S.data.geometry.parts.find(p=>p.kind==='load').magnitude_N===3500", timeout=20000)
-    assert pg.evaluate("document.querySelectorAll('#msgs .m.u').length") == u0 + 1
-    pg.wait_for_function("document.getElementById('plannote').textContent.includes('반영됨')", timeout=10000)
-    assert pg.is_disabled("#planapply")                                      # 적용한 변경안은 다시 적용되지 않는다
 
 
-def test_plan_shows_recalc_needed_before_result_arrives(pg):
-    _select_load(pg)
-    pg.fill("#planin", "3500")
-    pg.evaluate("window.__phys.S.__hold=1")
-    pg.route("**/api/beam**", lambda r: (pg.wait_for_timeout(1500), r.continue_()))
+def test_plan_apply_goes_through_chat_once_and_completes_by_request_id(pg):
+    _plan_ready(pg)
+    bodies, resp = [], []
+    pg.on("request", lambda r: bodies.append(r.post_data) if r.url.endswith("/api/chat") else None)
+    pg.on("response", lambda r: resp.append(r) if r.url.endswith("/api/chat") else None)
+    u0 = pg.evaluate("document.querySelectorAll('#msgs .m.u').length")
+    pg.keyboard.press("Enter")                                               # Enter 한 번 = 요청 한 번
+    _wait_phase(pg, "done")
+    assert pg.evaluate("document.querySelectorAll('#msgs .m.u').length") == u0 + 1 and len(bodies) == 1
+    import json
+    rid = json.loads(bodies[0])["req"]["request_id"]
+    assert rid.startswith("plan-") and resp[0].json()["request_id"] == rid   # 서버가 같은 요청 ID를 돌려준다
+    t = pg.inner_text("#plannote")
+    assert "계산 완료" in t and "2000 → 3500 N" in t and "이 요청의 결과와 일치" in t and "재계산 필요" not in t
+    assert _cur_stage(pg) == "계산 완료" and _load(pg) == 3500
+    assert pg.is_disabled("#planapply") and pg.input_value("#planin") == ""   # 끝난 변경안은 다시 보내지지 않는다
+    pg.focus("#planin")
+    pg.keyboard.press("Enter")
+    assert len(bodies) == 1
+
+
+def test_plan_stages_are_shown_in_order_while_waiting_for_the_server(pg):
+    _plan_ready(pg)
+    held = []
+    pg.route("**/api/chat", lambda r: held.append(r) if len(held) == 0 else r.continue_())
     pg.click("#planapply")
-    pg.wait_for_function("document.getElementById('plannote').textContent.includes('재계산 필요')", timeout=5000)
-    assert pg.get_attribute("#plannote", "data-state") == "need"
+    pg.wait_for_function("window.__physUi.reqActive()", timeout=5000)
+    pg.wait_for_function("document.getElementById('planstages').dataset.phase==='accepted'", timeout=5000)
+    assert _cur_stage(pg) == "요청 접수" and "서버 응답을 기다리는 중" in pg.inner_text("#plannote")
+    assert pg.is_disabled("#planapply") and _load(pg) == 2000                 # 응답 전: 값도 결과도 이전 그대로, 버튼은 한 번만
+    pg.evaluate("window.__physUi.applyPlan()")                                # 진행 중 두 번째 요청은 만들어지지 않는다
+    pg.wait_for_timeout(300)
+    assert len(held) == 1
+    held[0].continue_()
+    _wait_phase(pg, "done")
+    assert _load(pg) == 3500 and "계산 완료" in pg.inner_text("#plannote")
+
+
+def test_plan_server_409_keeps_original_and_shows_rejected(pg):
+    _plan_ready(pg)
+    pg.evaluate("window.__phys.CH.rseq=-1")                                    # 서버가 낡은 요청 순번(0)으로 보고 거절하게 한다(실제 409)
+    pg.keyboard.press("Enter")
+    _wait_phase(pg, "rejected")
+    assert _cur_stage(pg) == "거절·실패" and "거절·실패" in pg.inner_text("#plannote")
+    assert "계산 완료" not in pg.inner_text("#plannote")
+    pg.wait_for_function("!document.getElementById('chatsend').disabled", timeout=20000)
+    assert _load(pg) == 2000                                                  # 원본 그대로
+    assert pg.input_value("#planin") == "3500" and not pg.is_disabled("#planapply")   # 변경안은 남고 다시 요청할 수 있다
+
+
+def test_plan_server_refusal_and_connection_failure_do_not_complete(pg):
+    _plan_ready(pg)
+    pg.route("**/api/chat", lambda r: r.abort())
+    pg.keyboard.press("Enter")
+    _wait_phase(pg, "failed")
+    assert "완료로" not in pg.inner_text("#plannote") or "확인되지 않았습니다" in pg.inner_text("#plannote")
+    assert _cur_stage(pg) == "거절·실패" and _load(pg) == 2000 and pg.input_value("#planin") == "3500"
+    pg.unroute("**/api/chat")
+    import json
+
+    def refuse(route):
+        rid = json.loads(route.request.post_data)["req"]["request_id"]
+        route.fulfill(status=200, content_type="application/json", body=json.dumps({"ok": False, "reply": "이 값은 허용 범위를 벗어나 적용하지 않았습니다.", "engine": {"label": "t"}, "request_id": rid, "changes": []}))
+    pg.route("**/api/chat", refuse)
+    pg.wait_for_function("!document.getElementById('chatsend').disabled", timeout=20000)
+    pg.click("#planapply")
+    _wait_phase(pg, "rejected")
+    assert "허용 범위를 벗어나" in pg.inner_text("#plannote") and _load(pg) == 2000
+
+
+def test_plan_not_completed_by_other_request_or_other_computation(pg):
+    _plan_ready(pg)
+    held = []
+    pg.route("**/api/chat", lambda r: held.append(r) if len(held) == 0 else r.continue_())
+    pg.click("#planapply")
+    pg.wait_for_function("document.getElementById('planstages').dataset.phase==='accepted'", timeout=5000)
+    # (1) 다른 요청 ID의 완료 사건
+    pg.evaluate("document.dispatchEvent(new CustomEvent('phys-chat',{detail:{rid:'other-1',phase:'applied',echo:'other-1',ok:true,has_payload:true,result_id:'x'}}))")
+    assert _phase(pg) == "accepted"
+    # (2) 같은 화면의 다른 계산(슬라이더 값 변경)이 새 결과를 만들어도 이 요청은 끝나지 않는다
+    at0 = pg.evaluate("window.__phys.S.dataAt")
+    pg.evaluate("const e=document.getElementById('c_load_n');e.value=2500;e.dispatchEvent(new Event('change'))")
+    pg.wait_for_function("a=>window.__phys.S.dataAt!==a", arg=at0, timeout=20000)
+    pg.wait_for_timeout(800)
+    assert _phase(pg) == "accepted" and "계산 완료" not in pg.inner_text("#plannote")
+    held[0].continue_()
+    pg.wait_for_function("window.__physUi&&!window.__physUi.reqActive()", timeout=20000)
+    ph = _phase(pg)
+    assert ph in ("done", "rejected", "unconfirmed", "stale")
+    if ph == "done":                                                          # 완료라면 이 요청의 값·결과가 실제로 일치해야 한다
+        assert _load(pg) == 3500
+
+
+def test_plan_without_payload_waits_in_calc_and_never_reports_done(pg):
+    _plan_ready(pg)
+    import json
+
+    def noresult(route):
+        rid = json.loads(route.request.post_data)["req"]["request_id"]
+        route.fulfill(status=200, content_type="application/json", body=json.dumps({"ok": True, "reply": "적용: 테스트용 응답", "engine": {"label": "t"}, "request_id": rid, "changes": [], "kind": "beam"}))
+    pg.route("**/api/chat", noresult)
+    pg.click("#planapply")
+    _wait_phase(pg, "calc")
+    pg.wait_for_timeout(1200)
+    assert _phase(pg) == "calc" and _load(pg) == 2000 and "계산 완료" not in pg.inner_text("#plannote")   # 결과가 안 왔으면 '반영됨'이 되지 않는다
+    assert _cur_stage(pg) == "계산 중"
 
 
 def test_plan_undo_is_disabled_with_reason(pg):
@@ -263,7 +367,7 @@ def test_plan_refuses_stale_preview_when_current_value_changed(pg):
     pg.evaluate("window.__physUi.applyPlan()")
     assert pg.evaluate("document.querySelectorAll('#msgs .m.u').length") == u0
     assert _load(pg) == 2500
-    assert "적용하지 않았습니다" in pg.inner_text("#planprev") or pg.input_value("#planin") == ""
+    assert "요청하지 않았습니다" in pg.inner_text("#planprev") or pg.input_value("#planin") == ""
 
 
 def test_plan_for_unsupported_target_does_not_offer_apply(pg):
@@ -300,3 +404,35 @@ def test_mobile_390_no_horizontal_scroll_and_controls_reachable(base):
         assert not page.evaluate("document.documentElement.scrollWidth>innerWidth+1")
         assert not page.errs, page.errs
         b.close()
+
+
+def test_mobile_390_plan_box_and_chat_input_reachable(base):
+    with sync_api.sync_playwright() as p:
+        b, page = _open(p, base, (390, 844))
+        _select_load(page)
+        page.fill("#planin", "3500")
+        for sel in ("#planin", "#planapply", "#plancancel", "#planundo", "#chatin", "#chatsend"):
+            page.locator(sel).scroll_into_view_if_needed()
+            box = page.evaluate("s=>{const e=document.querySelector(s),b=e.getBoundingClientRect(),m=document.elementFromPoint(b.left+b.width/2,b.top+b.height/2);return [b.left,b.right,b.top,innerHeight,m===e||e.contains(m)]}", sel)
+            assert box[0] >= -1 and box[1] <= 391 and 0 <= box[2] < box[3] and box[4], (sel, box)   # 화면 안에 들어오고 다른 요소에 가려지지 않는다
+        page.locator("#planapply").scroll_into_view_if_needed()
+        page.click("#planapply")
+        _wait_phase(page, "done")
+        page.locator("#plannote").scroll_into_view_if_needed()
+        assert page.is_visible("#plannote") and not page.evaluate("document.documentElement.scrollWidth>innerWidth+1")
+        page.fill("#chatin", "지금 하중이 얼마야?")                          # 입력창은 모바일에서도 쓸 수 있다
+        assert page.input_value("#chatin") == "지금 하중이 얼마야?"
+        assert not page.errs, page.errs
+        b.close()
+
+
+def test_play_button_is_reachable_only_for_time_results_and_toggles(pg):
+    assert pg.is_hidden("#timebar")                                           # 보(정적 해석)에는 시간 재생이 없다
+    pg.click('#cases button[data-kind="heat"]')
+    pg.wait_for_function("window.__phys.S.kind==='heat'&&window.__phys.S.data&&window.__phys.S.data.time", timeout=30000)
+    pg.wait_for_function("!document.getElementById('timebar').hidden", timeout=10000)
+    assert pg.is_visible("#play") and pg.get_attribute("#play", "aria-pressed") == "false"
+    pg.click("#play")
+    assert pg.get_attribute("#play", "aria-pressed") == "true" and pg.inner_text("#play") == "정지"
+    pg.click("#play")
+    assert pg.get_attribute("#play", "aria-pressed") == "false"

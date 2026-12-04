@@ -257,20 +257,22 @@ def make_server(port: int = 8801, build: str = "", provider=None) -> ThreadingHT
                 if not text:
                     return self._json(400, {"error": "말씀하실 내용을 입력해 주세요"})
                 req, st0 = body.get("req"), body.get("state") or {}
+                rid = (str((req or {}).get("request_id") or "")[:64] or None) if isinstance(req, dict) else None   # 요청 ID는 그대로 돌려줄 뿐 판정에 쓰지 않는다(화면이 요청과 응답을 짝지을 때 쓴다)
                 with chat.session_lock(str((req or {}).get("session") or "")), lock:
                     bad = chat.check_seq(req)
                     if bad:
-                        return self._json(409, {"ok": False, **bad, "changes": []})
+                        return self._json(409, {"ok": False, **bad, "changes": [], "request_id": rid})
                     res = chat.handle(text[:500], st0, provider)
                     bad = chat.check_base(req, st0, res)                            # 변경 요청만: 기준·대상·선택 검사(질문·조회는 건너뜀)
                     if bad:
                         runs = _note_runs(provider, text, st0, res, req, bad)                  # 거절된 요청도 실행정보로 남긴다(성공 결과와 구분)
-                        return self._json(409, {"ok": False, **bad, "changes": [], "runs": runs})   # 거절: 형상·조건·결과는 그대로(계산 결과도 기록하지 않는다)
+                        return self._json(409, {"ok": False, **bad, "changes": [], "runs": runs, "request_id": rid})   # 거절: 형상·조건·결과는 그대로(계산 결과도 기록하지 않는다)
                     chat.commit_request(req, st0, res)
                     if isinstance(res, dict) and isinstance(res.get("payload"), dict) and res.get("kind") in ("beam", "heat"):
                         from cont.view.phys3d import session
                         res["payload"]["result_ref"] = session.record_result(res["kind"], dict(res.get("params") or {}), {k: v for k, v in res["payload"].items() if k != "result_ref"})   # 대화가 계산한 결과도 서버가 기록한 참조로
                     if isinstance(res, dict):
+                        res["request_id"] = rid
                         res["runs"] = _note_runs(provider, text, st0, res, req, None)         # 실행정보(해석 → CAD 수정 → 계산 → 내보내기): 서버가 만들고 세션 저장 때 서버 레코드로 채운다
                         res["run_summary"] = run_info.summary_line(res["runs"])
                     return self._json(200, res)
