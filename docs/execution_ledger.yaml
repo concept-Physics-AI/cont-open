@@ -3699,3 +3699,55 @@ physics_entry_ui_handoff:   # 담당 UI(대표 지시 2026-12-02 13:05 의 1·2�
     real_model: false
     deploy: false
   not_built: [Studio 시작점(별도 가지), FAB 결과 배치(별도 가지), link 채우기·이어 열기, 서버 장애 시 서버 모드 화면의 안내 통일(서버 모드는 기존 connLost 동작 유지)]
+
+
+# 이 검토 개정은 기존 전체 상태를 재확인하거나 완료로 올리지 않는다.
+public_release_policy_review_20261204:
+  decision_date: '2026-12-04'
+  kind: documentation_policy_update_not_product_acceptance
+  reviewed_code_sha: 1a59dfe56d28b96f11b887c085b1c4d33975bcbd
+  scope: 기존 CT01~CT06·정본 연결·외부 공개/자체 운영 지시를 문서에 반영. 기존 levels·과거 증거·as_of_sha는 재검증하지 않아 유지.
+  recorded_by: GPT 문서 반영 담당(대표의 명시적 요청)
+  integration_owner: 기존 integration_owner 유지
+  source: 대표가 이 대화에서 승인한 외부 공개 실행·정본/운영 연결 개선 지시
+  directly_read:
+  - ARCHITECTURE.md
+  - docs/integration_jobs.yaml
+  - docs/development_system.md
+  - docs/public_deploy.md
+  code_observation: 1a59dfe에 인증 프로세스 간 잠금·접근 철회·생성기 선택 전달·AI 상태 세분화 변경이 있음. 이 문서 작업에서 실제 배포/모델/계산/시험은 재실행하지 않음.
+  reported_evidence: 자체 모델 공개 대화·재로그인·문맥 유지와 NCP S8 저장/재열기는 기존 개발자 보고·배포 기록을 보존. 이번 직접 실행 증거가 아님.
+  unverified:
+  - 현재 공개 서버 SHA·설정 개정·산출물 지문
+  - 최신 코드의 인증·생성기·장애 처리 공개 인수
+  - 보 왕복·S8 FAB 고정·본딩 전체 인수
+  next_actions:
+  - job_ids:
+    - CT01
+    - CT06
+    owner_role: 통합 책임자
+    action: 후보/배포/설정/모델/자산/저장 형식과 증거를 기존 릴리스 기록으로 연결
+  - job_ids:
+    - CT02
+    - CT03
+    - CT04
+    owner_role: 통합 책임자와 각 구현 담당
+    action: 실제 담당·파일 충돌·증거 출처를 원장에 갱신하고 대표 현황을 그 기록에서 읽기
+  - job_ids:
+    - CT05
+    - GF01
+    - GF05
+    - GF13
+    - QA02
+    owner_role: 구현·검증 담당
+    action: 최신 코드의 영향 검사와 실제 제공 범위 인수. 생성기 전달 구현과 실제 생성 완료 구분
+  - job_ids:
+    - GF02
+    - GF10
+    - GF11
+    - QA01
+    owner_role: 제품 연결 담당
+    action: 보/S8/FAB 공통 결과 왕복과 본딩 대표 흐름을 현재 공개 주소에 순차 연결
+  product_levels_changed: false
+  deployment_changed: false
+  automatic_gate_implemented: false
