@@ -554,3 +554,50 @@ def test_chat_entry_gates_pending_link_session_and_leaves_plain_sessions_alone(s
         assert status == 200 and out.get("gate") is None                                         # 연결과 무관한 세션은 관문의 영향이 없다
     finally:
         srv.shutdown()
+
+
+def test_fab_board_shows_pin_from_stored_body_and_never_substitutes_latest(stated, tmp_path):
+    """FAB 연결: 보드의 pin- 항목은 본문 사본에서 읽고, 원본이 사라지거나 기록이 바뀌어도 최신 결과로 대신하지 않는다. 읽기는 계산·모형·저장을 하지 않는다."""
+    import http.client
+    from cont.dialogue.serve_studio import make_server as make_studio
+    s, rec, prov = stated
+    st, payload, ptr, saved = physics_saved(stated)
+    srv = make_studio(s, 0)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    port = srv.server_address[1]
+
+    def call(method, path, body=None):
+        c = http.client.HTTPConnection("127.0.0.1", port, timeout=30)
+        c.request(method, path, json.dumps(body) if body is not None else None, {"Content-Type": "application/json"})
+        r = c.getresponse()
+        return r.status, json.loads(r.read())
+
+    try:
+        calls0 = prov.calls
+        code, v = call("POST", "/api/fab/board", {"op": "pin_session", "session_id": saved["id"], "session_revision": saved["revision"], "session_sha256": saved["session_sha256"], "expected_revision": 0})
+        assert code == 200 and len(v["items"]) == 1
+        it = v["items"][0]
+        assert it["pin"] is True and it["state"] == "ok" and it["newer"] is None and it["stale"] is False
+        assert it["pin_result_id"] == ptr["result_id"] and it["current_version"] == saved["revision"] and it["open_url"].startswith("/api/fab/pin/pin-")
+        code, got = call("GET", it["open_url"])
+        assert code == 200 and got["loadable"] and got["payload"] == payload and got["validation"]["manufacturing_validated"] is False
+        assert call("POST", "/api/fab/board", {"op": "pin_session", "session_id": saved["id"], "expected_revision": 1})[0] == 400      # 같은 항목 중복은 담지 않는다
+        # 원본 Physics 산출물을 지워도 고정 본문 사본으로 읽힌다
+        import shutil
+        shutil.rmtree(Path(os.environ["CONT_PHYS3D_DATA"]), ignore_errors=True)
+        code, v = call("GET", "/api/fab/board")
+        assert v["items"][0]["state"] == "ok" and v["items"][0]["pin_result_id"] == ptr["result_id"]
+        # 기록이 바뀌면 불러올 수 없음으로 표시하고 값을 내주지 않는다
+        f = tmp_path / "studio" / "fab_pins" / (it["ref_id"] + ".json")
+        d = json.loads(f.read_text(encoding="utf-8"))
+        d["body"]["headline"] = "몰래 바꿈"
+        f.write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
+        code, v = call("GET", "/api/fab/board")
+        bad = v["items"][0]
+        assert bad["state"] == "hash_mismatch" and "불러올 수 없음" in bad["pin_label"] and "pin_result_id" not in bad and "open_url" in bad and bad["open_url"] == ""
+        code, got = call("GET", "/api/fab/pin/" + it["ref_id"])
+        assert code == 404 and got["loadable"] is False and "payload" not in got
+        assert prov.calls == calls0                                                             # 모형 호출 0
+        assert call("POST", "/api/fab/board", {"op": "add", "kind": "result", "ref_id": "pin-" + "0" * 24, "expected_revision": 1})[0] == 404   # 없는 pin은 담지 않는다
+    finally:
+        srv.shutdown()

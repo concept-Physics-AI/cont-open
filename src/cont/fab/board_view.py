@@ -27,11 +27,12 @@ async function load(keep){const r=await fetch(U('/api/fab/board'));const j=await
  $('list').innerHTML=L.map((it,i)=>{const tags=[];
   tags.push(`<span class="tag">${it.kind==='asset'?'자산':'결과'}</span>`);if(it.pinned_version)tags.push(`<span class="tag">version ${it.pinned_version} 고정</span>`);
   if(it.state==='missing')tags.push('<span class="tag bad">원본을 찾을 수 없음</span>');else if(it.state&&it.state!=='ok'&&it.state!=='unchecked')tags.push(`<span class="tag bad">파일 상태: ${esc(it.state)}</span>`);
+  if(it.pin)tags.push(it.state==='ok'?'<span class="tag">고정 참조</span>':`<span class="tag bad">${esc(it.pin_label||'불러올 수 없음')}</span>`);
   if(it.newer)tags.push(`<span class="tag new">이전 결과 · 새 version ${it.newer.version} 있음</span>`);else if(it.stale)tags.push('<span class="tag new">이전 결과 · 현재 구조·조건과 맞지 않음</span>');
-  const pv=it.preview?`<img class="pvw" src="${esc(it.preview)}" alt="${esc(it.title)} 미리보기" loading="lazy">`:(it.kind==='result'&&it.open_url?'<div class="nopv">그림 미리보기 없음 · 열기에서 3D·장면으로 확인합니다</div>':'');
-  const src=it.kind==='result'?`<div class="meta">대상 ${esc(it.target||it.ref_id)} · 개정 version ${esc(it.pinned_version||'?')}${it.current_version&&it.current_version!==it.pinned_version?` (지금 최신 ${esc(it.current_version)})`:''}</div>`:'';
+  const pv=it.pin?'':it.preview?`<img class="pvw" src="${esc(it.preview)}" alt="${esc(it.title)} 미리보기" loading="lazy">`:(it.kind==='result'&&it.open_url?'<div class="nopv">그림 미리보기 없음 · 열기에서 3D·장면으로 확인합니다</div>':'');
+  const src=it.pin?`<div class="meta">${it.state==='ok'?`고정 당시 결과 ${esc(String(it.pin_result_id||'').slice(0,8))} · Physics 세션 개정 ${esc(it.current_version)} · 본문 사본에서 읽음(원본이 바뀌어도 그대로)`:'고정 기록을 읽지 못해 값을 보여 주지 않습니다'}</div>`:it.kind==='result'?`<div class="meta">대상 ${esc(it.target||it.ref_id)} · 개정 version ${esc(it.pinned_version||'?')}${it.current_version&&it.current_version!==it.pinned_version?` (지금 최신 ${esc(it.current_version)})`:''}</div>`:'';
   return `<div class="it" data-id="${esc(it.item_id)}"><div>${pv}<h2>${esc(it.title)}</h2><div class="meta">${tags.join('')}</div>${src}</div><div class="acts">
-  ${it.open_url?`<a class="b" href="${esc(it.open_url)}">열기</a>`:''}
+  ${it.open_url?`<a class="b" href="${esc(it.open_url)}">${it.pin?'고정 내용 보기':'열기'}</a>`:''}
   ${it.newer?`<button data-a="repin" data-i="${i}">새 version으로 바꾸기</button>`:''}
   <button data-a="up" data-i="${i}" ${i===0?'disabled':''} aria-label="위로">↑</button><button data-a="down" data-i="${i}" ${i===L.length-1?'disabled':''} aria-label="아래로">↓</button>
   <button data-a="rm" data-i="${i}">보드에서 빼기</button></div></div>`}).join('');window.ITEMS=L}
@@ -78,13 +79,29 @@ def check_lineage(sess: Any):
     return check
 
 
+def _pin_view(project: str, it: dict[str, Any]) -> dict[str, Any]:
+    """`pin-` 항목의 표시 정보. 고정 기록은 바뀌지 않으므로 newer·stale은 없고, 새 계산을 보려면 사용자가 다시 고정한다."""
+    from cont.view.phys3d import pinned_ref as pr
+    got = pr.read_pin(project, it["ref_id"], revision=it.get("pinned_version"))
+    base = {"pin": True, "newer": None, "stale": False, "preview": "", "open_url": ""}
+    if not got.get("loadable"):
+        return {**base, "state": str(got.get("status", "unreadable")), "pin_label": got.get("label"), "target": it["ref_id"], "current_version": it.get("pinned_version")}
+    src, head = got.get("source") or {}, got.get("headline")
+    return {**base, "state": "ok", "pin_label": "고정 참조 · 당시 결과 본문 사본", "target": (got.get("studio") or {}).get("target") or it["ref_id"],
+            "current_version": got.get("revision"), "pin_headline": head if isinstance(head, (str, int, float)) else (head if isinstance(head, dict) else None),
+            "pin_result_id": src.get("result_id"), "pin_sha256": got.get("sha256"), "pin_calculated_at": src.get("calculated_at"),
+            "open_url": with_project("/api/fab/pin/" + quote(it["ref_id"]), project)}
+
+
 def view(board: Board, sess: Any) -> dict[str, Any]:
     """보드 내용에 현재 상태를 붙인다: 원본 유무·파일 상태·새 version 여부·열 주소. 보드 파일 자체는 바꾸지 않는다."""
     snap = board.snapshot()
     items = []
     for it in snap["items"]:
         out = dict(it)
-        if it["kind"] == "result":
+        if it["kind"] == "result" and str(it["ref_id"]).startswith("pin-"):
+            out.update(_pin_view(snap["project"], it))                             # 고정 참조: 본문 사본을 읽어 상태를 붙인다(계산·모형·보드 쓰기 없음)
+        elif it["kind"] == "result":
             rec = sess.result(it["ref_id"])
             vs = sess.versions(it["ref_id"]) if rec else None
             newest = vs[-1] if vs else None

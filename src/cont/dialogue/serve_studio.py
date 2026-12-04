@@ -169,6 +169,11 @@ def make_handler(app: StudioApp, port: int):
                 return self._assets(path)
             if path == "/api/projects":
                 return self._json(200, {"projects": app.ws.listing(), "default": app.ws.default_id})
+            mpin = re.fullmatch(r"/api/fab/pin/(pin-[0-9a-f]{24})", path)
+            if mpin:                                                             # 고정 참조 읽기(읽기 전용: 계산·모형·저장 없음). 읽지 못하면 값을 돌려주지 않는다
+                from cont.view.phys3d import pinned_ref as pr
+                got = pr.read_pin(sess.project_id, mpin.group(1))
+                return self._json(200 if got.get("loadable") else 404, got)
             if path == "/api/fab/board":
                 from cont.fab import board as fb, board_view as fv
                 if sess.root is None:
@@ -295,7 +300,13 @@ def make_handler(app: StudioApp, port: int):
                 bd, exp = fb.Board(sess.root, sess.project_id), d.get("expected_revision")
                 try:
                     if d["op"] == "add":
-                        if d.get("kind") == "result":                            # 없는 결과를 담지 않는다. 담는 순간의 version을 고정한다
+                        if d.get("kind") == "result" and str(d.get("ref_id", "")).startswith("pin-"):    # 고정 참조: 읽혀야만 담는다
+                            from cont.view.phys3d import pinned_ref as pr
+                            got = pr.read_pin(sess.project_id, str(d.get("ref_id")))
+                            if not got.get("loadable"):
+                                return self._json(404, {"error": str(got.get("label"))})
+                            ver = got["revision"]
+                        elif d.get("kind") == "result":                            # 없는 결과를 담지 않는다. 담는 순간의 version을 고정한다
                             rec = sess.result(str(d.get("ref_id", "")))
                             if rec is None:
                                 return self._json(404, {"error": "그 결과가 이 프로젝트에 없습니다"})
@@ -303,6 +314,15 @@ def make_handler(app: StudioApp, port: int):
                         else:
                             ver = d.get("version")
                         bd.add(str(d.get("kind")), str(d.get("ref_id", "")), ver, str(d.get("title") or ""), exp)
+                    elif d["op"] == "pin_session":                               # Physics 결과를 고정 참조로 쓰고(이미 있으면 그대로) 보드에 담는다. 명시적 새로 고정이다
+                        from cont.view.phys3d import pinned_ref as pr
+                        if not isinstance(d.get("session_id"), str):
+                            return self._json(400, {"error": "session_id가 필요합니다"})
+                        pin = pr.pin_result(sess.project_id, d["session_id"], role=str(d.get("role") or "current"), revision=d.get("session_revision"), session_sha256=d.get("session_sha256"))
+                        if not pin.get("loadable"):
+                            return self._json(400, {"error": str(pin.get("label"))})
+                        be = pin["board"]
+                        bd.add(be["kind"], be["ref_id"], be["version"], be["title"], exp)
                     elif d["op"] == "remove":
                         bd.remove(str(d.get("item_id", "")), exp)
                     elif d["op"] == "move":
@@ -313,7 +333,7 @@ def make_handler(app: StudioApp, port: int):
                             return self._json(404, {"error": "그 결과가 이 프로젝트에 없습니다"})
                         bd.repin(str(d.get("item_id", "")), str(d.get("ref_id")), rec.get("version", 1), exp, lineage=fv.check_lineage(sess))
                     else:
-                        return self._json(400, {"error": "op는 add·remove·move·repin 중 하나여야 합니다"})
+                        return self._json(400, {"error": "op는 add·pin_session·remove·move·repin 중 하나여야 합니다"})
                     return self._json(200, fv.view(bd, sess))
                 except fb.Conflict as e:
                     return self._json(409, {"error": str(e), "current_revision": e.current})

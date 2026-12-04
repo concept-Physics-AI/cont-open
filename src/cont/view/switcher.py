@@ -40,7 +40,8 @@ function links(){var c=ctx();bar.querySelectorAll('nav a[href]').forEach(functio
 var CT={static:['서버 미연결(정적 화면)',''],server_reachable:['서버 연결됨 · 세션 미선택','ok'],session_bound:['세션 연결됨','ok'],server:['서버 연결됨','ok'],ok:['서버 연결됨','ok'],offline:['서버 미연결(정적 화면)',''],fail:['서버 응답 없음','bad'],init:['연결 확인 중','']};
 function conn(){if(OV.conn&&CT[OV.conn])return OV.conn;var d=document.body&&document.body.dataset.connstate;if(d&&CT[d])return d;var e=document.getElementById('sstate');if(e&&e.dataset.s&&CT[e.dataset.s])return e.dataset.s;return bar.dataset.conn&&CT[bar.dataset.conn]?bar.dataset.conn:'static'}
 function paint(){var c=ctx(),pn=OV.project||ss('cont.project_name'),t=OV.target||c.target||ss('cont.target'),r=c.result,pe=document.getElementById('cont-project'),te=document.getElementById('cont-target'),ce=document.getElementById('cont-conn');
- if(pe)pe.textContent='프로젝트: '+(pn||c.project||'(연결 전)');
+ var cs=CT[conn()],rcv=!!c.project&&cs[1]!=='ok';   // 서버가 열지 않은 상태에서 주소·문맥으로만 받은 프로젝트는 '전달받은 참조'로 따로 적는다(서버에서 연 프로젝트가 아니다)
+ if(pe){pe.textContent=rcv?'전달받은 참조: '+(pn||c.project)+' (서버에서 열지 않음)':'프로젝트: '+(pn||c.project||'(연결 전)');pe.dataset.k=rcv?'received':(c.project?'opened':'none')}
  if(te)te.textContent='대상: '+(t||'없음')+(r?' · 결과 '+r.slice(0,8):'');
  if(ce){var s=CT[conn()];ce.textContent=s[0];ce.dataset.s=s[1]}links()}
 window.__contMenu={set:function(o){for(var k in o)OV[k]=o[k];paint()}};

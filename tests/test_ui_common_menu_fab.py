@@ -153,6 +153,8 @@ def test_menu_keeps_same_version_folder_and_context_across_three_screens(browser
             pg.wait_for_function("document.getElementById('cont-target').textContent.indexOf('beam-1')>=0")      # 큰 화면은 메뉴 스크립트가 늦게 돈다
             ctxt = pg.inner_text(".psw")
             assert "대상: beam-1 · 결과 r-7f3a9c" in ctxt and "서버 미연결" in ctxt, (name, pg.url, ctxt)
+            assert "전달받은 참조: p-beam (서버에서 열지 않음)" in ctxt and "프로젝트: p-beam" not in ctxt, (name, ctxt)       # 서버 없이 주소로만 받은 프로젝트는 서버에서 연 프로젝트와 구분해 적는다
+            assert pg.get_attribute("#cont-project", "data-k") == "received"
             assert pg.is_hidden(".psw details.psd > div")                                           # 개발 정보는 접혀 있다
         assert len(set(seen)) == 1 and pg.errs == []
     finally:
@@ -394,5 +396,20 @@ def test_live_badge_follows_the_server_probe(browser, tmp_path_factory):
         pg.wait_for_function("document.querySelector('.fcard .bdg.lv') && document.querySelector('.fcard .bdg.lv').dataset.live==='fail'")
         assert pg.locator(".fcard .bdg.lv").first.inner_text().strip() == "서버 응답 없음" and "서버 응답 없음" in pg.inner_text("#cont-conn")
         assert pg.locator("#fx-list .fcard").count() >= 15                                                 # 서버가 없어도 목록은 그대로
+    finally:
+        ctx.close()
+
+
+def test_menu_labels_server_opened_project_differently_from_received_reference(browser, review):
+    """서버에 연결된 화면(data-connstate=ok)에서는 같은 project도 '프로젝트:'로, 연결 전에는 '전달받은 참조:'로 적는다."""
+    ctx, pg = _new(browser)
+    try:
+        pg.goto((review / "index.html").as_uri() + "?project=p-beam")
+        pg.wait_for_selector(".psw")
+        pg.wait_for_function("document.getElementById('cont-project').dataset.k")
+        assert pg.get_attribute("#cont-project", "data-k") == "received"
+        pg.evaluate("window.__contMenu.set({conn:'server'})")
+        pg.wait_for_function("document.getElementById('cont-project').dataset.k==='opened'")
+        assert pg.inner_text("#cont-project") == "프로젝트: p-beam" and pg.errs == []
     finally:
         ctx.close()
