@@ -48,6 +48,30 @@ class StudioApp:
         from cont.dialogue import s8_link
         self.s8_client = s8_link.client_from_env()         # 엔진(S8) 개발용 연결. 주소가 없으면 '연결 안 됨'으로만 표시한다
         self._s8_runners: dict[str, Any] = {}
+        self._ai_cache: tuple[float, dict[str, Any]] | None = None
+
+    def ai_status(self, fresh: bool = False) -> dict[str, Any]:
+        """대화 AI 준비 상태. ready(연결 확인됨)·unreachable(연결 안 됨)·test_mode(테스트용 응답)·none(공급자 없음)·unchecked(확인 방법 없음). 5초 캐시."""
+        import time as _t
+        now = _t.monotonic()
+        if not fresh and self._ai_cache and now - self._ai_cache[0] < 5.0:
+            return self._ai_cache[1]
+        prov = getattr(self.session, "provider", None)
+        snap = self.jobs.snapshot()
+        out: dict[str, Any] = {"provider": getattr(prov, "name", None), "model": getattr(prov, "model", None), "jobs_active": int(snap.get("active") or 0), "queue_max": snap.get("queue_max")}
+        if prov is None:
+            out["state"] = "none"
+        elif getattr(prov, "model", "") == "echo":
+            out["state"] = "test_mode"
+        elif not hasattr(prov, "ping"):
+            out["state"] = "unchecked"
+        else:
+            ok, why = prov.ping()
+            out["state"] = "ready" if ok else "unreachable"
+            if not ok:
+                out["reason"] = why
+        self._ai_cache = (now, out)
+        return out
 
     def s8(self, sess: Any):
         """프로젝트별 S8 실행 관리자(저장 폴더가 있는 프로젝트만)."""
@@ -239,6 +263,8 @@ def make_handler(app: StudioApp, port: int):
             if path == "/api/activity":                       # 진행 중인 작업 수(대화 작업·S8 계산). 앞단이 유휴 종료 전에 확인한다
                 s8 = sum(1 for r in list(app._s8_runners.values()) for t in list(r._live.values()) if t.is_alive())
                 return self._json(200, {"jobs_active": int(app.jobs.snapshot().get("active") or 0), "s8_active": s8})
+            if path == "/api/ai/status":                      # 대화 AI 준비 상태(읽기 전용). 화면이 입력 전에 보여 준다
+                return self._json(200, app.ai_status())
             if path == "/api/llm/calls":                      # 공급자 호출 기록(공급자·모델·요청 ID·성공/실패). 본문·비밀값 없음
                 from cont_models.llm.logged import read_calls
                 root = os.environ.get("CONT_STUDIO_ROOT")
@@ -472,6 +498,9 @@ def make_handler(app: StudioApp, port: int):
             if (pid is not None and not isinstance(pid, str)) or not app.ws.has(pid):
                 return self._json(404, {"error": "그 프로젝트가 없습니다"})
             pid = pid or app.ws.default_id
+            st = app.ai_status()
+            if st.get("state") == "unreachable":              # 연결이 없으면 접수하지 않는다(대기열에 쌓지 않음). 입력한 문장은 화면이 그대로 둔다
+                return self._json(503, {"code": "ai_unavailable", "error": "대화 AI와 연결되지 않아 요청을 접수하지 않았습니다. 입력한 문장은 그대로 두었습니다. 로그인·프로젝트·저장된 결과 보기는 계속 쓸 수 있고, 연결이 돌아오면 같은 문장을 다시 보내 주세요", "ai": st})
             extra: dict[str, Any] = {}
             seen, res = d.get("seen"), d.get("resolve")
             if seen is not None:                                  # 요청을 낸 화면이 보고 있던 구조 version(대상 ID → version). 저장 시점의 version과 다르면 조용히 적용하지 않는다
