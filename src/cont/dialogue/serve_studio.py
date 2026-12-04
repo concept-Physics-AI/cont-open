@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
+from cont.dialogue.s8_panel import S8_CSS, S8_HTML, S8_JS, S8_SIDE
 from cont.dialogue.studio_chat import MAX_TEXT, StaleVersion, StudioChatError, StudioSession
 from cont.dialogue.studio_jobs import JobError, PersistFailed, QueueFull, RequestConflict, StudioJobs
 from cont.dialogue.studio_workspace import Workspace, WorkspaceError
@@ -44,6 +45,17 @@ class StudioApp:
         self.identity: dict[str, Any] = {}                 # make_server가 시작할 때 한 번 채운다
         from cont.dialogue import studio_link
         self.physics_base = studio_link.clean_base(os.environ.get("CONT_PHYS3D_URL"))    # Physics 작업 화면 서버 주소(없으면 열기 링크를 만들지 않는다)
+        from cont.dialogue import s8_link
+        self.s8_client = s8_link.client_from_env()         # 엔진(S8) 개발용 연결. 주소가 없으면 '연결 안 됨'으로만 표시한다
+        self._s8_runners: dict[str, Any] = {}
+
+    def s8(self, sess: Any):
+        """프로젝트별 S8 실행 관리자(저장 폴더가 있는 프로젝트만)."""
+        from cont.dialogue import s8_link
+        r = self._s8_runners.get(sess.project_id)
+        if r is None:
+            r = self._s8_runners[sess.project_id] = s8_link.S8Runner(s8_link.S8Client(self.s8_client.base, token_env=self.s8_client.token_env, timeout=self.s8_client.timeout), s8_link.S8Store(sess.root, sess.project_id))
+        return r
 
     def _execute(self, job: dict[str, Any], ctx: Any) -> tuple[dict[str, Any], dict[str, Any]]:
         t = self.ws.get(job.get("project")).run_turn(job["text"], ctx)
@@ -116,6 +128,63 @@ def make_handler(app: StudioApp, port: int):
         def _json(self, code: int, obj: Any) -> None:
             self._send(code, json.dumps(obj, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
 
+        def _s8_get(self, path: str, sess: Any) -> None:
+            """엔진 연결 읽기 경로. 저장된 결과를 여는 경로는 S8을 부르지 않는다(호출 기록 calls.jsonl에 남지 않는다)."""
+            from cont.dialogue import s8_link as sl
+            run = app.s8(sess)
+            if path == "/api/s8/config":
+                return self._json(200, {"configured": app.s8_client.configured, "release": sl.RELEASE, "scope": sl.SCOPE_LABEL, "materials": list(sl.MATERIALS), "storage": sess.root is not None,
+                                        "label": "개발용 연결 · 사용 배포본 " + sl.RELEASE})
+            if sess.root is None:
+                return self._json(400, {"error": "저장 폴더가 없는 임시 세션에서는 엔진 결과를 쓸 수 없습니다"})
+            if path == "/api/s8/runs":
+                items = run.store.list()
+                for it in items:
+                    if it.get("state") == "ok":
+                        it["status"] = sl.effective_status(it, run.is_live(it["record_id"]))
+                return self._json(200, {"runs": items, "project": sess.project_id})
+            if path == "/api/s8/calls":
+                c = run.store.calls()
+                return self._json(200, {"count": len(c), "calls": c})
+            m = re.fullmatch(r"/api/s8/run/(s8r-\d{3,})", path)
+            if m:
+                st, b, why = run.store.read(m.group(1))
+                if b is None:
+                    return self._json(404 if st == "missing" else 409, {"state": st, "error": why})
+                b = dict(b)
+                b["status"] = sl.effective_status(b, run.is_live(b["record_id"]))
+                b["source"] = "live_run" if run.is_live(b["record_id"]) else "saved_result"      # 저장된 결과 열람(S8 호출 없음)
+                return self._json(200, b)
+            return self._json(404, {"error": "알 수 없는 경로입니다"})
+
+        def _s8_post(self, path: str) -> None:
+            from cont.dialogue import s8_link as sl
+            d = self._body()
+            if d is None:
+                return self._json(400, {"error": "요청 형식이 맞지 않습니다"})
+            pid = d.get("project")
+            if pid is not None and not isinstance(pid, str) or not app.ws.has(pid):
+                return self._json(404, {"error": "그 프로젝트가 없습니다"})
+            sess = app.ws.get(pid)
+            if sess.root is None:
+                return self._json(400, {"error": "저장 폴더가 없는 임시 세션에서는 엔진 결과를 쓸 수 없습니다"})
+            if not app.s8_client.configured:
+                return self._json(503, {"error": "엔진(S8) 주소가 설정되지 않았습니다. 서버를 켤 때 CONT_S8_URL을 지정하세요", "code": "not_configured"})
+            run = app.s8(sess)
+            try:
+                if path == "/api/s8/check":
+                    return self._json(200, run.check(d.get("input")))
+                if path == "/api/s8/run":
+                    b = run.start(d.get("input"), rerun_of=d.get("rerun_of") if isinstance(d.get("rerun_of"), str) else None)
+                    return self._json(202, {"record_id": b["record_id"], "revision": b["revision"], "caller_ref": b["caller_ref"], "status": b["status"], "mode": "new_run" if not b.get("rerun_of") else "recalculation"})
+                m = re.fullmatch(r"/api/s8/run/(s8r-\d{3,})/cancel", path)
+                if m:
+                    run.cancel(m.group(1))
+                    return self._json(200, {"record_id": m.group(1), "requested": "cancel"})
+            except sl.S8Error as e:
+                return self._json(e.http if 400 <= e.http < 600 else 502, {"error": e.message or e.code, "code": e.code, "detail": e.detail})
+            return self._json(404, {"error": "알 수 없는 경로입니다"})
+
         def _assets(self, path: str) -> None:
             reg = app.assets
             if path == "/api/assets":
@@ -174,6 +243,8 @@ def make_handler(app: StudioApp, port: int):
                 from cont.view.phys3d import pinned_ref as pr
                 got = pr.read_pin(sess.project_id, mpin.group(1))
                 return self._json(200 if got.get("loadable") else 404, got)
+            if path.startswith("/api/s8/"):
+                return self._s8_get(path, sess)
             if path == "/api/fab/board":
                 from cont.fab import board as fb, board_view as fv
                 if sess.root is None:
@@ -286,6 +357,8 @@ def make_handler(app: StudioApp, port: int):
                     return self._json(400, {"error": "요청 형식이 맞지 않습니다"})
                 j = app.jobs.cancel(mc.group(1))
                 return self._json(200, {"job": j, **app.snapshot(app.ws.get(j.get("project")))}) if j else self._json(404, {"error": "그 작업이 없습니다"})
+            if path.startswith("/api/s8/"):
+                return self._s8_post(path)
             if path == "/api/fab/board":
                 from cont.fab import board as fb, board_view as fv
                 d = self._body()
@@ -430,8 +503,10 @@ def ollama_unloader(provider: Any):
 
 
 def make_server(session: "StudioSession | Workspace", port: int = 8771, build: str = "", jobs: StudioJobs | None = None, assets: "AssetRegistry | None" = None,
-                identity_config: dict[str, Any] | None = None) -> ThreadingHTTPServer:
+                identity_config: dict[str, Any] | None = None, s8_url: str | None = None) -> ThreadingHTTPServer:
     app = StudioApp(session, build, jobs, assets)
+    if s8_url is not None:
+        app.s8_client.base = s8_url.rstrip("/")
     from cont.runtime_identity import capture
     app.identity = capture({"port": port, "build": build, **(identity_config or {})})
     srv = ThreadingHTTPServer(("127.0.0.1", port), make_handler(app, port))
@@ -518,12 +593,12 @@ form button{min-width:84px}form button#att{min-width:40px;width:40px;padding:0;f
 """
 
 PAGE = """<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ConT Studio</title><style>""" + VIEWER_CSS + PAGE_CSS + """</style></head><body>
+<title>ConT Studio</title><style>""" + VIEWER_CSS + PAGE_CSS + S8_CSS + """</style></head><body>
 <div class="shell"><aside id="side" aria-label="목록"><button type="button" id="sbx" aria-label="목록 닫기">닫기 ✕</button><h2 style="margin-top:0">검토 기록</h2><input type="search" id="hq" placeholder="검토 찾기" aria-label="검토 찾기"><div id="hl" class="hl" role="list" aria-label="검토 기록 목록"></div><button type="button" id="pb">검토 기록 전체 보기 <span id="pn"></span></button>
 <h2>프로젝트</h2><select id="pj" aria-label="프로젝트"></select><button type="button" id="np">새 프로젝트</button>
 <h2>Physics</h2><button type="button" id="phb" aria-expanded="false" aria-controls="phl">보 대상을 Physics에서 열기</button><div id="phl" class="phl" hidden></div>
 <h2>결과</h2><button type="button" id="gb">결과 모음 <span id="gn"></span></button>
-<div class="grow"></div><div class="foot"><button type="button" id="ib">설정 · 개발 정보</button></div></aside>
+""" + S8_SIDE + """<div class="grow"></div><div class="foot"><button type="button" id="ib">설정 · 개발 정보</button></div></aside>
 <main>
 <div class="bar"><button type="button" id="sb" aria-controls="side" aria-expanded="true" aria-label="왼쪽 목록 접기·펼치기">☰</button><h1 id="h1">대화</h1></div>
 <div id="ctx" role="status" hidden><span id="ctxt"></span><button type="button" id="ctxo">열기 ›</button></div>
@@ -540,7 +615,7 @@ PAGE = """<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name=
  <button type="button" id="ptsn">검토 기록 저장</button><div id="ptsl"></div><button type="button" id="ptsm" hidden>더 보기</button></div></div></div>
 <div class="ov" id="inf" role="dialog" aria-modal="true" aria-labelledby="inft" hidden><div class="box" style="width:min(560px,100%)"><header><h2 id="inft">지금 할 수 있는 일과 실행 정보</h2><button type="button" id="infx" aria-label="닫기">닫기</button></header>
  <div class="pane"><div id="caps"></div><div id="env"></div></div></div></div>
-""" + VIEWER_HTML + """
+""" + S8_HTML + VIEWER_HTML + """
 <script>""" + VIEWER_JS + r"""
 const $=id=>document.getElementById(id),log=$("log"),esc=ConT.esc;let busy=false,total=0,galItems=[],galOff=0,PJ=null,ptsOff=0;
 try{PJ=new URLSearchParams(location.search).get("project")||sessionStorage.getItem("cont.project")}catch(e){PJ=new URLSearchParams(location.search).get("project")}
@@ -663,6 +738,7 @@ $("pb").onclick=async e=>{await ptsMore(true);ConT.modal.open($("pts"),e.current
 async function savePt(){const r=await fetch("/api/point",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({project:PJ,label:""})});if(r.ok){HK="";await load();if(!$("pts").hidden)await ptsMore(true)}else{try{add("a refused",(await r.json()).error||"검토 기록을 저장하지 못했습니다")}catch(e){add("a refused","검토 기록을 저장하지 못했습니다")}}}
 $("ptsn").onclick=savePt;$("sv").onclick=savePt;$("ctxo").onclick=e=>{ptsMore(true).then(()=>ConT.modal.open($("pts"),e.target))};
 $("pts").addEventListener("mousedown",e=>{if(e.target===$("pts"))ConT.modal.close($("pts"))});
+""" + S8_JS + r"""
 load();
 </script></body></html>"""
 
