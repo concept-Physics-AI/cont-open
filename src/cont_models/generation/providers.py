@@ -49,4 +49,6 @@ class Fake:
 
 from .diffusers_gen import Diffusers  # noqa: E402  (imports diffusers only when generating)
 
-BUILTIN_TYPES = {"fake": Fake, "diffusers": Diffusers}
+from .remote import Remote  # noqa: E402
+
+BUILTIN_TYPES = {"fake": Fake, "diffusers": Diffusers, "remote": Remote}

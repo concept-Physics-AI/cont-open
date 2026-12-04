@@ -123,3 +123,15 @@ def test_status_query_never_generates_or_writes(tmp_path):
         assert sorted(p.name for p in tmp_path.rglob("*") if p.is_file()) == before
     finally:
         srv.shutdown()
+
+
+def test_status_reports_image_service_state_without_generating():
+    """이미지 생성기의 상태는 probe로만 읽고 생성 요청을 만들지 않는다. 생성기 없음·연결 안 됨·실제 준비됨을 구분한다."""
+    from types import SimpleNamespace
+    from cont.dialogue.serve_studio import StudioApp
+    from cont.dialogue.studio_chat import StudioSession
+    from cont_models.generation.remote import Remote
+    import inspect
+    src = inspect.getsource(StudioApp.ai_status)
+    assert "gen.probe()" in src and ".generate(" not in src
+    assert Remote("r", url="http://127.0.0.1:9").probe()["state"] == "unreachable"

@@ -22,3 +22,9 @@ models:
     variant: fp16
     steps: 30
     guidance: 5.0
+
+  # 같은 SDXL을 다른 컴퓨터의 이미지 생성 서비스(cont_models.generation.service)로 부른다. 주소는 환경 변수 CONT_GEN_REMOTE_URL(기본 http://127.0.0.1:18090).
+  sdxl_remote:
+    type: remote
+    model: stabilityai/stable-diffusion-xl-base-1.0
+    url_env: CONT_GEN_REMOTE_URL

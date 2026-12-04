@@ -77,6 +77,13 @@ class StudioApp:
                 out["reason"] = why
         else:
             out["state"] = "unchecked"
+        gen = getattr(self.session, "generator", None)
+        if gen is None:
+            out["image"] = {"state": "none"}                          # 이미지 생성기를 연결하지 않은 배포
+        elif hasattr(gen, "probe"):
+            out["image"] = gen.probe()                                # 서비스 상태만 읽는다(생성 요청 없음)
+        else:
+            out["image"] = {"state": "ready" if getattr(gen, "real", False) else "test_mode"}
         try:
             from cont_models.llm.logged import read_calls
             root = self.ws.root
@@ -686,9 +693,9 @@ function startArea(){const w=document.createElement("div");w.className="start";w
  const others=Math.max(0,$("pj").options.length-1);
  w.appendChild(startCard("새 프로젝트 만들기","이름을 정해 새 작업을 시작합니다. 기존 프로젝트는 그대로 남습니다.",true,()=>$("np").click()));
  w.appendChild(startCard("기존 프로젝트 이어 열기",others?"저장된 다른 프로젝트 "+others+"개 · 왼쪽 목록에서 고릅니다":"이어 열 다른 프로젝트가 없습니다",others>0,()=>{if($("side").offsetParent===null)$("sb").click();$("pj").focus()}));
- w.appendChild(startCard("저장된 결과 열기",total?"이 프로젝트에 저장된 결과 "+total+"건 · 결과 모음에서 엽니다":"이 프로젝트에 저장된 결과가 없습니다",total>0,()=>$("gb").click()));
  w.appendChild(startCard("열전도 계산 시작","두 층과 계면 열저항의 1차원 정상 열전도를 입력해 계산하고, 결과를 이 프로젝트에 저장합니다.",true,()=>$("s8b").click()));
  w.appendChild(startCard("저장된 열전도 결과 열기","저장한 계산 결과를 다시 엽니다. 열기만 하면 계산을 다시 실행하지 않습니다.",true,()=>{$("s8b").click();setTimeout(()=>{const l=document.getElementById("s8l");if(l&&l.scrollIntoView)l.scrollIntoView({block:"nearest"})},400)}));
+ w.appendChild(startCard("저장된 결과 열기",total?"이 프로젝트에 저장된 결과 "+total+"건 · 결과 모음에서 엽니다":"이 프로젝트에 저장된 결과가 없습니다",total>0,()=>$("gb").click()));
  w.appendChild(startCard("보 대상을 Physics에서 열기","Studio에서 만든 보를 Physics 작업 화면으로 열 수 있습니다. 관·컵·구멍 판은 아직 열 수 없습니다.",true,()=>{if($("side").offsetParent===null)$("sb").click();$("phb").click();$("phb").focus()}));
  return w}
 function emptyState(){const d=document.createElement("div");d.className="empty";const h=document.createElement("b");h.textContent="무엇을 함께 살펴볼까요?";d.appendChild(h);
@@ -747,6 +754,7 @@ async function aiStat(){const el=$("ai");if(!el)return;try{const r=await fetch("
   if(a.state==="unreachable"){t="대화 AI와 연결되지 않았습니다. 지금은 새 대화를 보낼 수 없고, 입력한 문장은 그대로 남습니다. 로그인·프로젝트·저장된 결과 보기는 계속 쓸 수 있습니다. 연결이 돌아오면 이 안내가 사라집니다.";bad=true}
   else if(a.state==="model_missing"){t="대화 AI 서비스는 응답하지만 선택한 모델("+(a.model||"")+")이 목록에 없습니다. 새 대화는 막혀 있고 입력한 문장은 남습니다. 모델이 준비되면 이 안내가 사라집니다.";bad=true}
   else if(a.state==="test_mode")t="테스트 모드 응답입니다(실제 AI 연결이 아님).";
+  else if(a.image&&a.image.state==="unreachable")t="이미지 생성 서비스와 연결되지 않았습니다. 이미지 요청은 접수되지 않으며 다른 그림으로 대신하지 않습니다. 대화와 계산은 계속 쓸 수 있습니다.";
   else if(a.jobs_active>0&&a.queue_max)t="처리 중인 요청이 "+a.jobs_active+"건 있습니다. 새 요청은 순서를 기다리며, 대기는 최대 "+a.queue_max+"건까지 받습니다.";
   el.textContent=t;el.className="aistat"+(bad?" bad":"");el.hidden=!t;$("b").disabled=bad;aiLater(bad)}catch(e){}}
 let aiT=null;function aiLater(bad){if(aiT){clearTimeout(aiT);aiT=null}if(bad)aiT=setTimeout(aiStat,15000)}    // 연결이 없을 때만 15초 뒤 다시 확인한다(정상이면 타이머 없음)
