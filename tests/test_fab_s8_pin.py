@@ -82,3 +82,18 @@ def test_pin_page_wraps_long_hashes_for_narrow_screens(env):
     p = sp.pin_s8(root, "prj-001", "s8r-001", st)
     page = sp.render_html(sp.read_s8_pin(root, "prj-001", p["pin_id"]))
     assert "overflow-wrap:anywhere" in page and "table-layout:fixed" in page and "max-width:100%" in page
+
+
+def test_local_layout_import_preview_confirm_idempotent_and_original_untouched(tmp_path):
+    from cont.fab import local_import as li
+    bd = fb.Board(tmp_path, "prj-001")
+    layout = {"tray": ["a01_heat", "b02_flow"], "blocks": [{"kind": "asset", "ref": "a01_heat", "title": "열", "size": "M"}, {"kind": "item", "ref": "cat key:1", "title": "보드 항목"}, {"kind": "bad", "ref": "x"}]}
+    pv = li.preview(layout)
+    assert pv["ok"] and pv["assets"] == 2 and pv["catalog_items"] == 1 and not (tmp_path / "fab_imports").exists()          # 미리보기는 아무것도 쓰지 않는다
+    r = li.import_layout(tmp_path, bd, layout, bd.snapshot()["revision"], {"a01_heat": "열 전달"})
+    assert r["ok"] and r["added"] == 2 and r["catalog_items_kept_only_in_record"] == 1 and r["created"]
+    assert {i["ref_id"] for i in bd.snapshot()["items"]} == {"a01_heat", "b02_flow"}
+    again = li.import_layout(tmp_path, bd, layout, bd.snapshot()["revision"])                                                # 같은 내용 재가져오기: 중복 없음
+    assert again["ok"] and again["added"] == 0 and again["already_on_board"] == 2 and not again["created"] and len(bd.snapshot()["items"]) == 2
+    assert not li.preview("x")["ok"] and not li.import_layout(tmp_path, bd, {"blocks": "no"}, 1)["ok"]
+    assert not li.import_layout(None, bd, layout, 1)["ok"]

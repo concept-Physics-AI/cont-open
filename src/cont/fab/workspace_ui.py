@@ -224,6 +224,7 @@ WS_HTML = """<main class="ws" id="p-fx" aria-labelledby="fx-h"><h1 id="fx-h">기
 <main class="ws" id="p-work" aria-labelledby="wk-h" hidden><h1 id="wk-h">내 작업</h1>
 <p class="lead">왼쪽에서 자료를 고르고, 가운데 작업 화면에 블록으로 놓고, 오른쪽에서 AI에게 물을 내용을 정리합니다. 블록은 옮기고 크기를 바꾸고 저장해 다시 열 수 있습니다.</p>
 <p class="sm" id="wk-proj" role="note">이 화면의 배치는 <b>이 브라우저에만</b> 저장됩니다. 프로젝트에 저장된 결과(예: 고정한 열전도 결과)는 <a id="wk-board" href="/fab/board">프로젝트의 내 작업</a>에서 열립니다. 두 곳은 서로 자동으로 옮겨지지 않으며 기존 배치는 지워지지 않습니다.</p>
+<div class="sm" id="imp"><button type="button" id="imp-go">이 브라우저 배치를 프로젝트 내 작업으로 가져오기</button><span id="imp-pv" role="status" aria-live="polite"></span></div>
 <div class="wk"><section aria-labelledby="mat-h"><h2 id="mat-h">내 자료</h2><div class="mat" id="mat"></div>
 <h2>내 CSV<small>올림과 인식은 별개</small></h2><label class="sm" for="csv-f">CSV 파일 고르기</label><input type="file" id="csv-f" accept=".csv,.tsv,.txt,text/csv,text/plain">
 <dl class="stat" id="csv-st"></dl><p class="sm">파일은 이 브라우저 안에서 머리글만 읽고 서버로 보내지 않습니다. 구조·단위 인식은 아직 연결되지 않았습니다.</p></section>
@@ -242,7 +243,19 @@ WS_HTML = """<main class="ws" id="p-fx" aria-labelledby="fx-h"><h1 id="fx-h">기
 
 WS_JS = r"""
 (function(){
-var WD=JSON.parse(document.getElementById('ws-data').textContent),KEY='cont-fab-work',BOARD='cont-fab-mine';try{var pj0=new URLSearchParams(location.search).get('project')||sessionStorage.getItem('cont.project');if(pj0){var a0=document.getElementById('wk-board');if(a0)a0.href='/fab/board?project='+encodeURIComponent(pj0)}}catch(e){}
+var WD=JSON.parse(document.getElementById('ws-data').textContent),KEY='cont-fab-work',BOARD='cont-fab-mine';function impPj(){try{return new URLSearchParams(location.search).get('project')||sessionStorage.getItem('cont.project')||''}catch(e){return ''}}
+function impLayout(){var t={};S.tray.forEach(function(i){if(A[i])t[i]=A[i].title});S.blocks.forEach(function(b){if(b.kind==='asset')t[b.ref]=b.title||b.ref});return {layout:{tray:S.tray.slice(),blocks:S.blocks.map(function(b){return {kind:b.kind,ref:b.ref,title:b.title,label:b.label,size:b.size}})},titles:t}}
+function impPost(body){var pj=impPj();return fetch('/api/fab/board',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.assign({project:pj},body))}).then(function(r){return r.json().then(function(j){return {ok:r.ok,j:j}})})}
+var impState=null;
+function impStart(){var out=$('#imp-pv'),go=$('#imp-go');if(!impPj()){out.textContent=' 프로젝트가 열려 있지 않습니다. Studio에서 프로젝트를 연 뒤 다시 시도하세요.';return}
+ if(impState){go.disabled=true;out.textContent=' 가져오는 중…';var L=impLayout();impPost({op:'import_local',confirm:true,layout:L.layout,titles:L.titles,expected_revision:impState.rev}).then(function(r){impState=null;go.disabled=false;go.textContent='이 브라우저 배치를 프로젝트 내 작업으로 가져오기';
+  if(r.ok)out.innerHTML=' 가져왔습니다(참조 이미지 '+r.j.added+'개 추가, 이미 있던 '+r.j.already_on_board+'개). 이 브라우저의 배치는 그대로 남아 있습니다. <a href="/fab/board?project='+encodeURIComponent(impPj())+'">프로젝트의 내 작업 보기</a>'+(r.j.catalog_items_kept_only_in_record?' · 산업 카탈로그 블록 '+r.j.catalog_items_kept_only_in_record+'개는 보존 기록에만 저장했습니다':'');
+  else out.textContent=' 가져오지 못했습니다: '+(r.j.error||'오류')+' (완료로 표시하지 않습니다)'});return}
+ var L0=impLayout();impPost({op:'import_preview',layout:L0.layout}).then(function(r){if(!r.ok){out.textContent=' '+(r.j.error||'미리보기를 만들지 못했습니다');return}
+  fetch('/api/fab/board?project='+encodeURIComponent(impPj())).then(function(g){return g.json()}).then(function(g){impState={rev:g.revision};
+   out.textContent=' 미리보기: 참조 이미지 '+r.j.assets+'개, 산업 카탈로그 블록 '+r.j.catalog_items+'개 · 확인하면 프로젝트에 저장합니다(원본은 지우지 않음). 한 번 더 누르면 가져옵니다.';go.textContent='확인하고 가져오기'})})}
+document.addEventListener('click',function(e){if(e.target&&e.target.id==='imp-go')impStart()});
+try{var pj0=new URLSearchParams(location.search).get('project')||sessionStorage.getItem('cont.project');if(pj0){var a0=document.getElementById('wk-board');if(a0)a0.href='/fab/board?project='+encodeURIComponent(pj0)}}catch(e){}
 var $=function(s,r){return (r||document).querySelector(s);},all=function(s,r){return Array.prototype.slice.call((r||document).querySelectorAll(s));};
 function esc(t){return String(t==null?'':t).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
 var A={};WD.assets.forEach(function(a){A[a.id]=a;});

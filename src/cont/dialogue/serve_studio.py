@@ -468,6 +468,15 @@ def make_handler(app: StudioApp, port: int):
                             return self._json(400, {"error": str(pin.get("label"))})
                         be = pin["board"]
                         bd.add(be["kind"], be["ref_id"], be["version"], be["title"], exp)
+                    elif d["op"] in ("import_preview", "import_local"):         # 브라우저 배치 → 프로젝트 내 작업(미리보기는 읽기만, 가져오기는 확인 뒤 저장)
+                        from cont.fab import local_import as li
+                        if d["op"] == "import_preview":
+                            pv = li.preview(d.get("layout"))
+                            return self._json(200 if pv.get("ok") else 400, pv)
+                        if d.get("confirm") is not True:
+                            return self._json(400, {"error": "미리보기를 확인한 뒤 확인 표시(confirm)와 함께 보내야 가져옵니다"})
+                        res = li.import_layout(sess.root, bd, d.get("layout"), exp, d.get("titles") if isinstance(d.get("titles"), dict) else None)
+                        return self._json(200 if res.get("ok") else 500, res)
                     elif d["op"] == "pin_s8":                                    # 저장된 S8 결과를 고정 참조(본문 사본)로 쓰고 보드에 담는다. 명시적 고정이다(엔진 호출 없음)
                         from cont.fab import s8_pin as sp
                         from cont.dialogue import s8_link as sl
@@ -489,7 +498,7 @@ def make_handler(app: StudioApp, port: int):
                             return self._json(404, {"error": "그 결과가 이 프로젝트에 없습니다"})
                         bd.repin(str(d.get("item_id", "")), str(d.get("ref_id")), rec.get("version", 1), exp, lineage=fv.check_lineage(sess))
                     else:
-                        return self._json(400, {"error": "op는 add·pin_session·pin_s8·remove·move·repin 중 하나여야 합니다"})
+                        return self._json(400, {"error": "op는 add·pin_session·pin_s8·import_preview·import_local·remove·move·repin 중 하나여야 합니다"})
                     return self._json(200, fv.view(bd, sess))
                 except fb.Conflict as e:
                     return self._json(409, {"error": str(e), "current_revision": e.current})
