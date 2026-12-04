@@ -212,6 +212,16 @@ def make_server(port: int = 8801, build: str = "", provider=None) -> ThreadingHT
             if u.path.startswith("/api/cadjob/") and u.path.endswith("/cancel"):
                 j = jobs.cancel(u.path.split("/")[3])
                 return self._json(200, j.view(False)) if j else self._json(404, {"error": "작업을 찾을 수 없습니다"})
+            if u.path == "/api/link/open":                        # Studio 보 → Physics 열기(변환·확정 → 새 세션). 계산하지 않는다
+                try:
+                    from cont.view.phys3d import link_open
+                    n = int(self.headers.get("Content-Length") or 0)
+                    if n > 200_000:
+                        return self._json(413, {"error": "요청이 너무 큽니다"})
+                    code, out = link_open.handle(json.loads(self.rfile.read(n) or b"{}"))
+                    return self._json(code, out)
+                except ValueError as e:
+                    return self._json(400, {"error": f"요청을 읽지 못했습니다: {e}"})
             if u.path == "/api/session":
                 try:
                     from cont.view.phys3d import session

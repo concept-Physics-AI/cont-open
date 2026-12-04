@@ -80,7 +80,7 @@ def main():
     if u.scheme not in ('http','https') or not u.netloc or u.username or u.password or u.query or u.fragment or u.path:
         ap.error('--public-base must be an origin without path or credentials')
     if a.s8_url:os.environ['CONT_S8_URL']=a.s8_url
-    os.environ.update(CONT_ASSETS_DIR=a.assets,CONT_PHYS3D_DATA=a.physics_data,CONT_STUDIO_URL='/',CONT_PHYSICS_URL='/physics',CONT_FAB_URL='/fab',CONT_STUDIO_SERVER_URL=base,CONT_PHYS3D_URL=base+'/physics')
+    os.environ.update(CONT_STUDIO_ROOT=a.root,CONT_ASSETS_DIR=a.assets,CONT_PHYS3D_DATA=a.physics_data,CONT_STUDIO_URL='/',CONT_PHYSICS_URL='/physics',CONT_FAB_URL='/fab',CONT_STUDIO_SERVER_URL=base,CONT_PHYS3D_URL=base+'/physics')
     from cont.assets import AssetRegistry
     from cont.dialogue.serve_studio import make_server as studio_server,StudioSession
     from cont.view.phys3d.server import make_server as physics_server
