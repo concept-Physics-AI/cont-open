@@ -135,7 +135,7 @@ def view(board: Board, sess: Any) -> dict[str, Any]:
 
 def page() -> str:
     return (f'<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FAB 내 작업</title><style>{CSS}</style></head><body>'
-            '<header><h1>FAB 내 작업</h1><p>담은 결과는 고정한 version으로 열립니다. 새 version이 생겨도 자동으로 바뀌지 않고, 바꾸기를 누를 때만 바뀝니다. 빼도 원본 결과는 지워지지 않습니다.</p></header>'
+            '<header><h1>FAB 내 작업</h1><p>담은 결과는 고정한 version으로 열립니다. 새 version이 생겨도 자동으로 바뀌지 않고, 바꾸기를 누를 때만 바뀝니다. 빼도 원본 결과는 지워지지 않습니다. 이 목록은 프로젝트에 저장된 항목입니다. 브라우저에만 저장된 물리 둘러보기 배치는 <a href="/fab#work">FAB 내 작업 배치</a>에 그대로 있습니다.</p></header>'
             f'<main><div id="msg" role="alert"></div><div id="list"></div></main><script>{JS}</script></body></html>')
 
 

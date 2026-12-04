@@ -223,6 +223,7 @@ WS_HTML = """<main class="ws" id="p-fx" aria-labelledby="fx-h"><h1 id="fx-h">기
 <div class="tray" id="tray" hidden aria-label="담은 것"><b>담은 것 <span id="tray-n">0</span></b><div class="tl" id="tray-l"></div><button type="button" id="tray-go">내 작업으로 가기</button></div>
 <main class="ws" id="p-work" aria-labelledby="wk-h" hidden><h1 id="wk-h">내 작업</h1>
 <p class="lead">왼쪽에서 자료를 고르고, 가운데 작업 화면에 블록으로 놓고, 오른쪽에서 AI에게 물을 내용을 정리합니다. 블록은 옮기고 크기를 바꾸고 저장해 다시 열 수 있습니다.</p>
+<p class="sm" id="wk-proj" role="note">이 화면의 배치는 <b>이 브라우저에만</b> 저장됩니다. 프로젝트에 저장된 결과(예: 고정한 열전도 결과)는 <a id="wk-board" href="/fab/board">프로젝트의 내 작업</a>에서 열립니다. 두 곳은 서로 자동으로 옮겨지지 않으며 기존 배치는 지워지지 않습니다.</p>
 <div class="wk"><section aria-labelledby="mat-h"><h2 id="mat-h">내 자료</h2><div class="mat" id="mat"></div>
 <h2>내 CSV<small>올림과 인식은 별개</small></h2><label class="sm" for="csv-f">CSV 파일 고르기</label><input type="file" id="csv-f" accept=".csv,.tsv,.txt,text/csv,text/plain">
 <dl class="stat" id="csv-st"></dl><p class="sm">파일은 이 브라우저 안에서 머리글만 읽고 서버로 보내지 않습니다. 구조·단위 인식은 아직 연결되지 않았습니다.</p></section>
@@ -241,7 +242,7 @@ WS_HTML = """<main class="ws" id="p-fx" aria-labelledby="fx-h"><h1 id="fx-h">기
 
 WS_JS = r"""
 (function(){
-var WD=JSON.parse(document.getElementById('ws-data').textContent),KEY='cont-fab-work',BOARD='cont-fab-mine';
+var WD=JSON.parse(document.getElementById('ws-data').textContent),KEY='cont-fab-work',BOARD='cont-fab-mine';try{var pj0=new URLSearchParams(location.search).get('project')||sessionStorage.getItem('cont.project');if(pj0){var a0=document.getElementById('wk-board');if(a0)a0.href='/fab/board?project='+encodeURIComponent(pj0)}}catch(e){}
 var $=function(s,r){return (r||document).querySelector(s);},all=function(s,r){return Array.prototype.slice.call((r||document).querySelectorAll(s));};
 function esc(t){return String(t==null?'':t).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
 var A={};WD.assets.forEach(function(a){A[a.id]=a;});

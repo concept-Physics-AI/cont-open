@@ -68,3 +68,10 @@ def test_board_shows_s8_pin_with_open_url_and_view_has_graph_conditions_basis(en
     # 보드에서 빼도 고정 파일은 지워지지 않는다
     bd.remove(it["item_id"], bd.snapshot()["revision"])
     assert sp.read_s8_pin(root, "prj-001", p["pin_id"])["loadable"]
+
+
+def test_two_my_work_places_are_labelled_and_linked():
+    from cont.fab import workspace_ui as wu
+    assert "wk-board" in wu.WS_NAV or any("wk-board" in str(v) for v in vars(wu).values() if isinstance(v, str))
+    assert "이 브라우저에만" in str(vars(wu)) and "/fab/board" in str(vars(wu))
+    assert "/fab#work" in fv.page() and "프로젝트에 저장된 항목" in fv.page()

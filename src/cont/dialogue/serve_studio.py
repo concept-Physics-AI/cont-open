@@ -805,10 +805,10 @@ $("t").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComp
 $("gb").onclick=async e=>{await galMore(true);ConT.modal.open($("gal"),e.currentTarget)};$("galm").onclick=()=>galMore(false);$("galx").onclick=()=>ConT.modal.close($("gal"));
 $("ib").onclick=e=>ConT.modal.open($("inf"),e.currentTarget);$("infx").onclick=()=>ConT.modal.close($("inf"));
 for(const id of ["gal","inf"])$(id).addEventListener("mousedown",e=>{if(e.target===$(id))ConT.modal.close($(id))});
-$("pj").onchange=()=>{PJ=$("pj").value;try{sessionStorage.setItem("cont.project",PJ)}catch(e){}load()};
+$("pj").onchange=()=>{PJ=$("pj").value;try{sessionStorage.setItem("cont.project",PJ)}catch(e){}load();if(window.__closeSide)window.__closeSide()};
 
 if(location.protocol==="https:")$("lo").hidden=false;      // 초대 로그인 앞단 뒤(HTTPS 공개 주소)에서만 로그아웃을 보인다
-$("np").onclick=async()=>{const n=prompt("새 프로젝트 이름");if(!n)return;const r=await fetch("/api/project",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:n})});const j=await r.json();if(!r.ok){add("a refused",j.error||"만들지 못했습니다");return}PJ=j.new_project.id;await load()};
+$("np").onclick=async()=>{const n=prompt("새 프로젝트 이름");if(!n)return;const r=await fetch("/api/project",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:n})});const j=await r.json();if(!r.ok){add("a refused",j.error||"만들지 못했습니다");return}PJ=j.new_project.id;await load();if(window.__closeSide)window.__closeSide()};
 document.addEventListener("cont:results-changed",load);
 const pthumb=p=>{const id=p.selection&&p.selection.result_id;if(!id)return null;const q=PJ?"?project="+encodeURIComponent(PJ):"";return id.startsWith("img-")?"/api/image/"+id+q:id.startsWith("scn-")?"/api/scene/"+id+"/thumb.svg"+q:id.startsWith("str-")?"/api/structure/"+id+"/thumb.svg"+q:null};
 function hrow(p){const d=document.createElement("div");d.className="hi";d.setAttribute("role","listitem");const u=pthumb(p);let im;if(u){im=document.createElement("img");im.alt="";im.loading="lazy";im.src=u}else{im=document.createElement("span");im.className="ph";im.setAttribute("aria-hidden","true")}
