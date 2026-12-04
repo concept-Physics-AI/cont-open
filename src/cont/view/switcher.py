@@ -16,14 +16,36 @@ from cont.tolerance import CONFIG_DIR
 
 HEIGHT = 40
 SWITCHER_CSS = f""":root{{--psw:{HEIGHT}px}}body{{padding-top:var(--psw)}}
-.psw{{position:fixed;left:0;right:0;top:0;z-index:40;height:var(--psw);display:flex;align-items:center;gap:6px;padding:0 14px;background:#14181D;color:#EEF1F4;font-family:inherit}}
-.psw .psn{{font-size:14px;font-weight:600;margin-right:10px;white-space:nowrap}}.psw nav{{display:flex;gap:4px}}
-.psw a,.psw span.tab{{display:flex;align-items:center;height:30px;padding:0 14px;border-radius:15px;font-size:13.5px;color:#C9D0D7;text-decoration:none;white-space:nowrap}}
-.psw a:hover{{background:#232A32}}.psw [aria-current=page]{{background:#EEF1F4;color:#14181D;font-weight:600}}.psw span.tab{{color:#8A929B;cursor:default}}
-.psw .psr{{margin-left:auto;font-size:12.5px;color:#A3ABB4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}}
-.psw a:focus-visible{{outline:2px solid #5ED1CB;outline-offset:1px}}
+.psw{{position:fixed;left:0;right:0;top:0;z-index:40;height:var(--psw);display:flex;align-items:center;gap:6px;padding:0 14px;background:#fff;color:#182C40;border-bottom:1px solid #E2E7E7;font-family:inherit}}
+.psw .psn{{font-size:15px;font-weight:700;margin-right:10px;white-space:nowrap;color:#182C40}}.psw nav{{display:flex;gap:4px}}
+.psw a,.psw span.tab{{display:flex;align-items:center;height:30px;padding:0 14px;border-radius:15px;font-size:14px;color:#596674;text-decoration:none;white-space:nowrap}}
+.psw a:hover{{background:#E8F1F1}}.psw [aria-current=page]{{background:#E8F1F1;color:#2F6F73;font-weight:700}}.psw span.tab{{color:#7B8794;cursor:default}}
+.psw .psr{{margin-left:auto;display:flex;align-items:center;gap:6px;min-width:0;overflow:hidden;white-space:nowrap}}
+.psw .psp{{font-size:12.5px;color:#596674;border:1px solid #E2E7E7;border-radius:12px;padding:1px 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:22em}}
+.psw .psp[data-s=ok]{{border-color:#397F83;color:#2F6F73}}.psw .psp[data-s=bad]{{border-color:#B3261E;color:#B3261E}}
+.psw details.psd{{position:relative;flex:none}}.psw details.psd>summary{{cursor:pointer;font-size:12.5px;color:#596674;list-style:none;padding:2px 8px;border-radius:12px}}.psw details.psd>summary::-webkit-details-marker{{display:none}}
+.psw details.psd>div{{position:absolute;right:0;top:34px;width:min(320px,86vw);background:#fff;border:1px solid #E2E7E7;border-radius:10px;box-shadow:0 8px 24px rgba(24,44,64,.14);padding:8px 12px;font-size:12.5px;color:#596674;white-space:normal}}
+.psw a:focus-visible,.psw summary:focus-visible{{outline:2px solid #397F83;outline-offset:1px}}
 .fab,.app.app{{height:calc(100dvh - var(--psw))}}.top{{top:var(--psw)!important}}
-@media(max-width:760px){{.psw .psr{{display:none}}.psw .psn{{display:none}}}}"""
+@media(max-width:760px){{.psw{{padding:0 8px}}.psw .psn,.psw #cont-project,.psw #cont-target{{display:none}}.psw a,.psw span.tab{{padding:0 10px}}}}"""
+
+# 같은 프로젝트·대상·결과 문맥을 메뉴 이동에 실어 보낸다(화면 안 내용은 바꾸지 않는다). 주소의 project·session·result·target·revision만 옮기고, 비밀·대화 내용은 다루지 않는다.
+SWITCHER_JS = r"""<script>(function(){var bar=document.querySelector('.psw');if(!bar)return;
+var K=['project','session','result','target','revision'],OV={};
+function ss(k){try{return sessionStorage.getItem(k)||''}catch(e){return ''}}
+function ctx(){var q=new URLSearchParams(location.search),st={},u={},pj=ss('cont.project');try{st=JSON.parse(sessionStorage.getItem('cont.ctx')||'{}')||{}}catch(e){st={}}
+ K.forEach(function(k){var v=q.get(k);if(v)u[k]=v});var base=u.project||pj;if(st.project&&base&&st.project!==base)st={};   // 다른 프로젝트로 바뀌면 이전 문맥을 버린다
+ var o=Object.assign({},st,u);if(!o.project&&pj)o.project=pj;try{sessionStorage.setItem('cont.ctx',JSON.stringify(o))}catch(e){}return o}
+function links(){var c=ctx();bar.querySelectorAll('nav a[href]').forEach(function(a){var h=a.dataset.h0;if(h==null){h=a.getAttribute('href');a.dataset.h0=h}if(!h||h==='#')return;var m=/^([^?#]*)(?:\?([^#]*))?(#.*)?$/.exec(h),p=new URLSearchParams(m[2]||'');Object.keys(c).forEach(function(k){if(!p.has(k))p.set(k,c[k])});var s=p.toString();a.setAttribute('href',m[1]+(s?'?'+s:'')+(m[3]||''))})}
+var CT={static:['서버 미연결(정적 화면)',''],server_reachable:['서버 연결됨 · 세션 미선택','ok'],session_bound:['세션 연결됨','ok'],server:['서버 연결됨','ok'],ok:['서버 연결됨','ok'],offline:['서버 미연결(정적 화면)',''],fail:['서버 응답 없음','bad'],init:['연결 확인 중','']};
+function conn(){if(OV.conn&&CT[OV.conn])return OV.conn;var d=document.body&&document.body.dataset.connstate;if(d&&CT[d])return d;var e=document.getElementById('sstate');if(e&&e.dataset.s&&CT[e.dataset.s])return e.dataset.s;return bar.dataset.conn&&CT[bar.dataset.conn]?bar.dataset.conn:'static'}
+function paint(){var c=ctx(),pn=OV.project||ss('cont.project_name'),t=OV.target||c.target||ss('cont.target'),r=c.result,pe=document.getElementById('cont-project'),te=document.getElementById('cont-target'),ce=document.getElementById('cont-conn');
+ if(pe)pe.textContent='프로젝트: '+(pn||c.project||'(연결 전)');
+ if(te)te.textContent='대상: '+(t||'없음')+(r?' · 결과 '+r.slice(0,8):'');
+ if(ce){var s=CT[conn()];ce.textContent=s[0];ce.dataset.s=s[1]}links()}
+window.__contMenu={set:function(o){for(var k in o)OV[k]=o[k];paint()}};
+bar.addEventListener('click',links,true);bar.addEventListener('focusin',links);
+paint();if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',paint);setInterval(paint,500)})();</script>"""
 
 
 @lru_cache(maxsize=1)
@@ -43,7 +65,7 @@ def product_urls() -> dict[str, str]:
     return {p["key"]: os.environ.get(p.get("url_env", ""), p.get("default_url", "")) or "" for p in _products()}
 
 
-def switcher_html(current: str, urls: Mapping[str, str] | None = None) -> str:
+def switcher_html(current: str, urls: Mapping[str, str] | None = None, conn: str = "") -> str:
     items = _products()
     if current not in {p["key"] for p in items}:
         raise KeyError(f"unknown product {current!r}")
@@ -58,11 +80,15 @@ def switcher_html(current: str, urls: Mapping[str, str] | None = None) -> str:
             tabs.append(f'<a href="{e(urls[p["key"]])}" title="{e(p["role"])}">{e(p["name"])}</a>')
         else:
             tabs.append(f'<span class="tab" title="{e(p["name"])}의 주소가 정해지지 않았습니다">{e(p["name"])}</span>')
-    return f'<div class="psw" role="banner"><span class="psn">ConT</span><nav aria-label="제품 전환">{"".join(tabs)}</nav><span class="psr">{e(role)}</span></div>'
+    cd = f' data-conn="{e(conn)}"' if conn else ""
+    chips = ('<span class="psr" id="cont-ctx"><span class="psp" id="cont-project">프로젝트: (연결 전)</span><span class="psp" id="cont-target">대상: 없음</span>'
+             '<span class="psp" id="cont-conn" role="status">서버 미연결(정적 화면)</span>'
+             f'<details class="psd"><summary>개발 정보</summary><div>이 화면: {e(role)}<br>상단 메뉴는 Studio·Physics·FAB이 같은 모듈에서 만듭니다. 프로젝트·대상·결과 문맥은 주소의 project·session·result·target·revision으로 옮깁니다.</div></details></span>')
+    return f'<div class="psw" role="banner"{cd}><span class="psn">ConT</span><nav aria-label="제품 전환">{"".join(tabs)}</nav>{chips}</div>'
 
 
-def with_switcher(page: str, current: str, urls: Mapping[str, str] | None = None) -> str:
+def with_switcher(page: str, current: str, urls: Mapping[str, str] | None = None, conn: str = "") -> str:
     """완성된 HTML 한 장에 전환 틀을 단다 (CSS는 첫 <style> 끝에, 막대는 <body> 바로 뒤에)."""
     if "</style>" not in page or "<body>" not in page:
         raise ValueError("page needs a <style> block and a <body> tag")
-    return page.replace("</style>", SWITCHER_CSS + "</style>", 1).replace("<body>", "<body>\n" + switcher_html(current, urls), 1)
+    return page.replace("</style>", SWITCHER_CSS + "</style>", 1).replace("<body>", "<body>\n" + switcher_html(current, urls, conn) + SWITCHER_JS, 1)

@@ -145,7 +145,7 @@ def template_bar(page_html: str) -> str:
     """체결 시작 템플릿 화면 맨 위에 일반 Studio로 돌아가는 줄을 단다."""
     bar = ('<div id="tplbar" role="note" style="margin:0;padding:6px 14px;background:#F1F5F6;border-bottom:1px solid #DDE2E7;font:13px system-ui,sans-serif;color:#44505B">'
            '체결 시작 템플릿 · 서버 없이 열리는 정적 화면입니다. <a href="index.html" style="color:#0F766E">일반 Studio(프로젝트·대화·결과 모음)로 가기</a></div>')
-    m = re.search(r'<div class="psw" role="banner">.*?</div>', page_html, re.S)
+    m = re.search(r'<div class="psw"[^>]*>.*?</details></span></div>', page_html, re.S)
     if not m:
         raise ValueError("switcher bar not found")
     return page_html[: m.end()] + bar + page_html[m.end():]

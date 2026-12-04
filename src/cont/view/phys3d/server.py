@@ -16,6 +16,7 @@ from urllib.parse import parse_qs, urlsplit
 from cont.view.phys3d import cadjob, chat, data, run_info, runlog, step_store
 from cont.view.phys3d.jobs import JobStore
 from cont.view.phys3d.page import page
+from cont.view.switcher import with_switcher
 
 
 def _params(q: dict[str, list[str]]) -> dict[str, object]:
@@ -99,7 +100,7 @@ def _note_runs(provider, text: str, st0: dict, res: dict, req: dict | None, reje
 def make_server(port: int = 8801, build: str = "", provider=None) -> ThreadingHTTPServer:
     from cont.runtime_identity import capture, public_view
     ident = capture({"port": port, "build": build or "물리 검토 화면(독립 실행)", "scope": "phys3d-review"})
-    html = page().encode("utf-8")
+    html = with_switcher(page(), "physics", None, "server").encode("utf-8")      # 공통 상단 메뉴(Studio·FAB과 같은 모듈)
     jobs = JobStore(cadjob.run)
     lock = threading.Semaphore(2)                                     # 동시 계산을 제한해 서버가 계산 폭주로 멈추지 않게 한다(화면은 서버 계산과 별개로 계속 그려진다)
 
