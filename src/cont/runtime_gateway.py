@@ -74,11 +74,12 @@ def make_gateway(port: int, backends: dict[str,int], pages: dict[str,bytes], pub
 def main():
     ap=argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--root',required=True);ap.add_argument('--assets',required=True);ap.add_argument('--public-base',required=True)
-    ap.add_argument('--physics-data',required=True);ap.add_argument('--port',type=int,default=8831);ap.add_argument('--llm',default='ollama_local')
+    ap.add_argument('--physics-data',required=True);ap.add_argument('--s8-url',default='',help='엔진(S8) 서비스 주소. 비우면 CONT_S8_URL 환경 변수를 따른다');ap.add_argument('--port',type=int,default=8831);ap.add_argument('--llm',default='ollama_local')
     a=ap.parse_args();base=a.public_base.rstrip('/')
     u=urlsplit(base)
     if u.scheme not in ('http','https') or not u.netloc or u.username or u.password or u.query or u.fragment or u.path:
         ap.error('--public-base must be an origin without path or credentials')
+    if a.s8_url:os.environ['CONT_S8_URL']=a.s8_url
     os.environ.update(CONT_ASSETS_DIR=a.assets,CONT_PHYS3D_DATA=a.physics_data,CONT_STUDIO_URL='/',CONT_PHYSICS_URL='/physics',CONT_FAB_URL='/fab',CONT_STUDIO_SERVER_URL=base,CONT_PHYS3D_URL=base+'/physics')
     from cont.assets import AssetRegistry
     from cont.dialogue.serve_studio import make_server as studio_server,StudioSession
