@@ -1,6 +1,6 @@
 # ConT 이미지 복구·실행 화면 연결
 
-> 상태: 검토 구현
+> 상태: 보조
 
 기준 d9b4a88 위에 같은 출처 실행 게이트웨이를 추가한다. Studio는 `/`, 개편 Physics는 `/physics`, 개편 FAB은 `/fab`, 이미지 등록부 전체 보기는 `/assets`이다. 기존 `/api`는 Studio, `/physics-api/api`는 Physics, `/fab-api`는 FAB 계산기로 전달한다.
 

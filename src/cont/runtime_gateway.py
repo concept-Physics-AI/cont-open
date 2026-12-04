@@ -92,7 +92,7 @@ def main():
     servers={'studio':studio,'physics':phys,'fab':fab}
     pages={'/physics':with_switcher(page('/physics-api',sha),'physics',nav,'server').encode(),'/fab':render_store(catalog(),make_url='/fab-api/make',analyze_url='/fab-api/analyze').encode()}
     pages['/fab']=pages['/fab'].replace(b'</body>', '<a href="/assets" style="display:block;margin:24px;color:#397f83">등록된 참조 이미지 전체 보기</a></body>'.encode())
-    pages['/physics.html']=pages['/physics'];pages['/fab.html']=pages['/fab']
+    pages['/physics/']=pages['/physics'];pages['/physics.html']=pages['/physics'];pages['/fab.html']=pages['/fab']
     gate=make_gateway(a.port,{k:s.server_port for k,s in servers.items()},pages,base)
     for s in servers.values():threading.Thread(target=s.serve_forever,daemon=True).start()
     print(json.dumps({'gateway':base,'code_sha':sha,'images':len(reg.assets),'llm':getattr(provider,'name',None),'port':a.port}),flush=True)
