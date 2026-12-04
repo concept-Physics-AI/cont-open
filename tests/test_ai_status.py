@@ -108,3 +108,18 @@ def test_probe_distinguishes_service_model_and_loaded():
         srv.shutdown()
     dead = OpenAICompatible("t", "m", "http://127.0.0.1:9/v1").probe(timeout=1.0)
     assert dead["service"] is False and dead["reason"]
+
+
+def test_status_query_never_generates_or_writes(tmp_path):
+    """상태 조회는 생성(complete)을 부르지 않고 사용자 데이터를 바꾸지 않는다."""
+    prov = Flip()
+    srv = _serve(tmp_path, prov)
+    try:
+        before = sorted(p.name for p in tmp_path.rglob("*") if p.is_file())
+        for _ in range(3):
+            srv.studio_app._ai_cache = None
+            assert _req(srv.server_address[1], "GET", "/api/ai/status")[0] == 200
+        assert prov.calls == 0
+        assert sorted(p.name for p in tmp_path.rglob("*") if p.is_file()) == before
+    finally:
+        srv.shutdown()

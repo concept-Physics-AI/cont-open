@@ -746,8 +746,9 @@ async function aiStat(){const el=$("ai");if(!el)return;try{const r=await fetch("
   else if(a.state==="model_missing"){t="대화 AI 서비스는 응답하지만 선택한 모델("+(a.model||"")+")이 목록에 없습니다. 새 대화는 막혀 있고 입력한 문장은 남습니다. 모델이 준비되면 이 안내가 사라집니다.";bad=true}
   else if(a.state==="test_mode")t="테스트 모드 응답입니다(실제 AI 연결이 아님).";
   else if(a.jobs_active>0&&a.queue_max)t="처리 중인 요청이 "+a.jobs_active+"건 있습니다. 새 요청은 순서를 기다리며, 대기는 최대 "+a.queue_max+"건까지 받습니다.";
-  el.textContent=t;el.className="aistat"+(bad?" bad":"");el.hidden=!t;$("b").disabled=bad}catch(e){}}
-setInterval(aiStat,10000);aiStat();
+  el.textContent=t;el.className="aistat"+(bad?" bad":"");el.hidden=!t;$("b").disabled=bad;aiLater(bad)}catch(e){}}
+let aiT=null;function aiLater(bad){if(aiT){clearTimeout(aiT);aiT=null}if(bad)aiT=setTimeout(aiStat,15000)}    // 연결이 없을 때만 15초 뒤 다시 확인한다(정상이면 타이머 없음)
+addEventListener("focus",()=>aiStat());document.addEventListener("visibilitychange",()=>{if(!document.hidden)aiStat()});aiStat();
 async function load(){try{paint(await (await fetch(U("/api/state"))).json())}catch(e){}}
 function rid(){const a=new Uint8Array(12);crypto.getRandomValues(a);return"req-"+Array.from(a,x=>x.toString(16).padStart(2,"0")).join("")}
 async function post(body,tries){for(let i=0;i<tries;i++){try{return await fetch("/api/turn",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(Object.assign({project:PJ},body))})}catch(e){await new Promise(r=>setTimeout(r,800))}}return null}
@@ -759,7 +760,7 @@ async function send(over,extra){if(busy)return;const v=(over||$("t").value).trim
  const id=rid();pending=true;
  try{const r=await post(Object.assign({text:v,request_id:id,seen:SEEN},extra||{}),3);                         // 응답을 잃으면 같은 요청 ID로 다시 보내므로 두 번 만들어지지 않는다
   if(!r){add("a refused","서버에 연결하지 못했습니다. 작업이 등록됐는지 상태를 다시 확인합니다.");await load()}
-  else{const j=await r.json();if(!r.ok){add("a refused",j.error||"요청을 처리하지 못했습니다")}else{if(!over)$("t").value="";paint(j)}}}
+  else{const j=await r.json();if(!r.ok){add("a refused",j.error||"요청을 처리하지 못했습니다");if(j.code==="ai_unavailable")aiStat()}else{if(!over)$("t").value="";paint(j)}}}
  catch(e){add("a refused","요청을 처리하지 못했습니다")}
  busy=false;$("t").focus()}
 async function galMore(reset){if(reset){galItems=[];galOff=0;$("galg").textContent=""}

@@ -1,0 +1,135 @@
+# 공개 실행본 릴리스 기록 — 상태: 정본(운영 기록). CT06(배포 후보·문서·인수 결과 정합 확인)의 기록 묶음이다.
+# 규칙: 한 릴리스 ID에 코드·설정·모델·자산·저장·실행 위치·인수 근거·복귀를 묶는다. 설정만 바뀌어도 새 개정(c1, c2…)을 남긴다.
+# 비밀값·초대 토큰·대화 원문은 쓰지 않는다. 실제 운영 값을 읽지 못한 항목은 "미확인"으로 적는다.
+# 이 기록은 배포·실행 사실이다. 기능 완료나 대표 인수를 뜻하지 않는다(원장 execution_ledger.yaml의 단계와 별개).
+schema_version: 1
+kind: release_record
+current: rel-20261204-1a59dfe-c1
+releases:
+- release_id: rel-20261204-1a59dfe-c1
+  recorded_at: "2026-12-04T20:50+09:00"
+  public_address: https://cont.conception-ai.com
+  access: "초대 링크 로그인(접근 통제). 과거 화면은 지정 관리자만(현재 지정 관리자 없음: CONT_LEGACY_ADMINS 비어 있음)"
+  always_on_scope: >-
+    웹·저장·S8은 NCP에서 상시 실행. 대화 AI는 대표 노트북에서 실행되고 역방향 SSH 터널로 연결되므로
+    노트북이 꺼지거나 터널이 끊기면 새 대화는 멈춘다(읽기·로그인·저장 결과 보기는 유지). 노트북 로그온 자동 시작은 미구성.
+    '공개 주소가 있다'와 '노트북 없이 모든 기능이 상시 동작한다'는 다른 사실이다.
+  code:
+    repository: concept-Physics-AI/cont-open
+    branch: review/integ-rt-s8
+    sha: 1a59dfe56d28b96f11b887c085b1c4d33975bcbd
+    main_sha_at_record: 미확인(이 기록 작성 때 main 비교는 하지 않음. 이 가지는 main에 병합되지 않았다)
+    build_artifact:
+      file: cont_1a59dfe.tar  # git archive HEAD (저장소 전체 트리)
+      sha256: bbd58045990c0e2c4410c81bc9dfbf3e3d4bb9b63e29d46da8d20d04b9fb0383
+      installed_at: /opt/cont-gateway/releases/1a59dfe
+      service_started: "2026-12-04T20:15:00+09:00"
+  config:
+    revision: c1
+    changes:  # 비밀값 제외. 코드 SHA가 같아도 아래가 바뀌면 실행 상태가 달라진다
+    - at: "2026-12-04T19:45+09:00"
+      what: "nginx 입장(/join)·로그아웃 경로를 과거 화면 쿠키와 무관하게 새 앞단으로"
+      file_sha256: "c7b1260981c5c80e8661933ef3c921b7126e773038c6445fc9940d229ca716b7"
+    - at: "2026-12-04T19:46+09:00"
+      what: "대화 공급자 echo -> ollama_local (CONT_LLM)"
+    - at: "2026-12-04T20:15+09:00"
+      what: "서비스 단위 PYTHONPATH/WorkingDirectory를 릴리스 1a59dfe로"
+      file_sha256: "8699a18dac4bf41b892a3dd61f63fc71cd4b2bfca1f47694d030fb85e5c2e638"
+    active_provider: ollama_local   # /etc/cont-gateway/llm.env 의 CONT_LLM
+    active_generator: 없음           # 공개 Studio 생성기 미연결(--generator 전달 코드만 있음, 이름 미지정)
+    active_features: [초대 로그인, 사용자별 작업 공간 격리, 대화(자체 모델), S8 열전도 계산, 저장·재열기, 호출 기록, AI 상태 조회·연결 없음 시 접수 안 함]
+    not_provided: [이미지 생성, 업로드, 3D 전체 교정, GEN-1, 보 왕복 화면 연결, S8 공통 결과 카드·FAB 고정]
+    max_workers: 6
+    idle_minutes: 10
+  model_engine:
+    llm:
+      model_id: "gpt-oss:20b   # OpenAI 공개 가중치, Apache-2.0. 우리가 학습한 가중치 아님"
+      runtime: Ollama 0.40.21 (llamacpp), 노트북 RTX 5080 Laptop 16GB
+      ollama_id: 9ba9cc2b4e02
+      weights_fingerprint: "sha256:8ecb5d4ad6172c63f9cbf1a07a04e525985a8a11a6e516da02b674c4010de716"  # Ollama blob 파일 이름(내용 해시). 노트북 Ollama 저장소의 값이며 NCP에서는 확인할 수 없음
+      context: 4096
+      quantization: MXFP4
+    s8:
+      service_version: S8@0.1.2
+      di08_version: DI-08@0.2.0
+      code_sha256: 94a01c2d448864ce12535b59f39dc81cb327574dce1032ad07c777f2cb996339
+      engine_pinned_commit: 287da9f
+      service_started: "2026-12-04T18:00:05+09:00"
+      deployed_at: /opt/cont-gateway/s8/s8_287da9f
+      note: S8 지문과 ConT SHA는 서로 다른 값이며 같은 SHA로 묶지 않는다
+    image_generator: 미연결
+  python_env: {python: "3.12.3", numpy: "2.5.5", scipy: "1.18.1", scikit-fem: "12.0.2", PyYAML: "6.0.4", anthropic: "2.17.0(선택 공급자용, 현재 미사용)"}
+  assets:
+    registry: {path: /opt/cont-gateway/assets/runtime_v3/registry.json, sha256: a766f0d2386e802a2fd961164ccf19ef29e797d6075c2918156309b2c600817c, entries: 50}
+    per_file_hashes: 등록부가 파일별 해시를 담는지 미확인(이 기록에서는 등록부 전체 해시만 확인)
+    screen_links: 미확인(화면별 연결표는 작성 중. docs/asset_registry.md 갱신 예정)
+  storage:
+    auth:
+      file: state/data/auth.json
+      schema: "users·invites·sessions (토큰은 해시만)"
+      lock: "state/data/auth.lock 파일 잠금(프로세스 간) + 스레드 잠금"
+      counts_at_record: {users: 19, invites: 40, sessions: 33}
+      note: "시험 계정이 섞여 있음. 정리는 cleanup-test(보관 후 적용)로 따로 한다"
+    user_data: state/data/users/<uid>/{studio,physics}   # 같은 OS 사용자(contgw) 아래 폴더 분리. OS 수준 격리 아님
+    s8_out: state/s8_out
+    legacy_preserved: /opt/cont-backend/state/live (과거 ConT 프로젝트 2건 + 보관 사본). 삭제하지 않음
+  runtime_locations:
+    web: "NCP(nginx + cont-front-candidate 127.0.0.1:8841)"
+    s8: "NCP(cont-s8-candidate 127.0.0.1:8781, 내부 전용)"
+    llm: "대표 노트북(Ollama 127.0.0.1:11434, 역방향 터널로 NCP loopback에 노출)"
+    image_generator: "없음"
+    keit: "변경 없음"
+  evidence:  # 근거는 시험한 SHA·환경에 귀속한다. 다른 SHA로 옮기지 않는다
+  - item: "자체 모델 실제 대화(응답→저장→재로그인 재열기→문맥 후속 질문)"
+    sha: "02f59c0"
+    env: "공개 주소"
+    result: "호출 기록 2건 ok·test_mode=false, 후속 답이 이전 코드명·두께 반영"
+  - item: "접근 통제 28건(비로그인 401·일반 403·관리자 200·경로 이탈·직접 ID 404·FAB 저장본 교차)"
+    sha: "02f59c0"
+    env: "공개 주소 + nginx 19:45 개정"
+    result: "28/28"
+    note: "개정 전 1차는 5건 실패(과거 화면 쿠키가 /join을 막음)였고 nginx 수정 뒤 재검증"
+  - item: "연결 끊김 시 새 대화 0.1초 503·읽기 유지"
+    sha: "f11f9e1"
+    env: "공개 주소"
+    result: "통과"
+    note: "1a59dfe에서 연결 정상 상태의 중복 방지·대기 취소만 다시 확인(끊김 재시험은 하지 않음)"
+  - item: "같은 요청 ID 중복 방지·대기 중 취소"
+    sha: "1a59dfe"
+    env: "공개 주소"
+    result: "통과(중복 true, 취소됨, 호출 수 일치)"
+  - item: "인증 저장 프로세스 간 동시성(초대 160건 보존·동시 소비 1회·소비 중 초대 보존·로그아웃/철회 구분)"
+    sha: "1a59dfe"
+    env: "자동시험(별도 프로세스)"
+    result: "통과"
+    note: "옛 코드에서는 같은 시험이 실패함을 확인"
+  - item: "자동시험 25건(공개 앞단·인증 동시성·AI 상태·호출 기록·권한 경계·게이트웨이)"
+    sha: "1a59dfe 작업본"
+    result: "통과"
+  - item: "GPU 실측(콜드 로드 3.9초, 117~121 tok/s, 적재 12GB, GPU 14.1/16.3GB, 동시 2건 직렬)"
+    env: "노트북 Ollama 문맥 4096 프롬프트 1781토큰"
+    result: "측정값(사양 확정 근거 아님)"
+  known_failures:
+  - id: "KF1"
+    item: "tests/test_studio_static.py 2건(test_older_turns_branch_and_readonly_open, test_state_labels_unreached_noproject_open)"
+    sha: "1a59dfe 이전 작업본"
+    status: "원인 확인·수정 후 재시험 중"
+    cause: "화면에 넣은 10초 주기 상태 조회가 이전 시험의 닫힌 서버로 계속 요청해 다음 시험의 브라우저 호출에서 오류가 됨. 주기 조회를 없애는 수정을 했고 묶음 재시험 결과로만 닫는다"
+  - id: "KF2"
+    item: "Physics 간헐 실패"
+    status: "미해결(단독 통과로 해결 처리하지 않음)"
+  not_run: [브라우저(PC·모바일)에서 AI 장애 안내·작성 문장 유지·대기·취소 화면 확인, 보 왕복, S8 공통 카드·FAB 고정, 이미지 생성, 이미지 50종 화면별 로딩 확인, 전체 시험 1회(최종 후보에서만)]
+  rollback:
+    previous_release: rel-20261204-f11f9e1-c1(1a59dfe 이전 코드). 서비스 단위 되돌리기는 /opt/cont-gateway/ROLLBACK.txt
+    code: "cp /etc/systemd/system/cont-front-candidate.service.before-1a59dfe /etc/systemd/system/cont-front-candidate.service; systemctl daemon-reload; systemctl restart cont-front-candidate"
+    config: "공급자: cp /etc/cont-gateway/llm.env.before-ollama /etc/cont-gateway/llm.env 후 서비스 재시작(echo로 돌아감). nginx: ROLLBACK.txt의 before-* 사본"
+    user_data: 사용자 폴더(state/data/users)와 auth.json은 코드·설정 되돌리기에 포함되지 않아 그대로 보존된다. 인증 저장 형식은 이번에 바뀌지 않았다(잠금 파일 auth.lock만 추가)
+    old_cont: 과거 ConT(정적+8001)와 상태는 삭제하지 않았다. 쿠키 cont_legacy=1은 지정 관리자만 열 수 있다
+- release_id: rel-20261204-f11f9e1-c1
+  status: 이력(대체됨)
+  code_sha: f11f9e1(전체 SHA는 미확인 기록)
+  note: 연결 확인(/api/ai/status)·연결 없음 시 503 도입. 이후 1a59dfe로 교체됨
+- release_id: rel-20261204-02f59c0-c1
+  status: 이력(대체됨)
+  code_sha: 02f59c0(전체 SHA는 미확인 기록)
+  note: "자체 모델 실제 대화 최초 확인 때의 실행본(config: echo→ollama_local 전환은 이 코드 위에서 수행)"
