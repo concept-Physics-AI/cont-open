@@ -176,7 +176,9 @@ def read_studio_structure(project_id: str, result_id: str, *, revision: int | No
         same = [r for r in recs if r.get("root") == rec.get("root") and isinstance(r.get("version"), int)]
         top = max(same, key=lambda r: r["version"], default=None)
         latest = {"id": top["id"], "version": top["version"]} if top else None
-    base.update({"version": version, "latest": latest, "world": body.get("world"), "target_id": body.get("target_id"), "calc": body.get("calc")})
+    base.update({"version": version, "latest": latest, "world": body.get("world"), "target_id": body.get("target_id"), "calc": body.get("calc"),
+                 "spec": body.get("spec") if isinstance(body.get("spec"), dict) else None,
+                 "world_version": rec.get("world_version") if rec else None})        # spec: 저장된 구조 정의(읽기 사본. beam_link가 시드 값을 대조할 때 쓴다)
     if revision is not None:
         if version is None:
             return _out(UNVERIFIED, reason="개정(version)을 확인할 대화 기록이 없습니다", **base)
@@ -188,8 +190,9 @@ def read_studio_structure(project_id: str, result_id: str, *, revision: int | No
 
 
 # ---------------------------------------------------------------- phys3d 세션
-def read_session(session_id: str, *, revision: int | None = None, sha256: str | None = None) -> dict[str, Any]:
-    """phys3d 세션을 ID로 읽는다. 개정 = 세션 revision, 해시 = 세션 파일 바이트의 sha256(session_sha256). 복원 검사·CAD 재생성·계산은 하지 않는다."""
+def read_session(session_id: str, *, revision: int | None = None, sha256: str | None = None, include_state: bool = False) -> dict[str, Any]:
+    """phys3d 세션을 ID로 읽는다. 개정 = 세션 revision, 해시 = 세션 파일 바이트의 sha256(session_sha256). 복원 검사·CAD 재생성·계산은 하지 않는다.
+    include_state=True이면 입력 조건·출처·보류 항목·대화(최근 50줄)의 읽기 사본 `state_view`를 덧붙인다(기본은 꺼 둔다: 기존 응답 모양 그대로)."""
     if not isinstance(session_id, str) or not _SESSION.match(session_id) or _bad_rev(revision) or _bad_sha(sha256):
         return _out(BAD_REF, reason="세션 ID·개정·해시의 형식이 맞지 않습니다")
     p, why = _resolve(_phys3d_sessions(), session_id + ".json")
@@ -214,6 +217,9 @@ def read_session(session_id: str, *, revision: int | None = None, sha256: str | 
             "link": st.get("link") if isinstance(st.get("link"), dict) else None,
             "saved_geom_version": (st.get("shape_record") or {}).get("version") if isinstance(st.get("shape_record"), dict) else None,
             "result_refs": {r: {k: q.get(k) for k in ("run_id", "result_id", "sha256")} for r, q in refs.items() if isinstance(q, dict)}}
+    if include_state:
+        info["state_view"] = {"params": st.get("params"), "sources": st.get("sources"), "link_pending": st.get("link_pending"), "holes": st.get("holes"),
+                              "features": st.get("features"), "messages": (st.get("messages") or [])[-50:] if isinstance(st.get("messages"), list) else []}
     if revision is not None and revision != cur:
         if revision < cur:
             return _out(STALE, reason=f"세션이 그 뒤 저장되었습니다(요청 개정 {revision}, 현재 {cur})", **info)

@@ -148,6 +148,10 @@ def make_server(port: int = 8801, build: str = "", provider=None) -> ThreadingHT
             if u.path == "/api/sessions":                      # 화면이 '어느 세션을 열지' 고르는 최소 목록(읽기 전용, 기존 응답 계약은 바꾸지 않는다)
                 from cont.view.phys3d import session
                 return self._json(200, {"schema": "cont.phys3d.sessions/0.1", "sessions": session.list_sessions()})
+            if u.path == "/api/link/session":                  # Studio가 Physics 세션의 변경·결과를 ID·개정·해시로 읽는다(읽기 전용, 프로젝트 접근 검사 포함)
+                from cont.view.phys3d import studio_read
+                code, out = studio_read.handle_get(parse_qs(u.query))
+                return self._json(code, out)
             if u.path == "/api/session":
                 try:
                     from cont.view.phys3d import session

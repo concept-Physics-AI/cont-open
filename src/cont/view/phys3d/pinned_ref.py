@@ -1,0 +1,169 @@
+"""Physics 결과를 FAB 보드에 올리는 '고정 참조(pinned reference)' 기록 (공유 상태 연결 U4의 서버 쪽 준비).
+
+기록은 지문(해시)만이 아니라 **그 시점의 결과 본문 사본**을 함께 담는다. 그래서 원본 Physics 산출물이 바뀌거나 지워져도 고정 시점의 값을 되살릴 수 있고,
+기록 파일이 바뀌거나 본문 사본이 맞지 않으면 "불러올 수 없음"으로 알린다(지문만으로 복원 가능하다고 주장하지 않는다).
+
+위치·모양
+- Studio 프로젝트 폴더의 `fab_pins/pin-<해시24>.json`. 내용 주소(content-addressed)이고 한 번 쓰면 바꾸지 않는다(같은 내용을 다시 쓰면 그대로 두고, 다른 내용이 같은 이름이면 거절한다).
+- 파일 = `{"schema", "body": 기록, "sha256": 기록 본문의 sha256}`. pin ID = `"pin-" + sha256[:24]`.
+- 기존 `fab_board.json`은 바꾸지 않는다. 보드 항목은 기존 모양 그대로 `kind="result"`, `ref_id=<pin ID>`(보드 ref_id 형식 `[A-Za-z0-9._-]{1,80}`에 맞음), `pinned_version=<Physics 세션 revision>`(1 이상 정수)이다.
+- 읽기는 ID·개정·해시로만 한다(경로 인자 없음). 쓰기는 이 모듈의 `pin_result` 한 곳이다. 계산·모형 호출·보드 쓰기를 하지 않는다(보드에 올리는 것은 호출한 쪽이 `board_entry`로 `Board.add`를 부른다).
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import tempfile
+from pathlib import Path
+from typing import Any
+
+from cont.view.phys3d import fem_store, ref_reader as rr
+
+PIN_SCHEMA = "cont.fab.pinned_result/1"
+PIN_DIR = "fab_pins"
+PIN_PREFIX = "pin-"
+_PIN_ID = re.compile(r"^pin-[0-9a-f]{24}$")
+_ROLES = ("current", "current_prior", "prev", "compare")
+UNLOADABLE = "불러올 수 없음"
+
+
+def _digest(o: Any) -> str:
+    return hashlib.sha256(json.dumps(o, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
+
+
+def _bad(status: str, reason: str, **kw: Any) -> dict[str, Any]:
+    return {"status": status, "loadable": False, "label": f"{UNLOADABLE}: {reason}", "reason": reason, **kw}
+
+
+def _dir_for(project_id: str) -> tuple[Path | None, dict[str, Any] | None]:
+    proj, err = rr._project_dir(project_id)
+    if err is not None:
+        return None, err
+    p, why = rr._resolve(rr._studio_root(), *proj, PIN_DIR)
+    if p is None:
+        return None, rr._out(rr.REJECTED if why == "rejected" else rr.MISSING, reason="고정 참조 폴더 경로를 열 수 없습니다")
+    return p, None
+
+
+def pin_result(project_id: str, session_id: str, *, role: str = "current", revision: int | None = None, session_sha256: str | None = None,
+               pinned_at: str | None = None) -> dict[str, Any]:
+    """Physics 세션의 결과(기본 current)를 고정 참조 기록으로 쓴다. 세션이 그 프로젝트에 연결돼 있고(`link.project_id`), 개정·해시가 맞고, 산출물이 읽혀야 한다.
+    pinned_at은 호출한 쪽이 주는 시각 문자열(주지 않으면 기록에 넣지 않아 같은 입력이 같은 pin ID가 된다)."""
+    if role not in _ROLES:
+        return _bad(rr.BAD_REF, "결과 역할이 올바르지 않습니다")
+    sess = rr.read_session(session_id, revision=revision, sha256=session_sha256)
+    if sess["status"] not in (rr.OK,):
+        return _bad(sess["status"], "세션을 요청한 개정·해시로 읽지 못했습니다: " + str(sess.get("reason")))
+    link = sess.get("link") or {}
+    if link.get("project_id") != project_id:
+        return _bad(rr.REJECTED, "이 세션은 그 프로젝트에 연결되어 있지 않습니다(다른 프로젝트의 결과는 올리지 않습니다)")
+    ptr = (sess.get("result_refs") or {}).get(role)
+    if not isinstance(ptr, dict) or not ptr.get("run_id"):
+        return _bad(rr.MISSING, f"세션에 {role} 결과가 없습니다")
+    st, bundle = fem_store.read({"run_id": ptr["run_id"], "sha256": ptr.get("sha256")})
+    if st != "ok" or bundle is None:
+        return _bad(st, "Physics 결과 산출물을 읽지 못했습니다")
+    d, err = _dir_for(project_id)
+    if d is None:
+        return _bad(err["status"], str(err.get("reason")))
+    rec = {"schema": PIN_SCHEMA, "project_id": project_id,
+           "source": {"kind": "phys3d_result", "session_id": session_id, "session_revision": sess["revision"], "session_sha256": sess["session_sha256"], "role": role,
+                      "run_id": bundle["run_id"], "result_id": bundle["result_id"], "artifact_sha256": hashlib.sha256(fem_store._raw(bundle).encode()).hexdigest(),
+                      "payload_sha256": bundle["payload_sha256"], "cad_version": bundle.get("cad_version"), "calculated_at": bundle.get("calculated_at")},
+           "studio": {k: link.get(k) for k in ("studio_result", "world", "target") if link.get(k) is not None},
+           "conditions": bundle.get("conditions"), "solver": bundle.get("solver"), "units": bundle.get("units"), "headline": bundle.get("headline"),
+           "validation": {"manufacturing_validated": False, "trained_model": False, "human_approval_required": True},
+           "body": bundle, "restorable_from": "embedded_body"}
+    if pinned_at:
+        rec["pinned_at"] = str(pinned_at)
+    sha = _digest(rec)
+    pid = PIN_PREFIX + sha[:24]
+    raw = json.dumps({"schema": PIN_SCHEMA, "body": rec, "sha256": sha}, ensure_ascii=False).encode("utf-8")
+    path = d / (pid + ".json")
+    if path.exists() or os.path.islink(path):
+        if os.path.islink(path) or hashlib.sha256(path.read_bytes()).hexdigest() != hashlib.sha256(raw).hexdigest():
+            return _bad(rr.HASH_MISMATCH, "같은 이름의 고정 기록이 이미 있고 내용이 다릅니다(덮어쓰지 않았습니다)")
+    else:
+        d.mkdir(parents=True, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(prefix=f".{pid}.", suffix=".tmp", dir=str(d))
+        try:
+            with os.fdopen(fd, "wb") as f:
+                f.write(raw)
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(tmp, path)
+        except BaseException:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+            raise
+    got = read_pin(project_id, pid)                                   # 쓴 파일을 다시 읽어 확인한 뒤에만 참조로 내준다
+    if got["status"] != rr.OK:
+        return _bad(got["status"], "고정 기록을 쓴 뒤 다시 읽지 못했습니다: " + str(got.get("reason")))
+    return {"status": rr.OK, "loadable": True, "pin_id": pid, "sha256": sha, "project_id": project_id, "revision": sess["revision"], "result_id": bundle["result_id"],
+            "board": board_entry({"pin_id": pid, "revision": sess["revision"], "headline": bundle.get("headline"), "result_id": bundle["result_id"]})}
+
+
+def board_entry(pin: dict[str, Any]) -> dict[str, Any]:
+    """기존 `fab.board.Board.add(kind, ref_id, version, title, expected_revision)`에 그대로 넘길 인자(보드 형식은 바뀌지 않는다)."""
+    title = f"Physics 보 결과 {pin.get('result_id', '')[:8]} (개정 {pin['revision']})"
+    return {"kind": "result", "ref_id": pin["pin_id"], "version": pin["revision"], "title": title}
+
+
+def read_pin(project_id: str, pin_id: str, *, revision: int | None = None, sha256: str | None = None) -> dict[str, Any]:
+    """고정 참조를 (프로젝트 ID, pin ID)로 읽는다. 개정 = 고정한 Physics 세션 revision, 해시 = 기록 본문 sha256.
+    상태: ok · missing · hash_mismatch(파일·본문 사본이 맞지 않음 / 요청 해시·개정이 다름) · unreadable · unsupported_schema · bad_ref · rejected. ok가 아니면 `loadable`=False이고 본문을 돌려주지 않는다."""
+    if not isinstance(project_id, str) or not rr._PROJECT.match(project_id) or not isinstance(pin_id, str) or not _PIN_ID.match(pin_id) or rr._bad_rev(revision) or rr._bad_sha(sha256):
+        return _bad(rr.BAD_REF, "프로젝트 ID·pin ID·개정·해시의 형식이 맞지 않습니다")
+    d, err = _dir_for(project_id)
+    if d is None:
+        return _bad(err["status"], str(err.get("reason")))
+    p, why = rr._resolve(rr._studio_root(), *rr._project_dir(project_id)[0], PIN_DIR, pin_id + ".json")
+    if p is None:
+        return _bad(rr.REJECTED if why == "rejected" else rr.MISSING, "고정 기록 경로를 열 수 없습니다")
+    raw = rr._read_bytes(p)
+    if raw is None:
+        return _bad(rr.MISSING if not p.exists() else rr.UNREADABLE, "고정 기록 파일이 없거나 읽을 수 없습니다")
+    try:
+        doc = json.loads(raw.decode("utf-8"))
+        rec, sha = doc["body"], doc["sha256"]
+        if not isinstance(rec, dict) or not isinstance(sha, str):
+            raise ValueError
+    except (ValueError, KeyError, TypeError):
+        return _bad(rr.UNREADABLE, "고정 기록의 형식이 깨졌습니다")
+    if doc.get("schema") != PIN_SCHEMA or rec.get("schema") != PIN_SCHEMA:
+        return _bad(rr.UNSUPPORTED, f"알 수 없는 고정 기록 형식입니다: {doc.get('schema')!r}")
+    if _digest(rec) != sha or pin_id != PIN_PREFIX + sha[:24]:
+        return _bad(rr.HASH_MISMATCH, "고정 기록이 자기 해시나 ID와 맞지 않습니다(바뀐 파일)")
+    if rec.get("project_id") != project_id:
+        return _bad(rr.HASH_MISMATCH, "고정 기록의 프로젝트가 요청한 프로젝트와 다릅니다")
+    body, src = rec.get("body"), rec.get("source")
+    if not isinstance(body, dict) or not isinstance(src, dict):
+        return _bad(rr.UNREADABLE, "고정 기록에 결과 본문 사본이 없습니다")
+    if (hashlib.sha256(fem_store._raw(body).encode()).hexdigest() != src.get("artifact_sha256")
+            or hashlib.sha256(fem_store._raw(body.get("payload")).encode()).hexdigest() != body.get("payload_sha256") or body.get("payload_sha256") != src.get("payload_sha256")):
+        return _bad(rr.HASH_MISMATCH, "결과 본문 사본이 고정 당시의 산출물 해시와 맞지 않습니다(사본이 바뀜)")
+    if sha256 is not None and sha256 != sha:
+        return _bad(rr.HASH_MISMATCH, "요청한 해시가 고정 기록의 해시와 다릅니다", expected_sha256=sha256)
+    if revision is not None and revision != src.get("session_revision"):
+        return _bad(rr.HASH_MISMATCH, f"요청한 개정 {revision}이 고정한 개정 {src.get('session_revision')}과 다릅니다")
+    return {"status": rr.OK, "loadable": True, "pin_id": pin_id, "sha256": sha, "project_id": project_id, "revision": src.get("session_revision"), "source": dict(src),
+            "studio": rec.get("studio"), "conditions": rec.get("conditions"), "headline": rec.get("headline"), "validation": rec.get("validation"),
+            "payload": body["payload"], "pinned_at": rec.get("pinned_at"), "restorable_from": "embedded_body"}
+
+
+def read_board_pin(project_id: str, item_id: str, *, revision: int | None = None, sha256: str | None = None) -> dict[str, Any]:
+    """보드 항목(`fb-…`)을 읽고 그것이 가리키는 고정 참조까지 읽는다. 항목의 pinned_version이 고정 개정과 같아야 ok다.
+    pin이 아닌 항목(Studio 결과·자산)은 status `not_a_pin`을 돌려준다(이 모듈의 대상이 아니다)."""
+    it = rr.read_board_item(project_id, item_id, revision=revision, sha256=sha256)
+    if it["status"] not in (rr.OK,):
+        return _bad(it["status"], "보드 항목을 읽지 못했습니다: " + str(it.get("reason")), board=it)
+    item = it["item"]
+    if item.get("kind") != "result" or not str(item.get("ref_id", "")).startswith(PIN_PREFIX):
+        return {"status": "not_a_pin", "loadable": False, "label": "고정 참조가 아닌 보드 항목입니다", "item": item}
+    got = read_pin(project_id, item["ref_id"], revision=item.get("pinned_version"))
+    got["item"] = item
+    return got
