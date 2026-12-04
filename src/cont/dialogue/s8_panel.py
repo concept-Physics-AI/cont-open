@@ -2,7 +2,7 @@
 
 저장된 결과를 여는 동작은 엔진을 부르지 않고, '다시 계산'만 새 키·새 개정으로 엔진을 부른다. 화면은 두 경우를 이름으로 구분해 적는다.
 """
-S8_SIDE = """<h2>엔진 계산</h2><button type="button" id="s8b" aria-haspopup="dialog">열전도 계산(개발용 연결)</button>"""
+S8_SIDE = """<h2>엔진 계산</h2><button type="button" id="s8b" aria-haspopup="dialog">열전도 계산 · 저장된 결과 열기</button>"""
 
 S8_HTML = """<div class="ov" id="s8" role="dialog" aria-modal="true" aria-labelledby="s8t" hidden><div class="box" style="width:min(860px,100%)"><header><h2 id="s8t">엔진 계산</h2><button type="button" id="s8x" aria-label="닫기">닫기</button></header>
 <div class="pane"><div id="s8c" class="s8c" role="status"></div><p class="s8sc" id="s8sc"></p>

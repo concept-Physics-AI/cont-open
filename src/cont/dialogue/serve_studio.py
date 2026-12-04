@@ -651,7 +651,7 @@ PAGE = """<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name=
 <h2>프로젝트</h2><select id="pj" aria-label="프로젝트"></select><button type="button" id="np">새 프로젝트</button>
 <h2>Physics</h2><button type="button" id="phb" aria-expanded="false" aria-controls="phl">보 대상을 Physics에서 열기</button><div id="phl" class="phl" hidden></div>
 <h2>결과</h2><button type="button" id="gb">결과 모음 <span id="gn"></span></button>
-""" + S8_SIDE + """<div class="grow"></div><div class="foot"><button type="button" id="ib">설정 · 개발 정보</button></div></aside>
+""" + S8_SIDE + """<div class="grow"></div><div class="foot"><button type="button" id="ib">설정 · 개발 정보</button><form method="post" action="/logout" id="lo" style="margin-top:6px" hidden><button type="submit" id="lob">로그아웃</button></form></div></aside>
 <main>
 <div class="bar"><button type="button" id="sb" aria-controls="side" aria-expanded="true" aria-label="왼쪽 목록 접기·펼치기">☰</button><h1 id="h1">대화</h1></div>
 <div id="ctx" role="status" hidden><span id="ctxt"></span><button type="button" id="ctxo">열기 ›</button></div>
@@ -687,6 +687,8 @@ function startArea(){const w=document.createElement("div");w.className="start";w
  w.appendChild(startCard("새 프로젝트 만들기","이름을 정해 새 작업을 시작합니다. 기존 프로젝트는 그대로 남습니다.",true,()=>$("np").click()));
  w.appendChild(startCard("기존 프로젝트 이어 열기",others?"저장된 다른 프로젝트 "+others+"개 · 왼쪽 목록에서 고릅니다":"이어 열 다른 프로젝트가 없습니다",others>0,()=>{if($("side").offsetParent===null)$("sb").click();$("pj").focus()}));
  w.appendChild(startCard("저장된 결과 열기",total?"이 프로젝트에 저장된 결과 "+total+"건 · 결과 모음에서 엽니다":"이 프로젝트에 저장된 결과가 없습니다",total>0,()=>$("gb").click()));
+ w.appendChild(startCard("열전도 계산 시작","두 층과 계면 열저항의 1차원 정상 열전도를 입력해 계산하고, 결과를 이 프로젝트에 저장합니다.",true,()=>$("s8b").click()));
+ w.appendChild(startCard("저장된 열전도 결과 열기","저장한 계산 결과를 다시 엽니다. 열기만 하면 계산을 다시 실행하지 않습니다.",true,()=>{$("s8b").click();setTimeout(()=>{const l=document.getElementById("s8l");if(l&&l.scrollIntoView)l.scrollIntoView({block:"nearest"})},400)}));
  w.appendChild(startCard("보 대상을 Physics에서 열기","Studio에서 만든 보를 Physics 작업 화면으로 열 수 있습니다. 관·컵·구멍 판은 아직 열 수 없습니다.",true,()=>{if($("side").offsetParent===null)$("sb").click();$("phb").click();$("phb").focus()}));
  return w}
 function emptyState(){const d=document.createElement("div");d.className="empty";const h=document.createElement("b");h.textContent="무엇을 함께 살펴볼까요?";d.appendChild(h);
@@ -775,6 +777,7 @@ $("gb").onclick=async e=>{await galMore(true);ConT.modal.open($("gal"),e.current
 $("ib").onclick=e=>ConT.modal.open($("inf"),e.currentTarget);$("infx").onclick=()=>ConT.modal.close($("inf"));
 for(const id of ["gal","inf"])$(id).addEventListener("mousedown",e=>{if(e.target===$(id))ConT.modal.close($(id))});
 $("pj").onchange=()=>{PJ=$("pj").value;try{sessionStorage.setItem("cont.project",PJ)}catch(e){}load()};
+if(location.protocol==="https:")$("lo").hidden=false;      // 초대 로그인 앞단 뒤(HTTPS 공개 주소)에서만 로그아웃을 보인다
 $("np").onclick=async()=>{const n=prompt("새 프로젝트 이름");if(!n)return;const r=await fetch("/api/project",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:n})});const j=await r.json();if(!r.ok){add("a refused",j.error||"만들지 못했습니다");return}PJ=j.new_project.id;await load()};
 document.addEventListener("cont:results-changed",load);
 const pthumb=p=>{const id=p.selection&&p.selection.result_id;if(!id)return null;const q=PJ?"?project="+encodeURIComponent(PJ):"";return id.startsWith("img-")?"/api/image/"+id+q:id.startsWith("scn-")?"/api/scene/"+id+"/thumb.svg"+q:id.startsWith("str-")?"/api/structure/"+id+"/thumb.svg"+q:null};
