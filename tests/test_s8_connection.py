@@ -127,6 +127,11 @@ def test_run_save_restart_reread_with_zero_s8_calls_and_explicit_recalculation(t
         assert b["release"] == "DI-08@0.2.0" and b["code_sha256"].startswith("94a01c2d") and b["input_sha256"] and b["artifact"]["sha256"] and b["run_id"].startswith("r")
         assert b["validation"] == {"manufacturing_validated": False, "trained_model": False, "human_approval_required": True}
         assert b["caller_ref"] == f"project/{b['project_id']}/rev/1" and b["idempotency_key"].startswith("cont-") and b["superseded"] is False
+        rq = b["request"]                                                       # S8에 실제로 보낸 요청 본문이 저장되고 해시와 맞아야 한다
+        assert b["request_sha256"] == sl._digest(rq) and rq["idempotency_key"] == b["idempotency_key"] and rq["caller_ref"] == b["caller_ref"]
+        sp = rq["spec"]
+        assert sp["interfaces"][0]["params"]["R_area"]["unknown"] is True and [u["name"] for u in sp["unknowns"]] == ["R_area"]
+        assert rq["r_area"]["value"] == INP["r_area"] and sp["observations"] == []
         assert fake.call_count("POST", "/runs") == 1 and fake.call_count("GET", "/runs/") >= 2           # 실행 1회, 상태·결과 읽기
         calls_run = call(port, "GET", "/api/s8/calls")[1]
         assert calls_run["count"] == fake.call_count() and {c["purpose"] for c in calls_run["calls"]} >= {"submit", "status", "result"}

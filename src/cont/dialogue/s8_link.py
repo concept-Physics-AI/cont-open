@@ -359,12 +359,13 @@ class S8Runner:
             return
         try:
             req = build_request(b["input"], caller_ref=b["caller_ref"], idempotency_key=b["idempotency_key"], target_id="cont-" + b["project_id"], revision=b["revision"])
-            b["request_sha256"] = _digest(req)
+            req_sha = _digest(req)
+            b["request_sha256"] = req_sha
             sub = self._with_retry(lambda: self.client.submit(req))
             with self._lock:
                 _, fresh, _ = self.store.read(rid)                                 # start()가 그 사이 superseded로 표시했을 수 있으니 최신 기록 위에 쓴다
                 b = fresh or b
-                b.update(run_id=sub.get("run_id"), code_sha256=sub.get("code_sha256"), input_sha256=sub.get("input_sha256"), status="running", request_sha256=b.get("request_sha256"))
+                b.update(run_id=sub.get("run_id"), code_sha256=sub.get("code_sha256"), input_sha256=sub.get("input_sha256"), status="running", request_sha256=req_sha, request=req)
                 b["history"].append({"event": "submitted", "at": _now(), "run_id": b["run_id"]})
                 self.store.write(b)
             deadline = time.time() + self.max_wait_s

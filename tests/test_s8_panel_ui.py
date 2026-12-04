@@ -77,6 +77,7 @@ def test_panel_runs_saves_reopens_without_engine_calls_and_recalculates_explicit
         pg.click("#s8l button[data-o='s8r-001']")
         pg.wait_for_function("document.getElementById('s8r').textContent.indexOf('저장된 결과(엔진을 호출하지 않고 열었음)')>=0")
         assert "계산 완료" in pg.inner_text("#s8r") and pg.locator("#s8r svg polyline").count() == 1
+        assert "계면 온도차" in pg.inner_text("#s8r") and "3D 온도장이 아닙니다" in pg.inner_text("#s8r")
         assert fake.call_count() == n_calls and fake.run_file_count() == n_runs
         assert pg.input_value("#s8_flux") == "100000"                                      # 저장된 입력이 화면에 되살아난다
         # ---- 명시적 다시 계산 ----
