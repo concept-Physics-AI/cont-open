@@ -44,5 +44,10 @@ def test_proxy_post_and_origin_protection():
         assert seen==[('/api/chat',b'{}')]
         assert req('POST','/api/chat','https://attacker.invalid')[0]==403
         assert len(seen)==1
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(max_workers=16) as pool:
+            results=list(pool.map(lambda _:req('POST','/physics-api/api/chat','https://cont.test'),range(48)))
+        assert all(v==(202,b'{}') for v in results)
+        assert len(seen)==49
     finally:
         gate.shutdown();gate.server_close();backend.shutdown();backend.server_close()

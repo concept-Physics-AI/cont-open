@@ -29,6 +29,7 @@ def route(path: str) -> tuple[str,str]:
 
 
 def make_gateway(port: int, backends: dict[str,int], pages: dict[str,bytes], public_base: str):
+    limits={k:threading.BoundedSemaphore(4) for k in backends}
     allowed={urlsplit(public_base).netloc,f'127.0.0.1:{port}',f'localhost:{port}'}
     class Handler(BaseHTTPRequestHandler):
         def send(self,code,body,ctype='application/json; charset=utf-8'):
@@ -52,19 +53,22 @@ def make_gateway(port: int, backends: dict[str,int], pages: dict[str,bytes], pub
             body=self.rfile.read(size) if size else None
             headers={k:v for k,v in self.headers.items() if k.lower() not in HOP and not k.lower().startswith('x-forwarded-')}
             c=http.client.HTTPConnection('127.0.0.1',backends[name],timeout=300)
-            try:
-                c.request(self.command,target,body,headers);res=c.getresponse();data=res.read()
-                self.send_response(res.status)
-                for k,v in res.getheaders():
-                    if k.lower() not in HOP|{'content-length','server','date'}:self.send_header(k,v)
-                self.send_header('Content-Length',str(len(data)));self.end_headers();self.wfile.write(data)
-            except (OSError,http.client.HTTPException):
-                self.send(502,b'{"error":"backend unavailable"}')
-            finally:c.close()
+            with limits[name]:
+                try:
+                    c.request(self.command,target,body,headers);res=c.getresponse();data=res.read()
+                    self.send_response(res.status)
+                    for k,v in res.getheaders():
+                        if k.lower() not in HOP|{'content-length','server','date'}:self.send_header(k,v)
+                    self.send_header('Content-Length',str(len(data)));self.end_headers();self.wfile.write(data)
+                except (OSError,http.client.HTTPException):
+                    self.send(502,b'{"error":"backend unavailable"}')
+                finally:c.close()
         do_GET=handle_request
         do_POST=handle_request
         def log_message(self,*args):pass
-    return ThreadingHTTPServer(('127.0.0.1',port),Handler)
+    class GatewayServer(ThreadingHTTPServer):
+        request_queue_size=128
+    return GatewayServer(('127.0.0.1',port),Handler)
 
 
 def main():
