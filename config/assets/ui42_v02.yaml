@@ -1,26 +1,238 @@
-# ConT UI 이미지 42종(v02 패키지) 가져오기 설정. 값은 코드에 박지 않고 여기에 둔다.
 package: ConT_UI_42
 package_version: v02
-dest: ConT_UI_42/v02            # 자산 폴더(CONT_ASSETS_DIR) 안의 보관 위치
-origin: gpt_made                # 이 패키지는 GPT가 만든 참조 이미지다(ConT 생성 결과가 아니다)
+dest: ConT_UI_42/v02
+origin: gpt_made
 note: GPT가 만든 UI 참조 이미지(v02 패키지). ConT가 생성한 결과가 아니며 스타일 cont-vivid@1과 같은 것이 아니다.
 kinds:
   A: explore_field
   B: phenomenon
   C: project
   D: guide
-# 분야 이름. 항목 ID → 분야
 fields:
-  열전달: [A01, B01, B02, B03, B04]
-  유동·압력: [A02, B05, B06, B07, B08]
-  힘·변형: [A03, B09, B10, B11, B12]
-  진동: [A04, B13, B14, B15, B16]
-  운동·접촉: [A05, B17, B18, B19, B20]
-  파동: [A06, B21, B22, B23, B24]
-  프로젝트: [C01, C02, C03, C04, C05, C06, C07, C08]
-  안내: [D01, D02, D03, D04]
-# 이미지와 따로 있는 도구와의 연결(연결된 도구가 실제로 있을 때만 켜진다). 외팔보(A03)는 지금 계산기가 지원하지 않아 연결하지 않는다.
+  열전달:
+  - A01
+  - B01
+  - B02
+  - B03
+  - B04
+  유동·압력:
+  - A02
+  - B05
+  - B06
+  - B07
+  - B08
+  힘·변형:
+  - A03
+  - B09
+  - B10
+  - B11
+  - B12
+  진동:
+  - A04
+  - B13
+  - B14
+  - B15
+  - B16
+  운동·접촉:
+  - A05
+  - B17
+  - B18
+  - B19
+  - B20
+  파동:
+  - A06
+  - B21
+  - B22
+  - B23
+  - B24
+  프로젝트:
+  - C01
+  - C02
+  - C03
+  - C04
+  - C05
+  - C06
+  - C07
+  - C08
+  안내:
+  - D01
+  - D02
+  - D03
+  - D04
 tool_links:
-  A02: [structure.pipe]
-  B01: [structure.cup]
-  B10: [structure.beam, calc.beam_deflection]
+  A02:
+  - structure.pipe
+  B01:
+  - structure.cup
+  B10:
+  - structure.beam
+  - calc.beam_deflection
+metadata:
+  A01:
+    title: 열전달
+    description: 구리 블록에서 차가운 금속 블록으로 전달되는 열
+    usage: FAB 첫 화면 분야 탐색 / ConT 스타일 참조
+  A02:
+    title: 유동·압력
+    description: 좁아졌다 넓어지는 투명 관과 내부 유선
+    usage: FAB 첫 화면 분야 탐색 / ConT 스타일 참조
+  A03:
+    title: 힘·변형
+    description: 외팔보의 끝단 하중과 아래쪽 처짐
+    usage: FAB 첫 화면 분야 탐색 / ConT 스타일 참조
+  A04:
+    title: 진동
+    description: 스프링·추의 기준 위치와 수직 이동 범위
+    usage: FAB 첫 화면 분야 탐색 / ConT 스타일 참조
+  A05:
+    title: 운동·접촉
+    description: 두 링크 기구의 끝단 패드와 탄성 블록 접촉
+    usage: FAB 첫 화면 분야 탐색 / ConT 스타일 참조
+  A06:
+    title: 파동
+    description: 얕은 수조의 파원과 동심원 파면
+    usage: FAB 첫 화면 분야 탐색 / ConT 스타일 참조
+  B01:
+    title: 컵 냉각
+    description: 컵 벽과 수면을 통해 주변으로 빠져나가는 열
+    usage: 분야별 상세 카드·설명
+  B02:
+    title: 자연대류
+    description: 중앙 가열부 상승과 양옆 하강 순환
+    usage: 분야별 상세 카드·설명
+  B03:
+    title: 적층 단열
+    description: 서로 맞닿은 벽체 층과 열전달 방향
+    usage: 분야별 상세 카드·설명
+  B04:
+    title: 접촉면 열저항
+    description: 거친 두 표면의 접촉점과 미세 틈 확대
+    usage: 분야별 상세 카드·설명 / 숨은 물리 원인 후보 검토
+  B05:
+    title: 굽은 관
+    description: 관의 곡률을 따라 휘어지는 내부 유선
+    usage: 분야별 상세 카드·설명
+  B06:
+    title: 통로 장애물
+    description: 고정 장애물을 우회하는 유체 경로
+    usage: 분야별 상세 카드·설명 / 숨은 물리 원인 후보 검토
+  B07:
+    title: 분기 유로
+    description: 한 유입 흐름이 두 유로로 나뉘는 구조
+    usage: 분야별 상세 카드·설명
+  B08:
+    title: 공간 환기
+    description: 낮은 유입구에서 높은 배출구로 이어지는 공기 경로
+    usage: 분야별 상세 카드·설명
+  B09:
+    title: 봉의 인장
+    description: 양끝 그립의 축 방향 인장과 시험편 변위
+    usage: 분야별 상세 카드·설명
+  B10:
+    title: 보의 굽힘
+    description: 양끝 지지와 중앙 하중에 의한 처짐
+    usage: 분야별 상세 카드·설명
+  B11:
+    title: 축의 비틀림
+    description: 고정단·회전단과 축 표면 기준선의 변화
+    usage: 분야별 상세 카드·설명
+  B12:
+    title: 탄성 접촉
+    description: 단단한 구에 눌리는 고무 패드와 접촉부
+    usage: 분야별 상세 카드·설명
+  B13:
+    title: 자유 진동
+    description: 스프링·추의 변위와 중립 위치 윤곽
+    usage: 분야별 상세 카드·설명
+  B14:
+    title: 감쇠 장치
+    description: 동일 플랫폼에 연결된 스프링과 오일 댐퍼
+    usage: 분야별 상세 카드·설명
+  B15:
+    title: 공진 설명
+    description: 구동 장치에 연결된 탄성 막대의 진동 범위
+    usage: 분야별 상세 카드·설명
+  B16:
+    title: 방진 지지
+    description: 기계·고무 지지대·바닥의 연결과 눌림
+    usage: 분야별 상세 카드·설명 / 숨은 물리 원인 후보 검토
+  B17:
+    title: 진자 운동
+    description: 공통 회전점을 중심으로 움직이는 막대와 추
+    usage: 분야별 상세 카드·설명
+  B18:
+    title: 슬라이더 크랭크
+    description: 회전축·연결봉·직선 슬라이더의 연결
+    usage: 분야별 상세 카드·설명
+  B19:
+    title: 관절 기구
+    description: 두 링크와 회전 관절의 위치 변화
+    usage: 분야별 상세 카드·설명
+  B20:
+    title: 구름 접촉
+    description: 바퀴·레일·접촉부와 회전 및 이동 방향
+    usage: 분야별 상세 카드·설명
+  B21:
+    title: 파동 반사
+    description: 수조 벽을 향하는 입사파와 되돌아오는 반사파
+    usage: 분야별 상세 카드·설명
+  B22:
+    title: 파동 간섭
+    description: 두 파원에서 퍼지는 파문의 중첩
+    usage: 분야별 상세 카드·설명
+  B23:
+    title: 정상파
+    description: 양끝 고정 줄의 중앙 진동과 반대 위상 윤곽
+    usage: 분야별 상세 카드·설명
+  B24:
+    title: 음파 전파
+    description: 스피커 단면과 공기의 압축·팽창 개념
+    usage: 분야별 상세 카드·설명
+  C01:
+    title: 냉각판 탐구
+    description: 부분 덮개·구리 열원·U자 냉각 유로·입출구
+    usage: Studio 시작 제안 / FAB 템플릿
+  C02:
+    title: 배터리 열관리
+    description: 사각 셀 사이 간격과 하부 냉각판
+    usage: Studio 시작 제안 / FAB 템플릿
+  C03:
+    title: 방열판 탐구
+    description: 칩·구리 접촉층·방열판 베이스·핀 사이 공기 통로
+    usage: Studio 시작 제안 / FAB 템플릿
+  C04:
+    title: 건축 벽체
+    description: 창문과 단열층 절개 및 벽을 통한 열 흐름
+    usage: Studio 시작 제안 / FAB 템플릿
+  C05:
+    title: 경사지 유출
+    description: 높은 지형에서 낮은 배수 골로 모이는 물
+    usage: Studio 시작 제안 / FAB 템플릿
+  C06:
+    title: 로봇 기구
+    description: 소형 기계 팔·관절·주황 작업 대상
+    usage: Studio 시작 제안 / FAB 템플릿
+  C07:
+    title: 모터와 진동
+    description: 모터 절개·동축 회전축·베어링·지지대
+    usage: Studio 시작 제안 / FAB 템플릿 / 숨은 물리 원인 후보 검토
+  C08:
+    title: 열교환기
+    description: 금속 판으로 분리된 두 유체 통로의 부분 분해
+    usage: Studio 시작 제안 / FAB 템플릿
+  D01:
+    title: 내 자료 가져오기
+    description: 사진 카드·도면 종이·동일 입체 부품
+    usage: 작은 안내 이미지
+  D02:
+    title: 물리 연결 시작
+    description: 간단한 대상과 열·유동·탄성 요소
+    usage: 작은 안내 이미지
+  D03:
+    title: FLUX 첫 사용 안내
+    description: 같은 구조의 검토 이미지를 겹쳐 보관한 모습
+    usage: 작은 안내 이미지
+  D04:
+    title: 관측 연결 시작
+    description: 센서 부착 대상과 동일 대상의 구조 절개
+    usage: 작은 안내 이미지

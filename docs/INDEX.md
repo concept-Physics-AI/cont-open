@@ -65,3 +65,5 @@
 | docs/INDEX.md (이 문서) | 보조 |
 
 제품 통합 작업의 기계 판독용 정의: [integration_jobs.yaml](integration_jobs.yaml). 현재 제품 상태 파일과 구분하며 자동 실행기는 아직 없다.
+
+| [docs/integrated_runtime.md](integrated_runtime.md) | 보조 |
