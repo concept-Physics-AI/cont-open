@@ -1,0 +1,103 @@
+"""인증망 뒤의 ConT 단일 출처 실행 게이트웨이. 외부 공개 인증 서버가 아니다."""
+from __future__ import annotations
+import argparse
+import http.client
+import json
+import os
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import urlsplit
+
+MAX_BODY = 8_000_000
+HOP = {'connection','keep-alive','transfer-encoding','proxy-authenticate','proxy-authorization','te','trailer','upgrade'}
+
+
+def route(path: str) -> tuple[str,str]:
+    u=urlsplit(path)
+    if u.scheme or u.netloc or not path.startswith('/') or path.startswith('//'):
+        raise ValueError('absolute request target is not allowed')
+    if u.path.startswith('/physics-api/'):
+        return 'physics',path[len('/physics-api'):]
+    if u.path.startswith('/fab-api/'):
+        return 'fab',path[len('/fab-api'):]
+    if u.path == '/assets':
+        return 'studio','/fab'+(('?'+u.query) if u.query else '')
+    if u.path in ('/index.html','/studio'):
+        return 'studio','/'+(('?'+u.query) if u.query else '')
+    return 'studio',path
+
+
+def make_gateway(port: int, backends: dict[str,int], pages: dict[str,bytes], public_base: str):
+    allowed={urlsplit(public_base).netloc,f'127.0.0.1:{port}',f'localhost:{port}'}
+    class Handler(BaseHTTPRequestHandler):
+        def send(self,code,body,ctype='application/json; charset=utf-8'):
+            self.send_response(code);self.send_header('Content-Type',ctype);self.send_header('Content-Length',str(len(body)))
+            self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.end_headers();self.wfile.write(body)
+        def handle_request(self):
+            host=self.headers.get('Host','')
+            if host not in allowed:return self.send(421,b'{"error":"unexpected host"}')
+            origin=self.headers.get('Origin')
+            if self.command=='POST' and origin and (urlsplit(origin).netloc!=host or urlsplit(origin).scheme not in ('http','https')):
+                return self.send(403,b'{"error":"cross-origin request refused"}')
+            if self.headers.get('Transfer-Encoding'):return self.send(400,b'{"error":"transfer encoding unsupported"}')
+            try:
+                size=int(self.headers.get('Content-Length','0'))
+                if size<0 or size>MAX_BODY:return self.send(413,b'{"error":"request too large"}')
+                name,target=route(self.path)
+            except (ValueError,TypeError):return self.send(400,b'{"error":"invalid request"}')
+            path=urlsplit(self.path).path
+            if self.command=='GET' and path in pages:return self.send(200,pages[path],'text/html; charset=utf-8')
+            if self.command=='GET' and path=='/healthz':return self.send(200,b'{"gateway":"ready","authentication":"tailnet","scope":"UI routing; not full roundtrip acceptance"}')
+            body=self.rfile.read(size) if size else None
+            headers={k:v for k,v in self.headers.items() if k.lower() not in HOP and not k.lower().startswith('x-forwarded-')}
+            c=http.client.HTTPConnection('127.0.0.1',backends[name],timeout=300)
+            try:
+                c.request(self.command,target,body,headers);res=c.getresponse();data=res.read()
+                self.send_response(res.status)
+                for k,v in res.getheaders():
+                    if k.lower() not in HOP|{'content-length','server','date'}:self.send_header(k,v)
+                self.send_header('Content-Length',str(len(data)));self.end_headers();self.wfile.write(data)
+            except (OSError,http.client.HTTPException):
+                self.send(502,b'{"error":"backend unavailable"}')
+            finally:c.close()
+        do_GET=handle_request
+        do_POST=handle_request
+        def log_message(self,*args):pass
+    return ThreadingHTTPServer(('127.0.0.1',port),Handler)
+
+
+def main():
+    ap=argparse.ArgumentParser(description=__doc__)
+    ap.add_argument('--root',required=True);ap.add_argument('--assets',required=True);ap.add_argument('--public-base',required=True)
+    ap.add_argument('--physics-data',required=True);ap.add_argument('--port',type=int,default=8831);ap.add_argument('--llm',default='ollama_local')
+    a=ap.parse_args();base=a.public_base.rstrip('/')
+    u=urlsplit(base)
+    if u.scheme not in ('http','https') or not u.netloc or u.username or u.password or u.query or u.fragment or u.path:
+        ap.error('--public-base must be an origin without path or credentials')
+    os.environ.update(CONT_ASSETS_DIR=a.assets,CONT_PHYS3D_DATA=a.physics_data,CONT_STUDIO_URL='/',CONT_PHYSICS_URL='/physics',CONT_FAB_URL='/fab',CONT_STUDIO_SERVER_URL=base,CONT_PHYS3D_URL=base+'/physics')
+    from cont.assets import AssetRegistry
+    from cont.dialogue.serve_studio import make_server as studio_server,StudioSession
+    from cont.view.phys3d.server import make_server as physics_server
+    from cont.view.phys3d.page import page
+    from cont.view.switcher import with_switcher
+    from cont.fab.store import make_server as fab_server,render_store,catalog
+    from cont_models.llm import get_provider
+    from cont.buildinfo import git_sha
+    provider=get_provider(a.llm) if a.llm else None
+    reg=AssetRegistry(Path(a.assets)/'registry.json',Path(a.assets)).load()
+    sha=git_sha();nav={'studio':'/','physics':'/physics','fab':'/fab'}
+    studio=studio_server(StudioSession(provider,root=a.root,generator=None),0,sha,assets=reg,identity_config={'llm':getattr(provider,'name',None),'root':a.root,'scope':'integrated-runtime'})
+    phys=physics_server(0,sha,provider);fab=fab_server(0)
+    servers={'studio':studio,'physics':phys,'fab':fab}
+    pages={'/physics':with_switcher(page('/physics-api',sha),'physics',nav,'server').encode(),'/fab':render_store(catalog(),make_url='/fab-api/make',analyze_url='/fab-api/analyze').encode()}
+    pages['/fab']=pages['/fab'].replace(b'</body>', '<a href="/assets" style="display:block;margin:24px;color:#397f83">등록된 참조 이미지 전체 보기</a></body>'.encode())
+    pages['/physics.html']=pages['/physics'];pages['/fab.html']=pages['/fab']
+    gate=make_gateway(a.port,{k:s.server_port for k,s in servers.items()},pages,base)
+    for s in servers.values():threading.Thread(target=s.serve_forever,daemon=True).start()
+    print(json.dumps({'gateway':base,'code_sha':sha,'images':len(reg.assets),'llm':getattr(provider,'name',None),'port':a.port}),flush=True)
+    try:gate.serve_forever()
+    finally:
+        for s in servers.values():s.shutdown();s.server_close()
+        gate.server_close()
+if __name__=='__main__':main()
