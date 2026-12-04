@@ -69,7 +69,7 @@ def test_index_is_general_studio_and_fastening_is_template(site):
 def test_nav_still_three_screens(site):
     for name in ("index.html", "physics.html", "fab.html", "fastening.html"):
         t = (site / name).read_text(encoding="utf-8")
-        hrefs = re.findall(r'<span class="psr">.*?</span>', t, re.S)
+        hrefs = re.findall(r'<span class="psr"[^>]*>.*?</details></span>', t, re.S)
         assert 'href="index.html"' in t and 'href="physics.html"' in t and 'href="fab.html"' in t, name
         assert hrefs or name == "fastening.html"
 

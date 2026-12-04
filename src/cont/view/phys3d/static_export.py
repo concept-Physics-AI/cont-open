@@ -199,6 +199,8 @@ def _sub(text: str, old: str, new: str) -> str:
 
 def _project_label(page_html: str) -> str:
     """공통 상단 메뉴 오른쪽에 현재 프로젝트를 표시한다(서버 연결 전에는 '(연결 전)')."""
+    if 'id="cont-project"' in page_html:           # 공통 메뉴(cont.view.switcher)가 이미 프로젝트 칸을 낸다
+        return page_html
     m = re.search(r'(<span class="psr">.*?</span>)(</div>)', page_html, re.S)
     if not m:
         raise ValueError("switcher bar not found")

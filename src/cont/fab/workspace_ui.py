@@ -56,17 +56,49 @@ def _data_uri(path: Path, ctype: str) -> str:
     return f"data:{ctype};base64," + base64.b64encode(path.read_bytes()).decode("ascii")
 
 
+def _metadata_cards(conn: frozenset[str]) -> list[dict[str, Any]]:
+    """등록부(이미지·제목·설명)가 없어도 탐색 목록은 남긴다. 저장소 설정(config/assets/ui42_v02.yaml)의 분야·현상 ID와 도구 연결만으로 만든다.
+    제목·설명은 등록부에만 있어 이 경로에서는 확인하지 못한다: 분야 카드는 분야 이름, 현상 카드는 'ID + 분야'로만 적고 지어내지 않는다."""
+    import yaml
+    from ..assets.importer import CONFIG
+    try:
+        cfg = yaml.safe_load(Path(CONFIG).read_text(encoding="utf-8")) or {}
+    except (OSError, ValueError, yaml.YAMLError):
+        return []
+    kinds = {k: v for k, v in (cfg.get("kinds") or {}).items() if v in ("explore_field", "phenomenon")}
+    links = cfg.get("tool_links") or {}
+    out: list[dict[str, Any]] = []
+    for field, ids in (cfg.get("fields") or {}).items():
+        for oid in ids or []:
+            kind = kinds.get(str(oid)[:1])
+            if not kind:
+                continue
+            tl = [str(t) for t in (links.get(oid) or [])]
+            out.append({"id": f"meta-{str(oid).lower()}", "oid": oid, "kind": kind, "field": field,
+                        "title": field if kind == "explore_field" else f"{field} 현상 {oid}",
+                        "desc": "이름·설명은 참조 이미지 등록부에 있어 지금은 확인하지 못했습니다.", "usage": "", "origin": "gpt_made", "from_gpt": True,
+                        "counts_as_cont_generation": False, "tool_links": tl, "status": card_status(tl, conn), "img": "", "file": "none"})
+    return sorted(out, key=lambda d: d["oid"])
+
+
 def load_assets(assets_dir: str | os.PathLike[str] | None = None, connected: Iterable[str] | None = None) -> dict[str, Any]:
-    """탐색 화면에 넣을 자산(분야 카드·현상 카드). 자산 폴더가 없거나 등록부가 없으면 state='none'으로 그대로 밝힌다.
-    파일이 없거나 해시가 다르면 그 카드만 이미지 없이 상태(missing/changed)를 적는다. 다른 이미지로 대체하지 않는다."""
+    """탐색 화면에 넣을 자산(분야 카드·현상 카드). 카드 정보(분야·현상·상태)와 이미지는 따로 다룬다.
+    - 등록부가 없거나 못 읽으면 state='metadata': 이미지 없이 설정의 분야·현상 목록과 도구 상태만 보인다(목록을 비우지 않는다).
+    - 등록부는 있는데 파일이 없거나 해시가 다르면 그 카드만 이미지 없이 상태(missing/changed)를 적는다. 다른 이미지로 대체하지 않는다.
+    'status'는 도구가 이 코드에 연결되어 있는지(기능 지원)이다. 지금 서버가 살아 있는지는 화면이 따로 확인해 보인다."""
     root = assets_dir if assets_dir is not None else os.environ.get("CONT_ASSETS_DIR", "")
     conn = frozenset(connected) if connected is not None else connected_tools()
+
+    def meta(note: str) -> dict[str, Any]:
+        cards = _metadata_cards(conn)
+        return {"state": "metadata" if cards else "none", "note": note, "assets": cards, "connected": sorted(conn)}
+
     if not root or not (Path(root) / "registry.json").is_file():
-        return {"state": "none", "note": "참조 이미지 폴더가 지정되지 않았습니다(CONT_ASSETS_DIR). 이미지 없이 이름과 상태만 보입니다.", "assets": [], "connected": sorted(conn)}
+        return meta("참조 이미지 폴더가 지정되지 않았습니다(CONT_ASSETS_DIR). 참조 이미지 없이 분야·현상 목록과 상태만 보입니다.")
     try:
         reg = AssetRegistry(Path(root) / "registry.json", Path(root)).load()
     except (AssetError, ValueError, OSError) as ex:
-        return {"state": "none", "note": f"등록부를 읽지 못했습니다: {ex}", "assets": [], "connected": sorted(conn)}
+        return meta(f"등록부를 읽지 못했습니다({ex}). 참조 이미지 없이 분야·현상 목록과 상태만 보입니다.")
     out: list[dict[str, Any]] = []
     bad = 0
     for a in sorted(reg.assets.values(), key=lambda x: x.asset_id):
@@ -89,7 +121,8 @@ def load_assets(assets_dir: str | os.PathLike[str] | None = None, connected: Ite
 
 def migrate_board_doc(doc: dict[str, Any]) -> list[dict[str, Any]]:
     """기존 보드 저장 파일(cont-fab-selection@2, kind 없음)을 작업 블록 목록으로 바꾼다. 원본은 고치지 않는다.
-    저장 당시의 지문을 '고정 버전'으로 쓴다(기본은 고정, 최신 따라가기는 사용자가 켠다)."""
+    저장 당시의 지문을 '고정 버전'으로 적는다. 기존 보드 파일에는 저장 당시 본문이 없어 stored=None이다(화면은 '고정 본문 없음'으로 밝히고
+    지금 카탈로그 결과로 대체하지 않는다). 최신 따라가기는 사용자가 켠다."""
     if not isinstance(doc, dict) or doc.get("format") != "cont-fab-selection" or not isinstance(doc.get("items"), list):
         raise ValueError("ConT FAB 구성 파일이 아닙니다")
     items = sorted(doc["items"], key=lambda x: ((x.get("layout") or {}).get("order") or 0))
@@ -98,7 +131,7 @@ def migrate_board_doc(doc: dict[str, Any]) -> list[dict[str, Any]]:
         prov = it.get("provenance") or {}
         blocks.append({"id": f"b{i + 1}", "kind": "item", "ref": it.get("key", ""), "label": (it.get("condition") or {}).get("label", ""),
                        "title": it.get("name", it.get("key", "")), "size": (it.get("layout") or {}).get("size", "M"), "order": i, "tab": "change",
-                       "pin": {"fp": prov.get("fingerprint", ""), "run_id": it.get("run_id", "")}, "follow_latest": False})
+                       "pin": {"fp": prov.get("fingerprint", ""), "run_id": it.get("run_id", ""), "stored": None}, "follow_latest": False})
     return blocks
 
 
@@ -117,6 +150,7 @@ WS_CSS = """
 .wsn [role=tablist]{display:flex;gap:6px;flex-wrap:wrap}.wsn [role=tab]{height:44px;padding:0 18px;border-radius:22px;border:1px solid #E2E7E7;background:#fff;color:#182C40;font:inherit;font-size:15px;cursor:pointer}
 .wsn [role=tab][aria-selected=true]{background:#397F83;border-color:#397F83;color:#fff;font-weight:600}
 .wsn .st{margin-left:auto;font-size:13px;color:#596674}
+.bdg.lv{border-style:dashed;margin-left:6px}.bdg.lv[data-live=ok]{border-color:#397F83;color:#2F6F73}.bdg.lv[data-live=fail]{border-color:#B3261E;color:#B3261E}.lost{margin:0;padding:10px 12px;border:1px dashed #A96F4F;border-radius:8px;color:#7a4a30;background:#FBF4EF;font-size:14px}
 .ws,.ws *{box-sizing:border-box}body[data-tab=fx],body[data-tab=work]{background:#FAFAF7}.ws{max-width:none;margin:0;background:#FAFAF7;color:#182C40;font-size:15px;line-height:1.55;padding:20px 24px 96px}.ws[hidden]{display:none}
 .ws button,.ws select,.ws input,.ws textarea{font:inherit}.ws button{min-height:40px;cursor:pointer}.ws button[disabled]{opacity:.5;cursor:not-allowed}
 .ws button:focus-visible,.ws input:focus-visible,.ws select:focus-visible,.ws textarea:focus-visible,.ws summary:focus-visible,.wsn button:focus-visible{outline:2px solid #397F83;outline-offset:2px}
@@ -214,7 +248,13 @@ var S={tray:[],blocks:[],seq:0,vt:'structure',field:'',q:'',csv:null,adv:{materi
 function storeItems(){try{return JSON.parse(document.getElementById('store-data').textContent).items||[];}catch(e){return [];}}
 function itemByKey(k){return storeItems().filter(function(x){return x.key===k;})[0];}
 function sampleOf(it,l){var s=(it&&it.samples)||[],i=s.map(function(x){return x.label;}).indexOf(l);return s[i<0?0:i];}
-function curFp(it,l){var s=sampleOf(it,l);return (s&&s.prov&&s.prov.fp)||'';}
+function exactSample(it,l){var s=(it&&it.samples)||[];for(var i=0;i<s.length;i++){if(s[i].label===l)return s[i];}return null;}
+function curFp(it,l){var s=exactSample(it,l);return (s&&s.prov&&s.prov.fp)||'';}
+/* 고정 본문: 놓는 순간의 결과(본문·값·산출물 정보)를 블록에 함께 저장한다. 해시는 저장 뒤 내용이 달라졌는지 보는 무결성 확인용이며 보안 해시가 아니다. */
+function h53(s){var a=0xdeadbeef,b=0x41c6ce57,c;for(var i=0;i<s.length;i++){c=s.charCodeAt(i);a=Math.imul(a^c,2654435761);b=Math.imul(b^c,1597334677);}a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(b^(b>>>16),2246822507)^Math.imul(a^(a>>>13),3266489909);return (4294967296*(2097151&b)+(a>>>0)).toString(16);}
+function snap(it,l){var s=exactSample(it,l);if(!s)return null;return {sample:JSON.parse(JSON.stringify(s)),sha:h53(JSON.stringify(s)),at:new Date().toISOString()};}
+function storedState(b){var st=(b.pin||{}).stored;if(!st||!st.sample)return 'none';var fp=((st.sample.prov||{}).fp)||'';if(st.sha!==h53(JSON.stringify(st.sample))||((b.pin||{}).fp&&fp!==b.pin.fp))return 'bad';return 'ok';}
+function pinFor(x,lab){var prov=x.provenance||{},fp=prov.fingerprint||'',it=itemByKey(x.key),sn=(it&&fp&&curFp(it,lab)===fp)?snap(it,lab):null;return {fp:fp,run_id:x.run_id||'',stored:sn};}
 function resolvePin(b,fp){var saved=(b.pin||{}).fp||'';if(b.follow_latest)return {fp:fp,stale:false,followed:!!(saved&&saved!==fp)};return {fp:saved,stale:!!(saved&&fp&&saved!==fp),followed:false};}
 function say(t){$('#w-msg').textContent=t;}
 function doc(){return {format:'cont-fab-workspace',version:1,saved_at:new Date().toISOString(),tray:S.tray.slice(),blocks:S.blocks.map(function(b){return JSON.parse(JSON.stringify(b));}),advanced:S.adv,csv:S.csv,ai_draft:S.ai};}
@@ -223,10 +263,14 @@ S.blocks.forEach(function(b){var n=Number(String(b.id).replace(/\D/g,''));if(n>=
 function persist(){try{localStorage.setItem(KEY,JSON.stringify(doc()));return true;}catch(e){return false;}}
 function restore(){try{var t=localStorage.getItem(KEY);if(t)return load(JSON.parse(t));}catch(e){}return false;}
 /* ---- 탐색 ---- */
+var LIVE={s:'none'},LT={none:'서버 연결 필요',checking:'서버 확인 중',ok:'서버 연결됨',fail:'서버 응답 없음'};
+function liveBadge(st){return st.level==='preview'?'':'<span class="bdg lv" data-live="'+LIVE.s+'" title="기능이 연결되어 있어도 지금 서버가 살아 있어야 계산할 수 있습니다">'+LT[LIVE.s]+'</span>';}
+function probe(){var m=document.querySelector('.psw'),same=!!(m&&m.dataset.conn==='server'),base=String((WD.server&&WD.server.base)||'').replace(/\/+$/,'');if(!same&&!base){LIVE.s='none';return;}LIVE.s='checking';
+fetch((same?'':base)+'/api/identity',{cache:'no-store'}).then(function(r){if(!r.ok)throw 0;return r.json();}).then(function(j){LIVE.s=(j&&typeof j==='object')?'ok':'fail';}).catch(function(){LIVE.s='fail';}).then(function(){if(window.__contMenu)window.__contMenu.set({conn:LIVE.s==='ok'?'server':(LIVE.s==='fail'?'fail':'static')});drawFx();drawWork();});}
 function badge(st){return '<span class="bdg l-'+esc(st.level)+'" title="'+esc(st.note)+'">'+esc(st.label)+'</span>';}
-function cardHtml(a,field){var im=a.img?'<img src="'+a.img+'" alt="'+esc(a.title)+' 참조 이미지" loading="lazy">':'<span class="ph">'+esc(a.file==='ok'?'이미지 없음':'이미지 '+(a.file==='changed'?'파일이 등록 때와 다름':'파일 없음'))+'</span>';
+function cardHtml(a,field){var im=a.img?'<img src="'+a.img+'" alt="'+esc(a.title)+' 참조 이미지" loading="lazy">':'<span class="ph">'+esc(a.file==='ok'||a.file==='none'?'참조 이미지 없음':'이미지 '+(a.file==='changed'?'파일이 등록 때와 다름':'파일 없음'))+'</span>';
 var inT=S.tray.indexOf(a.id)>=0;
-return '<article class="fcard'+(field&&S.field===a.field?' on':'')+'" data-id="'+esc(a.id)+'"><button type="button" class="im" data-zoom="'+esc(a.id)+'" aria-label="'+esc(a.title)+' 크게 보기">'+im+'</button><div class="tx"><h3>'+esc(FL(a.field,a.kind,a.title))+'</h3>'+badge(a.status)+'<p>'+esc(a.desc||'')+'</p>'
+return '<article class="fcard'+(field&&S.field===a.field?' on':'')+'" data-id="'+esc(a.id)+'"><button type="button" class="im" data-zoom="'+esc(a.id)+'" aria-label="'+esc(a.title)+' 크게 보기">'+im+'</button><div class="tx"><h3>'+esc(FL(a.field,a.kind,a.title))+'</h3>'+badge(a.status)+liveBadge(a.status)+'<p>'+esc(a.desc||'')+'</p>'
 +'<div class="ac">'+(field?'<button type="button" class="pri" data-field="'+esc(a.field)+'" aria-pressed="'+(S.field===a.field)+'">현상 보기</button>':'<button type="button" class="pri'+(inT?' in':'')+'" data-tray="'+esc(a.id)+'">'+(inT?'담음 ✓ 빼기':'담기')+'</button>')+'</div></div></article>';}
 var FLBL=WD.field_label||{};function FL(f,k,t){return k==='explore_field'?(FLBL[f]||t):t;}
 function hit(a){var q=S.q.replace(/\s+/g,'').toLowerCase();if(!q)return true;return (a.title+a.field+(a.desc||'')+(FLBL[a.field]||'')).replace(/\s+/g,'').toLowerCase().indexOf(q)>=0;}
@@ -236,7 +280,7 @@ var ordered=WD.field_order.map(function(f){return fields.filter(function(a){retu
 $('#fx-fields').innerHTML=ordered.length?ordered.map(function(a){return cardHtml(a,true);}).join(''):'<p class="sm">분야 카드가 없습니다.</p>';
 $('#fx-fn').textContent=ordered.length?'':'';
 $('#fx-list').innerHTML=ph.map(function(a){return cardHtml(a,false);}).join('');$('#fx-none').hidden=!!ph.length||!WD.assets.length;$('#fx-pn').textContent=ph.length?ph.length+'개'+(S.field?' · '+(FLBL[S.field]||S.field):''):'';
-var n=$('#fx-note');n.textContent=(WD.state==='none'||WD.state==='partial'?WD.note+' ':'')+'카드 이미지는 GPT가 만든 참조 이미지이며 ConT가 계산하거나 생성한 결과가 아닙니다. 상태 표시는 연결된 도구에서만 정해집니다.';
+var n=$('#fx-note');n.textContent=(WD.state!=='ok'?WD.note+' ':'')+'카드 이미지는 GPT가 만든 참조 이미지이며 ConT가 계산하거나 생성한 결과가 아닙니다. 상태 표시는 연결된 도구에서만 정해집니다.';
 drawTray();}
 function drawTray(){var t=$('#tray');t.hidden=!S.tray.length||document.body.dataset.tab!=='fx';$('#tray-n').textContent=S.tray.length;$('#tray-l').innerHTML=S.tray.map(function(i){return '<span>'+esc(A[i].title)+'</span>';}).join('');$('#wn').textContent=S.blocks.length?' '+S.blocks.length:'';}
 function toggleTray(id){var i=S.tray.indexOf(id);if(i<0)S.tray.push(id);else S.tray.splice(i,1);persist();drawFx();drawWork();}
@@ -251,11 +295,16 @@ h+=its.length?its.map(function(x,i){var lab=(x.condition||{}).label||'';return '
 $('#mat').innerHTML=h;}
 function addBlock(spec){var b=Object.assign({id:'b'+(S.seq++),size:'M',order:S.blocks.length,tab:S.vt,follow_latest:false},spec);S.blocks.push(b);S.vt=b.tab;persist();drawWork();}
 function place(ref){var p=ref.split(':');if(p[0]==='asset'){var a=A[p[1]];if(!a)return;addBlock({kind:'asset',ref:a.id,title:a.title,label:''});}
-else if(p[0]==='item'){var bd=boardDoc(),x=bd&&bd.items&&bd.items[Number(p[1])];if(!x)return;var prov=x.provenance||{};addBlock({kind:'item',ref:x.key,label:(x.condition||{}).label||'',title:x.name||x.key,size:(x.layout||{}).size||'M',tab:'change',pin:{fp:prov.fingerprint||'',run_id:x.run_id||''}});}}
+else if(p[0]==='item'){var bd=boardDoc(),x=bd&&bd.items&&bd.items[Number(p[1])];if(!x)return;var prov=x.provenance||{};addBlock({kind:'item',ref:x.key,label:(x.condition||{}).label||'',title:x.name||x.key,size:(x.layout||{}).size||'M',tab:'change',pin:pinFor(x,(x.condition||{}).label||'')});}}
 function blockInner(b){
 if(b.kind==='asset'){var a=A[b.ref];if(!a)throw new Error('자산 없음');return {body:a.img?'<img src="'+a.img+'" alt="'+esc(a.title)+' 참조 이미지">':'이미지 없음('+esc(a.file)+')',foot:'<span>'+esc(a.status.label)+' · GPT가 만든 참조 이미지(계산 결과 아님)</span>'};}
-if(b.kind==='item'){var it=itemByKey(b.ref);if(!it)throw new Error('이 화면의 카탈로그에 없는 항목: '+b.ref);var s=sampleOf(it,b.label),fp=curFp(it,b.label),r=resolvePin(b,fp);
-return {body:(s&&s.html)||'미리보기 없음',foot:'<span>'+esc(b.label||'')+'</span><span class="'+(r.stale?'stale':'')+'">'+(r.stale?'이전 결과: 저장 당시 '+esc(r.fp)+' ≠ 지금 '+esc(fp):(b.follow_latest?'최신 결과를 따라가는 중':'고정 버전'+(r.fp?' '+esc(r.fp):'')))+'</span><label><input type="checkbox" data-follow="'+esc(b.id)+'"'+(b.follow_latest?' checked':'')+'> 최신 결과 따라가기(기본은 고정)</label>'};}
+if(b.kind==='item'){var it=itemByKey(b.ref),pin=b.pin||{},cur=exactSample(it,b.label),cfp=(cur&&cur.prov&&cur.prov.fp)||'',ck='<label><input type="checkbox" data-follow="'+esc(b.id)+'"'+(b.follow_latest?' checked':'')+'> 최신 결과 따라가기(기본은 고정)</label>',lab='<span>'+esc(b.label||'')+'</span>';
+if(b.follow_latest){if(!it)throw new Error('이 화면의 카탈로그에 없는 항목: '+b.ref);
+return {body:cur?cur.html:'<p class="lost" role="status">지금 카탈로그에 이 조건('+esc(b.label||'')+')의 결과가 없습니다. 다른 조건으로 대체하지 않습니다.</p>',foot:lab+'<span class="stale" data-pin="follow">고정 아님 · 최신 결과를 따라가는 중'+(cfp?' '+esc(cfp):'')+'</span>'+ck};}
+var so=storedState(b);
+if(so==='ok'){var sm=pin.stored.sample;return {body:sm.html||'미리보기 없음',foot:lab+'<span data-pin="stored">고정 버전 '+esc(pin.fp)+' · 저장 당시 본문'+(cfp&&cfp!==pin.fp?' · 지금 카탈로그 결과('+esc(cfp)+')와 다릅니다(이 블록은 저장 당시 본문을 보여 줍니다)':'')+'</span>'+ck};}
+if(so==='bad')return {body:'<p class="lost" role="alert" data-pin="bad">저장 결과를 불러올 수 없음 — 보존된 본문이 저장 때와 다릅니다. 지금 카탈로그 결과로 바꿔 보여 주지 않습니다.</p>',foot:lab+'<span class="stale" data-pin="bad">고정 버전 '+esc(pin.fp)+' · 본문 확인 실패</span>'+ck};
+return {body:'<p class="lost" role="status" data-pin="none">고정 본문 없음 — 저장 당시 본문이 함께 보존되어 있지 않습니다(지문 '+esc(pin.fp||'없음')+'만 남아 있음). 결과를 복원했다고 볼 수 없고, 지금 카탈로그 결과로 대체하지 않습니다.</p>',foot:lab+'<span class="stale" data-pin="none">고정 본문 없음</span>'+(cur?'<button type="button" data-repin="'+esc(b.id)+'">지금 결과로 새로 고정</button>':'')+ck};}
 throw new Error('알 수 없는 블록 종류: '+b.kind);}
 function blockHtml(b){var inner;try{inner=blockInner(b);}catch(e){return '<article class="blk fail s-'+esc(b.size)+'" role="listitem" data-id="'+esc(b.id)+'"><div class="bh"><b>'+esc(b.title||b.ref)+'</b>'+ctl(b)+'</div><div class="bb" role="alert">이 블록을 표시하지 못했습니다: '+esc(e.message)+'<br>다른 블록은 그대로 보입니다.</div></article>';}
 return '<article class="blk s-'+esc(b.size)+'" role="listitem" draggable="true" data-id="'+esc(b.id)+'"><div class="bh"><b>'+esc(b.title||b.ref)+'</b>'+ctl(b)+'</div><div class="bb">'+inner.body+'</div><div class="bf">'+inner.foot+'</div></article>';}
@@ -281,14 +330,15 @@ if(t.dataset.vt){S.vt=t.dataset.vt;drawWork();return;}
 if(t.dataset.place){place(t.dataset.place);return;}
 if(t.dataset.mv){var p=t.dataset.mv.split(':');move(p[1],Number(p[0]));return;}
 if(t.dataset.sz){var q=t.dataset.sz.split(':');S.blocks.forEach(function(b){if(b.id===q[1])b.size=q[0];});persist();drawWork();return;}
+if(t.dataset.repin){S.blocks.forEach(function(b){if(b.id===t.dataset.repin){var it=itemByKey(b.ref),sn=it&&snap(it,b.label);if(sn){b.pin={fp:(sn.sample.prov||{}).fp||'',run_id:(b.pin||{}).run_id||'',stored:sn};b.follow_latest=false;}}});persist();drawWork();return;}
 if(t.dataset.rm){S.blocks=S.blocks.filter(function(b){return b.id!==t.dataset.rm;});persist();drawWork();return;}
 if(t.id==='w-save'){say(persist()?'저장했습니다. 이 브라우저에서 다시 열면 그대로 이어집니다.':'이 화면에서는 브라우저에 저장할 수 없습니다. 내려받기를 쓰세요.');return;}
 if(t.id==='w-dl'){var o=doc(),a2=document.createElement('a');a2.href=URL.createObjectURL(new Blob([JSON.stringify(o,null,2)],{type:'application/json'}));a2.download='my-work.json';document.body.appendChild(a2);a2.click();a2.remove();window.__lastWorkspace=o;say('파일로 내려받았습니다.');return;}
 if(t.id==='ai-copy'){var txt=$('#ai-q').value+'\n\n[함께 보낼 블록]\n'+S.blocks.map(function(b){return '- '+(b.title||b.ref);}).join('\n');try{navigator.clipboard.writeText(txt);say('질문 초안을 복사했습니다.');}catch(x){say('복사하지 못했습니다. 직접 선택해 복사하세요.');}return;}});
 document.addEventListener('change',function(e){var t=e.target;
-if(t.dataset&&t.dataset.follow){S.blocks.forEach(function(b){if(b.id===t.dataset.follow){b.follow_latest=t.checked;if(t.checked){var it=itemByKey(b.ref);if(it)b.pin={fp:curFp(it,b.label),run_id:(b.pin||{}).run_id||''};}}});persist();drawWork();return;}
+if(t.dataset&&t.dataset.follow){S.blocks.forEach(function(b){if(b.id===t.dataset.follow){b.follow_latest=t.checked;}});persist();drawWork();return;}
 if(t.id==='csv-f'&&t.files&&t.files[0]){var f=t.files[0],r=new FileReader();r.onload=function(){var line=String(r.result).split(/\r?\n/)[0]||'',cols=line.split(/[,\t]/).map(function(x){return x.trim();}).filter(Boolean);S.csv={name:f.name,columns:cols};persist();drawWork();};r.onerror=function(){say('파일을 읽지 못했습니다.');};r.readAsText(f.slice(0,4096));return;}
-if(t.id==='w-file'&&t.files&&t.files[0]){var r2=new FileReader();r2.onload=function(){try{var d=JSON.parse(r2.result);if(d&&d.format==='cont-fab-selection'&&d.items){var base=S.blocks.length;(d.items||[]).sort(function(a,b){return ((a.layout||{}).order||0)-((b.layout||{}).order||0);}).forEach(function(x){var pv=x.provenance||{};addBlock({kind:'item',ref:x.key,label:(x.condition||{}).label||'',title:x.name||x.key,size:(x.layout||{}).size||'M',tab:'change',pin:{fp:pv.fingerprint||'',run_id:x.run_id||''}});});say('기존 FAB 구성 파일을 블록 '+(S.blocks.length-base)+'개로 놓았습니다(원본 파일은 그대로).');}
+if(t.id==='w-file'&&t.files&&t.files[0]){var r2=new FileReader();r2.onload=function(){try{var d=JSON.parse(r2.result);if(d&&d.format==='cont-fab-selection'&&d.items){var base=S.blocks.length;(d.items||[]).sort(function(a,b){return ((a.layout||{}).order||0)-((b.layout||{}).order||0);}).forEach(function(x){var pv=x.provenance||{};addBlock({kind:'item',ref:x.key,label:(x.condition||{}).label||'',title:x.name||x.key,size:(x.layout||{}).size||'M',tab:'change',pin:pinFor(x,(x.condition||{}).label||'')});});say('기존 FAB 구성 파일을 블록 '+(S.blocks.length-base)+'개로 놓았습니다(원본 파일은 그대로).');}
 else if(load(d)){persist();drawWork();drawFx();say('작업 파일을 열었습니다.');}else say('ConT FAB 작업 파일이 아닙니다.');}catch(x){say('파일을 읽지 못했습니다: JSON이 아닙니다.');}};r2.readAsText(t.files[0]);return;}
 if(t.id==='adv-tool'){S.adv.tool=t.value;persist();}});
 document.addEventListener('input',function(e){var t=e.target;if(t.id==='fx-q'){S.q=t.value;drawFx();return;}if(t.id==='ai-q'){S.ai=t.value;persist();return;}
@@ -297,7 +347,7 @@ document.addEventListener('dragstart',function(e){var b=e.target.closest&&e.targ
 document.addEventListener('dragend',function(e){all('.blk.drag').forEach(function(x){x.classList.remove('drag');});S.drag=null;});
 document.addEventListener('dragover',function(e){if(S.drag&&e.target.closest&&e.target.closest('.blk'))e.preventDefault();});
 document.addEventListener('drop',function(e){var b=e.target.closest&&e.target.closest('.blk');if(!S.drag||!b||b.dataset.id===S.drag)return;e.preventDefault();var a=S.blocks.filter(function(x){return x.id===S.drag;})[0],c=S.blocks.filter(function(x){return x.id===b.dataset.id;})[0];if(a&&c){var t=a.order;a.order=c.order;c.order=t;persist();drawWork();}});
-restore();$('#wst').textContent=WD.state==='none'?'참조 이미지 없음':(WD.assets.length+'장의 참조 이미지');
+restore();$('#wst').textContent=(WD.state==='none'||WD.state==='metadata')?'참조 이미지 없음 · 카드 '+WD.assets.length+'장':(WD.assets.length+'장의 참조 이미지');probe();
 var h=(location.hash||'').replace('#','');setTab(h==='work'||h==='cat'?h:'fx');
 window.__ws={state:function(){return JSON.parse(JSON.stringify(S));},doc:doc,load:load,resolvePin:resolvePin};
 })();
@@ -305,7 +355,7 @@ window.__ws={state:function(){return JSON.parse(JSON.stringify(S));},doc:doc,loa
 
 
 def workspace_blob(assets: dict[str, Any], studio_url: str = "") -> str:
-    data = {"state": assets["state"], "note": assets["note"], "assets": assets["assets"], "connected": assets["connected"],
+    data = {"state": assets["state"], "note": assets["note"], "assets": assets["assets"], "connected": assets["connected"], "server": {"base": os.environ.get("CONT_STUDIO_SERVER_URL", "").strip().rstrip("/")},
             "field_order": list(FIELD_ORDER), "field_label": FIELD_LABEL, "studio_url": studio_url}
     return json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
 

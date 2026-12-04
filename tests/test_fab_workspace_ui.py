@@ -67,7 +67,8 @@ def test_cards_show_three_distinct_statuses_not_all_complete(root):
 
 def test_without_asset_folder_the_state_is_stated_not_faked(tmp_path):
     res = load_assets(tmp_path / "nope", CONN)
-    assert res["state"] == "none" and res["assets"] == [] and "CONT_ASSETS_DIR" in res["note"]
+    assert res["state"] == "metadata" and "CONT_ASSETS_DIR" in res["note"]
+    assert res["assets"] and all(a["img"] == "" and a["file"] == "none" for a in res["assets"])           # 이미지가 없어도 목록·상태는 남는다
 
 
 def test_missing_or_changed_card_file_is_never_replaced(tmp_path):
@@ -166,7 +167,7 @@ def test_explore_cards_show_distinct_statuses_and_basic_physics_only(browser, si
         chips = pg.inner_text("#fx-chips")
         for f in ("열", "유동", "힘과 변형", "진동", "파동"):
             assert f in chips
-        assert {t.strip() for t in pg.locator(".fcard .bdg").all_inner_texts()} == {"미리보기", "3D·4D", "계산 가능"}
+        assert {t.strip() for t in pg.locator(".fcard .bdg:not(.lv)").all_inner_texts()} == {"미리보기", "3D·4D", "계산 가능"}
         assert "참조 이미지" in pg.inner_text("#fx-note") and "아닙니다" in pg.inner_text("#fx-note")
         assert pg.errs == []
     finally:
@@ -222,12 +223,12 @@ def test_old_board_file_loads_pinned_and_marks_previous_result(browser, site):
         pg.reload()
         pg.click('[data-place^="item:"] >> nth=0')
         blk = pg.locator("#cv .blk").nth(0)
-        assert "이전 결과" in blk.inner_text()
+        assert "고정 본문 없음" in blk.inner_text() and "이전 결과" not in blk.inner_text()       # 기존 보드에는 저장 당시 본문이 없다: 지금 결과로 대체하지 않는다
         assert pg.evaluate("localStorage.getItem('cont-fab-mine')") == raw                  # 보드 저장본은 그대로
         if fp:
             pg.check('[data-follow]')                                                       # 최신 따라가기는 사용자가 켠다
-            assert "이전 결과" not in pg.locator("#cv .blk").nth(0).inner_text()
-            assert pg.evaluate("window.__ws.state().blocks[0].pin.fp") == fp
+            assert "고정 아님" in pg.locator("#cv .blk").nth(0).inner_text()
+            assert pg.evaluate("window.__ws.state().blocks[0].pin.fp") == "0000old"          # 따라가기는 고정 기록을 지우지 않는다
     finally:
         ctx.close()
 
@@ -240,7 +241,7 @@ def test_one_failed_block_keeps_the_rest(browser, site):
         pg.click('#tray-go')
         pg.click('[data-place^="asset:"] >> nth=0')
         d = pg.evaluate("window.__ws.doc()")
-        d["blocks"].append({"id": "b99", "kind": "item", "ref": "없는-항목", "label": "", "title": "깨진 블록", "size": "M", "order": 5, "tab": d["blocks"][0]["tab"], "pin": {"fp": "x"}, "follow_latest": False})
+        d["blocks"].append({"id": "b99", "kind": "x-unknown", "ref": "없는-항목", "label": "", "title": "깨진 블록", "size": "M", "order": 5, "tab": d["blocks"][0]["tab"], "pin": {"fp": "x"}, "follow_latest": False})
         pg.evaluate("d=>{window.__ws.load(d);}", d)
         pg.click('#t-cat'); pg.click('#t-work')
         assert pg.locator("#cv .blk").count() == 2 and pg.locator("#cv .blk.fail").count() == 1
@@ -255,6 +256,7 @@ def test_unconnected_features_are_shown_as_unconnected(browser, site):
         assert pg.is_disabled("#ai-send") and "미연결" in pg.inner_text("#ai-send")
         assert pg.is_disabled("#w-play") and "미연결" in pg.inner_text("#w-play")
         pg.set_input_files("#csv-f", files=[{"name": "내신호.csv", "mimeType": "text/csv", "buffer": "시간,전류\n0,1\n1,2\n".encode()}])
+        pg.wait_for_function("document.getElementById('csv-st').innerText.indexOf('완료')>=0")           # 파일 읽기는 비동기다
         st = pg.inner_text("#csv-st")
         assert "올림" in st and "완료" in st and "구조 인식" in st and "미연결" in st and "미확인" in st      # 올림 완료 ≠ 인식 완료
         assert not pg.locator("#adv").evaluate("e=>e.open")

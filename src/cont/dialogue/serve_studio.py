@@ -100,9 +100,9 @@ def _with_results(page: str) -> str:
 
 
 def make_handler(app: StudioApp, port: int):
-    pages = {"/": with_switcher(PAGE, "studio", NAV).encode("utf-8"),
-             "/physics": _with_results(with_switcher(physics_page(), "physics", NAV)).encode("utf-8"),
-             "/fab": with_switcher(explore_page(), "fab", NAV).encode("utf-8")}
+    pages = {"/": with_switcher(PAGE, "studio", NAV, "server").encode("utf-8"),
+             "/physics": _with_results(with_switcher(physics_page(), "physics", NAV, "server")).encode("utf-8"),
+             "/fab": with_switcher(explore_page(), "fab", NAV, "server").encode("utf-8")}
 
     class Handler(BaseHTTPRequestHandler):
         def _send(self, code: int, body: bytes, ctype: str) -> None:
@@ -462,7 +462,6 @@ PAGE_CSS = """
 .m.st button{font:inherit;padding:2px 10px;border:1px solid var(--line,#E2E7E7);border-radius:8px;background:#fff;cursor:pointer}
 .jl{margin-top:10px;font-size:.85em;color:var(--sub,#596674)}.jl div{overflow-wrap:anywhere}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,"Malgun Gothic","Apple SD Gothic Neo",sans-serif}
-body .psw{background:#fff;color:var(--ink);border-bottom:1px solid var(--line)}body .psw .psn{color:var(--ink);font-weight:700}body .psw a,body .psw span.tab{color:var(--sub);font-size:14px}body .psw a:hover{background:var(--me)}body .psw [aria-current=page]{background:var(--me);color:var(--sig);font-weight:700}body .psw span.tab{color:#7B8794}body .psw .psr{display:none}body .psw a:focus-visible{outline:2px solid var(--sig)}body .psw .psp{color:var(--sub);border-color:var(--line)}
 .shell{display:flex;height:calc(100dvh - var(--psw,0px))}
 #side{width:272px;flex:none;border-right:1px solid var(--line);background:var(--panel);padding:12px;overflow:auto;display:flex;flex-direction:column;gap:8px}#side h2{font-size:13px;color:var(--sub);margin:12px 0 0;font-weight:600}#side select,#side button,#side input{width:100%;text-align:left;max-width:none}
 #side button{font:inherit;font-size:14px;min-height:40px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:#fff;cursor:pointer}.shell.closed #side{display:none}

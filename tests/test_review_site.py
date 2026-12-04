@@ -136,7 +136,8 @@ def test_server_serves_unchanged_page(tmp_path, monkeypatch):
         body = urllib.request.urlopen(f"http://127.0.0.1:{srv.server_address[1]}/").read()
     finally:
         srv.shutdown(); srv.server_close()
-    assert body == server_mod.page().encode("utf-8") and b'id="preserved"' not in body and b"id=\"recheck\"" not in body
+    from cont.view.switcher import with_switcher
+    assert body == with_switcher(server_mod.page(), "physics", None, "server").encode("utf-8") and b'class="psw"' in body and b'id="preserved"' not in body and b"id=\"recheck\"" not in body
 
 
 # ---------- 공개 저장소 규칙 ----------
