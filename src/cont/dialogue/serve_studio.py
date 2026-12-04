@@ -664,7 +664,7 @@ PAGE = """<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name=
 <div id="ctx" role="status" hidden><span id="ctxt"></span><button type="button" id="ctxo">열기 ›</button></div>
 <div id="brn" class="m a st" hidden></div>
 <div id="log" role="log" aria-live="polite"></div>
-<div id="comp"><div class="chips"><span class="chip" id="cur">현재 작업 · 열린 프로젝트 없음</span><button type="button" class="chip" id="sv" title="지금 대화 위치를 검토 기록으로 남깁니다(모델 호출·계산 없음)">검토 기록 저장</button></div>
+<div id="comp"><div class="chips"><span class="chip" id="cur">현재 작업 · 열린 프로젝트 없음</span><button type="button" class="chip" id="sv" title="지금 대화 위치를 검토 기록으로 남깁니다(모델 호출·계산 없음)">검토 기록 저장</button><button type="button" class="chip" id="s8c2" title="열전도 계산 창을 엽니다(열기만 하면 계산은 실행되지 않습니다)">열전도 계산 · 저장 결과</button></div>
 <div id="ai" class="aistat" role="status" aria-live="polite" hidden></div>
 <form id="f"><button type="button" id="att" disabled aria-label="파일 올리기(아직 연결되지 않음)" aria-describedby="atn" title="파일 올리기는 아직 연결되지 않았습니다">＋</button><textarea id="t" rows="1" maxlength="600" placeholder="무엇이든 말씀해 보세요" aria-label="말 입력"></textarea><button id="b" class="pri" type="submit">보내기</button></form>
 <div id="atn">파일 올리기는 아직 연결되지 않았습니다. 지금은 글로 요청하고, 서버에 저장된 프로젝트·결과를 열 수 있습니다.</div></div>
@@ -785,6 +785,7 @@ $("gb").onclick=async e=>{await galMore(true);ConT.modal.open($("gal"),e.current
 $("ib").onclick=e=>ConT.modal.open($("inf"),e.currentTarget);$("infx").onclick=()=>ConT.modal.close($("inf"));
 for(const id of ["gal","inf"])$(id).addEventListener("mousedown",e=>{if(e.target===$(id))ConT.modal.close($(id))});
 $("pj").onchange=()=>{PJ=$("pj").value;try{sessionStorage.setItem("cont.project",PJ)}catch(e){}load()};
+$("s8c2").onclick=()=>$("s8b").click();
 if(location.protocol==="https:")$("lo").hidden=false;      // 초대 로그인 앞단 뒤(HTTPS 공개 주소)에서만 로그아웃을 보인다
 $("np").onclick=async()=>{const n=prompt("새 프로젝트 이름");if(!n)return;const r=await fetch("/api/project",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:n})});const j=await r.json();if(!r.ok){add("a refused",j.error||"만들지 못했습니다");return}PJ=j.new_project.id;await load()};
 document.addEventListener("cont:results-changed",load);
