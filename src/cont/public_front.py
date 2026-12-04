@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import http.client
 import json
@@ -19,6 +20,7 @@ import secrets
 import socket
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -42,12 +44,39 @@ def _now() -> float:
 
 # ---------------------------------------------------------------- 사용자·초대·세션 저장
 class AuthStore:
-    """auth.json 하나(원자적 교체). 토큰 원문은 저장하지 않는다."""
+    """auth.json 하나. 토큰 원문은 저장하지 않는다.
+
+    변경은 모두 `_tx()` 안에서 한다: 스레드 잠금 + **파일 잠금(auth.lock, 프로세스 간)** 아래에서 읽기→수정→저장 전체를 한 번에 하므로
+    웹 서버와 별도 CLI(초대·철회·시험 계정 정리)가 동시에 고쳐도 서로의 기록을 덮어쓰지 않는다. 저장은 고유 임시파일을 쓰고 fsync 뒤 원자적 교체한다."""
 
     def __init__(self, data: Path):
         self.path = Path(data) / "auth.json"
         self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.lock_path = self.path.with_suffix(".lock")
         self._lock = threading.Lock()
+
+    @contextlib.contextmanager
+    def _tx(self):
+        with self._lock:
+            with open(self.lock_path, "a+b") as lf:
+                if os.name == "nt":
+                    import msvcrt
+                    lf.seek(0)
+                    msvcrt.locking(lf.fileno(), msvcrt.LK_LOCK, 1)
+                else:
+                    import fcntl
+                    fcntl.flock(lf, fcntl.LOCK_EX)
+                try:
+                    d = self._read()
+                    yield d
+                finally:
+                    if os.name == "nt":
+                        import msvcrt
+                        lf.seek(0)
+                        msvcrt.locking(lf.fileno(), msvcrt.LK_UNLCK, 1)
+                    else:
+                        import fcntl
+                        fcntl.flock(lf, fcntl.LOCK_UN)
 
     def _read(self) -> dict[str, Any]:
         try:
@@ -56,17 +85,26 @@ class AuthStore:
             return {"users": {}, "invites": {}, "sessions": {}}
 
     def _write(self, d: dict[str, Any]) -> None:
-        tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding="utf-8")
-        os.replace(tmp, self.path)
+        fd, tmp = tempfile.mkstemp(prefix="auth.", suffix=".tmp", dir=str(self.path.parent))
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                f.write(json.dumps(d, ensure_ascii=False, indent=1))
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(tmp, self.path)
+        except BaseException:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+            raise
 
     def invite(self, email: str, days: float = 14, valid_hours: float = 72) -> str:
         """일회용 초대 토큰(원문은 이 호출의 반환값으로만 나간다). days=입장 뒤 로그인 유지 일수, valid_hours=초대 링크 유효 시간."""
         if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email or ""):
             raise ValueError("이메일 형식이 맞지 않습니다")
         tok = secrets.token_urlsafe(32)
-        with self._lock:
-            d = self._read()
+        with self._tx() as d:
             d["invites"][_h(tok)] = {"email": email.lower(), "exp": _now() + valid_hours * 3600, "session_days": days, "used": False, "created": _now()}
             self._write(d)
         return tok
@@ -78,9 +116,8 @@ class AuthStore:
         return {"email": inv["email"]}
 
     def consume(self, tok: str) -> tuple[str, str] | None:
-        """초대를 소비하고 (uid, 세션 토큰)을 돌려준다. 이미 쓰였거나 만료·없으면 None."""
-        with self._lock:
-            d = self._read()
+        """초대를 소비하고 (uid, 세션 토큰)을 돌려준다. 이미 쓰였거나 만료·없으면 None. 동시에 두 번 불러도 한 번만 성공한다."""
+        with self._tx() as d:
             inv = d["invites"].get(_h(tok or ""))
             if not inv or inv["used"] or inv["exp"] < _now():
                 return None
@@ -101,21 +138,26 @@ class AuthStore:
         return s["uid"] if s and s["exp"] >= _now() else None
 
     def logout(self, st: str | None) -> None:
+        """현재 세션 하나만 끝낸다(다른 기기 세션·미사용 초대는 그대로)."""
         if not st:
             return
-        with self._lock:
-            d = self._read()
+        with self._tx() as d:
             if d["sessions"].pop(_h(st), None) is not None:
                 self._write(d)
 
     def revoke_user(self, email: str) -> int:
-        with self._lock:
-            d = self._read()
-            uids = [u for u, v in d["users"].items() if v["email"] == email.lower()]
+        """사용자 접근 철회: 그 이메일의 모든 세션을 끝내고 **미사용 초대도 무효로 한다**(철회 뒤 같은 링크로 다시 들어오지 못함). 끝낸 세션 수를 돌려준다."""
+        with self._tx() as d:
+            em = email.lower()
+            uids = [u for u, v in d["users"].items() if v["email"] == em]
             n = 0
             for k in [k for k, s in d["sessions"].items() if s["uid"] in uids]:
                 del d["sessions"][k]
                 n += 1
+            for inv in d["invites"].values():
+                if inv["email"] == em and not inv["used"]:
+                    inv["used"] = True
+                    inv["revoked"] = True
             self._write(d)
             return n
 
@@ -262,6 +304,8 @@ def default_cmd(a: argparse.Namespace) -> Callable[[str, int, Path, Path], list[
             c += ["--s8-url", a.s8_url]
         if a.llm:
             c += ["--llm", a.llm]
+        if getattr(a, "generator", ""):
+            c += ["--generator", a.generator]
         return c
     return build
 
@@ -440,8 +484,7 @@ def cleanup_test(data: Path, domain: str, apply: bool, archive: str | None) -> d
                 shutil.move(str(src), str(Path(archive) / uid))
             else:
                 shutil.rmtree(src)
-    with store._lock:
-        d = store._read()
+    with store._tx() as d:
         for u in targets:
             d["users"].pop(u, None)
         d["sessions"] = {k: v for k, v in d["sessions"].items() if v["uid"] not in targets}
@@ -463,7 +506,7 @@ def main(argv: list[str] | None = None) -> None:
     ct.add_argument("--data", required=True); ct.add_argument("--domain", required=True); ct.add_argument("--apply", action="store_true"); ct.add_argument("--archive", help="지우기 전 보관할 폴더")
     sv = sub.add_parser("serve")
     sv.add_argument("--data", required=True, help="사용자 폴더·auth.json 위치(저장소 밖)"); sv.add_argument("--assets", required=True); sv.add_argument("--public-base", required=True)
-    sv.add_argument("--port", type=int, default=8840); sv.add_argument("--s8-url", default=""); sv.add_argument("--llm", default="")
+    sv.add_argument("--port", type=int, default=8840); sv.add_argument("--s8-url", default=""); sv.add_argument("--llm", default=""); sv.add_argument("--generator", default="")
     sv.add_argument("--legacy-admins", default="", help="과거 화면을 열 수 있는 이메일(쉼표). 비우면 아무도 못 연다")
     sv.add_argument("--max-workers", type=int, default=4); sv.add_argument("--idle-minutes", type=float, default=30); sv.add_argument("--insecure-cookie", action="store_true", help="HTTPS가 아닌 시험용")
     a = ap.parse_args(argv)

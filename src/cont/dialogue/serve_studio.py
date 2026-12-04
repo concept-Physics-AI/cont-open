@@ -51,7 +51,8 @@ class StudioApp:
         self._ai_cache: tuple[float, dict[str, Any]] | None = None
 
     def ai_status(self, fresh: bool = False) -> dict[str, Any]:
-        """대화 AI 준비 상태. ready(연결 확인됨)·unreachable(연결 안 됨)·test_mode(테스트용 응답)·none(공급자 없음)·unchecked(확인 방법 없음). 5초 캐시."""
+        """대화 AI 상태. state: ready(서비스 응답+선택 모델 목록에 있음)·model_missing(서비스는 응답하나 선택 모델이 없음)·unreachable(연결 안 됨)·test_mode·none·unchecked.
+        ready는 '생성 성공'이 아니라 연결·모델 존재 확인이다. last_ok는 호출 기록의 마지막 실제 성공(없으면 null). 5초 캐시, 확인 때 생성 요청은 보내지 않는다."""
         import time as _t
         now = _t.monotonic()
         if not fresh and self._ai_cache and now - self._ai_cache[0] < 5.0:
@@ -63,13 +64,28 @@ class StudioApp:
             out["state"] = "none"
         elif getattr(prov, "model", "") == "echo":
             out["state"] = "test_mode"
-        elif not hasattr(prov, "ping"):
-            out["state"] = "unchecked"
-        else:
+        elif hasattr(prov, "probe"):
+            pr = prov.probe()
+            out.update(service=pr["service"], model_present=pr["model_present"], loaded=pr["loaded"])
+            out["state"] = "unreachable" if not pr["service"] else "model_missing" if pr["model_present"] is False else "ready"
+            if pr.get("reason"):
+                out["reason"] = pr["reason"]
+        elif hasattr(prov, "ping"):
             ok, why = prov.ping()
             out["state"] = "ready" if ok else "unreachable"
             if not ok:
                 out["reason"] = why
+        else:
+            out["state"] = "unchecked"
+        try:
+            from cont_models.llm.logged import read_calls
+            root = self.ws.root
+            calls = read_calls(Path(root) / "llm_calls.jsonl", 20) if root else []
+            ok_calls = [c for c in calls if c.get("ok") and not c.get("test_mode")]
+            out["last_ok"] = ({"at": ok_calls[-1].get("at"), "ms": ok_calls[-1].get("ms"), "request_id": ok_calls[-1].get("request_id")} if ok_calls else None)
+            out["last_failed"] = bool(calls and not calls[-1].get("ok"))
+        except Exception:
+            out["last_ok"] = None
         self._ai_cache = (now, out)
         return out
 
@@ -499,7 +515,7 @@ def make_handler(app: StudioApp, port: int):
                 return self._json(404, {"error": "그 프로젝트가 없습니다"})
             pid = pid or app.ws.default_id
             st = app.ai_status()
-            if st.get("state") == "unreachable":              # 연결이 없으면 접수하지 않는다(대기열에 쌓지 않음). 입력한 문장은 화면이 그대로 둔다
+            if st.get("state") in ("unreachable", "model_missing"):   # 연결이 없거나 선택 모델이 없으면 접수하지 않는다(대기열에 쌓지 않음). 입력한 문장은 화면이 그대로 둔다
                 return self._json(503, {"code": "ai_unavailable", "error": "대화 AI와 연결되지 않아 요청을 접수하지 않았습니다. 입력한 문장은 그대로 두었습니다. 로그인·프로젝트·저장된 결과 보기는 계속 쓸 수 있고, 연결이 돌아오면 같은 문장을 다시 보내 주세요", "ai": st})
             extra: dict[str, Any] = {}
             seen, res = d.get("seen"), d.get("resolve")
@@ -590,6 +606,7 @@ def main(argv: list[str] | None = None) -> None:
 
 PAGE_CSS = """
 .m.st{color:var(--sub,#596674);font-size:.92em}.chs{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.chs button{font:inherit;padding:6px 14px;border:1px solid var(--sig,#0F766E);border-radius:999px;background:#fff;color:var(--sig,#0F766E);cursor:pointer;min-height:40px}.chs button:hover{background:var(--me,#E6F4F1)}
+.aistat{margin:0 0 6px;padding:6px 10px;border-radius:8px;border:1px solid var(--line,#E2E7E7);background:#fff;color:var(--sub,#596674);font-size:.9em}.aistat.bad{border-color:var(--bad,#B3261E);color:var(--bad,#B3261E)}
 .m.st button{font:inherit;padding:2px 10px;border:1px solid var(--line,#E2E7E7);border-radius:8px;background:#fff;cursor:pointer}
 .jl{margin-top:10px;font-size:.85em;color:var(--sub,#596674)}.jl div{overflow-wrap:anywhere}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,"Malgun Gothic","Apple SD Gothic Neo",sans-serif}
@@ -641,6 +658,7 @@ PAGE = """<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name=
 <div id="brn" class="m a st" hidden></div>
 <div id="log" role="log" aria-live="polite"></div>
 <div id="comp"><div class="chips"><span class="chip" id="cur">현재 작업 · 열린 프로젝트 없음</span><button type="button" class="chip" id="sv" title="지금 대화 위치를 검토 기록으로 남깁니다(모델 호출·계산 없음)">검토 기록 저장</button></div>
+<div id="ai" class="aistat" role="status" aria-live="polite" hidden></div>
 <form id="f"><button type="button" id="att" disabled aria-label="파일 올리기(아직 연결되지 않음)" aria-describedby="atn" title="파일 올리기는 아직 연결되지 않았습니다">＋</button><textarea id="t" rows="1" maxlength="600" placeholder="무엇이든 말씀해 보세요" aria-label="말 입력"></textarea><button id="b" class="pri" type="submit">보내기</button></form>
 <div id="atn">파일 올리기는 아직 연결되지 않았습니다. 지금은 글로 요청하고, 서버에 저장된 프로젝트·결과를 열 수 있습니다.</div></div>
 </main></div>
@@ -686,7 +704,8 @@ const PH={llm:"답하는 중",model_prep:"모델 준비 중",generating:"이미�
 let poll=null,lastJobs=[],pending=null;
 function statusText(j){if(j.status==="queued")return"순서를 기다리는 중"+(j.ahead?"(앞에 "+j.ahead+"건)":"");
  if(j.status==="cancel_requested")return j.cancel_mode==="interrupt"?"취소 요청됨 · 생성을 멈추는 중":"취소 요청됨 · 현재 계산 종료 대기";
- return(PH[j.phase]||"처리 중")+(j.phase==="generating"?" · 다른 결과를 보면서 기다릴 수 있어요.":"")}
+ const el=j.started?Math.max(0,Math.round(Date.now()/1000-j.started)):0;
+ return(PH[j.phase]||"처리 중")+(j.phase==="generating"?" · 다른 결과를 보면서 기다릴 수 있어요.":"")+(el>5?" · "+el+"초 경과":"")+(el>20&&!j.phase?" · 모델을 처음 준비하면 1분 넘게 걸릴 수 있어요. 기다리지 않으려면 취소할 수 있습니다.":"")}
 function jobLine(j){const d=document.createElement("div");d.className="m a st";d.dataset.job=j.job_id;d.setAttribute("role","status");
  d.appendChild(document.createTextNode(statusText(j)+"　"));
  if(j.status!=="cancel_requested"){const c=document.createElement("button");c.type="button";c.textContent="취소";c.onclick=()=>cancel(j.job_id);d.appendChild(c)}return d}
@@ -722,6 +741,13 @@ async function physList(){const box=$("phl");box.textContent="";let all;
   if(u){e=document.createElement("a");e.href=u;e.target="_blank";e.rel="noopener";e.textContent=lab+" 열기"}else{e=document.createElement("span");e.className="t";e.textContent=lab+" · Physics 작업 화면 주소가 정해지지 않았습니다"}box.appendChild(e)}
  const p=document.createElement("p");p.textContent="주소에는 프로젝트와 결과 ID만 담깁니다. 열린 Physics 화면이 이 대상을 이어 받는 기능은 아직 연결되지 않았습니다.";box.appendChild(p)}
 $("phb").onclick=()=>{const box=$("phl"),open=box.hidden;box.hidden=!open;$("phb").setAttribute("aria-expanded",String(open));if(open)physList()};
+async function aiStat(){const el=$("ai");if(!el)return;try{const r=await fetch("/api/ai/status");if(!r.ok){el.hidden=true;return}const a=await r.json();let t="",bad=false;
+  if(a.state==="unreachable"){t="대화 AI와 연결되지 않았습니다. 지금은 새 대화를 보낼 수 없고, 입력한 문장은 그대로 남습니다. 로그인·프로젝트·저장된 결과 보기는 계속 쓸 수 있습니다. 연결이 돌아오면 이 안내가 사라집니다.";bad=true}
+  else if(a.state==="model_missing"){t="대화 AI 서비스는 응답하지만 선택한 모델("+(a.model||"")+")이 목록에 없습니다. 새 대화는 막혀 있고 입력한 문장은 남습니다. 모델이 준비되면 이 안내가 사라집니다.";bad=true}
+  else if(a.state==="test_mode")t="테스트 모드 응답입니다(실제 AI 연결이 아님).";
+  else if(a.jobs_active>0&&a.queue_max)t="처리 중인 요청이 "+a.jobs_active+"건 있습니다. 새 요청은 순서를 기다리며, 대기는 최대 "+a.queue_max+"건까지 받습니다.";
+  el.textContent=t;el.className="aistat"+(bad?" bad":"");el.hidden=!t;$("b").disabled=bad}catch(e){}}
+setInterval(aiStat,10000);aiStat();
 async function load(){try{paint(await (await fetch(U("/api/state"))).json())}catch(e){}}
 function rid(){const a=new Uint8Array(12);crypto.getRandomValues(a);return"req-"+Array.from(a,x=>x.toString(16).padStart(2,"0")).join("")}
 async function post(body,tries){for(let i=0;i<tries;i++){try{return await fetch("/api/turn",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(Object.assign({project:PJ},body))})}catch(e){await new Promise(r=>setTimeout(r,800))}}return null}

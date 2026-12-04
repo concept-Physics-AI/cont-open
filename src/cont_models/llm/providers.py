@@ -48,18 +48,39 @@ class OpenAICompatible:
         self.name, self.model, self.base_url = name, model, base_url.rstrip("/")
         self.api_key_env, self.timeout, self.headers = api_key_env, timeout, headers or {}
 
-    def ping(self, timeout: float = 3.0) -> tuple[bool, str]:
-        """연결 확인(모델 목록 조회). 응답이 없으면 (False, 사유). 생성은 하지 않으므로 GPU를 쓰지 않는다."""
-        req = urllib.request.Request(self.base_url + "/models", headers=self.headers, method="GET")
+    def probe(self, timeout: float = 3.0) -> dict[str, Any]:
+        """생성 없이 확인하는 상태. service(서비스 응답)·model_present(선택 모델이 목록에 있음)·loaded(Ollama가 지금 적재 중인지, 알 수 없으면 None).
+        '실행 준비 완료'가 아니라 연결·모델 존재 확인이다. 마지막 실제 실행 성공은 호출 기록에서 따로 읽는다."""
+        out: dict[str, Any] = {"service": False, "model_present": None, "loaded": None}
+        headers = dict(self.headers)
         key = _key(self.api_key_env)
         if key:
-            req.add_header("Authorization", f"Bearer {key}")
+            headers["Authorization"] = f"Bearer {key}"
         try:
-            with urllib.request.urlopen(req, timeout=timeout) as r:
-                r.read(1)
-            return True, "ok"
-        except Exception as e:                      # 연결 거부·시간 초과·HTTP 오류를 사유 이름으로만 돌려준다
-            return False, type(e).__name__
+            with urllib.request.urlopen(urllib.request.Request(self.base_url + "/models", headers=headers, method="GET"), timeout=timeout) as r:
+                data = json.loads(r.read() or b"{}")
+            out["service"] = True
+            ids = {m.get("id") for m in (data.get("data") or []) if isinstance(m, dict)}
+            out["model_present"] = (self.model in ids) if ids else None
+        except Exception as e:                      # 연결 거부·시간 초과·HTTP 오류는 사유 이름으로만
+            out["reason"] = type(e).__name__
+            return out
+        if self.base_url.endswith("/v1"):           # Ollama 전용 보조 확인: 지금 GPU에 올라가 있는지
+            try:
+                with urllib.request.urlopen(urllib.request.Request(self.base_url[:-3] + "/api/ps", method="GET"), timeout=timeout) as r:
+                    run = json.loads(r.read() or b"{}")
+                out["loaded"] = any(self.model in (m.get("name"), m.get("model")) for m in (run.get("models") or []))
+            except Exception:
+                out["loaded"] = None
+        return out
+
+    def ping(self, timeout: float = 3.0) -> tuple[bool, str]:
+        pr = self.probe(timeout)
+        if not pr["service"]:
+            return False, pr.get("reason", "unreachable")
+        if pr["model_present"] is False:
+            return False, "model_missing"
+        return True, "ok"
 
     def complete(self, messages: list[Message], **opts: Any) -> LLMResponse:
         body = {"model": opts.pop("model", self.model),

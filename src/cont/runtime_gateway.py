@@ -74,7 +74,7 @@ def make_gateway(port: int, backends: dict[str,int], pages: dict[str,bytes], pub
 def main():
     ap=argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--root',required=True);ap.add_argument('--assets',required=True);ap.add_argument('--public-base',required=True)
-    ap.add_argument('--physics-data',required=True);ap.add_argument('--s8-url',default='',help='엔진(S8) 서비스 주소. 비우면 CONT_S8_URL 환경 변수를 따른다');ap.add_argument('--port',type=int,default=8831);ap.add_argument('--llm',default='ollama_local')
+    ap.add_argument('--physics-data',required=True);ap.add_argument('--generator',default='',help='이미지 생성 모델 이름(config/models/generation). 비우면 생성기 없음(이미지 만들기 연결 안 됨)');ap.add_argument('--s8-url',default='',help='엔진(S8) 서비스 주소. 비우면 CONT_S8_URL 환경 변수를 따른다');ap.add_argument('--port',type=int,default=8831);ap.add_argument('--llm',default='ollama_local')
     a=ap.parse_args();base=a.public_base.rstrip('/')
     u=urlsplit(base)
     if u.scheme not in ('http','https') or not u.netloc or u.username or u.password or u.query or u.fragment or u.path:
@@ -90,12 +90,14 @@ def main():
     from cont_models.llm import get_provider
     from cont.buildinfo import git_sha
     provider=get_provider(a.llm) if a.llm else None
+    from cont_models.generation import get_generator
+    gen=get_generator(a.generator) if a.generator else None       # 이름을 줘야만 연결한다. 실패하면 예외로 멈춰 조용히 다른 생성기로 바꾸지 않는다
     if provider is not None:
         from cont_models.llm.logged import LoggedProvider
         provider=LoggedProvider(provider,Path(a.root)/'llm_calls.jsonl')
     reg=AssetRegistry(Path(a.assets)/'registry.json',Path(a.assets)).load()
     sha=git_sha();nav={'studio':'/','physics':'/physics','fab':'/fab'}
-    studio=studio_server(StudioSession(provider,root=a.root,generator=None),0,sha,assets=reg,identity_config={'llm':getattr(provider,'name',None),'root':a.root,'scope':'integrated-runtime'})
+    studio=studio_server(StudioSession(provider,root=a.root,generator=gen),0,sha,assets=reg,identity_config={'llm':getattr(provider,'name',None),'root':a.root,'scope':'integrated-runtime'})
     phys=physics_server(0,sha,provider);fab=fab_server(0)
     servers={'studio':studio,'physics':phys,'fab':fab}
     pages={'/physics':with_switcher(page('/physics-api',sha),'physics',nav,'server').encode(),'/fab':render_store(catalog(),make_url='/fab-api/make',analyze_url='/fab-api/analyze').encode()}

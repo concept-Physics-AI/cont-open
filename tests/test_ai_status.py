@@ -65,3 +65,46 @@ def test_echo_is_test_mode(tmp_path):
         assert _req(srv.server_address[1], "GET", "/api/ai/status")[1]["state"] == "test_mode"
     finally:
         srv.shutdown()
+
+
+def test_probe_distinguishes_service_model_and_loaded():
+    """OpenAI 호환 서버 대역: /v1/models에 모델이 없으면 model_missing, 있으면 ready, /api/ps로 적재 여부를 구분한다(생성 요청은 보내지 않음)."""
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+    from cont_models.llm.providers import OpenAICompatible
+    state = {"models": ["other"], "loaded": []}
+    hits = []
+
+    class H(BaseHTTPRequestHandler):
+        def do_GET(self):
+            hits.append(self.path)
+            if self.path == "/v1/models":
+                body = {"data": [{"id": m} for m in state["models"]]}
+            elif self.path == "/api/ps":
+                body = {"models": [{"name": m} for m in state["loaded"]]}
+            else:
+                self.send_response(404); self.end_headers(); return
+            raw = json.dumps(body).encode()
+            self.send_response(200); self.send_header("Content-Length", str(len(raw))); self.end_headers(); self.wfile.write(raw)
+
+        def do_POST(self):
+            hits.append("POST " + self.path); self.send_response(500); self.end_headers()
+
+        def log_message(self, *_):
+            pass
+
+    srv = HTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        p = OpenAICompatible("t", "gpt-oss:20b", f"http://127.0.0.1:{srv.server_address[1]}/v1")
+        pr = p.probe()
+        assert pr["service"] and pr["model_present"] is False and p.ping() == (False, "model_missing")
+        state["models"], state["loaded"] = ["gpt-oss:20b"], []
+        pr = p.probe()
+        assert pr["model_present"] is True and pr["loaded"] is False and p.ping() == (True, "ok")
+        state["loaded"] = ["gpt-oss:20b"]
+        assert p.probe()["loaded"] is True
+        assert not any(h.startswith("POST") for h in hits)        # 상태 확인은 생성 요청을 보내지 않는다
+    finally:
+        srv.shutdown()
+    dead = OpenAICompatible("t", "m", "http://127.0.0.1:9/v1").probe(timeout=1.0)
+    assert dead["service"] is False and dead["reason"]
