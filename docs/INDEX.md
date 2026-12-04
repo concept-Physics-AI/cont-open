@@ -68,3 +68,4 @@
 
 | [docs/integrated_runtime.md](integrated_runtime.md) | 보조 |
 | [docs/s8_connection.md](s8_connection.md) | 보조 |
+| [docs/public_deploy.md](public_deploy.md) | 보조 |

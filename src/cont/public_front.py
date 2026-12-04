@@ -1,0 +1,395 @@
+"""ConT 공개 실행용 앞단: 초대 링크 로그인 + 사용자별 작업 공간(별도 워커 프로세스) + 공개 첫 화면.
+
+- 인터넷에서 오는 요청은 모두 이 서버를 지난다. 로그인(세션 쿠키)이 없으면 공개 첫 화면·초대 링크 입장·상태 확인만 열린다.
+- 사용자마다 자기 폴더·자기 워커(= cont.runtime_gateway 한 벌: Studio·Physics·FAB)를 쓴다. 다른 사용자의 프로젝트·세션은 같은 프로세스·같은 폴더에 있지 않아 주소 조작으로 열 수 없다.
+- 초대: 관리자가 서버에서 `invite`로 일회용 링크를 만든다(이메일 발송은 아직 연결하지 않았다). 링크를 열고 '입장'을 눌러야 소비된다(미리보기 로봇이 소비하지 못하게 POST).
+- 로그인 유지: 초대할 때 정한 일수(기본 14일) 동안 유효한 세션. 만료·철회되면 다시 초대가 필요하다.
+- 비밀값(토큰 원문)은 저장하지 않는다(SHA-256만). 사용자 데이터 폴더는 저장소 밖 --data 아래에 둔다.
+- 이 서버는 loopback에만 바인딩한다. 외부 HTTPS는 앞에 두는 터널·프록시가 맡는다(`--public-base`는 그 HTTPS 주소).
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import http.client
+import json
+import os
+import re
+import secrets
+import socket
+import subprocess
+import sys
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any, Callable
+from urllib.parse import parse_qs, urlsplit
+
+MAX_BODY = 8_000_000
+HOP = {"connection", "keep-alive", "transfer-encoding", "proxy-authenticate", "proxy-authorization", "te", "trailer", "upgrade"}
+COOKIE = "cont_session"
+UID_RE = re.compile(r"^u-[0-9a-f]{16}$")
+
+
+def _h(s: str) -> str:
+    return hashlib.sha256(s.encode("utf-8")).hexdigest()
+
+
+def _now() -> float:
+    return time.time()
+
+
+# ---------------------------------------------------------------- 사용자·초대·세션 저장
+class AuthStore:
+    """auth.json 하나(원자적 교체). 토큰 원문은 저장하지 않는다."""
+
+    def __init__(self, data: Path):
+        self.path = Path(data) / "auth.json"
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self._lock = threading.Lock()
+
+    def _read(self) -> dict[str, Any]:
+        try:
+            return json.loads(self.path.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            return {"users": {}, "invites": {}, "sessions": {}}
+
+    def _write(self, d: dict[str, Any]) -> None:
+        tmp = self.path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding="utf-8")
+        os.replace(tmp, self.path)
+
+    def invite(self, email: str, days: float = 14, valid_hours: float = 72) -> str:
+        """일회용 초대 토큰(원문은 이 호출의 반환값으로만 나간다). days=입장 뒤 로그인 유지 일수, valid_hours=초대 링크 유효 시간."""
+        if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email or ""):
+            raise ValueError("이메일 형식이 맞지 않습니다")
+        tok = secrets.token_urlsafe(32)
+        with self._lock:
+            d = self._read()
+            d["invites"][_h(tok)] = {"email": email.lower(), "exp": _now() + valid_hours * 3600, "session_days": days, "used": False, "created": _now()}
+            self._write(d)
+        return tok
+
+    def peek(self, tok: str) -> dict[str, Any] | None:
+        inv = self._read()["invites"].get(_h(tok or ""))
+        if not inv or inv["used"] or inv["exp"] < _now():
+            return None
+        return {"email": inv["email"]}
+
+    def consume(self, tok: str) -> tuple[str, str] | None:
+        """초대를 소비하고 (uid, 세션 토큰)을 돌려준다. 이미 쓰였거나 만료·없으면 None."""
+        with self._lock:
+            d = self._read()
+            inv = d["invites"].get(_h(tok or ""))
+            if not inv or inv["used"] or inv["exp"] < _now():
+                return None
+            uid = next((u for u, v in d["users"].items() if v["email"] == inv["email"]), None)
+            if uid is None:
+                uid = "u-" + secrets.token_hex(8)
+                d["users"][uid] = {"email": inv["email"], "created": _now()}
+            inv["used"] = True
+            st = secrets.token_urlsafe(32)
+            d["sessions"][_h(st)] = {"uid": uid, "exp": _now() + inv["session_days"] * 86400}
+            self._write(d)
+            return uid, st
+
+    def session_user(self, st: str | None) -> str | None:
+        if not st:
+            return None
+        s = self._read()["sessions"].get(_h(st))
+        return s["uid"] if s and s["exp"] >= _now() else None
+
+    def logout(self, st: str | None) -> None:
+        if not st:
+            return
+        with self._lock:
+            d = self._read()
+            if d["sessions"].pop(_h(st), None) is not None:
+                self._write(d)
+
+    def revoke_user(self, email: str) -> int:
+        with self._lock:
+            d = self._read()
+            uids = [u for u, v in d["users"].items() if v["email"] == email.lower()]
+            n = 0
+            for k in [k for k, s in d["sessions"].items() if s["uid"] in uids]:
+                del d["sessions"][k]
+                n += 1
+            self._write(d)
+            return n
+
+    def users(self) -> list[dict[str, Any]]:
+        d = self._read()
+        return [{"uid": u, "email": v["email"]} for u, v in d["users"].items()]
+
+
+# ---------------------------------------------------------------- 사용자별 워커
+def free_port() -> int:
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    p = s.getsockname()[1]
+    s.close()
+    return p
+
+
+class Workers:
+    """사용자마다 워커 프로세스 하나. 놀고 있으면 내리고(데이터는 폴더에 남음) 다음 요청에 다시 올린다. 동시에 올릴 수 있는 수를 제한한다."""
+
+    def __init__(self, data: Path, public_base: str, cmd: Callable[[str, int, Path, Path], list[str]], *, max_workers: int = 4, idle_s: float = 1800.0, env: dict[str, str] | None = None):
+        self.data, self.public_base, self.cmd, self.max_workers, self.idle_s, self.env = Path(data), public_base, cmd, max_workers, idle_s, env or {}
+        self._w: dict[str, dict[str, Any]] = {}
+        self._lock = threading.Lock()
+
+    def dirs(self, uid: str) -> tuple[Path, Path]:
+        if not UID_RE.match(uid):
+            raise ValueError("bad uid")
+        base = self.data / "users" / uid
+        a, b = base / "studio", base / "physics"
+        a.mkdir(parents=True, exist_ok=True)
+        b.mkdir(parents=True, exist_ok=True)
+        return a, b
+
+    def ensure(self, uid: str) -> int | None:
+        with self._lock:
+            w = self._w.get(uid)
+            if w and w["proc"].poll() is None:
+                w["last"] = _now()
+                return w["port"]
+            self._reap_locked()
+            live = [k for k, v in self._w.items() if v["proc"].poll() is None]
+            if len(live) >= self.max_workers:
+                return None
+            studio, phys = self.dirs(uid)
+            port = free_port()
+            log = open(self.data / "users" / uid / "worker.log", "ab")
+            proc = subprocess.Popen(self.cmd(uid, port, studio, phys), stdout=log, stderr=subprocess.STDOUT, env={**os.environ, **self.env})
+            self._w[uid] = {"proc": proc, "port": port, "last": _now()}
+        end = _now() + 60
+        while _now() < end:
+            if proc.poll() is not None:
+                return None
+            try:
+                c = http.client.HTTPConnection("127.0.0.1", port, timeout=2)
+                c.request("GET", "/healthz", headers={"Host": f"127.0.0.1:{port}"})
+                if c.getresponse().status == 200:
+                    return port
+            except OSError:
+                time.sleep(0.4)
+        return None
+
+    def _reap_locked(self) -> None:
+        for uid, w in list(self._w.items()):
+            if w["proc"].poll() is not None:
+                del self._w[uid]
+            elif _now() - w["last"] > self.idle_s:
+                w["proc"].terminate()
+                del self._w[uid]
+
+    def reap(self) -> None:
+        with self._lock:
+            self._reap_locked()
+
+    def stop_all(self) -> None:
+        with self._lock:
+            for w in self._w.values():
+                w["proc"].terminate()
+            for w in self._w.values():
+                try:
+                    w["proc"].wait(10)
+                except subprocess.TimeoutExpired:
+                    w["proc"].kill()
+            self._w.clear()
+
+    def live_count(self) -> int:
+        with self._lock:
+            return sum(1 for v in self._w.values() if v["proc"].poll() is None)
+
+
+def default_cmd(a: argparse.Namespace) -> Callable[[str, int, Path, Path], list[str]]:
+    def build(uid: str, port: int, studio: Path, phys: Path) -> list[str]:
+        c = [sys.executable, "-m", "cont.runtime_gateway", "--root", str(studio), "--assets", a.assets, "--physics-data", str(phys), "--port", str(port), "--public-base", a.public_base]
+        if a.s8_url:
+            c += ["--s8-url", a.s8_url]
+        if a.llm:
+            c += ["--llm", a.llm]
+        return c
+    return build
+
+
+# ---------------------------------------------------------------- 공개 첫 화면
+LANDING = """<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ConT</title>
+<style>body{margin:0;font:16px/1.6 system-ui,'Noto Sans KR',sans-serif;color:#1d2a33;background:#f6f8f9}main{max-width:760px;margin:0 auto;padding:40px 20px}
+h1{font-size:30px;margin:0 0 6px}h2{font-size:17px;margin:28px 0 8px}p{margin:6px 0}ul{margin:6px 0;padding-left:20px}.tag{display:inline-block;background:#e4f0ee;color:#1f6f78;border-radius:999px;padding:2px 10px;font-size:13px}
+.box{background:#fff;border:1px solid #dbe3e8;border-radius:12px;padding:14px 18px;margin-top:10px}a.btn,button{display:inline-block;background:#1f6f78;color:#fff;border:0;border-radius:8px;padding:9px 16px;font-size:15px;cursor:pointer;text-decoration:none}
+.m{color:#5a6670;font-size:14px}</style></head><body><main>
+<h1>ConT</h1><p>제조 현상을 대화로 살펴보고, 계산 결과를 근거와 함께 저장하는 작업 공간입니다.</p><p><span class="tag">초기 제한 공개</span></p>
+<h2>지금 쓸 수 있는 것</h2><div class="box"><ul><li>프로젝트를 만들고 대화로 구조·장면을 살펴보기</li><li>열전도 계산(두 층과 계면 열저항의 1차원 정상 열전도) 실행·결과 저장·다시 열기</li><li>참조 이미지 50종 둘러보기와 내 작업 보관</li></ul></div>
+<h2>아직 준비 중인 것</h2><div class="box"><ul><li>보 프로젝트의 세 화면 왕복(Studio → Physics → FAB)</li><li>이미지·문서·CSV 올리기, 3D 형상 전체 교정, 기타 모형</li></ul></div>
+<h2>들어오기</h2>__ACTION__
+<p class="m">초대받은 분만 들어올 수 있습니다. 각자의 프로젝트와 대화는 다른 사용자에게 보이지 않습니다.</p></main></body></html>"""
+JOIN = """<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ConT 입장</title>
+<style>body{font:16px/1.6 system-ui,sans-serif;background:#f6f8f9;color:#1d2a33}main{max-width:420px;margin:12vh auto;padding:24px;background:#fff;border:1px solid #dbe3e8;border-radius:12px}button{background:#1f6f78;color:#fff;border:0;border-radius:8px;padding:9px 16px;font-size:15px;cursor:pointer}</style></head><body><main>
+<h1 style="font-size:22px;margin-top:0">ConT에 입장</h1><p>__MSG__</p>__FORM__</main></body></html>"""
+
+
+def landing(logged: bool) -> bytes:
+    act = '<p><a class="btn" href="/app">내 작업 공간 열기</a></p>' if logged else '<p class="m">초대 링크를 받으셨다면 그 링크를 여세요.</p>'
+    return LANDING.replace("__ACTION__", act).encode("utf-8")
+
+
+# ---------------------------------------------------------------- 서버
+def make_front(port: int, store: AuthStore, workers: Workers, public_base: str, *, secure_cookie: bool = True) -> ThreadingHTTPServer:
+    host_ok = {urlsplit(public_base).netloc, f"127.0.0.1:{port}", f"localhost:{port}"}
+    tries: dict[str, list[float]] = {}
+
+    class H(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def log_message(self, *a: Any) -> None:
+            pass
+
+        def send(self, code: int, body: bytes, ctype: str = "application/json; charset=utf-8", extra: list[tuple[str, str]] | None = None) -> None:
+            self.send_response(code)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            for k, v in extra or []:
+                self.send_header(k, v)
+            self.end_headers()
+            self.wfile.write(body)
+
+        def cookie(self) -> str | None:
+            for part in (self.headers.get("Cookie") or "").split(";"):
+                k, _, v = part.strip().partition("=")
+                if k == COOKIE:
+                    return v
+            return None
+
+        def limited(self) -> bool:
+            ip = self.headers.get("X-Forwarded-For", self.client_address[0]).split(",")[0].strip()
+            lst = [t for t in tries.get(ip, []) if t > _now() - 600]
+            lst.append(_now())
+            tries[ip] = lst
+            return len(lst) > 20
+
+        def handle_any(self) -> None:
+            if self.headers.get("Host", "") not in host_ok:
+                return self.send(421, b'{"error":"unexpected host"}')
+            u = urlsplit(self.path)
+            if self.headers.get("Transfer-Encoding"):
+                return self.send(400, b'{"error":"transfer encoding unsupported"}')
+            try:
+                size = int(self.headers.get("Content-Length", "0"))
+            except ValueError:
+                return self.send(400, b'{"error":"bad length"}')
+            if size < 0 or size > MAX_BODY:
+                return self.send(413, b'{"error":"request too large"}')
+            origin = self.headers.get("Origin")
+            if self.command == "POST" and origin and urlsplit(origin).netloc != self.headers.get("Host"):
+                return self.send(403, b'{"error":"cross-origin request refused"}')
+            body = self.rfile.read(size) if size else b""
+            st = self.cookie()
+            uid = store.session_user(st)
+            if u.path == "/healthz":
+                return self.send(200, json.dumps({"front": "ready", "workers": workers.live_count()}).encode())
+            if u.path == "/join":
+                return self.join(u, body)
+            if u.path == "/logout" and self.command == "POST":
+                store.logout(st)
+                return self.send(303, b"", extra=[("Location", "/"), ("Set-Cookie", f"{COOKIE}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax" + ("; Secure" if secure_cookie else ""))])
+            if u.path in ("/", "/index.html") and not uid:
+                return self.send(200, landing(False), "text/html; charset=utf-8")
+            if not uid:
+                return self.send(401, json.dumps({"error": "로그인이 필요합니다. 초대 링크로 입장하세요"}).encode())
+            if u.path == "/app":                                   # 로그인 뒤 작업 공간(Studio)
+                return self.send(303, b"", extra=[("Location", "/")])
+            self.proxy(uid, body)
+
+        def join(self, u: Any, body: bytes) -> None:
+            if self.limited():
+                return self.send(429, '{"error":"잠시 뒤 다시 시도하세요"}'.encode())
+            tok = (parse_qs(u.query).get("token") or [""])[0]
+            if self.command == "GET":
+                ok = store.peek(tok)
+                if not ok:
+                    return self.send(200, JOIN.replace("__MSG__", "이 초대 링크는 만료됐거나 이미 사용됐습니다. 초대한 분께 새 링크를 요청하세요.").replace("__FORM__", "").encode(), "text/html; charset=utf-8")
+                form = f'<form method="post" action="/join?token={tok}"><button type="submit">입장</button></form>'
+                return self.send(200, JOIN.replace("__MSG__", "초대받은 계정으로 들어갑니다.").replace("__FORM__", form).encode(), "text/html; charset=utf-8")
+            if self.command == "POST":
+                got = store.consume(tok)
+                if not got:
+                    return self.send(403, '{"error":"초대 링크가 올바르지 않거나 만료됐습니다"}'.encode())
+                _, st = got
+                ck = f"{COOKIE}={st}; Path=/; HttpOnly; SameSite=Lax; Max-Age=1209600" + ("; Secure" if secure_cookie else "")
+                return self.send(303, b"", extra=[("Location", "/"), ("Set-Cookie", ck)])
+            return self.send(405, b'{"error":"method not allowed"}')
+
+        def proxy(self, uid: str, body: bytes) -> None:
+            wp = workers.ensure(uid)
+            if wp is None:
+                return self.send(503, '{"error":"작업 공간을 지금 열 수 없습니다. 잠시 뒤 다시 시도하세요(동시에 열 수 있는 수 제한 또는 시작 실패)"}'.encode())
+            headers = {k: v for k, v in self.headers.items() if k.lower() not in HOP and k.lower() != "cookie" and not k.lower().startswith("x-forwarded-")}
+            c = http.client.HTTPConnection("127.0.0.1", wp, timeout=300)
+            try:
+                c.request(self.command, self.path, body or None, headers)
+                r = c.getresponse()
+                data = r.read()
+                self.send_response(r.status)
+                for k, v in r.getheaders():
+                    if k.lower() not in HOP | {"content-length", "server", "date"}:
+                        self.send_header(k, v)
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+            except (OSError, http.client.HTTPException):
+                self.send(502, b'{"error":"backend unavailable"}')
+            finally:
+                c.close()
+
+        do_GET = do_POST = handle_any
+
+    class Srv(ThreadingHTTPServer):
+        request_queue_size = 128
+        daemon_threads = True
+    return Srv(("127.0.0.1", port), H)
+
+
+def main(argv: list[str] | None = None) -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    inv = sub.add_parser("invite", help="일회용 초대 링크를 만든다")
+    inv.add_argument("--data", required=True); inv.add_argument("--email", required=True); inv.add_argument("--days", type=float, default=14); inv.add_argument("--valid-hours", type=float, default=72); inv.add_argument("--public-base", required=True)
+    rv = sub.add_parser("revoke", help="사용자의 로그인 세션을 모두 끊는다")
+    rv.add_argument("--data", required=True); rv.add_argument("--email", required=True)
+    ls = sub.add_parser("users"); ls.add_argument("--data", required=True)
+    sv = sub.add_parser("serve")
+    sv.add_argument("--data", required=True, help="사용자 폴더·auth.json 위치(저장소 밖)"); sv.add_argument("--assets", required=True); sv.add_argument("--public-base", required=True)
+    sv.add_argument("--port", type=int, default=8840); sv.add_argument("--s8-url", default=""); sv.add_argument("--llm", default="")
+    sv.add_argument("--max-workers", type=int, default=4); sv.add_argument("--idle-minutes", type=float, default=30); sv.add_argument("--insecure-cookie", action="store_true", help="HTTPS가 아닌 시험용")
+    a = ap.parse_args(argv)
+    if a.cmd == "invite":
+        tok = AuthStore(Path(a.data)).invite(a.email, a.days, a.valid_hours)
+        print(a.public_base.rstrip("/") + "/join?token=" + tok)
+        return
+    if a.cmd == "revoke":
+        print(AuthStore(Path(a.data)).revoke_user(a.email), "세션 철회")
+        return
+    if a.cmd == "users":
+        print(json.dumps(AuthStore(Path(a.data)).users(), ensure_ascii=False, indent=1))
+        return
+    base = a.public_base.rstrip("/")
+    store = AuthStore(Path(a.data))
+    w = Workers(Path(a.data), base, default_cmd(a), max_workers=a.max_workers, idle_s=a.idle_minutes * 60)
+    srv = make_front(a.port, store, w, base, secure_cookie=not a.insecure_cookie)
+    threading.Thread(target=lambda: [(time.sleep(60), w.reap()) for _ in iter(int, 1)], daemon=True).start()
+    print(json.dumps({"front": base, "port": a.port, "max_workers": a.max_workers}), flush=True)
+    try:
+        srv.serve_forever()
+    finally:
+        w.stop_all()
+
+
+if __name__ == "__main__":
+    main()
