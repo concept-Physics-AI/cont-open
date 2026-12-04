@@ -4,7 +4,7 @@ kind: execution_ledger
 as_of_sha: cf438eadf9041e62b1810ce288d009338589dbad
 runtime_release:
   record: docs/release_record.yaml
-  current: rel-20261204-fdf26bb-c1
+  current: rel-20261204-95844bc-c2
   meaning: "공개 실행본(cont.conception-ai.com)의 코드·설정·모델·자산·저장·실행 위치·근거를 한 릴리스 ID로 묶은 기록. as_of_sha(저장소 스냅샷)와 별개이며, 배포·실행 사실이지 기능 완료나 대표 인수가 아니다"
 integration_owner:
   name: Claude(채팅 개발 창)

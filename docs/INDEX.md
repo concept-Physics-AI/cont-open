@@ -52,6 +52,7 @@
 | [docs/signal_analysis.md](signal_analysis.md) | 보조 |
 | [docs/archive_adoption.md](archive_adoption.md) | 참고 |
 | [docs/generative_workflow.md](generative_workflow.md) | 보조 |
+| [docs/ui_overhaul_20261204.md](ui_overhaul_20261204.md) | 보조 |
 | [docs/differentiation.md](differentiation.md) | 참고 |
 | [docs/integration_control_plan.md](integration_control_plan.md) | 정본 |
 | [docs/model_development.md](model_development.md) | 보조 |
