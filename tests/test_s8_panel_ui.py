@@ -60,8 +60,9 @@ def test_panel_runs_saves_reopens_without_engine_calls_and_recalculates_explicit
         assert fake.call_count("POST", "/check") == 1 and fake.run_file_count() == 0
         pg.click("#s8go")
         pg.wait_for_function("document.getElementById('s8r').textContent.indexOf('계산 완료')>=0", timeout=20000)
+        pg.evaluate("()=>{const d=document.querySelector('#s8r details');if(d)d.open=true}")      # 엔진·해시는 '입력·근거' 상세 안에 있다
         txt = pg.inner_text("#s8r")
-        assert "방금 실행한 결과(엔진 호출)" in txt and "DI-08@0.2.0" in txt and "s8r-001" in txt and "34" in txt
+        assert "방금 실행한 결과(엔진 호출)" in txt and "DI-08@0.2.0" in txt and "실행 ID(run_id)" in txt and "s8r-001" in txt and "34" in txt
         assert pg.locator("#s8r svg polyline").count() == 1 and "온도 T (K)" in pg.inner_html("#s8r") and "위치 x (m)" in pg.inner_html("#s8r")
         assert "저장된 엔진 결과" in pg.inner_text("#s8l") or "s8r-001" in pg.inner_text("#s8l")
         _shot(pg, "s8_panel_result_1440.png")

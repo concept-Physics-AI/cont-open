@@ -14,6 +14,7 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
+from cont.view.ui_tokens import TOKENS_CSS, TOKENS_VERSION
 from urllib.parse import quote, parse_qs, urlsplit
 
 from cont.dialogue.s8_panel import S8_CSS, S8_HTML, S8_JS, S8_SIDE
@@ -678,8 +679,8 @@ form button{min-width:84px}form button#att{min-width:40px;width:40px;padding:0;f
 @media(max-width:600px){main{padding:0 10px}.rc img{width:64px;height:64px}.m{max-width:94%}}
 """
 
-PAGE = """<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ConT Studio</title><style>""" + VIEWER_CSS + PAGE_CSS + S8_CSS + """</style></head><body>
+PAGE = """<!doctype html><html lang="ko" data-ui-tokens="ui-tokens-2.0"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ConT Studio</title><style>""" + VIEWER_CSS + PAGE_CSS + S8_CSS + TOKENS_CSS.replace(".cont-ui", "body") + """</style></head><body>
 <div class="shell"><aside id="side" aria-label="목록"><button type="button" id="sbx" aria-label="목록 닫기">닫기 ✕</button><h2 style="margin-top:0">검토 기록</h2><input type="search" id="hq" placeholder="검토 찾기" aria-label="검토 찾기"><div id="hl" class="hl" role="list" aria-label="검토 기록 목록"></div><button type="button" id="pb">검토 기록 전체 보기 <span id="pn"></span></button>
 <h2>프로젝트</h2><select id="pj" aria-label="프로젝트"></select><button type="button" id="np">새 프로젝트</button>
 <h2>Physics</h2><button type="button" id="phb" aria-expanded="false" aria-controls="phl">보 대상을 Physics에서 열기</button><div id="phl" class="phl" hidden></div>

@@ -2,9 +2,9 @@
 
 저장된 결과를 여는 동작은 엔진을 부르지 않고, '다시 계산'만 새 키·새 개정으로 엔진을 부른다. 화면은 두 경우를 이름으로 구분해 적는다.
 """
-S8_SIDE = """<h2>엔진 계산</h2><button type="button" id="s8b" aria-haspopup="dialog">열전도 계산 · 저장된 결과 열기</button>"""
+S8_SIDE = """<h2>계산</h2><button type="button" id="s8b" aria-haspopup="dialog">열전도 계산</button>"""
 
-S8_HTML = """<div class="ov" id="s8" role="dialog" aria-modal="true" aria-labelledby="s8t" hidden><div class="box" style="width:min(860px,100%)"><header><h2 id="s8t">엔진 계산</h2><button type="button" id="s8x" aria-label="닫기">닫기</button></header>
+S8_HTML = """<div class="ov" id="s8" role="dialog" aria-modal="true" aria-labelledby="s8t" hidden><div class="box" style="width:min(860px,100%)"><header><h2 id="s8t">열전도 계산</h2><button type="button" id="s8x" aria-label="닫기">닫기</button></header>
 <div class="pane"><div id="s8c" class="s8c" role="status"></div><p class="s8sc" id="s8sc"></p>
 <form id="s8f" class="s8f" autocomplete="off"><fieldset><legend>경계 조건·면적 (SI 단위)</legend>
 <label>면적 (m²)<input id="s8_area" inputmode="decimal"></label><label>윗면 열유속 (W/m²)<input id="s8_flux" inputmode="decimal"></label>
@@ -47,12 +47,12 @@ function show(b){S8.cur=b;const live=b.source==="live_run"||!!S8.mine[b.record_i
  tags.push(`<span class="tag ${st==="succeeded"?"ok":(st==="failed"||st==="interrupted"?"bad":"")}">${E(STATUS[st]||st)}</span>`);
  tags.push(`<span class="tag">${live?"방금 실행한 결과(엔진 호출)":"저장된 결과(엔진을 호출하지 않고 열었음)"}</span>`);
  if(b.superseded)tags.push('<span class="tag new">이전 개정 · 현재 결과 아님</span>');if(b.rerun_of)tags.push(`<span class="tag">다시 계산 · 기준 ${E(b.rerun_of)}</span>`);
- let h=`<div class="s8k">${tags.join("")}</div><table class="s8t"><tr><th>대상·개정</th><td>${E(b.record_id)} · 개정 ${E(b.revision)}</td></tr><tr><th>엔진·배포본</th><td>개발용 연결 · 사용 배포본 ${E(b.release||"")}</td></tr><tr><th>실행 시각</th><td>${E(b.created_at||"")}${b.finished_at?" → "+E(b.finished_at):""}</td></tr></table>`;
+ let h=`<div class="s8k">${tags.join("")}</div><table class="s8t"><tr><th>대상·개정</th><td>${E(b.record_id)} · 개정 ${E(b.revision)}</td></tr><tr><th>실행 시각</th><td>${E(b.created_at||"")}${b.finished_at?" → "+E(b.finished_at):""}</td></tr></table>`;
  if(st==="succeeded"){const v=b.values,mn=Math.min(...v),mx=Math.max(...v);h+=chart(b)+`<table class="s8t"><tr><th>온도 범위</th><td>${fmt(mn)} ~ ${fmt(mx)} ${E(b.unit)}</td></tr>${ifrows(b)}<tr><th>점 개수</th><td>${v.length}</td></tr><tr><th>범위</th><td>두 층·계면 열저항의 1차원 정상 열전도 결과이며 부품 전체의 3D 온도장이 아닙니다</td></tr><tr><th>불확실도</th><td>${E((b.summary||{}).uncertainty||"")}</td></tr></table>`}
  else if(st==="failed"){h+=`<p class="s8n">실패 이유: <b>${E(b.reason||"")}</b>${b.error&&b.error.message?" · "+E(b.error.message):""}. 이 실행은 정상 결과로 표시하지 않습니다. 이전에 성공한 결과는 아래 목록에 그대로 있습니다.</p>`}
  else if(st==="interrupted")h+='<p class="s8n">서버가 다시 시작되어 이 실행의 결과를 받지 못했습니다. 필요하면 “다시 계산”을 선택하세요.</p>';
- h+=`<details><summary>개발 정보 (해시·키)</summary><table class="s8t"><tr><th>run_id</th><td>${E(b.run_id||"")}</td></tr><tr><th>code_sha256</th><td>${E(b.code_sha256||"")}</td></tr><tr><th>input_sha256</th><td>${E(b.input_sha256||"")}</td></tr><tr><th>산출물 sha256</th><td>${E((b.artifact||{}).sha256||"")}</td></tr><tr><th>caller_ref</th><td>${E(b.caller_ref||"")}</td></tr><tr><th>idempotency_key</th><td>${E(b.idempotency_key||"")}</td></tr></table></details>`;
- h+=`<div class="s8a">${["queued","running"].includes(st)?'<button type="button" id="s8cx">취소</button>':""}<button type="button" id="s8re">다시 계산(새 요청)</button>${st==="succeeded"?`<button type="button" id="s8pin" title="이 결과의 입력 조건·그래프·근거를 FAB 내 작업에 고정합니다(엔진을 다시 부르지 않습니다)">FAB에 고정</button><a id="s8fab" href="${U("/fab/board")}" target="_blank" rel="noopener">FAB 내 작업 보기</a>`:""}</div>`;
+ h+=`<details><summary>입력·근거</summary><table class="s8t"><tr><th>엔진·배포본</th><td>개발용 연결 · 사용 배포본 ${E(b.release||"")}</td></tr><tr><th>실행 ID(run_id)</th><td>${E(b.run_id||"")}</td></tr><tr><th>코드 해시(code_sha256)</th><td>${E(b.code_sha256||"")}</td></tr><tr><th>입력 해시(input_sha256)</th><td>${E(b.input_sha256||"")}</td></tr><tr><th>산출물 sha256</th><td>${E((b.artifact||{}).sha256||"")}</td></tr><tr><th>caller_ref</th><td>${E(b.caller_ref||"")}</td></tr><tr><th>idempotency_key</th><td>${E(b.idempotency_key||"")}</td></tr></table></details>`;
+ h+=`<div class="s8a">${["queued","running"].includes(st)?'<button type="button" id="s8cx">취소</button>':""}<button type="button" id="s8re">다시 계산(새 요청)</button>${st==="succeeded"?`<button type="button" id="s8pin" class="pri" title="이 결과의 입력 조건·그래프·근거를 FAB 내 작업에 고정합니다(엔진을 다시 부르지 않습니다)">FAB에 고정</button><a id="s8fab" href="${U("/fab/board")}" target="_blank" rel="noopener">FAB 내 작업 보기</a>`:""}</div>`;
  Q("s8r").innerHTML=h;const re=Q("s8re");if(re)re.onclick=()=>run(b.record_id);const pn=Q("s8pin");if(pn)pn.onclick=()=>pinFab(b.record_id);const cx=Q("s8cx");if(cx)cx.onclick=async()=>{const r=await api("POST","/api/s8/run/"+b.record_id+"/cancel",{});msg(r.status===200?"취소를 요청했습니다.":(r.body.error||"취소하지 못했습니다."),r.status!==200)};
  if(b.input)S8.input=b.input;fillInput(b.input)}
 async function pinFab(id){const g=await api("GET","/api/fab/board");if(g.status!==200){msg(g.body.error||"FAB 내 작업을 읽지 못했습니다",true);return}
