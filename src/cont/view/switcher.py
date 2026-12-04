@@ -24,10 +24,12 @@ SWITCHER_CSS = f""":root{{--psw:{HEIGHT}px}}body{{padding-top:var(--psw)}}
 .psw .psp{{font-size:12.5px;color:#596674;border:1px solid #E2E7E7;border-radius:12px;padding:1px 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:22em}}
 .psw .psp[data-s=ok]{{border-color:#397F83;color:#2F6F73}}.psw .psp[data-s=bad]{{border-color:#B3261E;color:#B3261E}}
 .psw details.psd{{position:relative;flex:none}}.psw details.psd>summary{{cursor:pointer;font-size:12.5px;color:#596674;list-style:none;padding:2px 8px;border-radius:12px}}.psw details.psd>summary::-webkit-details-marker{{display:none}}
+.psw details.psd>summary#cont-project{{border:1px solid #E1E6E9;max-width:16em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#172F3E}}.psw details.psd>summary#cont-project::after{{content:" \\25BE"}}
+.psw details.psd>summary#cont-am-s{{border:1px solid #E1E6E9}}.psw details.psd label{{display:block;font-size:12px;color:#52616C;margin:2px 0}}.psw details.psd select{{width:100%;min-height:36px;font:inherit}}.psw details.psd form button{{width:100%;min-height:36px;font:inherit}}.psw details.psx{{margin-top:8px;border-top:1px solid #E1E6E9;padding-top:6px}}.psw details.psx>summary{{padding:2px 0}}
 .psw details.psd>div{{position:absolute;right:0;top:34px;width:min(320px,86vw);background:#fff;border:1px solid #E2E7E7;border-radius:10px;box-shadow:0 8px 24px rgba(24,44,64,.14);padding:8px 12px;font-size:12.5px;color:#596674;white-space:normal}}
 .psw a:focus-visible,.psw summary:focus-visible{{outline:2px solid #397F83;outline-offset:1px}}
 .fab,.app.app{{height:calc(100dvh - var(--psw))}}.top{{top:var(--psw)!important}}
-@media(max-width:760px){{.psw{{padding:0 8px}}.psw .psn,.psw #cont-project,.psw #cont-target{{display:none}}.psw a,.psw span.tab{{padding:0 10px}}}}"""
+@media(max-width:760px){{.psw{{padding:0 8px}}.psw .psn,.psw #cont-target{{display:none}}.psw details.psd>summary#cont-project{{max-width:7em}}.psw a,.psw span.tab{{padding:0 10px}}}}"""
 
 # 같은 프로젝트·대상·결과 문맥을 메뉴 이동에 실어 보낸다(화면 안 내용은 바꾸지 않는다). 주소의 project·session·result·target·revision만 옮기고, 비밀·대화 내용은 다루지 않는다.
 SWITCHER_JS = r"""<script>(function(){var bar=document.querySelector('.psw');if(!bar)return;
@@ -41,10 +43,12 @@ var CT={static:['서버 미연결(정적 화면)',''],server_reachable:['서버 
 function conn(){if(OV.conn&&CT[OV.conn])return OV.conn;var d=document.body&&document.body.dataset.connstate;if(d&&CT[d])return d;var e=document.getElementById('sstate');if(e&&e.dataset.s&&CT[e.dataset.s])return e.dataset.s;return bar.dataset.conn&&CT[bar.dataset.conn]?bar.dataset.conn:'static'}
 function paint(){var c=ctx(),pn=OV.project||ss('cont.project_name'),t=OV.target||c.target||ss('cont.target'),r=c.result,pe=document.getElementById('cont-project'),te=document.getElementById('cont-target'),ce=document.getElementById('cont-conn');
  var cs=CT[conn()],rcv=!!c.project&&cs[1]!=='ok';   // 서버가 열지 않은 상태에서 주소·문맥으로만 받은 프로젝트는 '전달받은 참조'로 따로 적는다(서버에서 연 프로젝트가 아니다)
- if(pe){pe.textContent=rcv?'전달받은 참조: '+(pn||c.project)+' (서버에서 열지 않음)':'프로젝트: '+(pn||c.project||'(연결 전)');pe.dataset.k=rcv?'received':(c.project?'opened':'none')}
+ if(pe){pe.textContent=rcv?'참조: '+(pn||c.project):(pn||c.project||'프로젝트');pe.title=rcv?'전달받은 참조(서버에서 열지 않음)':'';pe.dataset.k=rcv?'received':(c.project?'opened':'none')}
  if(te){te.textContent='대상: '+(t||'없음')+(r?' · 결과 '+r.slice(0,8):'');te.hidden=!t}
  if(ce){var s=CT[conn()];ce.textContent=s[0];ce.dataset.s=s[1];ce.hidden=(s[1]==='ok')}links()}   // 정상 연결은 숨기고 문제가 있을 때만 알린다
 
+(function(){if(location.protocol!=='https:')return;var am=document.getElementById('cont-am'),sl=document.getElementById('cont-aslot');if(!am||!sl||sl.querySelector('form'))return;
+ var f=document.createElement('form');f.method='post';f.action='/logout';f.id='lo';var b=document.createElement('button');b.type='submit';b.id='lob';b.textContent='로그아웃';f.appendChild(b);sl.appendChild(f);am.hidden=false})();   // 초대 로그인 앞단 뒤(HTTPS)에서만 계정 메뉴를 보인다
 window.__contMenu={set:function(o){for(var k in o)OV[k]=o[k];paint()}};
 bar.addEventListener('click',links,true);bar.addEventListener('focusin',links);
 paint();if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',paint);setInterval(paint,500)})();</script>"""
@@ -83,9 +87,11 @@ def switcher_html(current: str, urls: Mapping[str, str] | None = None, conn: str
         else:
             tabs.append(f'<span class="tab" title="{e(p["name"])}의 주소가 정해지지 않았습니다">{e(p["name"])}</span>')
     cd = f' data-conn="{e(conn)}"' if conn else ""
-    chips = ('<span class="psr" id="cont-ctx"><span class="psp" id="cont-project">프로젝트: (연결 전)</span><span class="psp" id="cont-target">대상: 없음</span>'
-             '<span class="psp" id="cont-conn" role="status">서버 미연결(정적 화면)</span>'
-             f'<details class="psd"><summary>개발 정보</summary><div>이 화면: {e(role)}<br>상단 메뉴는 Studio·Physics·FAB이 같은 모듈에서 만듭니다. 프로젝트·대상·결과 문맥은 주소의 project·session·result·target·revision으로 옮깁니다.</div></details></span>')
+    chips = ('<span class="psr" id="cont-ctx"><span class="psp" id="cont-target" hidden>대상: 없음</span>'
+             '<span class="psp" id="cont-conn" role="status" hidden>서버 미연결(정적 화면)</span>'
+             f'<details class="psd" id="cont-pm"><summary id="cont-project">프로젝트</summary><div><div id="cont-pslot"></div><span id="cont-pinfo"></span>'
+             f'<details class="psx"><summary>개발 정보</summary>이 화면: {e(role)}<br>상단 메뉴는 Studio·Physics·FAB이 같은 모듈에서 만듭니다. 프로젝트·대상·결과 문맥은 주소의 project·session·result·target·revision으로 옮깁니다.</details></div></details>'
+             '<details class="psd" id="cont-am" hidden><summary id="cont-am-s">계정</summary><div id="cont-aslot"></div></details></span>')
     return f'<div class="psw" role="banner"{cd}><span class="psn">ConT</span><nav aria-label="제품 전환">{"".join(tabs)}</nav>{chips}</div>'
 
 

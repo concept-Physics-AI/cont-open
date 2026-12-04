@@ -66,7 +66,7 @@ def test_link_integrity_nav_and_work_entry(site):
         hrefs = re.findall(r'href="([^"]+)"', nav)
         assert hrefs == ["index.html", "physics.html", "fab.html"], (name, hrefs)
         assert all((site / x).is_file() for x in hrefs)
-        assert "프로젝트: (연결 전)" in h, name
+        assert 'id="cont-project">프로젝트</summary>' in h, name
     # Physics 메뉴(physics.html)는 작업 화면을 바로 연다. 엔진 목록·계산 설명은 보조 화면(physics-tools.html)에 있고 서로 오갈 수 있다.
     phys = (site / "physics.html").read_text(encoding="utf-8")
     assert 'aria-current="page" href="physics.html"' in phys and 'id="chatform"' in phys and 'id="open-tools" class="opentools" href="physics-tools.html"' in phys
@@ -211,7 +211,7 @@ def test_three_screens_open_and_work_screen_is_reachable_by_click(browser, stati
     errs = []
     pg.on("pageerror", lambda e: errs.append(str(e)))
     pg.goto(base + "/index.html")
-    assert pg.is_visible(".psw") and "프로젝트: (연결 전)" in pg.inner_text(".psw")
+    assert pg.is_visible(".psw") and "프로젝트" in pg.inner_text(".psw")
     pg.click('.psw a:has-text("FAB")')
     pg.wait_for_url("**/fab.html")
     assert "ConT FAB" in pg.content()

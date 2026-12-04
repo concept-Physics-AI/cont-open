@@ -174,6 +174,7 @@ WS_CSS = """
 .tray button{height:44px;padding:0 18px;border-radius:10px;border:0;background:#fff;color:#182C40;font-weight:600}
 .wk{display:grid;grid-template-columns:260px minmax(0,1fr) 300px;gap:16px;align-items:start}
 .wk>section,.wk>aside{background:#fff;border:1px solid #E2E7E7;border-radius:16px;padding:14px}.wk h2{margin-top:0}
+.fcard .ac .add{min-height:36px;padding:0 12px;border:1px solid #126F73;color:#126F73;background:#fff;border-radius:999px;font-size:13px;cursor:pointer}.fcard .ac .add.in{background:#E8F3F2}main.ws{padding-bottom:96px}#wkp-l .mi{margin-bottom:6px;justify-content:space-between}#wkp-l .mi em{font-style:normal;display:flex;flex-direction:column}#imp-d{margin:8px 0}#imp-d summary{cursor:pointer;font-size:13px;color:#52616C}
 .wk .mat{display:flex;flex-direction:column;gap:8px}.wk .mi{display:flex;gap:8px;align-items:center;border:1px solid #E2E7E7;border-radius:12px;padding:6px 8px;background:#FAFAF7}
 .wk .mi img{width:44px;height:44px;border-radius:8px;object-fit:cover;flex:none;background:#EEF2F2}.wk .mi em{font-style:normal;font-size:13.5px;flex:1;min-width:0;overflow-wrap:anywhere}.wk .mi em small{display:block;color:#596674;font-size:12px}
 .wk .mi button{height:40px;min-width:40px;border-radius:10px;border:1px solid #397F83;background:#fff;color:#1F5C60;padding:0 10px;font-size:13px}
@@ -222,9 +223,8 @@ WS_HTML = """<main class="ws" id="p-fx" aria-labelledby="fx-h"><h1 id="fx-h">기
 </main>
 <div class="tray" id="tray" hidden aria-label="담은 것"><b>담은 것 <span id="tray-n">0</span></b><div class="tl" id="tray-l"></div><button type="button" id="tray-go">내 작업으로 가기</button></div>
 <main class="ws" id="p-work" aria-labelledby="wk-h" hidden><h1 id="wk-h">내 작업</h1>
-<p class="lead">왼쪽에서 자료를 고르고, 가운데 작업 화면에 블록으로 놓고, 오른쪽에서 AI에게 물을 내용을 정리합니다. 블록은 옮기고 크기를 바꾸고 저장해 다시 열 수 있습니다.</p>
-<p class="sm" id="wk-proj" role="note">이 화면의 배치는 <b>이 브라우저에만</b> 저장됩니다. 프로젝트에 저장된 결과(예: 고정한 열전도 결과)는 <a id="wk-board" href="/fab/board">프로젝트의 내 작업</a>에서 열립니다. 두 곳은 서로 자동으로 옮겨지지 않으며 기존 배치는 지워지지 않습니다.</p>
-<div class="sm" id="imp"><button type="button" id="imp-go">이 브라우저 배치를 프로젝트 내 작업으로 가져오기</button><span id="imp-pv" role="status" aria-live="polite"></span></div>
+<section id="wk-pj" aria-labelledby="wkp-h"><h2 id="wkp-h">프로젝트에 저장된 결과 <small id="wkp-n"></small></h2><div id="wkp-l" class="sm" role="status"></div><p class="sm" id="wk-proj" role="note">배치는 이 브라우저에, 고정한 결과는 프로젝트에 저장됩니다. <a id="wk-board" href="/fab/board">전체 관리 ›</a></p>
+<details id="imp-d"><summary>이 브라우저 배치를 프로젝트로 가져오기</summary><div class="sm" id="imp"><button type="button" id="imp-go">이 브라우저 배치를 프로젝트 내 작업으로 가져오기</button><span id="imp-pv" role="status" aria-live="polite"></span></div></details></section>
 <div class="wk"><section aria-labelledby="mat-h"><h2 id="mat-h">내 자료</h2><div class="mat" id="mat"></div>
 <h2>내 CSV<small>올림과 인식은 별개</small></h2><label class="sm" for="csv-f">CSV 파일 고르기</label><input type="file" id="csv-f" accept=".csv,.tsv,.txt,text/csv,text/plain">
 <dl class="stat" id="csv-st"></dl><p class="sm">파일은 이 브라우저 안에서 머리글만 읽고 서버로 보내지 않습니다. 구조·단위 인식은 아직 연결되지 않았습니다.</p></section>
@@ -233,7 +233,7 @@ WS_HTML = """<main class="ws" id="p-fx" aria-labelledby="fx-h"><h1 id="fx-h">기
 <div class="wsb"><button type="button" id="w-save" class="pri">저장</button><button type="button" id="w-dl">파일로 내려받기</button><label class="sm" for="w-file">파일 열기</label><input type="file" id="w-file" accept="application/json,.json"><button type="button" id="w-play" disabled title="공통 시간 재생은 아직 연결되지 않았습니다">▶ 공통 시간 재생(미연결)</button><span class="msg" id="w-msg" role="status"></span></div></section>
 <aside aria-labelledby="ai-h"><h2 id="ai-h">AI에게 묻기</h2><label class="sm" for="ai-q">질문</label><textarea id="ai-q" placeholder="예: 두 보의 처짐 차이를 설명해 줘"></textarea>
 <p class="sm">이 질문과 함께 보낼 내용(작업 화면의 블록):</p><ul class="ctxl" id="ai-ctx"></ul>
-<div class="acts"><button type="button" id="ai-copy">질문 초안 복사</button><button type="button" id="ai-send" class="pri" disabled>AI에게 보내기(미연결)</button></div>
+<div class="acts"><button type="button" id="ai-copy">질문 초안 복사</button><button type="button" id="ai-send" class="pri">Studio 질문으로 보내기</button></div>
 <p class="sm" id="ai-st"></p></aside></div>
 <details class="adv" id="adv"><summary>고급 설정 — 세부 재료·도구 (접어 둠)</summary><div class="ab">
 <label>재료 이름<input type="text" id="adv-mat" maxlength="40" autocomplete="off"></label><label>두께 (mm)<input type="number" id="adv-th" min="0" step="any" inputmode="decimal"></label>
@@ -249,12 +249,15 @@ function impPost(body){var pj=impPj();return fetch('/api/fab/board',{method:'POS
 var impState=null;
 function impStart(){var out=$('#imp-pv'),go=$('#imp-go');if(!impPj()){out.textContent=' 프로젝트가 열려 있지 않습니다. Studio에서 프로젝트를 연 뒤 다시 시도하세요.';return}
  if(impState){go.disabled=true;out.textContent=' 가져오는 중…';var L=impLayout();impPost({op:'import_local',confirm:true,layout:L.layout,titles:L.titles,expected_revision:impState.rev}).then(function(r){impState=null;go.disabled=false;go.textContent='이 브라우저 배치를 프로젝트 내 작업으로 가져오기';
-  if(r.ok)out.innerHTML=' 가져왔습니다(참조 이미지 '+r.j.added+'개 추가, 이미 있던 '+r.j.already_on_board+'개). 이 브라우저의 배치는 그대로 남아 있습니다. <a href="/fab/board?project='+encodeURIComponent(impPj())+'">프로젝트의 내 작업 보기</a>'+(r.j.catalog_items_kept_only_in_record?' · 산업 카탈로그 블록 '+r.j.catalog_items_kept_only_in_record+'개는 보존 기록에만 저장했습니다':'');
+  if(r.ok)pjList();if(r.ok)out.innerHTML=' 가져왔습니다(참조 이미지 '+r.j.added+'개 추가, 이미 있던 '+r.j.already_on_board+'개). 이 브라우저의 배치는 그대로 남아 있습니다. <a href="/fab/board?project='+encodeURIComponent(impPj())+'">프로젝트의 내 작업 보기</a>'+(r.j.catalog_items_kept_only_in_record?' · 산업 카탈로그 블록 '+r.j.catalog_items_kept_only_in_record+'개는 보존 기록에만 저장했습니다':'');
   else out.textContent=' 가져오지 못했습니다: '+(r.j.error||'오류')+' (완료로 표시하지 않습니다)'});return}
  var L0=impLayout();impPost({op:'import_preview',layout:L0.layout}).then(function(r){if(!r.ok){out.textContent=' '+(r.j.error||'미리보기를 만들지 못했습니다');return}
   fetch('/api/fab/board?project='+encodeURIComponent(impPj())).then(function(g){return g.json()}).then(function(g){impState={rev:g.revision};
    out.textContent=' 미리보기: 참조 이미지 '+r.j.assets+'개, 산업 카탈로그 블록 '+r.j.catalog_items+'개 · 확인하면 프로젝트에 저장합니다(원본은 지우지 않음). 한 번 더 누르면 가져옵니다.';go.textContent='확인하고 가져오기'})})}
-document.addEventListener('click',function(e){if(e.target&&e.target.id==='imp-go')impStart()});
+function pjList(){var pj=impPj(),L=$('#wkp-l'),N=$('#wkp-n');if(!L)return;if(!pj){L.textContent='열린 프로젝트가 없습니다. Studio에서 프로젝트를 연 뒤 이곳에서 고정한 결과를 봅니다.';N.textContent='';return}
+ fetch('/api/fab/board?project='+encodeURIComponent(pj),{cache:'no-store'}).then(function(r){return r.ok?r.json():Promise.reject()}).then(function(g){var its=g.items||[];N.textContent=its.length?'('+its.length+')':'';
+  L.innerHTML=its.length?its.map(function(it){return '<div class="mi"><em>'+esc(it.title)+'<small>'+(it.pin?'고정 참조':(it.kind==='asset'?'참조 이미지':'결과'))+'</small></em>'+(it.open_url?'<a href="'+esc(it.open_url)+'">'+(it.pin?'고정 내용 보기':'열기')+'</a>':'')+'</div>'}).join(''):'아직 프로젝트에 저장된 결과가 없습니다. Studio 계산 결과의 “FAB에 고정”으로 담을 수 있습니다.'}).catch(function(){L.textContent='프로젝트 결과를 불러오지 못했습니다(서버 연결 필요).';N.textContent=''})}
+document.addEventListener('click',function(e){if(e.target&&e.target.id==='imp-go')impStart()});setTimeout(pjList,0);
 try{var pj0=new URLSearchParams(location.search).get('project')||sessionStorage.getItem('cont.project');if(pj0){var a0=document.getElementById('wk-board');if(a0)a0.href='/fab/board?project='+encodeURIComponent(pj0)}}catch(e){}
 var $=function(s,r){return (r||document).querySelector(s);},all=function(s,r){return Array.prototype.slice.call((r||document).querySelectorAll(s));};
 function esc(t){return String(t==null?'':t).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
@@ -286,7 +289,7 @@ function badge(st){return '<span class="bdg l-'+esc(st.level)+'" title="'+esc(st
 function cardHtml(a,field){var im=a.img?'<img src="'+a.img+'" alt="'+esc(a.title)+' 참조 이미지" loading="lazy">':'<span class="ph">'+esc(a.file==='ok'||a.file==='none'?'참조 이미지 없음':'이미지 '+(a.file==='changed'?'파일이 등록 때와 다름':'파일 없음'))+'</span>';
 var inT=S.tray.indexOf(a.id)>=0;
 return '<article class="fcard'+(field&&S.field===a.field?' on':'')+'" data-id="'+esc(a.id)+'"><button type="button" class="im" data-zoom="'+esc(a.id)+'" aria-label="'+esc(a.title)+' 크게 보기">'+im+'</button><div class="tx"><h3>'+esc(FL(a.field,a.kind,a.title))+'</h3>'+badge(a.status)+liveBadge(a.status)+'<p>'+esc(a.desc||'')+'</p>'
-+'<div class="ac">'+(field?'<button type="button" class="pri" data-field="'+esc(a.field)+'" aria-pressed="'+(S.field===a.field)+'">현상 보기</button>':'<button type="button" class="pri'+(inT?' in':'')+'" data-tray="'+esc(a.id)+'">'+(inT?'담음 ✓ 빼기':'담기')+'</button>')+'</div></div></article>';}
++'<div class="ac">'+(field?'<button type="button" class="pri" data-field="'+esc(a.field)+'" aria-pressed="'+(S.field===a.field)+'">현상 보기</button>':'<button type="button" class="add'+(inT?' in':'')+'" data-tray="'+esc(a.id)+'" aria-label="'+esc(a.title)+(inT?' 담기 취소':' 내 작업에 담기')+'">'+(inT?'담음 ✓':'＋ 담기')+'</button>')+'</div></div></article>';}
 var FLBL=WD.field_label||{};function FL(f,k,t){return k==='explore_field'?(FLBL[f]||t):t;}
 function hit(a){var q=S.q.replace(/\s+/g,'').toLowerCase();if(!q)return true;return (a.title+a.field+(a.desc||'')+(FLBL[a.field]||'')).replace(/\s+/g,'').toLowerCase().indexOf(q)>=0;}
 function drawFx(){var fields=WD.assets.filter(function(a){return a.kind==='explore_field';}),ph=WD.assets.filter(function(a){return a.kind==='phenomenon'&&hit(a)&&(!S.field||a.field===S.field);});
@@ -298,12 +301,12 @@ $('#fx-list').innerHTML=ph.map(function(a){return cardHtml(a,false);}).join('');
 var n=$('#fx-note');n.textContent=(WD.state!=='ok'?WD.note+' ':'')+'카드 이미지는 GPT가 만든 참조 이미지이며 ConT가 계산하거나 생성한 결과가 아닙니다. 상태 표시는 연결된 도구에서만 정해집니다.';
 drawTray();}
 function drawTray(){var t=$('#tray');t.hidden=!S.tray.length||document.body.dataset.tab!=='fx';$('#tray-n').textContent=S.tray.length;$('#tray-l').innerHTML=S.tray.map(function(i){return '<span>'+esc(A[i].title)+'</span>';}).join('');$('#wn').textContent=S.blocks.length?' '+S.blocks.length:'';}
-function toggleTray(id){var i=S.tray.indexOf(id);if(i<0)S.tray.push(id);else S.tray.splice(i,1);persist();drawFx();drawWork();}
+function toggleTray(id){var i=S.tray.indexOf(id);if(i<0){S.tray.push(id);var a=A[id];if(a&&!S.blocks.some(function(b){return b.kind==='asset'&&b.ref===id&&!(b.label||'');}))addBlock({kind:'asset',ref:a.id,title:a.title,label:''});}else S.tray.splice(i,1);persist();drawFx();drawWork();}   // 담으면 작업 화면에 바로 놓는다(별도 '놓기' 단계 없음)
 /* ---- 내 작업 ---- */
 function boardDoc(){try{var t=localStorage.getItem(BOARD);return t?JSON.parse(t):null;}catch(e){return null;}}
 function drawMat(){var h='',inBlk=function(k,ref,label){return S.blocks.some(function(b){return b.kind===k&&b.ref===ref&&(b.label||'')===(label||'');});};
 h+='<p class="sm">탐색에서 담은 이미지</p>';
-h+=S.tray.length?S.tray.map(function(i){var a=A[i];return '<div class="mi">'+(a.img?'<img src="'+a.img+'" alt="">':'<img alt="">')+'<em>'+esc(a.title)+'<small>'+esc(a.status.label)+' · 참조 이미지</small></em><button type="button" data-place="asset:'+esc(i)+'" aria-label="'+esc(a.title)+' 작업 화면에 놓기">놓기</button></div>';}).join(''):'<p class="sm">없음. “기본 물리 탐색”에서 담아 오세요.</p>';
+h+=S.tray.length?S.tray.map(function(i){var a=A[i];return '<div class="mi">'+(a.img?'<img src="'+a.img+'" alt="">':'<img alt="">')+'<em>'+esc(a.title)+'<small>'+esc(a.status.label)+' · 참조 이미지</small></em><span class="sm">'+(S.blocks.some(function(b){return b.kind==='asset'&&b.ref===i;})?'작업 화면에 있음':'')+'</span>'+(S.blocks.some(function(b){return b.kind==='asset'&&b.ref===i;})?'':'<button type="button" data-place="asset:'+esc(i)+'" aria-label="'+esc(a.title)+' 작업 화면에 놓기">작업 화면에 추가</button>')+'</div>';}).join(''):'<p class="sm">없음. “기본 물리 탐색”에서 담아 오세요.</p>';
 var bd=boardDoc(),its=[];try{if(bd)its=(bd.items||[]);}catch(e){}
 h+='<p class="sm" style="margin-top:8px">저장해 둔 FAB 결과(산업 카탈로그 보드, 이 브라우저)</p>';
 h+=its.length?its.map(function(x,i){var lab=(x.condition||{}).label||'';return '<div class="mi"><img alt=""><em>'+esc(x.name||x.key)+'<small>'+esc(lab)+'</small></em><button type="button" data-place="item:'+i+'" aria-label="'+esc(x.name||x.key)+' 작업 화면에 놓기">놓기</button></div>';}).join(''):'<p class="sm">저장된 보드가 없습니다. “산업 카탈로그”의 구성 화면에서 저장하면 여기에 보입니다.</p>';
@@ -328,7 +331,7 @@ function visible(){return S.blocks.filter(function(b){return (b.tab||'structure'
 function drawWork(){drawMat();var v=visible(),cv=$('#cv');cv.innerHTML=v.length?v.map(blockHtml).join(''):'<p class="empty">이 보기(“'+({structure:'구조',change:'변화',compare:'비교'}[S.vt])+'”)에는 아직 블록이 없습니다. 왼쪽 자료에서 “놓기”를 누르세요.</p>';
 all('.wtabs [role=tab]').forEach(function(x){x.setAttribute('aria-selected',String(x.dataset.vt===S.vt));});
 $('#ai-ctx').innerHTML=S.blocks.length?S.blocks.map(function(b){return '<li>'+esc(b.title||b.ref)+(b.kind==='asset'?' (참조 이미지)':' (FAB 결과)')+'</li>';}).join(''):'<li>블록 없음 — 질문만 보냅니다</li>';
-$('#ai-q').value=S.ai;$('#ai-st').textContent='AI 질문 블록 전달은 아직 연결되지 않았습니다. 질문 초안을 복사해 Studio 대화에 붙여 넣을 수 있습니다.'+(WD.studio_url?'':' (Studio 주소가 설정되지 않았습니다)');
+$('#ai-q').value=S.ai;$('#ai-st').textContent=WD.studio_url?'Studio 입력칸에 질문과 선택한 자료 이름을 채워 엽니다. 보내기는 Studio에서 직접 누릅니다(여기서는 모델을 호출하지 않습니다).':'Studio 주소가 설정되지 않아 보낼 수 없습니다. 질문 초안을 복사해 붙여 넣을 수 있습니다.';
 var st=$('#csv-st'),c=S.csv;st.innerHTML=c?'<dt>올림</dt><dd class="ok">완료 · '+esc(c.name)+' (머리글 '+c.columns.length+'개)</dd><dt>구조 인식</dt><dd class="no">미연결</dd><dt>단위 인식</dt><dd class="no">미확인</dd>':'<dt>올림</dt><dd>없음</dd><dt>구조·단위 인식</dt><dd class="no">미연결</dd>';
 $('#adv-mat').value=S.adv.material;$('#adv-th').value=S.adv.thickness;$('#adv-tool').value=S.adv.tool;$('#adv-note').value=S.adv.note;drawTray();}
 function move(id,d){var v=visible(),i=v.map(function(b){return b.id;}).indexOf(id),j=i+d;if(i<0||j<0||j>=v.length)return;var t=v[i].order;v[i].order=v[j].order;v[j].order=t;if(v[i].order===v[j].order){v[i].order=j;v[j].order=i;}persist();drawWork();}
@@ -349,6 +352,7 @@ if(t.dataset.repin){S.blocks.forEach(function(b){if(b.id===t.dataset.repin){var 
 if(t.dataset.rm){S.blocks=S.blocks.filter(function(b){return b.id!==t.dataset.rm;});persist();drawWork();return;}
 if(t.id==='w-save'){say(persist()?'저장했습니다. 이 브라우저에서 다시 열면 그대로 이어집니다.':'이 화면에서는 브라우저에 저장할 수 없습니다. 내려받기를 쓰세요.');return;}
 if(t.id==='w-dl'){var o=doc(),a2=document.createElement('a');a2.href=URL.createObjectURL(new Blob([JSON.stringify(o,null,2)],{type:'application/json'}));a2.download='my-work.json';document.body.appendChild(a2);a2.click();a2.remove();window.__lastWorkspace=o;say('파일로 내려받았습니다.');return;}
+if(t.id==='ai-send'){if(!WD.studio_url){say('Studio 주소가 설정되지 않았습니다.');return;}var q=$('#ai-q').value+(S.blocks.length?'\n\n[선택한 자료] '+S.blocks.map(function(b){return b.title||b.ref;}).join(', '):''),u=WD.studio_url+(WD.studio_url.indexOf('?')<0?'?':'&')+'ask='+encodeURIComponent(q.slice(0,560));var pj=impPj();if(pj)u+='&project='+encodeURIComponent(pj);location.href=u;return;}
 if(t.id==='ai-copy'){var txt=$('#ai-q').value+'\n\n[함께 보낼 블록]\n'+S.blocks.map(function(b){return '- '+(b.title||b.ref);}).join('\n');try{navigator.clipboard.writeText(txt);say('질문 초안을 복사했습니다.');}catch(x){say('복사하지 못했습니다. 직접 선택해 복사하세요.');}return;}});
 document.addEventListener('change',function(e){var t=e.target;
 if(t.dataset&&t.dataset.follow){S.blocks.forEach(function(b){if(b.id===t.dataset.follow){b.follow_latest=t.checked;}});persist();drawWork();return;}
