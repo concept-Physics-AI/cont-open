@@ -58,7 +58,7 @@ def _data_uri(path: Path, ctype: str) -> str:
 
 def _metadata_cards(conn: frozenset[str]) -> list[dict[str, Any]]:
     """등록부(이미지·제목·설명)가 없어도 탐색 목록은 남긴다. 저장소 설정(config/assets/ui42_v02.yaml)의 분야·현상 ID와 도구 연결만으로 만든다.
-    제목·설명은 등록부에만 있어 이 경로에서는 확인하지 못한다: 분야 카드는 분야 이름, 현상 카드는 'ID + 분야'로만 적고 지어내지 않는다."""
+    제목·설명은 이미지 파일과 독립적인 설정 metadata에서 읽는다. 원본 패키지의 문구를 보존한다."""
     import yaml
     from ..assets.importer import CONFIG
     try:
@@ -73,10 +73,11 @@ def _metadata_cards(conn: frozenset[str]) -> list[dict[str, Any]]:
             kind = kinds.get(str(oid)[:1])
             if not kind:
                 continue
+            md = (cfg.get("metadata") or {}).get(oid) or {}
             tl = [str(t) for t in (links.get(oid) or [])]
             out.append({"id": f"meta-{str(oid).lower()}", "oid": oid, "kind": kind, "field": field,
-                        "title": field if kind == "explore_field" else f"{field} 현상 {oid}",
-                        "desc": "이름·설명은 참조 이미지 등록부에 있어 지금은 확인하지 못했습니다.", "usage": "", "origin": "gpt_made", "from_gpt": True,
+                        "title": md.get("title") or (field if kind == "explore_field" else f"{field} 현상 {oid}"),
+                        "desc": md.get("description") or "설명 등록 전", "usage": md.get("usage") or "", "origin": "gpt_made", "from_gpt": True,
                         "counts_as_cont_generation": False, "tool_links": tl, "status": card_status(tl, conn), "img": "", "file": "none"})
     return sorted(out, key=lambda d: d["oid"])
 
