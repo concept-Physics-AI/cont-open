@@ -69,8 +69,10 @@ def make_handler(app: SceneApp, title: str = "장면 대화"):
                 return self._send(404, b"not found", "text/plain")
             with app.lock:                                   # 요청 처리 중에는 끝난 뒤의 상태를 준다
                 if path == "/scene":
-                    return self._send(200, app.scene_html().encode("utf-8"), "text/html; charset=utf-8")
-                return self._json(200, app.snapshot())
+                    body, ctype = app.scene_html().encode("utf-8"), "text/html; charset=utf-8"
+                else:
+                    body, ctype = json.dumps(app.snapshot(), ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8"
+            self._send(200, body, ctype)                     # 응답은 잠금을 푼 뒤에 보낸다(POST와 같은 규칙: 응답을 받은 클라이언트의 다음 쓰기가 아직 잠겨 있다고 409로 거절되지 않도록, 느린 클라이언트가 쓰기를 막지 않도록)
 
         def _body(self) -> dict[str, Any] | None:
             if not self.headers.get("Content-Type", "").startswith("application/json"):
