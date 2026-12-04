@@ -172,6 +172,8 @@ class FakeS8:
                     err = (400, "unknown_release", "등록부에 없는 모형@버전")
                 elif spec.get("case_id") != "bonding-interface-r1d" or len(spec.get("layers") or []) != 2:
                     err = (400, "S9-E001", "지원 범위 밖")
+                elif any(i["params"]["R_area"].get("unknown") is not True for i in spec.get("interfaces", [])) or not any(u.get("name") == "R_area" for u in spec.get("unknowns", [])):
+                    err = (400, "S9-E001", "S9 명세 검사 실패(실제 S8 규칙: R_area는 unknown=True이고 unknowns에 있어야 한다)")
                 else:
                     for i, la in enumerate(spec["layers"]):
                         if la["thickness"]["unit"] != "m":

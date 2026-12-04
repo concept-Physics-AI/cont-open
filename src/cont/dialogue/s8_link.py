@@ -153,7 +153,7 @@ def validate_input(inp: Any) -> tuple[dict[str, Any] | None, list[str]]:
 
 
 def build_request(inp: dict[str, Any], *, caller_ref: str, idempotency_key: str, target_id: str, revision: int) -> dict[str, Any]:
-    """S9 v0.1 명세를 만든다. 관측·미지수는 넣지 않는다(순문제: k와 R''는 호출자가 값으로 준다). 지원 범위 밖이면 S8이 실행 전 거부한다."""
+    """S9 v0.1 명세를 만든다. 관측은 넣지 않는다. R_area는 S9 규칙대로 미지수로 선언하되 값은 호출자가 `r_area`로 준다(k도 값으로 준다). 지원 범위 밖이면 S8이 실행 전 거부한다."""
     A, B = inp["layers"]
     spec = {
         "schema_version": "s9/v0.1", "request_id": f"{target_id}-r{revision}", "case_id": CASE_ID, "problem_revision": revision,
@@ -162,11 +162,11 @@ def build_request(inp: dict[str, Any], *, caller_ref: str, idempotency_key: str,
         "physics": {"kind": "heat_conduction", "regime": "steady"},
         "area": {"value": inp["area_m2"], "unit": "m^2"},
         "layers": [{"id": x["id"], "thickness": {"value": x["thickness_m"], "unit": "m"}, "material": {"material_id": x["material_id"], "table_version": "nist_cryo_v1"}} for x in (A, B)],
-        "interfaces": [{"between": ["A", "B"], "law": "thermal_contact_resistance", "params": {"R_area": {"unknown": False, "unit": "m^2*K/W"}}}],
+        "interfaces": [{"between": ["A", "B"], "law": "thermal_contact_resistance", "params": {"R_area": {"unknown": True, "unit": "m^2*K/W"}}}],    # S9 v0.1: R_area는 미지수로 선언하고 값은 최상위 r_area로 준다(실제 S8 /check가 요구, 2026-12-04 확인)
         "boundary_conditions": [
             {"where": "A.top", "kind": "heat_flux", "value": {"value": inp["flux_w_m2"], "unit": "W/m^2"}, "source": "cont:user_input"},
             {"where": "B.bottom", "kind": "temperature", "value": {"value": inp["t_bottom_k"], "unit": "K"}, "source": "cont:user_input"}],
-        "observations": [], "unknowns": [], "solver_options": {"mesh": {"n_per_layer": 16}, "tol": 1e-08, "time_limit_s": 30}}
+        "observations": [], "unknowns": [{"name": "R_area", "unit": "m^2*K/W", "range": [0.0, max(1e-3, 10 * inp["r_area"])], "prior": None, "scale": 1e-05}], "solver_options": {"mesh": {"n_per_layer": 16}, "tol": 1e-08, "time_limit_s": 30}}
     return {"release": RELEASE, "spec": spec,
             "conductivity": {x["id"]: {"value": x["k"], "unit": "W/(m·K)"} for x in (A, B)},
             "r_area": {"value": inp["r_area"], "unit": "m^2*K/W"}, "caller_ref": caller_ref, "idempotency_key": idempotency_key}
