@@ -263,6 +263,12 @@ def make_server(port: int = 8801, build: str = "", provider=None) -> ThreadingHT
                     bad = chat.check_seq(req)
                     if bad:
                         return self._json(409, {"ok": False, **bad, "changes": [], "request_id": rid})
+                    if isinstance(st0, dict) and "link_pending" in st0:                  # Studio 연결로 만든 세션: 확인이 끝나기 전에는 계산·결과 기록을 하지 않는다(기본값으로 채우지 않는다)
+                        from cont.view.phys3d import beam_link
+                        allowed, why = beam_link.compute_allowed(st0)
+                        if not allowed:
+                            return self._json(200, {"ok": False, "gate": "confirm_required", "pending": why, "changes": [], "payload": None, "request_id": rid,
+                                                    "reply": "Studio에서 가져온 조건 중 확인이 끝나지 않은 항목이 있어 계산하지 않았습니다: " + ", ".join(why) + ". Physics에서 값을 확인·확정한 뒤 다시 요청해 주세요."})
                     res = chat.handle(text[:500], st0, provider)
                     bad = chat.check_base(req, st0, res)                            # 변경 요청만: 기준·대상·선택 검사(질문·조회는 건너뜀)
                     if bad:

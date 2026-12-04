@@ -436,3 +436,37 @@ def test_play_button_is_reachable_only_for_time_results_and_toggles(pg):
     assert pg.get_attribute("#play", "aria-pressed") == "true" and pg.inner_text("#play") == "정지"
     pg.click("#play")
     assert pg.get_attribute("#play", "aria-pressed") == "false"
+
+
+def test_plan_not_done_when_response_has_no_payload_even_if_other_result_appears(pg):
+    """V61-02: 결과 없는 응답은 다른 계산이 만든 '이전과 다른 결과 ID'가 화면에 떠도 완료가 되지 않는다."""
+    _plan_ready(pg)
+    import json
+
+    def noresult(route):
+        rid = json.loads(route.request.post_data)["req"]["request_id"]
+        route.fulfill(status=200, content_type="application/json", body=json.dumps({"ok": True, "reply": "적용: 테스트용 응답", "engine": {"label": "t"}, "request_id": rid, "changes": [], "kind": "beam", "geom_version": "v-test"}))
+    pg.route("**/api/chat", noresult)
+    pg.click("#planapply")
+    _wait_phase(pg, "calc")
+    at0 = pg.evaluate("window.__phys.S.dataAt")
+    pg.evaluate("const e=document.getElementById('c_load_n');e.value=2500;e.dispatchEvent(new Event('change'))")   # 다른 계산이 새 결과 ID를 만든다
+    pg.wait_for_function("a=>window.__phys.S.dataAt!==a", arg=at0, timeout=20000)
+    pg.wait_for_timeout(1200)
+    assert _phase(pg) != "done" and "계산 완료" not in pg.inner_text("#plannote")
+
+
+def test_plan_not_done_when_response_lacks_revision(pg):
+    """V61-02: 응답에 기준 개정(geom_version)이 없으면 결과 ID가 맞아도 완료로 올리지 않는다."""
+    _plan_ready(pg)
+    import json
+
+    def norev(route):
+        resp = route.fetch()
+        body = json.loads(resp.text())
+        body.pop("geom_version", None)
+        route.fulfill(response=resp, body=json.dumps(body))
+    pg.route("**/api/chat", norev)
+    pg.click("#planapply")
+    pg.wait_for_function("window.__physUi&&!window.__physUi.reqActive()", timeout=45000)
+    assert _phase(pg) != "done" and "계산 완료" not in pg.inner_text("#plannote")

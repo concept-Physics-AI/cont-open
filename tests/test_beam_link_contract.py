@@ -523,3 +523,34 @@ def test_state_link_rule_missing_preserves_null_clears_and_junk_is_rejected(stat
     with pytest.raises(session.SessionError):
         session.save(bad, "linkrule000000001", 4)
     assert studio_read.read_for_studio("prj-001", "linkrule000000001")["status"] == "rejected"      # 해제된 세션은 프로젝트 접근을 잃는다
+
+
+def test_chat_entry_gates_pending_link_session_and_leaves_plain_sessions_alone(stated, tmp_path):
+    """V61-01: 확인이 끝나지 않은 연결 세션은 /api/chat에서 계산·결과 기록·모형 호출을 하지 않고, 연결과 무관한 세션은 그대로 계산한다."""
+    import http.client
+    s, rec, _ = stated
+    st = bl.convert_seed(s.physics_seed(rec["id"]), project_id="prj-001")["session_state"]
+    prov = Counting()
+    srv = make_server(0, provider=prov)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    port = srv.server_address[1]
+
+    def post(state, text="하중을 2000N으로", seq=1):
+        c = http.client.HTTPConnection("127.0.0.1", port, timeout=30)
+        c.request("POST", "/api/chat", json.dumps({"text": text, "state": state, "req": {"request_id": "rq-gate-1", "session": "gate-s", "client": "c", "seq": seq}}), {"Content-Type": "application/json"})
+        r = c.getresponse()
+        return r.status, json.loads(r.read())
+
+    try:
+        before = tree(tmp_path / "p3d") if (tmp_path / "p3d").exists() else {}
+        status, out = post(st)
+        assert status == 200 and out["ok"] is False and out["gate"] == "confirm_required"
+        assert out["request_id"] == "rq-gate-1" and out["payload"] is None and out["changes"] == []
+        assert "확인 필요: e_mpa" in out["pending"] and "확인 필요: support" in out["pending"]
+        assert prov.calls == 0                                                                  # 모형 호출 0
+        assert (tree(tmp_path / "p3d") if (tmp_path / "p3d").exists() else {}) == before         # 결과 기록·저장 0
+        plain = {k: v for k, v in st.items() if k not in ("link", "link_pending")}
+        status, out = post(plain, text="처짐은 얼마야?", seq=2)
+        assert status == 200 and out.get("gate") is None                                         # 연결과 무관한 세션은 관문의 영향이 없다
+    finally:
+        srv.shutdown()

@@ -111,10 +111,10 @@ function onChat(ev){const d=ev.detail,q=UI.req;if(!q||d.rid!==q.rid||!reqActive(
   q.until=Date.now()+30000;if(!verifyReq())setReq({phase:'calc',msg:'변경은 반영됐습니다. 새 조건의 계산 결과를 기다리는 중 — 확인되기 전까지 화면의 결과는 이 요청의 결과로 보지 않습니다.'})}}
 /* 완료 조건: 이 요청의 응답이 가져온 결과 ID가 지금 표시된 결과의 ID와 같고, 대상·기준 리비전·값이 이 요청과 같을 때만 */
 function verifyReq(){const q=UI.req,p=P();if(!q||!q.res||!p)return false;const S=p.S,rr=S.data&&S.data.result_ref,r=q.res;const c=curOf(q);
- const resOk=!!(rr&&rr.result_id)&&(r.has_payload?rr.result_id===r.result_id:rr.result_id!==q.result0);
- const revOk=!r.geom_version||p.CH.gver===r.geom_version;
+ const resOk=!!(rr&&rr.result_id)&&!!r.has_payload&&!!r.result_id&&rr.result_id===r.result_id;   /* 응답이 결과를 싣지 않았거나 결과 ID가 없으면 '이전과 다른 결과'로 대신 확인하지 않는다 */
+ const revOk=!!r.geom_version&&p.CH.gver===r.geom_version;   /* 응답에 기준 개정이 없으면 일치로 보지 않는다 */
  const valOk=c.ok&&c.cur===q.after;
- if(resOk&&revOk&&valOk&&!S.busy){setReq({phase:'done',msg:'계산 완료: '+q.nm+' '+fmtN(q.before)+' → '+fmtN(q.after)+' '+q.unit+' · 결과 '+String(rr.result_id).slice(0,10)+(r.geom_version?' · 기준 '+String(r.geom_version).slice(0,8):'')+' (이 요청의 결과와 일치)'});UI.plan=null;$('planin').value='';$('planapply').disabled=true;paintPlan();return true}
+ if(resOk&&revOk&&valOk&&!S.busy){setReq({phase:'done',msg:'계산 완료: '+q.nm+' '+fmtN(q.before)+' → '+fmtN(q.after)+' '+q.unit+' · 결과 '+String(rr.result_id).slice(0,10)+' · 기준 '+String(r.geom_version).slice(0,8)+' (이 요청의 결과와 일치)'});UI.plan=null;$('planin').value='';$('planapply').disabled=true;paintPlan();return true}
  return false}
 function checkReq(){const q=UI.req;if(!q||q.phase!=='calc'||!q.res)return;if(verifyReq())return;
  if(Date.now()>q.until){setReq({phase:'unconfirmed',msg:'계산 결과가 이 요청과 일치하는지 확인하지 못했습니다(대상·값·결과 ID 불일치 또는 결과 없음). 완료로 보지 않습니다. 조건과 결과를 확인하세요.'});$('planapply').disabled=!UI.plan}}
