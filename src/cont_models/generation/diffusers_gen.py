@@ -66,6 +66,17 @@ class Diffusers:
             self._pipe = self._loader(self.model, self.dtype, self.offload, self.pipeline, self.variant)
         return self._pipe
 
+    def preload(self) -> None:
+        """무거운 라이브러리(torch·diffusers)를 지금(주 스레드에서) 불러온다. 서비스가 요청 스레드에서 처음 불러오다 실패하는 일을 막고,
+        환경이 잘못됐으면 요청 때가 아니라 시작 때 바로 드러나게 한다. 모델 가중치는 첫 요청 때 불러온다."""
+        try:
+            import torch
+            from diffusers import AutoPipelineForText2Image  # noqa: F401
+        except Exception as e:                                                # pragma: no cover - 환경 의존
+            raise GenerationError(f"diffusers/torch를 불러오지 못했습니다: {type(e).__name__}: {str(e)[:160]}") from e
+        if not torch.cuda.is_available():
+            raise GenerationError("CUDA GPU를 찾지 못했습니다")
+
     def release(self) -> None:
         """불러 둔 모델을 내리고 GPU 메모리를 돌려준다(LLM과 GPU를 번갈아 쓸 때). 다음 generate()가 다시 불러온다."""
         self._pipe = None

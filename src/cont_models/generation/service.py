@@ -320,6 +320,8 @@ def main(argv: list[str] | None = None) -> None:
     gen = get_generator(a.model)
     if not getattr(gen, "real", False):
         raise SystemExit(f"{a.model}은(는) 실제 생성 모델이 아닙니다. 테스트용 응답을 실제 서비스로 내보내지 않습니다")
+    if hasattr(gen, "preload"):
+        gen.preload()                       # 실패하면 여기서 멈춘다(시작 때 환경 문제를 드러냄)
     gate = Gate(a.wait_s)
     proxy = make_proxy(a.gate_port, a.ollama.rstrip("/"), gate)
     threading.Thread(target=proxy.serve_forever, daemon=True).start()
