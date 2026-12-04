@@ -42,8 +42,9 @@ function conn(){if(OV.conn&&CT[OV.conn])return OV.conn;var d=document.body&&docu
 function paint(){var c=ctx(),pn=OV.project||ss('cont.project_name'),t=OV.target||c.target||ss('cont.target'),r=c.result,pe=document.getElementById('cont-project'),te=document.getElementById('cont-target'),ce=document.getElementById('cont-conn');
  var cs=CT[conn()],rcv=!!c.project&&cs[1]!=='ok';   // 서버가 열지 않은 상태에서 주소·문맥으로만 받은 프로젝트는 '전달받은 참조'로 따로 적는다(서버에서 연 프로젝트가 아니다)
  if(pe){pe.textContent=rcv?'전달받은 참조: '+(pn||c.project)+' (서버에서 열지 않음)':'프로젝트: '+(pn||c.project||'(연결 전)');pe.dataset.k=rcv?'received':(c.project?'opened':'none')}
- if(te)te.textContent='대상: '+(t||'없음')+(r?' · 결과 '+r.slice(0,8):'');
- if(ce){var s=CT[conn()];ce.textContent=s[0];ce.dataset.s=s[1]}links()}
+ if(te){te.textContent='대상: '+(t||'없음')+(r?' · 결과 '+r.slice(0,8):'');te.hidden=!t}
+ if(ce){var s=CT[conn()];ce.textContent=s[0];ce.dataset.s=s[1];ce.hidden=(s[1]==='ok')}links()}   // 정상 연결은 숨기고 문제가 있을 때만 알린다
+
 window.__contMenu={set:function(o){for(var k in o)OV[k]=o[k];paint()}};
 bar.addEventListener('click',links,true);bar.addEventListener('focusin',links);
 paint();if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',paint);setInterval(paint,500)})();</script>"""

@@ -71,7 +71,7 @@ def _cap(pg, name):
 
 
 def test_page_markup_has_new_composition():
-    for need in ('id="hl"', 'id="hq"', 'id="cur"', 'id="sv"', 'id="att" disabled', 'id="ctx"', "설정 · 개발 정보", "검토 찾기", "이어서 검토", "파일 올리기는 아직 연결되지 않았습니다", 'role="tablist"'):
+    for need in ('id="hl"', 'id="hq"', 'id="cur"', 'id="sv"', 'id="ctx"', "설정 · 개발 정보", "검토 찾기", "이어서 검토", 'role="tablist"'):
         assert need in PAGE or need in __import__("cont.view.result_viewer", fromlist=["HTML"]).HTML, need
     assert "FLUX" not in PAGE and "지점" not in PAGE and "마이크" not in PAGE and "#2563EB" not in PAGE.upper()
     assert PAGE.count("<aside") == 1
@@ -95,7 +95,7 @@ def test_attach_disabled_with_reason_and_no_mic(browser, live):
     pg = browser.new_page(viewport={"width": 1440, "height": 900})
     pg.goto(live["url"])
     pg.wait_for_selector("#log .m")
-    assert pg.is_disabled("#att") and "아직 연결되지 않았" in pg.inner_text("#atn")
+    assert pg.locator("#att, #atn").count() == 0                  # 미지원 업로드 단추·안내는 기본 입력창에 없다
     assert pg.locator("button[aria-label*=마이크], button[aria-label*=음성]").count() == 0
     pg.close()
 

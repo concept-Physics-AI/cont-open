@@ -690,10 +690,9 @@ PAGE = """<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name=
 <div id="ctx" role="status" hidden><span id="ctxt"></span><button type="button" id="ctxo">열기 ›</button></div>
 <div id="brn" class="m a st" hidden></div>
 <div id="log" role="log" aria-live="polite"></div>
-<div id="comp"><div class="chips"><span class="chip" id="cur">현재 작업 · 열린 프로젝트 없음</span><button type="button" class="chip" id="sv" title="지금 대화 위치를 검토 기록으로 남깁니다(모델 호출·계산 없음)">검토 기록 저장</button><button type="button" class="chip" id="s8c2" title="열전도 계산 창을 엽니다(열기만 하면 계산은 실행되지 않습니다)">열전도 계산 · 저장 결과</button></div>
+<div id="comp"><div class="chips"><span class="chip" id="cur">현재 작업 · 열린 프로젝트 없음</span><button type="button" class="chip" id="sv" title="지금 대화 위치를 검토 기록으로 남깁니다(모델 호출·계산 없음)">검토 기록 저장</button></div>
 <div id="ai" class="aistat" role="status" aria-live="polite" hidden></div>
-<form id="f"><button type="button" id="att" disabled aria-label="파일 올리기(아직 연결되지 않음)" aria-describedby="atn" title="파일 올리기는 아직 연결되지 않았습니다">＋</button><textarea id="t" rows="1" maxlength="600" placeholder="무엇이든 말씀해 보세요" aria-label="말 입력"></textarea><button id="b" class="pri" type="submit">보내기</button></form>
-<div id="atn">파일 올리기는 아직 연결되지 않았습니다. 지금은 글로 요청하고, 서버에 저장된 프로젝트·결과를 열 수 있습니다.</div></div>
+<form id="f"><textarea id="t" rows="1" maxlength="600" placeholder="무엇이든 말씀해 보세요" aria-label="말 입력"></textarea><button id="b" class="pri" type="submit">보내기</button></form></div>
 </main></div>
 <div class="ov" id="gal" role="dialog" aria-modal="true" aria-labelledby="galt" hidden><div class="box"><header><h2 id="galt">결과 모음</h2><button type="button" id="galx" aria-label="닫기">닫기</button></header>
  <div class="gal" id="galg"></div><div class="vtools"><span id="galn" class="badge"></span><span class="sp"></span><button type="button" id="galm">더 보기</button></div></div></div>
@@ -716,17 +715,13 @@ function add(cls,txt){const d=document.createElement("div");d.className="m "+cls
 const EXAMPLES=[["열 전달 설명","뜨거운 컵이 식는 이유를 쉽게 설명해줘."],["관 단면","가운데가 좁은 관을 단면으로 보여줘."],["컵 단면","컵을 단면으로 보여줘. 높이 90mm, 지름 80mm."],["보 단면","양 끝이 받쳐진 강재 보를 단면으로 보여줘."]];
 function startCard(t,sub,on,fn){const b=document.createElement("button");b.type="button";const x=document.createElement("b");x.textContent=t;const y=document.createElement("span");y.textContent=sub;b.appendChild(x);b.appendChild(y);if(on)b.onclick=fn;else b.disabled=true;return b}
 function startArea(){const w=document.createElement("div");w.className="start";w.setAttribute("role","group");w.setAttribute("aria-label","시작하기");
- const others=Math.max(0,$("pj").options.length-1);
- w.appendChild(startCard("새 프로젝트 만들기","이름을 정해 새 작업을 시작합니다. 기존 프로젝트는 그대로 남습니다.",true,()=>$("np").click()));
- w.appendChild(startCard("기존 프로젝트 이어 열기",others?"저장된 다른 프로젝트 "+others+"개 · 왼쪽 목록에서 고릅니다":"이어 열 다른 프로젝트가 없습니다",others>0,()=>{if($("side").offsetParent===null)$("sb").click();$("pj").focus()}));
- w.appendChild(startCard("열전도 계산 시작","두 층과 계면 열저항의 1차원 정상 열전도를 입력해 계산하고, 결과를 이 프로젝트에 저장합니다.",true,()=>$("s8b").click()));
- w.appendChild(startCard("저장된 열전도 결과 열기","저장한 계산 결과를 다시 엽니다. 열기만 하면 계산을 다시 실행하지 않습니다.",true,()=>{$("s8b").click();setTimeout(()=>{const l=document.getElementById("s8l");if(l&&l.scrollIntoView)l.scrollIntoView({block:"nearest"})},400)}));
- w.appendChild(startCard("저장된 결과 열기",total?"이 프로젝트에 저장된 결과 "+total+"건 · 결과 모음에서 엽니다":"이 프로젝트에 저장된 결과가 없습니다",total>0,()=>$("gb").click()));
- w.appendChild(startCard("보 대상을 Physics에서 열기","Studio에서 만든 보를 Physics 작업 화면으로 열 수 있습니다. 관·컵·구멍 판은 아직 열 수 없습니다.",true,()=>{if($("side").offsetParent===null)$("sb").click();$("phb").click();$("phb").focus()}));
+ w.appendChild(startCard("대화 시작","궁금한 것을 말하거나 보고 싶은 그림·구조를 요청합니다.",true,()=>{$("t").focus()}));
+ w.appendChild(startCard("이미지 만들기","만들고 싶은 장면을 글로 적으면 새 이미지를 만들어 프로젝트에 저장합니다.",true,()=>{const i=$("t");if(!i.value)i.value="이미지를 만들어줘: ";i.focus()}));
+ w.appendChild(startCard("계산하기","두 층·계면 열저항의 1차원 열전도를 계산하고 결과를 저장합니다. 저장한 결과도 여기서 엽니다.",true,()=>$("s8b").click()));
  return w}
 function emptyState(){const d=document.createElement("div");d.className="empty";const h=document.createElement("b");h.textContent="무엇을 함께 살펴볼까요?";d.appendChild(h);
  const p=document.createElement("p");p.textContent="궁금한 것을 말하거나, 보고 싶은 그림·구조를 요청해 보세요. 예시를 누르면 입력칸에 채워지고, 보내기를 눌러야 실행됩니다.";d.appendChild(p);
- d.appendChild(startArea());const fine=document.createElement("small");fine.textContent="파일 올리기는 아직 지원하지 않습니다. 여기서 열 수 있는 자료는 이 서버에 저장된 프로젝트와 결과입니다.";d.appendChild(fine);
+ d.appendChild(startArea());
  const w=document.createElement("div");w.className="ex";for(const [k,t] of EXAMPLES){const b=document.createElement("button");b.type="button";b.textContent=k;b.title=t;b.onclick=()=>{const i=$("t");i.value=t;i.focus()};w.appendChild(b)}d.appendChild(w);
  return d}
 function verState(r,list){if(!r.target_id)return"";const newer=list.some(x=>x.kind==="structure"&&x.target_id===r.target_id&&x.version>r.version);
@@ -811,7 +806,7 @@ $("gb").onclick=async e=>{await galMore(true);ConT.modal.open($("gal"),e.current
 $("ib").onclick=e=>ConT.modal.open($("inf"),e.currentTarget);$("infx").onclick=()=>ConT.modal.close($("inf"));
 for(const id of ["gal","inf"])$(id).addEventListener("mousedown",e=>{if(e.target===$(id))ConT.modal.close($(id))});
 $("pj").onchange=()=>{PJ=$("pj").value;try{sessionStorage.setItem("cont.project",PJ)}catch(e){}load()};
-$("s8c2").onclick=()=>$("s8b").click();
+
 if(location.protocol==="https:")$("lo").hidden=false;      // 초대 로그인 앞단 뒤(HTTPS 공개 주소)에서만 로그아웃을 보인다
 $("np").onclick=async()=>{const n=prompt("새 프로젝트 이름");if(!n)return;const r=await fetch("/api/project",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:n})});const j=await r.json();if(!r.ok){add("a refused",j.error||"만들지 못했습니다");return}PJ=j.new_project.id;await load()};
 document.addEventListener("cont:results-changed",load);

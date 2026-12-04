@@ -145,8 +145,8 @@ def test_state_carries_physics_url_and_page_start_area_matches_supported_actions
     st, state = req("GET", "/api/state")
     assert state["physics_url"] == "http://127.0.0.1:8770"
     st, page = req("GET", "/")
-    assert st == 200 and "새 프로젝트 만들기" in page and "기존 프로젝트 이어 열기" in page and "저장된 결과 열기" in page and "보 대상을 Physics에서 열기" in page
-    assert "파일 올리기는 아직 지원하지 않습니다" in page
+    assert st == 200 and "대화 시작" in page and "이미지 만들기" in page and "계산하기" in page
+    assert "파일 올리기는 아직" not in page and 'id="att"' not in page          # 미지원 업로드 단추·상시 안내는 기본 화면에 두지 않는다
     assert 'type="file"' not in page and "업로드" not in page            # 지원하지 않는 업로드 단추를 만들지 않는다
     assert "열린 Physics 화면이 이 대상을 이어 받는 기능은 아직 연결되지 않았습니다" in page          # 열기만 되고 이어 받기는 아직임을 숨기지 않는다
 
