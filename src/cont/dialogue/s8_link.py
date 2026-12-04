@@ -20,10 +20,10 @@ import secrets
 import tempfile
 import threading
 import time
-import urllib.error
-import urllib.request
 from pathlib import Path
 from typing import Any, Callable
+
+from cont_models.engine.http_call import EngineUnreachable, http_call
 
 SCHEMA = "cont.s8_run/1"
 DIR = "s8_runs"
@@ -70,19 +70,15 @@ class S8Client:
         if not self.base:
             raise S8Error(0, "not_configured", "S8 주소가 설정되지 않았습니다(CONT_S8_URL)")
         data = json.dumps(body, ensure_ascii=False).encode("utf-8") if body is not None else None
-        req = urllib.request.Request(self.base + path, data=data, method=method, headers={"Content-Type": "application/json"})
+        headers = {"Content-Type": "application/json"}
         tok = os.environ.get(self.token_env or "") if self.token_env else None
         if tok:
-            req.add_header("Authorization", "Bearer " + tok)                       # 토큰 값은 어디에도 기록하지 않는다
-        status, raw = 0, b""
+            headers["Authorization"] = "Bearer " + tok                             # 토큰 값은 어디에도 기록하지 않는다
         try:
-            with urllib.request.urlopen(req, timeout=self.timeout) as r:
-                status, raw = r.status, r.read()
-        except urllib.error.HTTPError as e:
-            status, raw = e.code, e.read()
-        except (urllib.error.URLError, TimeoutError, ConnectionError, OSError) as e:
+            status, raw = http_call(method, self.base + path, data, headers, self.timeout)
+        except EngineUnreachable as e:
             self._note(method, path, purpose, 0)
-            raise S8Error(0, "unreachable", "S8에 연결하지 못했습니다", {"reason": str(getattr(e, "reason", e))[:200]})
+            raise S8Error(0, "unreachable", "S8에 연결하지 못했습니다", {"reason": e.reason})
         self._note(method, path, purpose, status)
         try:
             out = json.loads(raw.decode("utf-8")) if raw else None
