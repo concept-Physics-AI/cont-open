@@ -151,8 +151,8 @@ def render_html(got: dict[str, Any], back_url: str = "") -> str:
     inp = r.get("input") or {}
     rows = "".join(f"<tr><th>{e(str(k))}</th><td>{e(json.dumps(val, ensure_ascii=False) if isinstance(val, (dict, list)) else str(val))}</td></tr>" for k, val in inp.items())
     return ('<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>고정된 열전도 결과</title>'
-            '<style>body{font:16px/1.6 system-ui,"Noto Sans KR",sans-serif;color:#1d2a33;background:#f6f8f9;margin:0}main{max-width:760px;margin:0 auto;padding:20px}table{border-collapse:collapse;width:100%;background:#fff}'
-            'th,td{border:1px solid #dbe3e8;padding:6px 10px;text-align:left;font-size:14px;vertical-align:top}th{background:#eef3f5;width:38%}.tag{display:inline-block;background:#e4f0ee;color:#1f6f78;border-radius:999px;padding:2px 10px;font-size:13px;margin-right:6px}'
+            '<style>body{font:16px/1.6 system-ui,"Noto Sans KR",sans-serif;color:#1d2a33;background:#f6f8f9;margin:0}main{max-width:760px;margin:0 auto;padding:20px}table{border-collapse:collapse;width:100%;background:#fff;table-layout:fixed}'
+            'th,td{border:1px solid #dbe3e8;padding:6px 10px;text-align:left;font-size:14px;vertical-align:top;overflow-wrap:anywhere;word-break:break-word}svg{max-width:100%;height:auto}th{background:#eef3f5;width:38%}.tag{display:inline-block;background:#e4f0ee;color:#1f6f78;border-radius:999px;padding:2px 10px;font-size:13px;margin-right:6px}'
             '.m{color:#5a6670;font-size:14px}h2{font-size:16px;margin:22px 0 6px}a{color:#1f6f78}</style></head><body><main>'
             f'<h1 style="font-size:22px;margin:0 0 6px">열전도 계산 {e(str(got["record_id"]))} · 개정 {e(str(got["revision"]))}</h1>'
             '<p><span class="tag">FAB에 고정된 결과</span><span class="tag">본문 사본에서 열었습니다</span></p>'

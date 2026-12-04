@@ -75,3 +75,10 @@ def test_two_my_work_places_are_labelled_and_linked():
     assert "wk-board" in wu.WS_NAV or any("wk-board" in str(v) for v in vars(wu).values() if isinstance(v, str))
     assert "이 브라우저에만" in str(vars(wu)) and "/fab/board" in str(vars(wu))
     assert "/fab#work" in fv.page() and "프로젝트에 저장된 항목" in fv.page()
+
+
+def test_pin_page_wraps_long_hashes_for_narrow_screens(env):
+    root, st = env
+    p = sp.pin_s8(root, "prj-001", "s8r-001", st)
+    page = sp.render_html(sp.read_s8_pin(root, "prj-001", p["pin_id"]))
+    assert "overflow-wrap:anywhere" in page and "table-layout:fixed" in page and "max-width:100%" in page
