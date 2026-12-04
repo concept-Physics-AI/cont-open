@@ -1,5 +1,6 @@
 """공개 실행 앞단: 초대 로그인·세션·사용자별 작업 공간 격리·재시작 뒤 데이터 유지. 워커는 시험용 작은 서버(실제 Studio가 아님)."""
 import http.client
+import urllib.parse
 import json
 import sys
 import threading
@@ -65,7 +66,7 @@ def login(store, port, email):
 def test_anonymous_sees_only_public_pages(front):
     store, w, port = front
     st, body, _ = req(port, "GET", "/")
-    assert st == 200 and "초기 제한 공개" in body.decode() and "내 작업 공간 열기" not in body.decode()
+    assert st == 200 and "초기 제한 공개" in body.decode() and "내 작업 공간 열기" not in body.decode() and "/login" in body.decode()
     for p in ("/api/projects", "/api/state", "/fab", "/physics", "/api/s8/runs", "/assets"):
         assert req(port, "GET", p)[0] == 401, p
     assert req(port, "GET", "/healthz")[0] == 200 and w.live_count() == 0         # 익명 요청은 워커를 띄우지 않는다
@@ -77,7 +78,7 @@ def test_invite_is_one_time_and_secret_is_not_stored(front, tmp_path):
     ck, tok = login(store, port, "a@example.com")
     assert tok not in (tmp_path / "data" / "auth.json").read_text(encoding="utf-8") and ck not in (tmp_path / "data" / "auth.json").read_text(encoding="utf-8")
     assert req(port, "POST", "/join?token=" + tok, b"")[0] == 403                     # 두 번째는 거절
-    assert "만료됐거나 이미 사용됐습니다" in req(port, "GET", "/join?token=" + tok)[1].decode()
+    assert "이미 사용됐습니다" in req(port, "GET", "/join?token=" + tok)[1].decode()
     assert req(port, "POST", "/join?token=nope", b"")[0] == 403
 
 
@@ -162,3 +163,51 @@ def test_cleanup_test_accounts_only_touches_test_domain(front, tmp_path):
     assert len(store.users()) == 3
     cleanup_test(tmp_path / "data", "example.com", True, str(tmp_path / "arch"))
     assert [u["email"] for u in store.users()] == ["real@company.kr"] and any((tmp_path / "arch").iterdir())
+
+
+def test_entry_flow_from_general_address(front):
+    """대표 진입: 일반 주소(비로그인) → 로그인 버튼 → 초대 코드 입력 → 확인(입장) → 작업 공간. 초대 상태별 안내, 새 링크 요청, 로그아웃 후 재입장."""
+    store, w, port = front
+    O = "https://cont.test"
+    st, data, _ = req(port, "GET", "/")                                    # 1) 첫 화면에 동작하는 로그인 진입이 있다
+    page = data.decode()
+    assert st == 200 and 'href="/login"' in page and "로그인 / 작업 공간 열기" in page and "작업 시작" in page
+    st, data, _ = req(port, "GET", "/login")
+    assert st == 200 and 'action="/login"' in data.decode() and 'action="/request-access"' in data.decode()
+    tok = store.invite("ceo-test@example.com")
+    link = f"{O}/join?token={tok}"
+    body = ("code=" + urllib.parse.quote(link)).encode()                    # 2) 링크 전체를 붙여 넣어도, 코드만 붙여 넣어도 된다
+    st, _, hd = req(port, "POST", "/login", body, origin=O)
+    assert st == 303 and hd["location"] == "/join?token=" + tok
+    st, data, _ = req(port, "GET", hd["location"])
+    assert st == 200 and "입장" in data.decode()
+    st, _, hd = req(port, "POST", "/join?token=" + tok, b"", origin=O)     # 3) 입장 → 세션 쿠키 → 작업 공간
+    assert st == 303 and "cont_session=" in hd["set-cookie"]
+    cookie = hd["set-cookie"].split("cont_session=")[1].split(";")[0]
+    st, data, _ = req(port, "GET", "/", cookie=cookie)
+    assert st == 200 and b'"root"' in data                                 # 워커(작업 공간) 응답
+    assert req(port, "GET", "/login", cookie=cookie)[0] == 303             # 로그인 상태에서 /login은 작업 공간으로
+    # 4) 사용 완료·잘못된 코드는 상태를 안내한다(동작하지 않는 버튼으로 끝내지 않음)
+    st, data, _ = req(port, "POST", "/login", body, origin=O)
+    assert st == 200 and "이미 사용됐습니다" in data.decode()
+    st, data, _ = req(port, "POST", "/login", b"code=nonsense", origin=O)
+    assert st == 200 and "올바르지 않습니다" in data.decode()
+    st, data, _ = req(port, "GET", "/join?token=" + tok)
+    assert "이미 사용됐습니다" in data.decode() and 'href="/login"' in data.decode()
+    # 5) 새 링크 요청 → 담당자 목록 → 발급하면 요청이 처리됨으로 사라진다
+    st, data, _ = req(port, "POST", "/request-access", b"email=ceo-test%40example.com", origin=O)
+    assert st == 200 and "요청을 받았습니다" in data.decode()
+    assert [r["email"] for r in store.pending_requests()] == ["ceo-test@example.com"]
+    assert req(port, "POST", "/request-access", b"email=bad", origin=O)[2] is not None
+    store.invite("ceo-test@example.com")
+    assert store.pending_requests() == []
+    # 6) 로그아웃 → 안내와 재입장 경로, 세션 만료 상태의 HTML 요청은 입장 화면으로
+    st, _, hd = req(port, "POST", "/logout", b"", cookie=cookie, origin=O)
+    assert st == 303 and hd["location"] == "/?out=1"
+    st, data, _ = req(port, "GET", "/?out=1")
+    assert "로그아웃했습니다" in data.decode() and 'href="/login"' in data.decode()
+    assert req(port, "GET", "/api/projects", cookie=cookie)[0] == 401      # 끝난 세션은 API 401 (익명 공개 아님)
+    c = http.client.HTTPConnection("127.0.0.1", port, timeout=30)
+    c.request("GET", "/physics", headers={"Host": "cont.test", "Accept": "text/html"})
+    r = c.getresponse(); r.read()
+    assert r.status == 303 and r.getheader("Location") == "/login?expired=1"
