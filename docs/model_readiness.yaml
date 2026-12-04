@@ -40,10 +40,10 @@ models:
   model_kind4: 기반 AI 모델(외부 가중치 gpt-oss:20b, 자체 학습 없음)
   status_axes:
     code: '있음: 공급자 어댑터와 문맥 조립'
-    provider: '연결: ollama_local(gpt-oss:20b) 설정과 실제 호출 기록'
-    real_run: '실행함: 개발 PC U4 인수(8f7fbf6)에서 인사·후속 대화'
+    provider: '연결: ollama_local(gpt-oss:20b). 현재 운영 선택·실행 위치는 docs/release_record.yaml 참조'
+    real_run: '실행함: 개발 PC U4 인수(8f7fbf6)에서 인사·후속 대화; 공개 자체 모델 다중 턴·재로그인 문맥 유지(02f59c0) 제출 근거 추가. 독립 재실행 아님'
     quality_eval: '미실행: 전문 품질 평가 없음(studio_eval은 형식·거절 점검)'
-    screen: Studio 대화에 연결(U1~U4)
+    screen: Studio 대화에 연결(U1~U4); 공개 앞단 Studio 연결 보고. 전체 메뉴·품질·대표 인수와 구분
   functions:
   - cont_models.llm.get_provider / Provider.complete (src/cont_models/llm)
   - cont.dialogue.context.build_messages
@@ -58,6 +58,12 @@ models:
   - 8f7fbf6
   evidence_sha_real_run:
   - 8f7fbf6
+  - 02f59c0
+  public_runtime_evidence:
+    record: docs/release_record.yaml
+    review_status: submitted_review_pending
+    repository_sha: bfb441eaf0387dc8d0e45158b0cd278bb0543c51
+    quality_and_user_acceptance: 기존 상태 유지. 실제 생성 성공을 전문 품질·대표 인수로 확대하지 않음
 - id: LLM_PLAN
   area: M01
   kind: 기반모형 추론
@@ -166,16 +172,20 @@ models:
   - 성공·실패·미실행 구분과 재현 명령
   model_kind4: 기반 AI 모델(외부 가중치 SDXL base 1.0, 자체 학습 없음)
   status_axes:
-    code: '있음: Generator 어댑터·요청 계약(참조·마스크·대상·스타일 필드)·ConT 스타일 최소판(generation/style.py: 식별자 기록+텍스트 규칙을 프롬프트로 적용, 개념 설명 이미지 전용)'
-    provider: '연결: sdxl(diffusers) 설정. 기본값은 fake'
-    real_run: '실행함: 8f7fbf6 SDXL 1024·30단계(U4 인수), 4dae2cc 스타일 전후 18장, 59b3f24 별도 포트 검토본에서 구간별 시간 3회'
-    quality_eval: '사람이 본 한계를 기록함(docs/style_timing_20261129.md): 톤·배경·시점 일관성은 좋아졌고 관 수축·보 처짐 같은 현상 충실도는 좋아지지 않음. 자동 평가 없음'
-    screen: Studio 이미지 생성에 연결(U1~U4)
+    code: '있음: Generator 어댑터·요청 계약(참조·마스크·대상·스타일 필드)·ConT 스타일 최소판(generation/style.py: 식별자 기록+텍스트 규칙을 프롬프트로 적용,
+      개념 설명 이미지 전용)'
+    provider: '연결: diffusers SDXL 및 공개 sdxl_remote(노트북). 저장소 시험 기본값 fake와 운영 설정을 구분'
+    real_run: '실행함: 8f7fbf6 SDXL 1024·30단계(U4 인수), 4dae2cc 스타일 전후 18장, 59b3f24 별도 포트 검토본에서 구간별 시간 3회; 공개 Studio
+      1장 생성·저장·동일 바이트 재열기(서비스 2e2a578 + 앞단 5e4c872). 두 SHA 조합의 제출 근거이며 244d2e7 신규 실행 아님'
+    quality_eval: '사람이 본 한계를 기록함(docs/style_timing_20261129.md): 톤·배경·시점 일관성은 좋아졌고 관 수축·보 처짐 같은 현상 충실도는 좋아지지 않음.
+      자동 평가 없음'
+    screen: Studio 이미지 생성에 연결(U1~U4); 공개 Studio 생성·저장 읽기 보고. 이미지 편집·본딩 구조 일관성 인수는 별도
   functions:
   - cont_models.generation.get_generator / Generator.generate
   - cont_models.generation.base.ImageRequest·ImageRef·ImageMask·ensure_supported·request_record
   - cont.objspec.image.image_prompt / generate_image
-  input_schema: ImageRequest(prompt, width, height, seed, steps, negative_prompt, mode, references, mask, target, style)
+  input_schema: ImageRequest(prompt, width, height, seed, steps, negative_prompt, mode, references, mask, target,
+    style)
   output_schema: ImageResult(png, model, weights, seed, real, params) + record()에 sha256
   engine: diffusers SDXL(실제) / fake(시험용 가짜, real=False)
   unsupported: mode=reference·edit, mask(모든 공급자가 거절), 참조 기반 스타일, 계산 결과·구조 표현(렌더러 몫이라 거절)
@@ -187,6 +197,13 @@ models:
   - 8f7fbf6
   - 4dae2cc
   - 59b3f24
+  - 2e2a578
+  - 5e4c872
+  public_runtime_evidence:
+    record: docs/release_record.yaml
+    review_status: submitted_review_pending
+    repository_sha: bfb441eaf0387dc8d0e45158b0cd278bb0543c51
+    quality_and_user_acceptance: 기존 상태 유지. 실제 생성 성공을 전문 품질·대표 인수로 확대하지 않음
 - id: IMAGE_EDIT
   area: M04
   kind: 기반모형 추론
@@ -567,3 +584,4 @@ models:
   - 9ec23eb
   evidence_sha_real_run: []
 baseline_commit_checked: 59b3f24
+
