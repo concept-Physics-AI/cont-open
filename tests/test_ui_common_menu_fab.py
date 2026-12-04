@@ -81,7 +81,8 @@ def test_card_list_survives_missing_registry_and_says_no_image(tmp_path):
         by = {a["oid"]: a for a in res["assets"]}
         assert by["B10"]["status"]["level"] == "calc" and by["A02"]["status"]["level"] == "3d4d"      # 상태는 도구 연결로만
         assert by["B09"]["status"]["level"] == "preview"
-        assert all("확인하지 못했습니다" in a["desc"] for a in res["assets"])                          # 이름·설명을 지어내지 않는다
+        assert all(a["title"] and a["desc"] and "확인하지 못했습니다" not in a["desc"] for a in res["assets"])   # 제목·설명은 이미지 파일과 독립인 설정 metadata에서 읽는다(e03ef35)
+        assert by["B10"]["title"] == "보의 굽힘"
 
 
 def test_broken_registry_also_keeps_the_list(tmp_path):
