@@ -137,7 +137,7 @@ PHYSICS_JS = r"""
 (function(){const R=ConT.result,esc=ConT.esc;let list=[];
  const it=r=>R.item(r);
  const PJ=new URLSearchParams(location.search).get("project");
- async function load(){let j;try{const ps=await (await fetch("/api/projects")).json(),sel=$("srp");if(!sel.options.length){for(const p of ps.projects){const o=document.createElement("option");o.value=p.id;o.textContent=s.projects.filter(q=>q.name===p.name).length>1?p.name+" ("+p.id+")":p.name;sel.appendChild(o)}sel.value=PJ||ps.default;sel.onchange=()=>{location.search="?project="+encodeURIComponent(sel.value)}}
+ async function load(){let j;try{const ps=await (await fetch("/api/projects")).json(),sel=$("srp");if(!sel.options.length){for(const p of ps.projects){const o=document.createElement("option");o.value=p.id;o.textContent=p.name+" ("+p.id+")";sel.appendChild(o)}sel.value=PJ||ps.default;sel.onchange=()=>{location.search="?project="+encodeURIComponent(sel.value)}}
   j=await (await fetch("/api/results?limit=100&project="+encodeURIComponent($("srp").value||PJ||ps.default))).json()}catch(e){$("srn").textContent="결과 목록을 불러오지 못했습니다.";return}
   list=j.results;const box=document.getElementById("srl");box.textContent="";
   if(!list.length){box.innerHTML='<span>아직 Studio에서 만든 결과가 없습니다.</span>';return}
@@ -751,7 +751,7 @@ function paint(s){const keep=near(),top=log.scrollTop;log.textContent="";total=s
  $("pn").textContent=s.points_total?"("+s.points_total+")":"";$("cur").textContent="저장됨 · "+s.project.name;
  if(CTX.pid!==pid){CTX.pid=pid;CTX.text="";}$("ctx").hidden=!CTX.text;$("ctxt").textContent=CTX.text;
  const hk=pid+":"+s.points_total;if(hk!==HK){HK=hk;hist()}const br=$("brn");br.hidden=!s.branched;br.textContent=s.branched?"이 대화 흐름 밖에 다른 갈래 "+s.other_turns+"턴이 저장되어 있습니다. '검토 기록'에서 이어서 검토로 오갈 수 있고, 어느 쪽도 지워지지 않습니다.":"";
- const sel=$("pj");if(sel.dataset.n!==String(s.projects.length)||sel.value!==pid){sel.textContent="";for(const p of s.projects){const o=document.createElement("option");o.value=p.id;o.textContent=p.name+" ("+p.id+")";sel.appendChild(o)}sel.value=pid;sel.dataset.n=String(s.projects.length)}
+ const sel=$("pj");if(sel.dataset.n!==String(s.projects.length)||sel.value!==pid){sel.textContent="";for(const p of s.projects){const o=document.createElement("option");o.value=p.id;o.textContent=s.projects.filter(q=>q.name===p.name).length>1?p.name+" ("+p.id+")":p.name;sel.appendChild(o)}sel.value=pid;sel.dataset.n=String(s.projects.length)}
  const empty=!s.turns.length&&!act.length;document.querySelector("main").classList.toggle("is-empty",empty);if(empty){log.innerHTML="";log.appendChild(emptyState())}
  const imgs=s.turns.filter(t=>t.kind==="image"||t.kind==="scene"||t.kind==="structure").map(t=>Object.assign({project:pid,version:1,parent:null},t.kind==="scene"?t.data.scene:t.kind==="structure"?t.data.structure:Object.assign({kind:"image"},t.data.image)));
  if(s.turns_more)add("a","(이전 대화 "+(s.turns_total-s.turns.length)+"턴은 저장되어 있으며 이 화면에는 최근 "+s.turns.length+"턴만 보입니다.)");

@@ -70,3 +70,9 @@ def test_top_bar_does_not_clip_open_menu_panels():
     rule = SWITCHER_CSS[SWITCHER_CSS.index(".psw .psr{"):]
     rule = rule[:rule.index("}")]
     assert "overflow:hidden" not in rule          # 열린 프로젝트·계정 메뉴 패널이 막대 안에서 잘리면 프로젝트 전환이 불가능해진다
+
+
+def test_project_select_label_hides_internal_id_unless_names_collide():
+    from cont.dialogue.serve_studio import PAGE
+    assert 'o.textContent=s.projects.filter(q=>q.name===p.name).length>1?p.name+" ("+p.id+")":p.name;' in PAGE
+    assert PAGE.count("s.projects.filter(") == 1          # 다른 목록(srp)에는 s가 없으므로 같은 식을 복사하면 ReferenceError가 난다
