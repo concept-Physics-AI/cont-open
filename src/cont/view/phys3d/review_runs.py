@@ -23,10 +23,13 @@ from cont.view.phys3d import data, session
 
 REQ = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
 RUN_ID = re.compile(r"^run-[0-9a-f]{16}$")
-KEEP = 50                        # 검토마다 남기는 실행 기록 수(오래된 기록부터 정리)
+KEEP = 50                        # 검토마다 남기는 실행 기록 수(오래된 기록부터 정리). 프로젝트 전체 상한이 아니라 검토별이다
+KEEP_REQ = 5000                  # 요청 ID(멱등 키) 색인 보존 수. 실행 기록이 정리돼도 같은 요청 ID는 새 실행이 되지 않는다
+ACTIVE = ("queued", "running")
 _RUNNING: dict[str, dict[str, Any]] = {}
 _G = threading.Lock()
 _COMPUTE = threading.Lock()
+DURING_COMPUTE: Callable[[dict[str, Any]], None] | None = None     # 시험용: 엔진을 시작한 직후 호출(엔진이 도는 중의 취소·조건 변경을 흉내 낼 때만 쓴다). 운영에서는 None
 BEFORE_COMPUTE: Callable[[dict[str, Any]], None] | None = None     # 시험용: 계산 직전 호출(느린 실행을 흉내 낼 때만 쓴다). 운영에서는 None
 
 
@@ -41,27 +44,57 @@ def _file(project: str) -> Path:
     return reviews._dir() / (project + ".runs.json")
 
 
-def _load(project: str) -> list[dict[str, Any]]:
+def _doc(project: str) -> dict[str, Any]:
     p = _file(project)
     if not p.is_file() or p.is_symlink():
-        return []
+        return {}
     try:
-        runs = json.loads(p.read_text(encoding="utf-8")).get("runs") or []
+        d = json.loads(p.read_text(encoding="utf-8"))
+        return d if isinstance(d, dict) else {}
     except (OSError, ValueError):
         raise RunError("실행 기록 파일을 읽을 수 없습니다(원본은 그대로 두었습니다)", 422)
+
+
+def _load(project: str) -> list[dict[str, Any]]:
+    runs = _doc(project).get("runs") or []
     for r in runs:                                                  # 서버 재시작으로 끊긴 실행은 성공으로 두지 않는다
-        if r.get("state") == "running" and r["run_id"] not in _RUNNING:
+        if r.get("state") in ACTIVE and r["run_id"] not in _RUNNING:
             r["state"], r["reason"] = "interrupted", "서버가 다시 시작되어 이어지지 않았습니다"
     return runs
 
 
+def _req_index(project: str) -> dict[str, dict[str, Any]]:
+    idx = _doc(project).get("request_ids")
+    return idx if isinstance(idx, dict) else {}
+
+
+def _trim(runs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """검토마다 최근 KEEP개만 남긴다(진행 중 실행은 항상 남긴다). 프로젝트 전체를 한 번에 자르지 않는다."""
+    per: dict[str, int] = {}
+    keep: list[dict[str, Any]] = []
+    for r in reversed(runs):
+        n = per.get(r["review_id"], 0)
+        if n < KEEP or r.get("state") in ACTIVE:
+            keep.append(r)
+            per[r["review_id"]] = n + 1
+    keep.reverse()
+    return keep
+
+
 def _save(project: str, runs: list[dict[str, Any]]) -> None:
+    idx = dict(_req_index(project))
+    for r in runs:                                                  # 모든 실행의 요청 ID를 색인에 남긴다(기록이 정리돼도 멱등 키는 유지)
+        if r.get("request_id"):
+            idx[r["request_id"]] = {"review_id": r["review_id"], "run_id": r["run_id"]}
+    if len(idx) > KEEP_REQ:
+        idx = dict(list(idx.items())[-KEEP_REQ:])
+    runs = _trim(runs)
     d = _file(project).parent
     d.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(prefix=".rr.", suffix=".tmp", dir=str(d))
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump({"schema": "cont.phys3d.review_runs/1", "project_id": project, "runs": runs[-KEEP * 12:]}, f, ensure_ascii=False)
+            json.dump({"schema": "cont.phys3d.review_runs/1", "project_id": project, "runs": runs, "request_ids": idx}, f, ensure_ascii=False)
             f.flush()
             os.fsync(f.fileno())
         os.replace(tmp, d / (project + ".runs.json"))
@@ -89,25 +122,46 @@ def _view(r: dict[str, Any]) -> dict[str, Any]:
     return {k: v for k, v in r.items() if not k.startswith("_")}
 
 
+def _stamp() -> str:
+    return time.strftime("%Y-%m-%dT%H:%M:%S")
+
+
 def _execute(project: str, run: dict[str, Any]) -> None:
     kind, params, sid = run["kind"], run["params"], run["session_id"]
     try:
         if BEFORE_COMPUTE is not None:
             BEFORE_COMPUTE(run)
-        with _COMPUTE:
+        while not _COMPUTE.acquire(timeout=0.2):                    # 전역 직렬 계산: 앞선 실행이 끝나길 기다리는 동안은 queued다
+            if run.get("cancel_requested"):
+                run.update(state="cancelled", finished_at=_stamp(), reason="대기 중에 취소를 요청해 엔진을 시작하지 않았습니다", engine_stopped=True)
+                _finish(project, run)
+                return
+        try:
+            if run.get("cancel_requested"):
+                run.update(state="cancelled", finished_at=_stamp(), reason="취소를 요청해 엔진을 시작하지 않았습니다", engine_stopped=True)
+                _finish(project, run)
+                return
+            run["state"] = "running"
+            if DURING_COMPUTE is not None:
+                DURING_COMPUTE(run)
             from cont.view.phys3d import chat
             out = data.beam_payload(dict(params)) if kind == "beam" else data.heat_payload(dict(params))
             out["evidence"] = chat.evidence_card(kind, {**chat.DEFAULTS[kind], **params}, out, {})
             ptr = session.record_result(kind, dict(params), out)
-    except Exception as e:                                          # 계산 실패는 실패로 남기고 현재 결과를 바꾸지 않는다
-        run.update(state="failed", finished_at=time.strftime("%Y-%m-%dT%H:%M:%S"), reason=f"{type(e).__name__}: {str(e)[:200]}")
+        finally:
+            _COMPUTE.release()
+    except Exception as e:                                          # 계산·산출물 기록 실패는 실패로 남기고 현재 결과를 바꾸지 않는다
+        run.update(state="failed", finished_at=_stamp(), reason=f"{type(e).__name__}: {str(e)[:200]}")
         _finish(project, run)
         return
     run["result_ref"] = {k: ptr.get(k) for k in ("run_id", "result_id", "sha256", "calculated_at")}
     why = None
-    if run.get("cancel_requested"):
-        why = "취소를 요청한 뒤 도착한 결과입니다(엔진은 중간에 멈출 수 없었습니다). 현재 결과로 올리지 않았습니다"
-    else:
+    with _G:                                                        # 취소 요청과 결과 채택의 최종 경계: 이 잠금 안에서 한쪽만 이긴다
+        if run.get("cancel_requested"):
+            why = "취소를 요청한 뒤 도착한 결과입니다(엔진은 중간에 멈출 수 없었습니다). 현재 결과로 올리지 않았습니다"
+        else:
+            run["adopting"] = True
+    if not why:
         try:
             body = session.load(sid)
             st = body["state"]
@@ -125,17 +179,23 @@ def _execute(project: str, run: dict[str, Any]) -> None:
             why = "저장하는 순간 이 검토가 다른 곳에서 바뀌어 이력에만 남겼습니다"
         except session.SessionError as e:
             why = f"이 검토 세션에 기록하지 못해 이력에만 남겼습니다({str(e)[:120]})"
+        except OSError as e:                                        # 디스크 오류: 산출물은 남았으니 참조를 이력에 보존하고 현재 결과로는 올리지 않는다
+            why = f"이 검토 세션을 저장하지 못했습니다({type(e).__name__}). 결과는 이력에 참조로 남겼고 현재 결과로 올리지 않았습니다"
+        finally:
+            run["adopting"] = False
     if why:
         run.update(state="cancelled_late" if run.get("cancel_requested") else "late", reason=why, engine_stopped=False if run.get("cancel_requested") else None)
     else:
         run["state"] = "done"
-    run["finished_at"] = time.strftime("%Y-%m-%dT%H:%M:%S")
+    run["finished_at"] = _stamp()
     _finish(project, run)
 
 
 def _finish(project: str, run: dict[str, Any]) -> None:
     try:
         _update(project, run)
+    except (OSError, RunError):                                     # 끝 상태를 못 적어도 메모리 등록은 정리한다. 다음 읽기에서 interrupted로 보이며 성공으로 쓰지 않는다
+        pass
     finally:
         with _G:
             _RUNNING.pop(run["run_id"], None)
@@ -153,6 +213,13 @@ def start(project: str, review_id: Any, request_id: Any) -> dict[str, Any]:
     with _G:
         runs = _load(project)
         dup = next((r for r in runs if r.get("request_id") == request_id), None)
+        if dup is None:
+            old = _req_index(project).get(request_id)
+            if old is not None:                                       # 실행 기록은 정리됐지만 같은 요청 ID가 쓰인 적이 있다: 새 실행을 만들지 않는다
+                if old.get("review_id") != review_id:
+                    raise RunError("같은 요청 ID가 다른 검토에 쓰였습니다", 409)
+                return {"run": {"run_id": old.get("run_id"), "request_id": request_id, "review_id": review_id, "state": "history_trimmed",
+                                "reason": "이 요청은 이미 처리되었고 오래된 실행 기록은 보존 한도로 정리되었습니다. 새로 실행하지 않았습니다"}, "created": False}
         if dup is not None:                                           # 같은 요청 ID의 재전송: 새 실행을 만들지 않는다
             if dup["review_id"] != review_id:
                 raise RunError("같은 요청 ID가 다른 검토에 쓰였습니다", 409)
@@ -168,11 +235,20 @@ def start(project: str, review_id: Any, request_id: Any) -> dict[str, Any]:
         if not isinstance(params, dict):
             raise RunError("이 검토에 저장된 조건이 없어 실행하지 않았습니다", 422)
         run = {"run_id": "run-" + secrets.token_hex(8), "request_id": request_id, "review_id": review_id, "session_id": rv["session_id"], "project_id": project, "kind": kind,
-               "base_revision": body["revision"], "params": dict(params), "state": "running", "started_at": time.strftime("%Y-%m-%dT%H:%M:%S"), "cancel_requested": False}
+               "base_revision": body["revision"], "params": dict(params), "state": "queued" if _COMPUTE.locked() else "running", "started_at": _stamp(), "cancel_requested": False}
         _RUNNING[run["run_id"]] = run
         runs.append(_view(run))
-        _save(project, runs)
-    threading.Thread(target=_execute, args=(project, run), daemon=True).start()
+        try:
+            _save(project, runs)                                      # 접수 기록이 남지 않으면 접수하지 않는다(메모리 등록을 되돌리고 명시적으로 실패)
+        except (OSError, RunError) as e:
+            _RUNNING.pop(run["run_id"], None)
+            raise RunError(f"실행 기록을 저장하지 못해 접수하지 않았습니다({type(e).__name__}). 계산하지 않았습니다", 507)
+    try:
+        threading.Thread(target=_execute, args=(project, run), daemon=True).start()
+    except RuntimeError as e:                                         # 스레드를 못 만들면 끝 상태를 남기고 실패로 알린다
+        run.update(state="failed", finished_at=_stamp(), reason=f"실행을 시작하지 못했습니다({type(e).__name__})")
+        _finish(project, run)
+        raise RunError("실행을 시작하지 못했습니다. 계산하지 않았습니다", 503)
     return {"run": _view(run), "created": True}
 
 
@@ -194,14 +270,44 @@ def get(project: str, run_id: Any) -> dict[str, Any]:
 def cancel(project: str, run_id: Any) -> dict[str, Any]:
     out = get(project, run_id)
     run = out["run"]
-    if run["state"] != "running":
+    if run["state"] not in ACTIVE:
         raise RunError("이미 끝난 실행은 취소할 수 없습니다", 409)
     with _G:
         live = _RUNNING.get(run_id)
         if live is None:
             raise RunError("이미 끝난 실행은 취소할 수 없습니다", 409)
+        if live.get("adopting"):
+            raise RunError("결과를 반영하는 중이라 취소할 수 없습니다. 끝난 뒤 이력에서 확인해 주세요", 409)
         live["cancel_requested"] = True
-    return {"run": _view(live), "note": "취소를 요청했습니다. 엔진은 중간에 멈출 수 없어 끝까지 돌 수 있고, 그 결과는 현재 결과로 올리지 않고 이력에만 남깁니다"}
+        view = _view(live)
+        try:                                                           # 취소 요청을 디스크에 남긴다(다시 읽어도 요청 사실이 보인다)
+            runs = _load(project)
+            for i, r in enumerate(runs):
+                if r["run_id"] == run_id:
+                    runs[i] = view
+            _save(project, runs)
+        except (OSError, RunError):
+            live["cancel_requested"] = False
+            raise RunError("취소 요청을 기록하지 못했습니다. 다시 시도해 주세요", 507)
+    note = ("대기 중이라 엔진을 시작하지 않고 취소됩니다" if view["state"] == "queued" else
+            "취소를 요청했습니다. 엔진은 중간에 멈출 수 없어 끝까지 돌 수 있고, 그 결과는 현재 결과로 올리지 않고 이력에만 남깁니다")
+    return {"run": view, "note": note}
+
+
+def history(project: str, review_id: Any) -> dict[str, Any]:
+    """검토별 실행 이력(최신 순): 시각·조건 요약·상태·사유·결과 참조. 읽기만 하며 계산하지 않는다."""
+    from cont.view.phys3d import reviews
+    project = reviews._check_project(project)
+    with _G:
+        runs = [r for r in _load(project) if r["review_id"] == review_id]
+        live = {k: v for k, v in _RUNNING.items()}
+    items = []
+    for r in reversed(runs):
+        r = _view(live.get(r["run_id"]) or r)
+        items.append({"run_id": r["run_id"], "state": r["state"], "kind": r["kind"], "started_at": r.get("started_at"), "finished_at": r.get("finished_at"),
+                      "base_revision": r.get("base_revision"), "params": r.get("params"), "reason": r.get("reason"), "result_ref": r.get("result_ref"),
+                      "adopted": r["state"] == "done", "cancel_requested": r.get("cancel_requested", False)})
+    return {"project": project, "review_id": review_id, "keep_per_review": KEEP, "runs": items, "read_only": True}
 
 
 def summary(project: str, review_id: str) -> dict[str, Any]:
@@ -219,4 +325,4 @@ def summary(project: str, review_id: str) -> dict[str, Any]:
     else:
         return {"state": "none", "history": 0}
     return {"state": r["state"], "run_id": r["run_id"], "reason": r.get("reason"), "cancel_requested": r.get("cancel_requested", False),
-            "history": sum(1 for x in runs if x["state"] in ("late", "cancelled_late"))}
+            "history": sum(1 for x in runs if x["state"] in ("late", "cancelled_late")), "total": len(runs)}

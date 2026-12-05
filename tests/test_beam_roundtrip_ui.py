@@ -40,6 +40,7 @@ def gateway(tmp_path, env, monkeypatch):  # noqa: F811
     gw = make_gateway(port, {"studio": st.server_port, "physics": ph.server_port, "fab": ph.server_port}, pages, f"http://127.0.0.1:{port}")
     for x in (st, ph, gw):
         threading.Thread(target=x.serve_forever, daemon=True).start()
+    prov.studio = s                                                                                # 시험이 같은 Studio 세션에서 수정(새 개정)을 만들 수 있게 한다
     yield f"http://127.0.0.1:{gw.server_port}", rec, prov, tmp_path
     for x in (gw, st, ph):
         x.shutdown(); x.server_close()
@@ -89,7 +90,7 @@ def test_beam_round_trip_keeps_project_target_revision_and_result(gateway):
         phase["n"] = "B"
         pg.wait_for_selector("#recalcnow", state="visible", timeout=20000)
         pg.click("#recalcnow")
-        pg.wait_for_function("!window.__phys.S.fromSaved&&!!window.__phys.S.data", timeout=90000)
+        pg.wait_for_function("!!window.__phys.S.data", timeout=90000)                           # 주 실행(서버 작업)이 끝나면 저장된 결과를 불러와 표시한다
         for _ in range(100):
             j1 = _get(f"{base}/physics-api/api/session?id={sid}")
             if (j1[1]["state"].get("result_refs") or {}).get("current"):
@@ -98,7 +99,7 @@ def test_beam_round_trip_keeps_project_target_revision_and_result(gateway):
         st1 = j1[1]["state"]
         cur = st1["result_refs"]["current"]
         assert cur and cur.get("run_id") and cur.get("result_id")
-        assert len([u for u in reqs["B"] if re.search(r"/api/(beam|heat)\?", u)]) >= 1            # 명시적 계산은 실제로 계산을 불렀다
+        assert any(u.startswith("POST") and "/api/reviews" in u for u in reqs["B"])             # 명시적 실행은 서버 작업(run)을 접수했다. 계산은 서버에서 일어난다
         lk = st1["link"]
         assert lk["project_id"] == "prj-001" and lk["studio_result"]["id"] == rec["id"]
         assert lk["studio_result"]["version"] == rec["version"] and re.fullmatch(r"[0-9a-f]{64}", lk["studio_result"]["sha256"])

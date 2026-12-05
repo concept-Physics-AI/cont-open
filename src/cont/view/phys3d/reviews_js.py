@@ -18,13 +18,13 @@ REVIEWS_JS = r"""
  const tabs=el('span',null,'display:inline-flex;gap:4px');tabs.id='revtabs';tabs.setAttribute('role','tablist');
  const note=el('span',null,'font-size:12px;color:#51606b;margin-left:6px');note.id='revnote';note.setAttribute('role','status');note.setAttribute('aria-live','polite');
  const mk=(id,t)=>{const b=el('button',t);b.type='button';b.id=id;return b};
- const bNew=mk('revnew','＋ 새 검토(복제)'),bRen=mk('revren','이름 바꾸기'),bCmp=mk('revcmp','비교'),bRun=mk('revrun','이 검토 실행(백그라운드)'),bChk=mk('cadchk','입력 확인'),bCan=mk('revcancel','실행 취소 요청');bCan.style.display='none';
+ const bNew=mk('revnew','＋ 새 검토(복제)'),bRen=mk('revren','이름 바꾸기'),bCmp=mk('revcmp','비교'),bRun=mk('revrun','실행'),bChk=mk('cadchk','입력 확인'),bCan=mk('revcancel','실행 취소 요청');bCan.style.display='none';
  bar.append(tabs,bNew,bRen,bCmp,bRun,bChk,bCan,note);
  const panel=el('div',null,'display:none;padding:10px 12px;border-bottom:1px solid #d7dde2;background:#fafbfc');panel.id='revpanel';
  const main=$('mainGrid');if(!main||!main.parentNode)return;main.parentNode.insertBefore(panel,main);main.parentNode.insertBefore(bar,panel);
  const say=t=>{note.textContent=t||''};
  const active=()=>list.find(r=>r.session_id===sid)||null;
- const RUNTXT={running:'⏳ 실행 중',done:'✓ 실행 완료',late:'⚠ 이전 조건의 결과 도착(이력)',failed:'✕ 실행 실패',interrupted:'✕ 중단됨(서버 재시작)',cancelled_late:'⚠ 취소 뒤 결과 도착(이력)'};
+ const RUNTXT={queued:'⏳ 대기 중(앞선 계산이 끝나면 시작)',cancelled:'⚠ 취소됨(엔진 시작 전)',history_trimmed:'이력 정리됨',running:'⏳ 실행 중',done:'✓ 실행 완료',late:'⚠ 이전 조건의 결과 도착(이력)',failed:'✕ 실행 실패',interrupted:'✕ 중단됨(서버 재시작)',cancelled_late:'⚠ 취소 뒤 결과 도착(이력)'};
  const label=r=>r.name+(r.validity==='stale'?' · 오래됨':'')+(r.has_result?'':' · 결과 없음')+(r.run&&RUNTXT[r.run.state]?' · '+RUNTXT[r.run.state]:'');
  const sel=el('select');sel.id='revsel';sel.setAttribute('aria-label','검토 선택');sel.style.cssText='display:none;min-height:44px;max-width:100%';
  bar.insertBefore(sel,bNew);sel.onchange=()=>{const r=list.find(x=>x.review_id===sel.value);if(r)go(r)};
@@ -33,19 +33,30 @@ REVIEWS_JS = r"""
  tabs.addEventListener('keydown',e=>{const t=[...tabs.querySelectorAll('[role=tab]')],i=t.indexOf(document.activeElement);if(i<0)return;let n=-1;
   if(e.key==='ArrowRight')n=(i+1)%t.length;else if(e.key==='ArrowLeft')n=(i-1+t.length)%t.length;else if(e.key==='Home')n=0;else if(e.key==='End')n=t.length-1;
   if(n>=0){e.preventDefault();t.forEach((x,k)=>x.tabIndex=k===n?0:-1);t[n].focus()}});
- function paint(){tabs.textContent='';
-  for(const r of list){const b=el('button',label(r));b.type='button';b.setAttribute('role','tab');b.dataset.reviewId=r.review_id;b.setAttribute('aria-selected',String(r.session_id===sid));
-   if(r.session_id===sid){b.style.fontWeight='700';b.style.borderColor='#1f6f78'}if(r.validity==='stale')b.dataset.stale='1';
-   b.title=(r.cloned_from?'복제한 검토(원본 '+r.cloned_from.review_id+')':'')+(r.validity==='stale'?' 조건이 바뀌어 결과가 현재 조건의 결과가 아닙니다. 자동으로 다시 계산하지 않습니다.':'');
-   b.tabIndex=r.session_id===sid?0:-1;b.onclick=()=>go(r);tabs.appendChild(b)}
-  paintSel()
-  const a=active(),run=a&&a.run&&a.run.state==='running';bRen.disabled=!a;bNew.disabled=!a||list.length>=12;bCmp.disabled=list.length<2;bRun.disabled=!a||run||(a.kind!=='beam'&&a.kind!=='heat');bCan.style.display=run?'':'none';bCan.disabled=!!(a&&a.run&&a.run.cancel_requested);bar.style.display='flex'}
+ function paintTab(b,r){b.textContent=label(r);b.setAttribute('aria-selected',String(r.session_id===sid));b.style.fontWeight=r.session_id===sid?'700':'';b.style.borderColor=r.session_id===sid?'#1f6f78':'';
+   if(r.validity==='stale')b.dataset.stale='1';else delete b.dataset.stale;
+   b.title=(r.cloned_from?'복제한 검토(원본 '+r.cloned_from.review_id+')':'')+(r.validity==='stale'?' 조건이 바뀌어 결과가 현재 조건의 결과가 아닙니다. 자동으로 다시 계산하지 않습니다.':'');b.onclick=()=>go(r)}
+ function paint(){// 필요한 탭 노드만 갱신한다(방향키로 옮긴 포커스·열린 선택칸·작성 중 패널을 깨지 않는다)
+  const have={};for(const t of [...tabs.querySelectorAll('[role=tab]')])have[t.dataset.reviewId]=t;const ids=new Set(list.map(r=>r.review_id));
+  for(const k of Object.keys(have))if(!ids.has(k))have[k].remove();
+  const focused=document.activeElement&&document.activeElement.dataset?document.activeElement.dataset.reviewId:null;
+  list.forEach((r,i)=>{let b=have[r.review_id];if(!b){b=el('button','');b.type='button';b.setAttribute('role','tab');b.dataset.reviewId=r.review_id;have[r.review_id]=b}
+   paintTab(b,r);if(tabs.children[i]!==b)tabs.insertBefore(b,tabs.children[i]||null);
+   b.tabIndex=(focused?r.review_id===focused:r.session_id===sid)?0:-1});
+  if(document.activeElement!==sel)paintSel()
+  const a=active(),run=a&&a.run&&(a.run.state==='running'||a.run.state==='queued');bRen.disabled=!a;bNew.disabled=!a||list.length>=12;bCmp.disabled=list.length<2;bRun.disabled=!a||run||(a.kind!=='beam'&&a.kind!=='heat');bCan.style.display=run?'':'none';bCan.disabled=!!(a&&a.run&&a.run.cancel_requested);bar.style.display='flex'}
  const stateOf=()=>{const m={};for(const r of list)m[r.review_id]=r.run&&r.run.state;return m};
+ function dirtyNow(){const P=window.__phys,c=P&&P.contract?P.contract():null;return !!(c&&(c.save.dirty||c.save.state==='saving'||c.compute.busy>0||c.compute.state==='running'))}
+ async function loadResult(b){const P=window.__phys;if(!(P&&P.restoreSession)){location.reload();return}
+  try{await P.restoreSession(sid);if(b)b.remove();say('이 검토의 새 결과를 불러왔습니다.')}catch(e){if(b)b.disabled=false;say('결과를 불러오지 못했습니다. 입력은 그대로 두었습니다.')}}
  async function reload(){const r=await get('/api/reviews?project='+encodeURIComponent(project));if(!r.ok){say(r.j.error||'검토 목록을 읽지 못했습니다');return}
   const before=stateOf();list=r.j.reviews||[];paint();
-  const a=active();if(a&&before[a.review_id]==='running'&&a.run&&a.run.state!=='running'){say(a.run.state==='done'?'이 검토의 백그라운드 실행이 끝났습니다. 아래 단추로 결과를 불러옵니다(지금 입력 중인 내용은 바꾸지 않았습니다).':'이 검토의 실행이 끝났습니다('+(RUNTXT[a.run.state]||a.run.state)+').');
-   if(a.run.state==='done'&&!$('revload')){const b=mk('revload','결과 불러오기');b.onclick=()=>{location.reload()};note.after(b)}}}
- setInterval(()=>{if(project&&!document.hidden)reload().catch(()=>{})},2500);
+  const a=active(),wasActive=a&&(before[a.review_id]==='running'||before[a.review_id]==='queued');
+  if(a&&wasActive&&a.run&&a.run.state!=='running'&&a.run.state!=='queued'){
+   if(a.run.state==='done'){if(!dirtyNow()){await loadResult(null)}   // 작성 중인 내용이 없을 때만 바로 불러온다
+    else if(!$('revload')){say('실행이 끝났습니다. 입력 중이거나 저장 중인 내용이 있어 자동으로 바꾸지 않았습니다. 아래 단추로 불러옵니다.');const b=mk('revload','결과 불러오기');b.onclick=async()=>{if(dirtyNow()){say('입력 중이거나 저장 중인 내용이 있어 불러오지 않았습니다. 저장이 끝난 뒤 다시 눌러 주세요.');return}b.disabled=true;await loadResult(b)};note.after(b)}}
+   else say('이 검토의 실행이 끝났습니다('+(RUNTXT[a.run.state]||a.run.state)+').')}}
+ let tick=0;setInterval(()=>{tick+=1;const act=list.some(r=>r.run&&(r.run.state==='running'||r.run.state==='queued'));if(project&&!document.hidden&&(act?tick%1===0:tick%3===0))reload().catch(()=>{})},800);
  async function settle(){// 이 검토의 계산·저장이 끝난 뒤에만 이동한다
   const P=window.__phys;if(!P||!P.contract)return true;
   for(let i=0;i<300;i++){const c=P.contract();if(!(c.compute.state==='running'||c.compute.busy>0||c.save.state==='saving'||c.save.dirty)){if(c.save.state==='failed'||c.save.stale){say('이 검토의 저장이 끝나지 않아 이동하지 않았습니다.');return false}return true}
@@ -77,6 +88,7 @@ REVIEWS_JS = r"""
   try{if(!(await settle()))return;const id='run'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
    const o=await post({op:'run',project,review_id:a.review_id,request_id:id});if(!o.ok){say(o.j.error||'실행을 시작하지 못했습니다');return}
    say('서버에서 실행 중입니다. 기다리지 않고 다른 검토로 옮겨도 됩니다. 결과는 이 검토에만 기록됩니다.');await reload()}finally{busy=false;paint()}};
+ window.__reviewRun={available:()=>{const a=active();return !!(project&&a&&(a.kind==='beam'||a.kind==='heat')&&!(a.run&&(a.run.state==='running'||a.run.state==='queued')))},run:()=>bRun.onclick()};
  bCan.onclick=async()=>{const a=active();if(!a||!a.run||!a.run.run_id)return;const o=await post({op:'cancel',project,run_id:a.run.run_id});say(o.ok?(o.j.note||'취소를 요청했습니다'):(o.j.error||'취소하지 못했습니다'));await reload()};
  bNew.onclick=async()=>{const a=active();if(!a||busy)return;busy=true;bNew.disabled=true;say('복제하는 중(계산하지 않습니다)…');
   try{if(!(await settle()))return;const o=await post({op:'clone',project,review_id:a.review_id,name:(a.name+' 복제').slice(0,60)});
@@ -103,8 +115,12 @@ REVIEWS_JS = r"""
    const sw=el('div',null,'display:none;gap:6px;margin-top:6px');sw.id='revsw';sw.className='revsw';
    for(const lab of ['A','B']){const bt=el('button','보기: '+lab);bt.type='button';bt.style.minHeight='44px';bt.onclick=()=>{g.querySelectorAll('.revside').forEach(c=>c.classList.toggle('on',c.dataset.side===lab))};sw.appendChild(bt)}
    out.insertBefore(sw,g);
-   const v=el('p',null,'margin:8px 0 0');v.id='revdiff';
-   if(c.comparable)v.textContent='B − A 최대 처짐: '+c.difference.b_minus_a.toPrecision(6)+' '+c.difference.unit+' · '+c.difference.basis;
+   const v=el('div',null,'margin:8px 0 0');v.id='revdiff';
+   if(c.comparable){const d=c.difference;v.append(el('p','B − A 최대 처짐: '+d.b_minus_a.toPrecision(6)+' '+d.unit+' (A '+(+d.a).toPrecision(6)+' → B '+(+d.b).toPrecision(6)+')','margin:0 0 4px;font-weight:700'),el('p',d.basis,'margin:0 0 6px;color:#51606b'));
+    if(c.geometry_changed)v.appendChild(el('p','형상 개정: A v'+c.geometry.a.version+' → B v'+c.geometry.b.version,'margin:0 0 4px'));
+    const ch=c.changed_conditions||[];v.id='revdiff';const h=el('b','바뀐 조건 '+ch.length+'건');h.id='revchg';v.appendChild(h);
+    if(ch.length){const u=el('ul',null,'margin:4px 0');for(const k of ch)u.appendChild(el('li',k.key+': '+JSON.stringify(k.a)+' → '+JSON.stringify(k.b)));u.setAttribute('aria-label','바뀐 조건');v.appendChild(u)}
+    v.appendChild(el('p',(c.field_difference&&c.field_difference.reason)||'','margin:4px 0 0;color:#51606b'))}
    else v.textContent='차이를 계산하지 않았습니다: '+c.why_not.join(' · ');out.appendChild(v)};
   x.onclick=()=>{panel.style.display='none'};panel.append(sa,el('span',' '),sb,el('span',' '),go2,el('span',' '),x,out)};
  (async()=>{try{const s=await get('/api/session?id='+encodeURIComponent(sid));project=s.ok&&s.j.state&&s.j.state.link&&s.j.state.link.project_id;if(!project)return;await reload()}catch(e){}})();

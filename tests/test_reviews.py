@@ -128,7 +128,7 @@ def test_compare_refuses_different_geometry_revision(stated, calls, tmp_path):
     b = _open(s, rec2)
     _calc(b["session"]["id"])
     r = reviews.compare(P, a["review"]["review_id"], b["review"]["review_id"])
-    assert r["comparable"] is False and any("형상 개정이 다릅니다" in w or "대상이 다릅니다" in w for w in r["why_not"]) and "difference" not in r
+    assert r["comparable"] is False and any("설계 대상" in w or "대상이 다릅니다" in w for w in r["why_not"]) and "difference" not in r
 
 
 def test_project_scope_names_ids_and_unreadable_file(stated, calls):

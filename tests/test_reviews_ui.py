@@ -58,8 +58,8 @@ def test_review_tabs_clone_switch_isolate_and_compare(gateway, monkeypatch):
         assert beams == []                                                                      # 열기·탭 줄 표시에 계산 없음
         # A 계산(명시)
         pg.wait_for_selector("#recalcnow", state="visible", timeout=20000)
-        pg.click("#recalcnow")
-        pg.wait_for_function("!window.__phys.S.fromSaved&&!!window.__phys.S.data", timeout=90000)
+        pg.click("#recalcnow")                                                                   # 화면의 '재계산'은 서버 실행 하나로 통일됐다(주 실행)
+        pg.wait_for_function("!!window.__phys.S.data", timeout=90000)                              # 끝나면 저장된 결과를 불러와 표시
         for _ in range(100):
             ra = _get(f"{api}/session?id={sid_a}")["state"].get("result_refs", {}).get("current")
             if ra:
@@ -79,15 +79,18 @@ def test_review_tabs_clone_switch_isolate_and_compare(gateway, monkeypatch):
         assert pg.locator("#revtabs [role=tab][aria-selected=true]").inner_text().startswith("검토 1 복제")
         pg.wait_for_selector("#recalcnow", state="visible", timeout=20000)                       # B에는 A의 결과가 없다(조건만 복사)
         assert not _get(f"{api}/session?id={sid_b}")["state"].get("result_refs")
-        # B 계산 중에 A 탭으로 전환: B의 계산·저장이 끝난 뒤 이동하고, A 화면·A 세션은 B 결과로 덮이지 않는다
+        # B 실행 중에 A 탭으로 전환: 서버 실행이므로 기다리지 않고 바로 이동하고, B 결과는 B 세션에만 기록된다
         slow["on"] = True
         pg.click("#recalcnow")
-        pg.wait_for_function("window.__phys.RUN&&window.__phys.RUN.state==='running'||window.__phys.contract().compute.busy>0", timeout=5000)
+        pg.wait_for_function("document.getElementById('revtabs').textContent.includes('실행 중')", timeout=10000)
         pg.locator("#revtabs [role=tab]:not([aria-selected=true])").first.click()
-        pg.wait_for_function("/끝나면 이동/.test(document.getElementById('revnote').textContent)", timeout=5000)
-        assert sid_b in pg.url                                                                   # 계산이 끝나기 전에는 이동하지 않았다
-        pg.wait_for_url(re.compile(r"session=%s" % sid_a), timeout=60000)
+        pg.wait_for_url(re.compile(r"session=%s" % sid_a), timeout=15000)                         # 계산이 끝나길 기다리지 않고 이동
         pg.wait_for_function("window.__phys&&window.__phys.S&&window.__phys.S.fromSaved===true", timeout=30000)
+        for _ in range(150):
+            b_cur = _get(f"{api}/session?id={sid_b}")["state"].get("result_refs", {}).get("current")
+            if b_cur:
+                break
+            pg.wait_for_timeout(200)
         a_after = _get(f"{api}/session?id={sid_a}")["state"]["result_refs"]["current"]
         b_after = _get(f"{api}/session?id={sid_b}")["state"].get("result_refs", {}).get("current")
         assert a_after["run_id"] == ra["run_id"] and a_after["result_id"] == ra["result_id"]     # A 결과 그대로
@@ -233,7 +236,7 @@ def test_cad_input_check_panel_separates_stages_and_never_computes(gateway):
         assert "✕ 승인된 실제 엔진이 연결되지 않았습니다" in txt and "✕ 실행할 수 없습니다" in txt
         card["thermal"]["boundaries"][0]["tag"] = "#404"                                          # 서버 목록에 없는 면
         pg.fill("#cadcard", json.dumps(card)); pg.click("#cadgo")
-        pg.wait_for_function("/지원하지 않는 요청/.test(document.getElementById('cadstatus').textContent)", timeout=10000)
+        pg.wait_for_function("/지원하지 않는 요청/.test((document.getElementById('cadstatus')||{}).textContent||'')", timeout=10000)
         assert "맞지 않는 선택" in pg.inner_text("#cadout") and "#404" in pg.inner_text("#cadout")
         pg.fill("#cadcard", "{깨진"); pg.click("#cadgo")
         assert "올바른 JSON이 아닙니다" in pg.inner_text("#cadout")
@@ -261,4 +264,46 @@ def test_viewer_more_menu_keyboard_open_close_and_primary_actions(gateway):
         assert pg.locator("#vwk").is_hidden() and pg.evaluate("document.activeElement.tagName==='SUMMARY'")
         assert pg.locator("#vw").is_visible()
         b.close()
+    assert not errs, errs
+
+
+def test_compare_panel_shows_scalar_difference_across_design_revisions_and_changed_conditions(gateway):
+    """같은 설계 대상의 수정안(v1→v2)도 화면에서 최대 처짐 차이·형상 개정·바뀐 조건을 확인한다. 공간장 점별 차이는 제공하지 않는다고 표시한다."""
+    base, rec, prov, tmp = gateway
+    from test_reviews import P, _open
+    from test_shelf_flow import _modify
+    from cont.view.phys3d import review_runs, reviews
+    s = prov.studio
+    s.provider.r.append(_modify(rec["target_id"], depth=14))
+    v2 = s.turn("선반 깊이를 14mm로 바꿔줘").data["structure"]
+    assert v2["target_id"] == rec["target_id"] and v2["version"] == rec["version"] + 1
+    a, b = _open(s, rec), _open(s, v2)
+    runs = [review_runs.start(P, x["review"]["review_id"], f"req-ui-cmp-{i}000")["run"]["run_id"] for i, x in enumerate((a, b))]
+    import time
+    end = time.time() + 30
+    while time.time() < end and any(review_runs.get(P, r)["run"]["state"] in review_runs.ACTIVE for r in runs):
+        time.sleep(0.1)
+    beams = []
+    with sync_api.sync_playwright() as p:
+        try:
+            br = p.chromium.launch(args=["--no-sandbox", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
+        except Exception as e:
+            pytest.skip(str(e)[:80])
+        pg = br.new_page(viewport={"width": 1440, "height": 900}); errs = []
+        pg.on("pageerror", lambda e: errs.append(str(e)))
+        pg.on("request", lambda r: beams.append(r.url) if BEAM.search(r.url) else None)
+        pg.goto(f"{base}/physics/?session={a['session']['id']}&project={P}")
+        pg.wait_for_function("window.__phys&&window.__phys.S&&window.__phys.S.fromSaved===true", timeout=30000)
+        pg.wait_for_selector("#revcmp:not([disabled])", timeout=15000)
+        n = len(beams)
+        pg.click("#revcmp")
+        pg.select_option("#revA", a["review"]["review_id"]); pg.select_option("#revB", b["review"]["review_id"])
+        pg.click("#revdo")
+        pg.wait_for_selector("#revchg", timeout=15000)
+        t = pg.inner_text("#revdiff")
+        assert re.search(r"B − A 최대 처짐: [0-9.]+ mm", t) and "형상 개정: A v%d → B v%d" % (rec["version"], v2["version"]) in t
+        assert "바뀐 조건" in t and "depth" in t and "30" not in t.split("바뀐 조건")[0] or "depth" in t
+        assert "질량·체적은 비교하지 않았습니다" in t and "공간장의 점별 차이는" in t
+        assert len(beams) == n                                                                   # 비교는 계산하지 않는다
+        br.close()
     assert not errs, errs

@@ -18,7 +18,7 @@ def _wait_done(rid):
     end = time.time() + 20
     while time.time() < end:
         r = review_runs.get(P, rid)["run"]
-        if r["state"] != "running":
+        if r["state"] not in review_runs.ACTIVE:
             return r
         time.sleep(0.05)
     raise AssertionError("실행이 끝나지 않음")
@@ -26,7 +26,7 @@ def _wait_done(rid):
 
 def test_shelf_create_edit_review_run_compare_pin_reopen(tmp_path, env, calls):
     s, prov = studio(tmp_path, _create(length=600, load_n=800, depth=20, width=100))
-    v1 = s.turn("길이 600mm 선반에 800N을 올려줘").data["structure"]
+    v1 = s.turn("길이 600mm 깊이 20mm 폭 100mm 선반에 800N을 올려줘").data["structure"]
     s.provider.r.append(_modify(v1["target_id"], depth=14))                                          # 더 가볍게(얇게)
     t2 = s.turn("선반 깊이를 14mm로 바꿔줘")
     v2 = t2.data["structure"]
@@ -43,6 +43,12 @@ def test_shelf_create_edit_review_run_compare_pin_reopen(tmp_path, env, calls):
     assert da["state"] == db["state"] == "done" and da["result_ref"]["run_id"] != db["result_ref"]["run_id"]
     # 비교: 얇아진 안이 더 많이 처진다(해석해 방향 확인). 값은 저장된 결과에서 읽는다
     c = reviews.compare(P, a["review"]["review_id"], b["review"]["review_id"])
+    assert c["comparable"] is True, c["why_not"]
+    assert c["level"] == "scalar" and c["geometry_changed"] is True      # 다른 형상 개정(v1→v2)도 같은 대상이면 스칼라 비교가 허용된다
+    assert c["geometry"]["a"]["version"] == v1["version"] and c["geometry"]["b"]["version"] == v2["version"]
+    assert c["difference"]["unit"] == "mm" and c["difference"]["b_minus_a"] > 0 and "질량·체적은 비교하지 않았습니다" in c["difference"]["basis"]
+    assert any(x["key"].endswith("depth") and x["a"] == 20 and x["b"] == 14 for x in c["changed_conditions"]), c["changed_conditions"]   # 바뀐 치수가 함께 나온다
+    assert c["field_difference"]["available"] is False                                                # 공간장 점별 차이는 제공하지 않는다
     assert c["a"]["max_deflection_mm"] is not None and c["b"]["max_deflection_mm"] is not None
     assert c["b"]["max_deflection_mm"] > c["a"]["max_deflection_mm"]
     # 고정: 두 번째 안의 결과를 고정하고, 이후 새 계산이 있어도 고정은 그대로 열린다
@@ -56,3 +62,4 @@ def test_shelf_create_edit_review_run_compare_pin_reopen(tmp_path, env, calls):
     # 저장·재열기: 두 검토가 목록에 남고 서버 판정이 유효하다
     lst = {x["review_id"]: x for x in reviews.list_reviews(P)["reviews"]}
     assert lst[a["review"]["review_id"]]["validity"] == "valid" and lst[b["review"]["review_id"]]["validity"] == "valid"
+

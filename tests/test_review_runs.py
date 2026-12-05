@@ -86,8 +86,17 @@ def test_same_request_id_makes_one_run_and_second_start_is_refused_while_running
     assert calls["beam"] == 1                                                                     # 중복 실행 없음
 
 
-def test_cancel_request_is_not_engine_stop_and_late_result_is_not_adopted(stated, calls, gate):
-    ev, started = gate
+@pytest.fixture
+def engine_gate():
+    ev, started = threading.Event(), threading.Event()
+    review_runs.DURING_COMPUTE = lambda run: (started.set(), ev.wait(15))
+    yield ev, started
+    ev.set()
+    review_runs.DURING_COMPUTE = None
+
+
+def test_cancel_request_is_not_engine_stop_and_late_result_is_not_adopted(stated, calls, engine_gate):
+    ev, started = engine_gate
     a, _b = _two(stated)
     out = review_runs.start(P, a["review_id"], "req-cancel-001")
     assert started.wait(5)
@@ -121,3 +130,88 @@ def test_http_ops_run_get_cancel_and_bad_input(stated, calls):
     assert reviews.handle_post({"op": "run", "project": P, "review_id": "rvw-" + "0" * 16, "request_id": "req-http-0002"})[0] == 404
     assert reviews.handle_post({"op": "run", "project": P, "review_id": a["review_id"], "request_id": "x"})[0] == 400
     assert reviews.handle_get({"project": [P], "run": ["bad"]})[0] == 400
+
+
+def test_cancel_before_engine_starts_stops_without_compute_and_is_persisted(stated, calls, gate):
+    ev, started = gate
+    a, _b = _two(stated)
+    out = review_runs.start(P, a["review_id"], "req-cancel-pre1")
+    assert started.wait(5)
+    c = review_runs.cancel(P, out["run"]["run_id"])
+    assert c["run"]["cancel_requested"] is True
+    disk = next(r for r in review_runs._load(P) if r["run_id"] == out["run"]["run_id"])
+    assert disk["cancel_requested"] is True                                                     # 취소 요청이 디스크에도 남았다
+    ev.set()
+    r = _wait(P, out["run"]["run_id"], ("cancelled", "cancelled_late", "done", "late"))
+    assert r["state"] == "cancelled" and r["engine_stopped"] is True and calls["beam"] == 0     # 엔진을 시작하지 않았다
+
+
+def test_second_run_waits_as_queued_while_global_engine_is_busy(stated, calls, engine_gate):
+    ev, started = engine_gate
+    a, b = _two(stated)
+    ra = review_runs.start(P, a["review_id"], "req-queue-a-01")
+    assert started.wait(5)
+    rb = review_runs.start(P, b["review_id"], "req-queue-b-01")
+    assert rb["run"]["state"] == "queued"                                                       # 동시에 계산 중이라고 표시하지 않는다
+    assert review_runs.summary(P, b["review_id"])["state"] == "queued"
+    ev.set()
+    _wait(P, ra["run"]["run_id"], ("done",))
+    _wait(P, rb["run"]["run_id"], ("done",))
+    assert calls["beam"] == 2
+
+
+def test_start_rolls_back_registration_when_record_cannot_be_saved(stated, calls, monkeypatch):
+    a, _b = _two(stated)
+    def boom(project, runs):
+        raise OSError("disk full")
+    with monkeypatch.context() as m:
+        m.setattr(review_runs, "_save", boom)
+        with pytest.raises(review_runs.RunError) as e:
+            review_runs.start(P, a["review_id"], "req-nospace-01")
+    assert e.value.http == 507 and not review_runs._RUNNING and calls["beam"] == 0              # 유령 실행·계산 없음
+    assert review_runs.start(P, a["review_id"], "req-nospace-02")["created"]                    # 이후 정상 접수
+    _wait(P, review_runs.summary(P, a["review_id"])["run_id"], ("done",))
+
+
+def test_session_save_oserror_keeps_result_in_history_and_not_current(stated, calls, monkeypatch):
+    a, _b = _two(stated)
+    real = session.save
+    def flaky(state, sid=None, base_revision=None):
+        if sid == a["session_id"] and (state.get("result_refs") or {}).get("current"):
+            raise OSError("io")
+        return real(state, sid, base_revision)
+    monkeypatch.setattr(session, "save", flaky)
+    out = review_runs.start(P, a["review_id"], "req-ioerr-0001")
+    r = _wait(P, out["run"]["run_id"], ("done", "late", "failed"))
+    assert r["state"] == "late" and r["result_ref"]["run_id"] and "저장하지 못했습니다" in r["reason"]
+    refs = session.load(a["session_id"])["state"].get("result_refs") or {}
+    assert "current" not in refs
+
+
+def test_request_id_survives_history_trim_and_does_not_rerun(stated, calls, monkeypatch):
+    a, _b = _two(stated)
+    monkeypatch.setattr(review_runs, "KEEP", 2)
+    first = review_runs.start(P, a["review_id"], "req-trim-first1")
+    _wait(P, first["run"]["run_id"], ("done",))
+    for i in range(3):
+        o = review_runs.start(P, a["review_id"], f"req-trim-more{i}")
+        _wait(P, o["run"]["run_id"], ("done",))
+    ids = [r["run_id"] for r in review_runs._load(P)]
+    assert first["run"]["run_id"] not in ids and len(ids) == 2                                  # 첫 기록은 정리됐다
+    n = calls["beam"]
+    again = review_runs.start(P, a["review_id"], "req-trim-first1")                             # 응답을 잃은 오래된 재전송
+    assert again["created"] is False and again["run"]["state"] == "history_trimmed" and calls["beam"] == n
+
+
+def test_history_lists_past_runs_without_computing(stated, calls, gate):
+    ev, started = gate
+    a, _b = _two(stated)
+    out = review_runs.start(P, a["review_id"], "req-hist-00001")
+    assert started.wait(5)
+    _change(a["session_id"], e_mpa=70000.0)
+    ev.set()
+    _wait(P, out["run"]["run_id"], ("late",))
+    n = calls["beam"]
+    code, h = reviews.handle_get({"project": [P], "history": [a["review_id"]]})
+    assert code == 200 and h["read_only"] and h["runs"][0]["state"] == "late" and h["runs"][0]["result_ref"]["run_id"] and h["runs"][0]["params"]
+    assert calls["beam"] == n                                                                     # 이력을 읽어도 계산하지 않는다

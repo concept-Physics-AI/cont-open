@@ -219,36 +219,67 @@ def ref_identity(sess: Any, ref: dict[str, Any]) -> dict[str, Any]:
 
 
 CONTENT_REF_MAX = 3000          # 자료 하나가 문맥에 차지하는 글자 상한(넘으면 어디까지 줬는지 표시한다)
+SUMMARY_VERSION = "ref-summary-v2"   # 요약 방식이 바뀌면 올린다. 실행 기록에 남겨 어떤 요약으로 답했는지 추적한다
+ARRAY_FULL_MAX = 64             # 이 개수 이하의 숫자 배열은 값을 모두 준다(특정 위치·시각 질의에 답하려면 대응이 필요하다)
+_ESSENTIAL = ("headline", "unit", "coord_unit", "status", "release", "validation", "limits", "method", "assumptions")
 _SKIP = ("sha256", "digest", "code_sha", "token", "secret")
+# 우선 보존할 필드(앞쪽일수록 먼저). 조건 → 단위 → 핵심 결과 → 시간/위치 → 방법/한계 순.
+_PRIORITY = ("headline", "input", "conditions", "unit", "coord_unit", "status", "values", "payload", "time", "times",
+             "coords", "release", "run_id", "validation", "limits", "method", "assumptions", "warnings")
 
 
-def _summ(o: Any, out: list[str], path: str = "", depth: int = 0) -> None:
-    """자료 본문을 '경로: 값' 줄로 펼친다. 숫자 배열은 개수·범위·처음·끝 값으로 줄이고, 긴 글은 잘렸음을 표시한다. 읽기만 한다."""
+def _prio(k: Any) -> tuple[int, str]:
+    ks = str(k).lower()
+    for i, p in enumerate(_PRIORITY):
+        if ks == p or ks.startswith(p):
+            return (i, ks)
+    return (len(_PRIORITY), ks)
+
+
+def _num(x: Any) -> str:
+    return f"{x:.6g}"
+
+
+def _summ(o: Any, out: list[str], path: str = "", depth: int = 0, omit: list[str] | None = None) -> None:
+    """자료 본문을 '경로: 값' 줄로 펼친다(우선순위 필드 먼저). 짧은 숫자 배열은 모든 값을, 긴 배열은 개수·범위·처음·끝 값과
+    '개별 값 미제공'을 적는다. 깊이·항목 생략은 omit에 남긴다. 읽기만 한다."""
+    omit = omit if omit is not None else []
     if depth > 4 or len(out) > 400:
-        out.append(f"{path}: (더 깊은 내용은 생략)")
+        omit.append(f"{path}: 깊이 또는 줄 수 한도로 생략")
         return
     if isinstance(o, dict):
-        for k, v in o.items():
+        for k in sorted(o, key=_prio):
             if any(s in str(k).lower() for s in _SKIP):
                 continue
-            _summ(v, out, f"{path}.{k}" if path else str(k), depth + 1)
+            _summ(o[k], out, f"{path}.{k}" if path else str(k), depth + 1, omit)
     elif isinstance(o, (list, tuple)):
         nums = [x for x in o if isinstance(x, (int, float)) and not isinstance(x, bool)]
         if o and len(nums) == len(o):
-            out.append(f"{path}: 숫자 {len(o)}개, 최소 {min(o):.6g}, 최대 {max(o):.6g}, 처음 {o[0]:.6g}, 끝 {o[-1]:.6g}")
+            if len(o) <= ARRAY_FULL_MAX:
+                out.append(f"{path}: 숫자 {len(o)}개, 값 [" + ", ".join(_num(x) for x in o) + "] (순서는 같은 자료의 시간·좌표 배열과 대응)")
+            else:
+                out.append(f"{path}: 숫자 {len(o)}개, 최소 {_num(min(o))}, 최대 {_num(max(o))}, 처음 {_num(o[0])}, 끝 {_num(o[-1])} (개별 위치·시각의 값은 제공하지 않음)")
+                omit.append(f"{path}: 숫자 {len(o)}개 중 개별 값 생략")
         else:
             out.append(f"{path}: 항목 {len(o)}개")
             for i, v in enumerate(list(o)[:5]):
-                _summ(v, out, f"{path}[{i}]", depth + 1)
+                _summ(v, out, f"{path}[{i}]", depth + 1, omit)
+            if len(o) > 5:
+                omit.append(f"{path}: 항목 {len(o)}개 중 앞 5개만")
     elif isinstance(o, str):
         out.append(f"{path}: " + (o if len(o) <= 200 else o[:200] + f"…(글자 {len(o)}개 중 200개만)"))
+        if len(o) > 200:
+            omit.append(f"{path}: 글자 {len(o)}개 중 200개만")
     elif o is not None:
         out.append(f"{path}: {o}")
 
 
 def ref_content(sess: Any, ref: dict[str, Any]) -> dict[str, Any]:
-    """검증을 통과한 자료 하나의 실제 내용(조건·결과값·단위·한계)을 문맥용 글로 돌려준다: {text, truncated, source}.
+    """검증을 통과한 자료 하나의 실제 내용(조건·결과값·단위·한계)을 문맥용 글로 돌려준다.
+    {text, truncated, source, content_sha, summary_version, omitted, total_chars}. content_sha는 요약에 쓴 본문(정규화 JSON)의 SHA-256이다.
     이 서버의 프로젝트 폴더에서만 읽고 모델·계산을 부르지 않는다. 읽지 못하면 text는 비고 reason을 준다(내용을 읽은 것처럼 쓰지 않는다)."""
+    import hashlib
+    import json as _json
     kind, rid = ref.get("kind"), ref.get("id")
     body: Any = None
     source = ""
@@ -271,11 +302,40 @@ def ref_content(sess: Any, ref: dict[str, Any]) -> dict[str, Any]:
         return {"text": "", "truncated": False, "source": source, "reason": type(e).__name__}
     if body is None:
         return {"text": "", "truncated": False, "source": source, "reason": "내용을 읽지 못했습니다"}
+    try:
+        csha = hashlib.sha256(_json.dumps(body, sort_keys=True, ensure_ascii=False, default=str).encode("utf-8")).hexdigest()
+    except (TypeError, ValueError):
+        csha = None
     lines: list[str] = []
-    _summ(body, lines)
-    text = "\n".join(lines)
-    cut = len(text) > CONTENT_REF_MAX
-    return {"text": text[:CONTENT_REF_MAX], "truncated": cut or len(lines) > 400, "source": source, "total_chars": len(text)}
+    omit: list[str] = []
+    if isinstance(body, dict):                                     # 단위·상태·검증·방법 같은 짧은 핵심 필드는 긴 입력보다 먼저 자리를 잡는다
+        parts: dict[Any, list[str]] = {}
+        for k in sorted(body, key=_prio):
+            if any(x in str(k).lower() for x in _SKIP):
+                continue
+            seg: list[str] = []
+            _summ(body[k], seg, str(k), 1, omit)
+            parts[k] = seg
+        ess = [k for k in parts if str(k).lower() in _ESSENTIAL]
+        rest = [k for k in parts if k not in ess]
+        big = [k for k in rest if sum(len(x) for x in parts[k]) > CONTENT_REF_MAX // 3]       # 한 필드가 예산의 1/3을 넘으면 뒤로 보낸다(짧은 핵심 결과가 밀리지 않게)
+        for k in ess + [k for k in rest if k not in big] + big:
+            lines.extend(parts[k])
+    else:
+        _summ(body, lines, omit=omit)
+    kept: list[str] = []
+    used = 0
+    for ln in lines:                                               # 줄 단위로만 자른다(값 중간에서 끊지 않는다). 우선순위가 높은 줄이 앞에 있다
+        if used + len(ln) + 1 > CONTENT_REF_MAX and kept:
+            break
+        kept.append(ln)
+        used += len(ln) + 1
+    cut_lines = len(lines) - len(kept)
+    if cut_lines:
+        omit.append(f"뒤쪽 {cut_lines}줄이 글자 한도로 제외됨(제외된 첫 줄: {lines[len(kept)].split(':', 1)[0]})")
+    total = sum(len(x) + 1 for x in lines)
+    return {"text": "\n".join(kept), "truncated": bool(cut_lines) or len(lines) > 400, "source": source, "total_chars": total,
+            "content_sha": csha, "summary_version": SUMMARY_VERSION, "omitted": omit[:40]}
 
 
 def asset_identity(reg: Any, aid: Any) -> dict[str, Any]:

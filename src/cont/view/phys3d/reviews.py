@@ -226,25 +226,53 @@ def compare(project: Any, a_id: Any, b_id: Any) -> dict[str, Any]:
         why.append("계산 종류가 다릅니다")
     if a["units"] != b["units"] or not a["units"]:
         why.append("단위가 다르거나 기록되어 있지 않습니다")
-    if (a["geometry"] or {}).get("id") != (b["geometry"] or {}).get("id") or (a["geometry"] or {}).get("version") != (b["geometry"] or {}).get("version") \
-            or (a["geometry"] or {}).get("sha256") != (b["geometry"] or {}).get("sha256"):
-        why.append("Studio 형상 개정이 다릅니다(대응 관계 없이 차이를 계산하지 않습니다)")
-    if a["target_id"] != b["target_id"]:
-        why.append("대상이 다릅니다")
+    ga, gb = a["geometry"] or {}, b["geometry"] or {}
+    if not a["target_id"] or a["target_id"] != b["target_id"]:                    # 같은 설계 대상(target)의 다른 개정끼리만 대응시킨다. 다른 대상은 자동 대응하지 않는다
+        why.append("설계 대상이 다릅니다. 같은 대상의 다른 개정끼리만 비교합니다")
+    geometry_changed = (ga.get("id"), ga.get("version"), ga.get("sha256")) != (gb.get("id"), gb.get("version"), gb.get("sha256"))
     for s, lab in ((a, "A"), (b, "B")):
         if not isinstance(s["max_deflection_mm"], (int, float)) or isinstance(s["max_deflection_mm"], bool):
             why.append(f"{lab}에 비교할 최대 처짐 값이 없습니다")
-    out: dict[str, Any] = {"project_id": project, "a": a, "b": b, "comparable": not why, "why_not": sorted(set(why)), "read_only": True}
+    out: dict[str, Any] = {"project_id": project, "a": a, "b": b, "comparable": not why, "why_not": sorted(set(why)), "read_only": True,
+                           "level": "scalar", "geometry_changed": geometry_changed,
+                           "geometry": {"a": {"id": ga.get("id"), "version": ga.get("version")}, "b": {"id": gb.get("id"), "version": gb.get("version")}},
+                           "changed_conditions": _cond_diff(a.get("conditions"), b.get("conditions")),
+                           "field_difference": {"available": False, "reason": "공간장의 점별 차이는 좌표·메시 대응과 시간 정렬을 확인하지 못해 제공하지 않습니다(최대값 차이만 제공)"}}
     if not why:
-        out["difference"] = {"quantity": "최대 처짐", "unit": "mm", "b_minus_a": b["max_deflection_mm"] - a["max_deflection_mm"],
-                             "basis": "두 검토가 저장한 최대값의 차이이며 새로 계산하거나 보간하지 않았습니다. 지점별 차이가 아닙니다."}
+        out["difference"] = {"quantity": "최대 처짐", "unit": "mm", "a": a["max_deflection_mm"], "b": b["max_deflection_mm"], "b_minus_a": b["max_deflection_mm"] - a["max_deflection_mm"],
+                             "basis": "두 검토가 저장한 최대값의 차이이며 새로 계산하거나 보간하지 않았습니다. 지점별 차이가 아닙니다. 질량·체적은 비교하지 않았습니다."
+                                      + (" 형상 개정이 달라 최대 위치와 형상 치수가 다를 수 있습니다." if geometry_changed else "")}
     return out
+
+
+def _flat(o: Any, p: str = "", out: dict[str, Any] | None = None) -> dict[str, Any]:
+    out = {} if out is None else out
+    if isinstance(o, dict):
+        for k in sorted(o):
+            _flat(o[k], f"{p}.{k}" if p else str(k), out)
+    elif isinstance(o, list):
+        out[p] = o
+    else:
+        out[p] = o
+    return out
+
+
+def _cond_diff(a: Any, b: Any) -> list[dict[str, Any]]:
+    """두 검토의 저장 조건에서 값이 다른 항목만 {key, a, b}로 낸다(읽기만, 단위는 각 검토의 단위 기록을 따른다)."""
+    fa, fb = _flat(a if isinstance(a, dict) else {}), _flat(b if isinstance(b, dict) else {})
+    return [{"key": k, "a": fa.get(k), "b": fb.get(k)} for k in sorted(set(fa) | set(fb)) if fa.get(k) != fb.get(k)][:40]
 
 
 def handle_get(query: dict[str, list[str]]) -> tuple[int, dict[str, Any]]:
     def one(k: str) -> str | None:
         return (query.get(k) or [None])[0] or None
     try:
+        if one("history"):
+            from cont.view.phys3d import review_runs
+            try:
+                return 200, review_runs.history(one("project"), one("history"))
+            except review_runs.RunError as e:
+                return e.http, {"error": str(e)}
         if one("run"):
             from cont.view.phys3d import review_runs
             try:
