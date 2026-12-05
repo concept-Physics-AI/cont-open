@@ -788,7 +788,7 @@ const physUrl=r=>PHYS&&r.project?PHYS+"/?project="+encodeURIComponent(r.project)
 const item=r=>Object.assign(R.item(r),{open:r.kind==="structure"&&r.structure_kind==="beam"&&physUrl(r)?physUrl(r):r.kind==="scene"||r.kind==="structure"?"/physics?result="+encodeURIComponent(r.id)+(r.project?"&project="+encodeURIComponent(r.project):""):null});     // 같은 결과 ID를 Physics에서 연다     // 같은 결과 ID를 Physics에서 연다
 function near(){return log.scrollHeight-log.scrollTop-log.clientHeight<80}
 function add(cls,txt){const d=document.createElement("div");d.className="m "+cls;d.textContent=txt;log.appendChild(d);return d}
-const EXAMPLES=[["열 전달 설명","뜨거운 컵이 식는 이유를 쉽게 설명해줘."],["관 단면","가운데가 좁은 관을 단면으로 보여줘."],["컵 단면","컵을 단면으로 보여줘. 높이 90mm, 지름 80mm."],["보 단면","양 끝이 받쳐진 강재 보를 단면으로 보여줘."]];
+const EXAMPLES=[["열 전달 설명","뜨거운 컵이 식는 이유를 쉽게 설명해줘."],["관 단면","가운데가 좁은 관을 단면으로 보여줘."],["컵 단면","컵을 단면으로 보여줘. 높이 90mm, 지름 80mm."],["보 단면","양 끝이 받쳐진 강재 보를 단면으로 보여줘."],["선반 만들기","길이 600mm 선반에 800N을 올려줘."],["선반 수정","선반 깊이를 14mm로 바꿔줘."]];
 function emptyState(){const d=document.createElement("div");d.className="empty";const h=document.createElement("b");h.textContent="무엇을 함께 살펴볼까요?";d.appendChild(h);
  const p=document.createElement("p");p.textContent="아래에 질문을 입력하세요. 이미지·계산은 입력칸 위 버튼에서 시작합니다.";d.appendChild(p);
  const x=document.createElement("details");x.className="exm";const sm=document.createElement("summary");sm.textContent="예시 질문";x.appendChild(sm);
