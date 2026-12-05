@@ -240,3 +240,25 @@ def test_cad_input_check_panel_separates_stages_and_never_computes(gateway):
         assert beams == []                                                                         # 입력 확인은 계산하지 않는다
         b.close()
     assert not errs, errs
+
+
+def test_viewer_more_menu_keyboard_open_close_and_primary_actions(gateway):
+    base, rec, prov, tmp = gateway
+    with sync_api.sync_playwright() as p:
+        try:
+            b = p.chromium.launch(args=["--no-sandbox", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
+        except Exception as e:
+            pytest.skip(str(e)[:80])
+        pg = b.new_page(viewport={"width": 1100, "height": 800}); errs = []
+        pg.on("pageerror", lambda e: errs.append(str(e)))
+        pg.goto(f"{base}/?result={rec['id']}&project=prj-001")
+        pg.wait_for_selector("#vw img", timeout=20000)
+        assert pg.locator("#vwk").is_hidden() and pg.locator("#vwd").is_hidden()                  # 보조 동작은 메뉴 안에 있다
+        pg.locator("#vwmore summary").focus()
+        pg.keyboard.press("Enter")                                                                # 키보드로 열기
+        assert pg.locator("#vwk").is_visible() and pg.locator("#vwd").is_visible()
+        pg.keyboard.press("Escape")                                                               # 닫으면 메뉴 버튼으로 초점이 돌아온다(보기 창은 닫히지 않는다)
+        assert pg.locator("#vwk").is_hidden() and pg.evaluate("document.activeElement.tagName==='SUMMARY'")
+        assert pg.locator("#vw").is_visible()
+        b.close()
+    assert not errs, errs
