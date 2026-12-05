@@ -39,4 +39,10 @@ def handle(body: Any) -> tuple[int, dict[str, Any]]:
         except session.SessionError as e:
             return 200, {**out, "change_error": str(e)}
         out.update(opened=True, session={"id": saved["id"], "revision": saved["revision"], "sha256": saved["sha256"]})
+        try:                                                  # 열린 세션을 이 프로젝트의 검토로 담는다(계산하지 않음). 담지 못해도 열기는 그대로 성공이다
+            from cont.view.phys3d import reviews
+            n = len(reviews.list_reviews(project)["reviews"])
+            out["review"] = reviews.add(project, saved["id"], "검토 %d" % (n + 1))["review"]
+        except (reviews.ReviewError, ValueError) as e:
+            out["review_note"] = "검토 목록에 담지 못했습니다: %s" % e
     return 200, out
