@@ -314,11 +314,13 @@ class StudioSession:
             again = ri.ref_identity(self, {"kind": r.get("kind"), "id": r.get("id"), "revision": r.get("revision")})
             if again["status"] != "ok" or again.get("digest") != r.get("digest") or again.get("revision") != r.get("revision"):
                 return "", f"연결한 자료({r.get('id')})를 읽는 사이에 바뀌어 실행하지 않았습니다. 확인한 자료와 전달할 자료가 달라질 수 있어 최신 자료로 바꾸지 않았습니다. 자료를 다시 고르거나 자료 없이 보내 주세요."
-            meta.append({"kind": now["kind"], "id": now["id"], "revision": now["revision"], "digest": now["digest"], "content_sha": c.get("content_sha"),
-                         "summary_version": c.get("summary_version"), "truncated": bool(c.get("truncated")), "omitted": c.get("omitted") or [],
+            if c.get("bound_digest") is not None and c.get("bound_digest") != r.get("digest"):      # 요약에 쓴 바이트가 접수 때 고정한 자료와 다르다(A→B→A처럼 앞뒤 확인이 같아도 중간에 다른 내용을 읽은 경우)
+                return "", f"연결한 자료({r.get('id')})에서 읽은 내용이 접수 때 고정한 자료와 달라 실행하지 않았습니다. 최신 자료로 바꾸지 않았습니다. 자료를 다시 고르거나 자료 없이 보내 주세요."
+            meta.append({"kind": now["kind"], "id": now["id"], "revision": now["revision"], "digest": now["digest"], "bound_how": c.get("bound_how"), "content_sha": c.get("content_sha"),
+                         "summary_version": c.get("summary_version"), "truncated": bool(c.get("truncated")), "omitted": c.get("omitted") or [], "omitted_kinds": c.get("omitted_kinds") or [],
                          "read": bool(c.get("text")), "reason": c.get("reason")})
             if c.get("text"):
-                head += f"\n  [{c['source']}의 내용{' — 일부만 제공(글자 ' + str(c.get('total_chars')) + '개 중 ' + str(ri.CONTENT_REF_MAX) + '개). 제공하지 않은 부분은 읽지 않았다고 말하세요' if c.get('truncated') else ''}]\n" + "\n".join("  | " + ln for ln in c["text"].splitlines())
+                head += f"\n  [{c['source']}의 내용{' — 일부만 제공(생략: ' + ri.omission_summary(c) + '; 요약 전체 글자 ' + str(c.get('total_chars')) + '개 중 한도 ' + str(ri.CONTENT_REF_MAX) + '개). 제공하지 않은 부분은 읽지 않았다고 말하세요(추측 금지)' if c.get('truncated') else ''}]\n" + "\n".join("  | " + ln for ln in c["text"].splitlines())
             else:
                 head += f"\n  [내용을 읽지 못했습니다({c.get('reason')}): 값을 추측하지 말고 읽지 못했다고 답하세요]"
             lines.append(head)

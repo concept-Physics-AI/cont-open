@@ -13,7 +13,8 @@ REVIEWS_JS = r"""
  const el=(t,txt,css)=>{const e=document.createElement(t);if(txt!=null)e.textContent=txt;if(css)e.style.cssText=css;return e};
  const get=async u=>{const r=await fetch(API+u);let j={};try{j=await r.json()}catch(e){}return{ok:r.ok,j}};
  const post=async b=>{const r=await fetch(API+'/api/reviews',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});let j={};try{j=await r.json()}catch(e){}return{ok:r.ok,j}};
- let project=null,list=[],busy=false;
+ let project=null,list=[],busy=false,scope='unknown';   // scope: unknown(서버 세션 확인 전) | managed(프로젝트 검토) | standalone(확인된 독립 화면) | error(확인 실패). 알 수 없는 상태를 독립 화면으로 취급하지 않는다
+ window.__reviewRun={managed:()=>true,scope:()=>'unknown',reason:()=>'loading',available:()=>false,trigger:()=>{const n=document.getElementById('revnote');if(n){n.parentNode.style.display='flex';n.textContent='검토 정보를 확인하는 중입니다. 잠시 뒤 다시 눌러 주세요.'}return false},run:()=>false};   // 준비 전 클릭도 직접 계산으로 내려가지 않는다
  const bar=el('nav',null,'display:none;gap:6px;align-items:center;padding:6px 12px;border-bottom:1px solid #d7dde2;overflow-x:auto;white-space:nowrap');bar.id='revbar';bar.setAttribute('aria-label','검토');
  const tabs=el('span',null,'display:inline-flex;gap:4px');tabs.id='revtabs';tabs.setAttribute('role','tablist');
  const note=el('span',null,'font-size:12px;color:#51606b;margin-left:6px');note.id='revnote';note.setAttribute('role','status');note.setAttribute('aria-live','polite');
@@ -70,10 +71,10 @@ REVIEWS_JS = r"""
    say('서버에서 실행 중입니다. 기다리지 않고 다른 검토로 옮겨도 됩니다. 결과는 이 검토에만 기록됩니다.');await reload()}finally{busy=false;paint()}};
  const isRun=a=>!!(a&&a.run&&(a.run.state==='running'||a.run.state==='queued'));
  // managed: 이 화면이 프로젝트 안의 검토로 열려 있으면 모든 재계산은 서버 실행 하나로만 간다(직접 계산으로 내려가지 않는다). reason: 지금 접수할 수 없는 이유.
- const reasonNow=()=>{const a=active();if(!a)return 'loading';if(a.kind!=='beam'&&a.kind!=='heat')return 'unsupported';if(isRun(a)||busy)return 'busy';return ''};
- const REASONTXT={loading:'검토 정보를 불러오는 중입니다. 잠시 뒤 다시 눌러 주세요.',unsupported:'이 검토 종류는 서버 실행을 지원하지 않습니다.',busy:'이 검토는 이미 실행 중이거나 접수 중입니다. 끝난 뒤 다시 실행할 수 있습니다.'};
- window.__reviewRun={managed:()=>!!project,reason:reasonNow,available:()=>!!project&&reasonNow()==='',run:()=>bRun.onclick(),
-  trigger:()=>{const r=reasonNow();if(r){say(REASONTXT[r]);return false}bRun.onclick();return true}};
+ const reasonNow=()=>{if(scope==='unknown')return 'loading';if(scope==='error')return 'error';const a=active();if(!a)return 'loading';if(a.kind!=='beam'&&a.kind!=='heat')return 'unsupported';if(isRun(a)||busy)return 'busy';return ''};
+ const REASONTXT={error:'이 화면이 프로젝트 검토인지 확인하지 못해 계산하지 않았습니다. 새로고침한 뒤 다시 시도해 주세요.',loading:'검토 정보를 불러오는 중입니다. 잠시 뒤 다시 눌러 주세요.',unsupported:'이 검토 종류는 서버 실행을 지원하지 않습니다.',busy:'이 검토는 이미 실행 중이거나 접수 중입니다. 끝난 뒤 다시 실행할 수 있습니다.'};
+ window.__reviewRun={managed:()=>scope!=='standalone',scope:()=>scope,reason:reasonNow,available:()=>scope==='managed'&&reasonNow()==='',run:()=>bRun.onclick(),
+  trigger:()=>{const r=reasonNow();if(r){bar.style.display='flex';say(REASONTXT[r]);return false}bRun.onclick();return true}};
  bCan.onclick=async()=>{const a=active();if(!a||!a.run||!a.run.run_id)return;const o=await post({op:'cancel',project,run_id:a.run.run_id});say(o.ok?(o.j.note||'취소를 요청했습니다'):(o.j.error||'취소하지 못했습니다'));await reload()};
  bNew.onclick=async()=>{const a=active();if(!a||busy)return;busy=true;bNew.disabled=true;say('복제하는 중(계산하지 않습니다)…');
   try{if(!(await settle()))return;const o=await post({op:'clone',project,review_id:a.review_id,name:(a.name+' 복제').slice(0,60)});
@@ -108,6 +109,6 @@ REVIEWS_JS = r"""
     v.appendChild(el('p',(c.field_difference&&c.field_difference.reason)||'','margin:4px 0 0;color:#51606b'))}
    else v.textContent='차이를 계산하지 않았습니다: '+c.why_not.join(' · ');out.appendChild(v)};
   x.onclick=()=>{panel.style.display='none'};panel.append(sa,el('span',' '),sb,el('span',' '),go2,el('span',' '),x,out)};
- (async()=>{try{const s=await get('/api/session?id='+encodeURIComponent(sid));project=s.ok&&s.j.state&&s.j.state.link&&s.j.state.link.project_id;if(!project)return;await reload()}catch(e){}})();
+ (async()=>{try{const s=await get('/api/session?id='+encodeURIComponent(sid)+'&for=reviews');if(!s.ok||!s.j||!s.j.state){scope='error';return}project=(s.j.state.link&&s.j.state.link.project_id)||null;if(!project){scope='standalone';return}scope='managed';await reload()}catch(e){if(scope==='unknown')scope='error'}})();
 })();
 """

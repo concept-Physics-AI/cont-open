@@ -247,3 +247,53 @@ def test_cancel_after_result_adopted_is_refused_and_result_stays_current(stated,
     r = _wait(P, rid, ("done", "late", "cancelled_late"))
     assert r["state"] == "done" and not r.get("cancel_requested")
     assert {x["review_id"]: x for x in reviews.list_reviews(P)["reviews"]}[a["review_id"]]["has_result"]
+
+
+def test_ledger_final_write_failure_keeps_true_state_and_is_retried(stated, calls, monkeypatch):
+    """R07: 끝 상태를 원장에 못 적어도 세션에 반영된 결과를 '서버 재시작'(interrupted)으로 보이지 않는다. 확정 상태와 원인(ledger_error)을 보여 주고, 다음 조회에서 다시 적는다."""
+    a, _b = _two(stated)
+    real = review_runs._update
+    def flaky(project, run):
+        if run.get("state") not in review_runs.ACTIVE:
+            raise OSError("disk full (test)")
+        return real(project, run)
+    monkeypatch.setattr(review_runs, "_update", flaky)
+    out = review_runs.start(P, a["review_id"], "req-ledger-001")
+    rid = out["run"]["run_id"]
+    end = time.time() + 15
+    while time.time() < end and rid in review_runs._RUNNING:
+        time.sleep(0.05)
+    r = review_runs.get(P, rid)["run"]
+    assert r["state"] == "done" and r["ledger_error"] == "OSError"                                # 사실대로: 반영됨, 원장 기록만 실패
+    assert {x["review_id"]: x for x in reviews.list_reviews(P)["reviews"]}[a["review_id"]]["has_result"]
+    h = review_runs.history(P, a["review_id"])["runs"][0]
+    assert h["state"] == "done" and h["ledger_error"] == "OSError"
+    monkeypatch.setattr(review_runs, "_update", real)                                              # 디스크가 돌아오면 다음 조회가 다시 적는다
+    review_runs.history(P, a["review_id"])
+    assert rid not in review_runs._UNLOGGED
+    assert review_runs._load(P)[0]["state"] == "done"                                               # 원장에도 확정 상태가 남았다
+    assert calls["beam"] == 1                                                                      # 재조회·재시도가 계산을 다시 하지 않았다
+
+
+def test_interrupted_ledger_is_reconciled_against_session_and_artifact(stated, calls):
+    """R07: 원장에 '실행 중'으로 남은 채 끊긴 실행은 세션·산출물과 대조해 사실대로 정한다: 반영돼 있으면 done(재조정), 산출물만 있으면 late, 아무 흔적이 없으면 interrupted."""
+    a, _b = _two(stated)
+    out = review_runs.start(P, a["review_id"], "req-reconc-001")
+    rid = out["run"]["run_id"]
+    _wait(P, rid, ("done",))
+    import json
+    f = review_runs._file(P)
+    doc = json.loads(f.read_text(encoding="utf-8"))
+    run = next(x for x in doc["runs"] if x["run_id"] == rid)
+    run.update(state="running", finished_at=None)                                                  # 끝 상태 기록 전에 끊긴 원장
+    f.write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
+    r = review_runs.get(P, rid)["run"]
+    assert r["state"] == "done" and r.get("reconciled") is True and call_count(calls) == 1          # 세션에 반영돼 있다 → 완료로 정리, 재실행 없음
+    run.pop("result_ref"); run["state"] = "running"                                                # 산출물 흔적도 없다
+    f.write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
+    r = review_runs.get(P, rid)["run"]
+    assert r["state"] == "interrupted" and "원인은 확정하지 못했고" in r["reason"]
+
+
+def call_count(calls):
+    return calls["beam"]

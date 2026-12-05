@@ -306,6 +306,46 @@ def test_recalc_while_run_active_never_falls_back_to_direct_compute(gateway, mon
     assert not errs, errs
 
 
+def test_click_before_session_known_or_when_session_fails_never_computes_directly(gateway):
+    """R02-I: 서버 세션 응답이 늦거나 실패해 프로젝트 소속을 모를 때의 재계산 클릭은 직접 계산으로 내려가지 않는다(알 수 없는 상태를 독립 화면으로 취급하지 않는다).
+    프로젝트에 연결되지 않은 것이 확인된 세션(독립 화면)은 기존대로 직접 계산한다."""
+    base, rec, prov, tmp = gateway
+    direct = []
+    with sync_api.sync_playwright() as p:
+        try:
+            b = p.chromium.launch(args=["--no-sandbox", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
+        except Exception as e:
+            pytest.skip(str(e)[:80])
+        pg = b.new_page(viewport={"width": 1440, "height": 900}); errs = []
+        pg.on("pageerror", lambda e: errs.append(str(e)))
+        pg.on("request", lambda r: direct.append(r.url) if BEAM.search(r.url) else None)
+        sid = _open_beam(pg, base, rec)
+        # 1) 세션 응답이 실패하는 상태로 다시 연다
+        pg.route("**/api/session?id=*&for=reviews", lambda r: r.abort())          # 검토 줄의 소속 확인만 실패시킨다(화면 본체의 복원은 그대로)
+        pg.reload()
+        pg.wait_for_function("window.__reviewRun&&window.__reviewRun.scope()==='error'", timeout=20000)
+        pg.wait_for_selector("#recalcnow", state="visible", timeout=20000)
+        pg.click("#recalcnow")
+        assert "확인하지 못해 계산하지 않았습니다" in pg.inner_text("#revbar")
+        assert direct == [] and pg.evaluate("window.__reviewRun.available()") is False
+        pg.unroute("**/api/session?id=*&for=reviews")
+        # 2) 세션 응답이 아주 늦은 상태(확인 전)
+        held = []
+        pg.route("**/api/session?id=*&for=reviews", lambda r: held.append(r))        # 응답을 붙들어 둔다(동기 API라 핸들러 안에서 기다리지 않는다)
+        pg.reload()
+        pg.wait_for_function("window.__reviewRun&&window.__reviewRun.scope()==='unknown'", timeout=20000)
+        pg.wait_for_selector("#recalcnow", state="visible", timeout=20000)
+        pg.click("#recalcnow")
+        assert "확인하는 중" in pg.inner_text("#revbar") or "불러오는 중" in pg.inner_text("#revbar")
+        assert direct == []
+        for r_ in held:
+            r_.continue_()
+        pg.wait_for_function("window.__reviewRun.scope()==='managed'", timeout=30000)
+        pg.unroute("**/api/session?id=*&for=reviews")
+        assert direct == [] and not errs
+        b.close()
+
+
 def test_cad_form_sends_current_face_after_cad_change_and_does_not_inherit_old_selection(gateway):
     """R03: CAD를 바꾸면 면 선택 요소가 새로 만들어진다. 전송값은 지금 화면의 선택이어야 하고, 이전 CAD에서 고른 면은 승계되지 않는다(같은 #태그여도 다른 형상의 면일 수 있다)."""
     base, rec, prov, tmp = gateway

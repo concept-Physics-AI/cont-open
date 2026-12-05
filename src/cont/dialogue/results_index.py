@@ -233,6 +233,28 @@ def ref_identity(sess: Any, ref: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+def omit_kind(msg: str) -> str:
+    """생략 사유 문장을 하나의 종류로 나눈다: char_limit(글자 한도로 줄 제외) · array_values(긴 배열의 개별 값) · array_items(항목 일부만) · string(긴 문장 일부) · depth(깊이·줄 수 한도). 사용자 화면·모델 문맥·실행 기록이 같은 분류를 쓴다."""
+    if "글자 한도로 제외" in msg:
+        return "char_limit"
+    if "개별 값 생략" in msg:
+        return "array_values"
+    if "앞 5개만" in msg:
+        return "array_items"
+    if "깊이 또는 줄 수" in msg:
+        return "depth"
+    return "string"
+
+
+def omission_summary(c: dict[str, Any]) -> str:
+    """ref_content 결과의 생략 상태를 한 문장으로(모델 문맥용). 생략이 없으면 빈 문자열이다."""
+    kinds = c.get("omitted_kinds") or []
+    if not kinds:
+        return ""
+    names = {"char_limit": "글자 한도로 뒤쪽 줄 제외", "array_values": "긴 숫자 배열의 개별 값 제외(위치·시각별 값은 없음)", "array_items": "목록 항목 일부만", "string": "긴 문장 일부만", "depth": "깊은 구조·줄 수 한도로 일부 제외"}
+    return " · ".join(names[k] for k in kinds if k in names)
+
+
 CONTENT_REF_MAX = 3000          # 자료 하나가 문맥에 차지하는 글자 상한(넘으면 어디까지 줬는지 표시한다)
 SUMMARY_VERSION = "ref-summary-v2"   # 요약 방식이 바뀌면 올린다. 실행 기록에 남겨 어떤 요약으로 답했는지 추적한다
 ARRAY_FULL_MAX = 64             # 이 개수 이하의 숫자 배열은 값을 모두 준다(특정 위치·시각 질의에 답하려면 대응이 필요하다)
@@ -298,17 +320,30 @@ def ref_content(sess: Any, ref: dict[str, Any]) -> dict[str, Any]:
     kind, rid = ref.get("kind"), ref.get("id")
     body: Any = None
     source = ""
+    bound: str | None = None       # 요약에 쓴 바이트(또는 검증을 통과한 본문)의 해시. 접수 때 고정한 digest와 같아야 한다(같은 읽기에서 나온 값)
+    bound_how = "record_immutable"  # 이미지·장면·구조는 대화 기록(불변 턴 데이터)에서 읽는다: 파일 해시가 아니라 기록 자체를 쓴다
     try:
         if kind == "s8_run":
-            st, rec, why = s8_link.S8Store(sess.root, sess.project_id).read(rid)
+            d_ = s8_link.S8Store(sess.root, sess.project_id).dir
+            p_ = (d_ / (rid + ".json")) if d_ is not None and isinstance(rid, str) and s8_link.RID.match(rid) else None
+            if p_ is None or p_.is_symlink() or not p_.is_file():
+                st, rec, why = "missing", None, "그 엔진 결과가 이 프로젝트에 없습니다"
+            else:
+                raw_ = p_.read_bytes()                              # 바이트를 한 번만 읽고 해시와 본문을 같은 바이트에서 만든다
+                st, rec, why = s8_link.parse_record(raw_)
+                bound, bound_how = hashlib.sha256(raw_).hexdigest(), "file_bytes_sha256"
             body, source = ({k: rec.get(k) for k in ("status", "release", "input", "unit", "coord_unit", "coords", "values", "validation", "run_id")} if rec else None), "S8 열전도 계산 기록"
         elif kind == "pin":
             got = _b("s8_pin").read_s8_pin(sess.root, sess.project_id, rid)
             rec = got.get("record") if got.get("loadable") else None
             body, source = ({k: rec.get(k) for k in ("input", "unit", "coord_unit", "coords", "values", "validation", "release")} if rec else None), "S8 고정 스냅샷(당시 본문 사본)"
+            if rec:
+                bound, bound_how = got.get("sha256"), "verified_body_sha256"
         elif kind == "physics_pin":
             got = _b("pinned_ref").read_pin_in(sess.root, sess.project_id, rid)
             body, source = ({"headline": got.get("headline"), "conditions": got.get("conditions"), "payload": got.get("payload"), "validation": got.get("validation")} if got.get("loadable") else None), "Physics 고정 결과(당시 본문 사본)"
+            if got.get("loadable"):
+                bound, bound_how = got.get("sha256"), "verified_body_sha256"
         elif kind in ("image", "scene", "structure"):
             r = sess.result(rid)
             body, source = ({k: v for k, v in r.items() if k not in ("file", "path", "b64", "svg", "png", "data")} if r else None), {"image": "생성 이미지 기록", "scene": "설명용 장면 기록", "structure": "구조 정의 기록"}[kind]
@@ -348,8 +383,11 @@ def ref_content(sess: Any, ref: dict[str, Any]) -> dict[str, Any]:
     if cut_lines:
         omit.append(f"뒤쪽 {cut_lines}줄이 글자 한도로 제외됨(제외된 첫 줄: {lines[len(kept)].split(':', 1)[0]})")
     total = sum(len(x) + 1 for x in lines)
-    return {"text": "\n".join(kept), "truncated": bool(cut_lines) or len(lines) > 400, "source": source, "total_chars": total,
-            "content_sha": csha, "summary_version": SUMMARY_VERSION, "omitted": omit[:40]}
+    omit = omit[:40]
+    kinds = sorted({omit_kind(m) for m in omit})
+    return {"text": "\n".join(kept), "truncated": bool(omit), "omitted_kinds": kinds, "source": source, "total_chars": total,
+            "content_sha": csha, "summary_version": SUMMARY_VERSION, "omitted": omit,
+            "bound_digest": bound, "bound_how": bound_how}
 
 
 def asset_identity(reg: Any, aid: Any) -> dict[str, Any]:

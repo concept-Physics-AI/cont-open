@@ -169,6 +169,24 @@ def build_request(inp: dict[str, Any], *, caller_ref: str, idempotency_key: str,
 
 
 # ---------------------------------------------------------------- 저장 레코드
+
+
+def parse_record(raw: bytes) -> tuple[str, dict[str, Any] | None, str]:
+    """저장 파일 바이트 하나에서 (상태, 본문, 설명)을 만든다. 같은 바이트로 해시 대조와 본문 해석을 함께 하므로, 검증한 내용과 읽은 내용이 어긋날 수 없다."""
+    try:
+        doc = json.loads(raw.decode("utf-8"))
+        body, sha = doc["body"], doc["sha256"]
+        if doc.get("schema") != SCHEMA or not isinstance(body, dict):
+            raise ValueError
+    except (ValueError, KeyError, TypeError):
+        return "unreadable", None, "저장 기록을 읽을 수 없습니다"
+    if _digest(body) != sha:
+        return "tampered", None, "저장 기록이 자기 해시와 맞지 않습니다(바뀐 파일). 정상 결과로 표시하지 않습니다"
+    if body.get("status") == "succeeded" and _digest({"coords": body.get("coords"), "values": body.get("values")}) != body.get("display_sha256"):
+        return "tampered", None, "저장된 결과 값이 기록된 해시와 맞지 않습니다. 정상 결과로 표시하지 않습니다"
+    return "ok", body, ""
+
+
 class S8Store:
     """프로젝트 폴더의 `s8_runs/s8r-NNN.json`. 한 레코드 = `{schema, body, sha256}`. tmp+replace로 쓰고, 읽을 때 해시를 다시 확인한다."""
 
@@ -222,17 +240,10 @@ class S8Store:
         if not p.is_file() or p.is_symlink():
             return "missing", None, "그 엔진 결과가 이 프로젝트에 없습니다"
         try:
-            doc = json.loads(p.read_text(encoding="utf-8"))
-            body, sha = doc["body"], doc["sha256"]
-            if doc.get("schema") != SCHEMA or not isinstance(body, dict):
-                raise ValueError
-        except (OSError, ValueError, KeyError, TypeError):
+            raw = p.read_bytes()
+        except OSError:
             return "unreadable", None, "저장 기록을 읽을 수 없습니다"
-        if _digest(body) != sha:
-            return "tampered", None, "저장 기록이 자기 해시와 맞지 않습니다(바뀐 파일). 정상 결과로 표시하지 않습니다"
-        if body.get("status") == "succeeded" and _digest({"coords": body.get("coords"), "values": body.get("values")}) != body.get("display_sha256"):
-            return "tampered", None, "저장된 결과 값이 기록된 해시와 맞지 않습니다. 정상 결과로 표시하지 않습니다"
-        return "ok", body, ""
+        return parse_record(raw)
 
     def list(self) -> list[dict[str, Any]]:
         out = []

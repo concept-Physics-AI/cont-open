@@ -57,12 +57,47 @@ def _doc(project: str) -> dict[str, Any]:
         raise RunError("실행 기록 파일을 읽을 수 없습니다(원본은 그대로 두었습니다)", 422)
 
 
+_UNLOGGED: dict[str, tuple[str, dict[str, Any]]] = {}   # 끝 상태를 원장에 못 적은 실행(메모리에만 확정). 다음 조회 때 다시 적는다
+
+
+def _reconcile(r: dict[str, Any]) -> None:
+    """끊긴 실행(원장에는 대기·실행 중인데 메모리에 없음)을 실제로 남은 흔적과 대조해 사실대로 정한다. 재시작이라고 단정하지 않는다."""
+    ref = r.get("result_ref") or {}
+    cur = None
+    try:
+        from cont.view.phys3d import session
+        cur = ((session.load(r["session_id"])["state"].get("result_refs") or {}).get("current") or {}).get("run_id")
+    except Exception:
+        cur = None
+    if ref.get("run_id") and cur == ref["run_id"]:
+        r["state"], r["reason"], r["reconciled"] = "done", "원장에 끝 상태를 적기 전에 기록이 끊겼지만 결과는 이 검토 세션에 반영되어 있어 사실대로 정리했습니다", True
+    elif ref.get("run_id"):
+        r["state"], r["reason"], r["reconciled"] = "late", "결과 산출물은 저장됐지만 현재 결과로 반영된 것은 확인되지 않아 이력에만 남깁니다(원장 기록이 끊긴 원인은 확정하지 못함)", True
+    else:
+        r["state"], r["reason"] = "interrupted", "이어지지 않았습니다(서버 재시작 또는 기록 중단 — 원인은 확정하지 못했고 결과 산출물은 확인되지 않았습니다). 같은 조건으로 다시 실행할 수 있습니다"
+
+
 def _load(project: str) -> list[dict[str, Any]]:
     runs = _doc(project).get("runs") or []
-    for r in runs:                                                  # 서버 재시작으로 끊긴 실행은 성공으로 두지 않는다
+    for i, r in enumerate(runs):
         if r.get("state") in ACTIVE and r["run_id"] not in _RUNNING:
-            r["state"], r["reason"] = "interrupted", "서버가 다시 시작되어 이어지지 않았습니다"
+            u = _UNLOGGED.get(r["run_id"])
+            if u is not None and u[0] == project:                    # 이 프로세스가 확정했지만 원장에 못 적은 실행은 확정 상태를 그대로 쓴다
+                runs[i] = {k: v for k, v in u[1].items() if not k.startswith("_")}
+            else:
+                _reconcile(r)
     return runs
+
+
+def _retry_unlogged(project: str) -> None:
+    for rid, (pr, run) in list(_UNLOGGED.items()):
+        if pr != project:
+            continue
+        try:
+            _update(project, run)
+            _UNLOGGED.pop(rid, None)
+        except (OSError, RunError):
+            pass
 
 
 def _req_index(project: str) -> dict[str, dict[str, Any]]:
@@ -157,6 +192,10 @@ def _execute(project: str, run: dict[str, Any]) -> None:
         _finish(project, run)
         return
     run["result_ref"] = {k: ptr.get(k) for k in ("run_id", "result_id", "sha256", "calculated_at")}
+    try:
+        _update(project, run)                                       # 체크포인트: 산출물은 저장됐다(끊겨도 재조회 때 세션과 대조해 사실대로 정리할 수 있다)
+    except (OSError, RunError):
+        pass
     why = None
     with _G:                                                        # 취소 요청과 결과 채택의 최종 경계: 이 잠금 안에서 한쪽만 이긴다
         if run.get("cancel_requested"):
@@ -202,8 +241,9 @@ def _execute(project: str, run: dict[str, Any]) -> None:
 def _finish(project: str, run: dict[str, Any]) -> None:
     try:
         _update(project, run)
-    except (OSError, RunError):                                     # 끝 상태를 못 적어도 메모리 등록은 정리한다. 다음 읽기에서 interrupted로 보이며 성공으로 쓰지 않는다
-        pass
+    except (OSError, RunError) as e:                                # 끝 상태를 원장에 못 적었다: 메모리 등록은 풀되 확정 상태를 따로 보관해 조회에 쓰고 다시 적는다(성공으로도 재시작으로도 단정하지 않는다)
+        run["ledger_error"] = type(e).__name__
+        _UNLOGGED[run["run_id"]] = (project, run)
     finally:
         with _G:
             _RUNNING.pop(run["run_id"], None)
@@ -265,10 +305,14 @@ def get(project: str, run_id: Any) -> dict[str, Any]:
     project = reviews._check_project(project)
     if not isinstance(run_id, str) or not RUN_ID.match(run_id):
         raise RunError("실행 ID 형식이 맞지 않습니다")
+    _retry_unlogged(project)                                         # 잠금 밖에서: 끝 상태를 못 적은 실행이 있으면 먼저 다시 적어 본다
     with _G:
         live = _RUNNING.get(run_id)
         if live is not None and live.get("project_id") == project:
             return {"run": _view(live)}
+        u = _UNLOGGED.get(run_id)
+        if u is not None and u[0] == project:
+            return {"run": _view(u[1])}
         r = next((x for x in _load(project) if x["run_id"] == run_id), None)
     if r is None:
         raise RunError("그 실행을 찾을 수 없습니다", 404)
@@ -306,6 +350,7 @@ def history(project: str, review_id: Any) -> dict[str, Any]:
     """검토별 실행 이력(최신 순): 시각·조건 요약·상태·사유·결과 참조. 읽기만 하며 계산하지 않는다."""
     from cont.view.phys3d import reviews
     project = reviews._check_project(project)
+    _retry_unlogged(project)
     with _G:
         runs = [r for r in _load(project) if r["review_id"] == review_id]
         live = {k: v for k, v in _RUNNING.items()}
@@ -314,7 +359,8 @@ def history(project: str, review_id: Any) -> dict[str, Any]:
         r = _view(live.get(r["run_id"]) or r)
         items.append({"run_id": r["run_id"], "state": r["state"], "kind": r["kind"], "started_at": r.get("started_at"), "finished_at": r.get("finished_at"),
                       "base_revision": r.get("base_revision"), "params": r.get("params"), "reason": r.get("reason"), "result_ref": r.get("result_ref"),
-                      "adopted": r["state"] == "done", "cancel_requested": r.get("cancel_requested", False)})
+                      "adopted": r["state"] == "done", "cancel_requested": r.get("cancel_requested", False),
+                      "reconciled": bool(r.get("reconciled")), "ledger_error": r.get("ledger_error")})
     return {"project": project, "review_id": review_id, "keep_per_review": KEEP, "runs": items, "read_only": True}
 
 

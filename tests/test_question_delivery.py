@@ -229,3 +229,58 @@ def test_source_changed_between_verify_and_read_is_refused(tmp_path, monkeypatch
         assert why and "읽는 사이" in why and not ctx
     finally:
         srv.shutdown()
+
+
+def test_a_b_a_change_during_read_is_refused_because_summary_bytes_must_match_pinned_digest(tmp_path, monkeypatch):
+    """R04: 읽기 앞뒤의 신원 확인이 모두 같아도(A→B→A) 요약에 쓴 바이트가 접수 때 고정한 자료와 다르면 최신·중간 자료로 바꿔 쓰지 않고 거절한다."""
+    from cont.dialogue import results_index as ri
+    srv, call, sess, prov = _serve(tmp_path)
+    try:
+        a = _rec("s8r-001", sess.project_id)
+        store = S8Store(sess.root, sess.project_id)
+        store.write(a)
+        refs = [{"kind": "s8_run", "id": "s8r-001", "revision": 1}]
+        ident = ri.ref_identity(sess, refs[0])
+        real = ri.ref_content
+        def aba(s, ref):
+            b = dict(a); b["values"] = [9.0, 9.0]
+            b["display_sha256"] = __import__("test_drafts")._digest({"coords": b["coords"], "values": b["values"]})
+            store.write(b)                                                                      # 읽기 직전에 B로 바뀐다
+            out = real(s, ref)                                                                  # B의 바이트를 읽는다
+            store.write(a)                                                                      # 읽은 직후 A로 되돌아온다
+            return out
+        monkeypatch.setattr(ri, "ref_content", aba)
+        ctx, why = sess._draft_context({"refs": [{**refs[0], "digest": ident["digest"]}]})
+        assert ri.ref_identity(sess, refs[0])["digest"] == ident["digest"]                      # 앞뒤 신원은 같다(A→B→A가 실제로 일어났다)
+        assert why and "접수 때 고정한 자료와 달라" in why and not ctx
+        monkeypatch.setattr(ri, "ref_content", real)                                            # 바뀌지 않은 평소 경로는 통과하고 묶은 해시가 기록에 남는다
+        ctx, why = sess._draft_context({"refs": [{**refs[0], "digest": ident["digest"]}]})
+        assert not why and sess._ctx_meta[0]["bound_how"] == "file_bytes_sha256"
+    finally:
+        srv.shutdown()
+
+
+def test_omission_contract_one_state_for_text_context_and_record(tmp_path):
+    """R05: 어떤 이유로든 생략이 있으면 truncated=true이고 생략 종류가 구조화되어 모델 문맥과 실행 기록에 같이 남는다. 생략이 없으면 전체 제공이다."""
+    from cont.dialogue import results_index as ri
+    srv, call, sess, prov = _serve(tmp_path)
+    try:
+        store = S8Store(sess.root, sess.project_id)
+        r = _rec("s8r-001", sess.project_id)                                                    # 짧은 자료: 생략 없음
+        store.write(r)
+        c0 = ri.ref_content(sess, {"kind": "s8_run", "id": "s8r-001"})
+        assert c0["truncated"] is False and c0["omitted"] == [] and c0["omitted_kinds"] == [] and ri.omission_summary(c0) == ""
+        r2 = _rec("s8r-002", sess.project_id)                                                   # 긴 배열: 글자 한도에 걸리지 않아도 생략으로 표시한다
+        r2["values"] = [float(i) for i in range(200)]
+        r2["coords"] = [float(i) / 10 for i in range(200)]
+        r2["display_sha256"] = __import__("test_drafts")._digest({"coords": r2["coords"], "values": r2["values"]})
+        store.write(r2)
+        c1 = ri.ref_content(sess, {"kind": "s8_run", "id": "s8r-002"})
+        assert c1["truncated"] is True and "array_values" in c1["omitted_kinds"]
+        ident = ri.ref_identity(sess, {"kind": "s8_run", "id": "s8r-002", "revision": 1})
+        ctx, why = sess._draft_context({"refs": [{"kind": "s8_run", "id": "s8r-002", "revision": 1, "digest": ident["digest"]}]})
+        assert not why and "일부만 제공(생략: " in ctx and "개별 값 제외" in ctx                     # 모델 문맥
+        m = sess._ctx_meta[0]
+        assert m["truncated"] is True and m["omitted_kinds"] == c1["omitted_kinds"]             # 실행 기록
+    finally:
+        srv.shutdown()
