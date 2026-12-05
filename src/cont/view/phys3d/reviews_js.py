@@ -19,13 +19,13 @@ REVIEWS_JS = r"""
  const tabs=el('span',null,'display:inline-flex;gap:4px');tabs.id='revtabs';tabs.setAttribute('role','tablist');
  const note=el('span',null,'font-size:12px;color:#51606b;margin-left:6px');note.id='revnote';note.setAttribute('role','status');note.setAttribute('aria-live','polite');
  const mk=(id,t)=>{const b=el('button',t);b.type='button';b.id=id;return b};
- const bNew=mk('revnew','＋ 새 검토(복제)'),bRen=mk('revren','이름 바꾸기'),bCmp=mk('revcmp','비교'),bRun=mk('revrun','실행'),bChk=mk('cadchk','입력 확인'),bCan=mk('revcancel','실행 취소 요청');bCan.style.display='none';
- bar.append(tabs,bNew,bRen,bCmp,bRun,bChk,bCan,note);
+ const bNew=mk('revnew','＋ 새 검토(복제)'),bRen=mk('revren','이름 바꾸기'),bCmp=mk('revcmp','비교'),bRun=mk('revrun','실행'),bChk=mk('cadchk','입력 확인'),bHis=mk('revhist','이력'),bCan=mk('revcancel','실행 취소 요청');bCan.style.display='none';
+ bar.append(tabs,bNew,bRen,bCmp,bRun,bChk,bHis,bCan,note);
  const panel=el('div',null,'display:none;padding:10px 12px;border-bottom:1px solid #d7dde2;background:#fafbfc');panel.id='revpanel';
  const main=$('mainGrid');if(!main||!main.parentNode)return;main.parentNode.insertBefore(panel,main);main.parentNode.insertBefore(bar,panel);
  const say=t=>{note.textContent=t||''};
  const active=()=>list.find(r=>r.session_id===sid)||null;
- const RUNTXT={queued:'⏳ 대기 중(앞선 계산이 끝나면 시작)',cancelled:'⚠ 취소됨(엔진 시작 전)',history_trimmed:'이력 정리됨',running:'⏳ 실행 중',done:'✓ 실행 완료',late:'⚠ 이전 조건의 결과 도착(이력)',failed:'✕ 실행 실패',interrupted:'✕ 중단됨(서버 재시작)',cancelled_late:'⚠ 취소 뒤 결과 도착(이력)'};
+ const RUNTXT={queued:'⏳ 대기 중(앞선 계산이 끝나면 시작)',cancelled:'⚠ 취소됨(엔진 시작 전)',history_trimmed:'이력 정리됨',running:'⏳ 실행 중',done:'✓ 실행 완료',late:'⚠ 이전 조건의 결과 도착(이력)',failed:'✕ 실행 실패',interrupted:'✕ 중단됨(이어지지 않음)',cancelled_late:'⚠ 취소 뒤 결과 도착(이력)'};
  const label=r=>r.name+(r.validity==='stale'?' · 오래됨':'')+(r.has_result?'':' · 결과 없음')+(r.run&&RUNTXT[r.run.state]?' · '+RUNTXT[r.run.state]:'');
  const sel=el('select');sel.id='revsel';sel.setAttribute('aria-label','검토 선택');sel.style.cssText='display:none;min-height:44px;max-width:100%';
  bar.insertBefore(sel,bNew);sel.onchange=()=>{const r=list.find(x=>x.review_id===sel.value);if(r)go(r)};
@@ -45,7 +45,7 @@ REVIEWS_JS = r"""
    paintTab(b,r);if(tabs.children[i]!==b)tabs.insertBefore(b,tabs.children[i]||null);
    b.tabIndex=(focused?r.review_id===focused:r.session_id===sid)?0:-1});
   if(document.activeElement!==sel)paintSel()
-  const a=active(),run=a&&a.run&&(a.run.state==='running'||a.run.state==='queued');bRen.disabled=!a;bNew.disabled=!a||list.length>=12;bCmp.disabled=list.length<2;bRun.disabled=!a||run||(a.kind!=='beam'&&a.kind!=='heat');bCan.style.display=run?'':'none';bCan.disabled=!!(a&&a.run&&a.run.cancel_requested);bar.style.display='flex'}
+  const a=active(),run=a&&a.run&&(a.run.state==='running'||a.run.state==='queued');bRen.disabled=!a;bHis.disabled=!a;bNew.disabled=!a||list.length>=12;bCmp.disabled=list.length<2;bRun.disabled=!a||run||(a.kind!=='beam'&&a.kind!=='heat');bCan.style.display=run?'':'none';bCan.disabled=!!(a&&a.run&&a.run.cancel_requested);bar.style.display='flex'}
  const stateOf=()=>{const m={};for(const r of list)m[r.review_id]=r.run&&r.run.state;return m};
  function dirtyNow(){const P=window.__phys,c=P&&P.contract?P.contract():null;return !!(c&&(c.save.dirty||c.save.state==='saving'||c.compute.busy>0||c.compute.state==='running'))}
  async function loadResult(b){const P=window.__phys;if(!(P&&P.restoreSession)){location.reload();return}
@@ -84,6 +84,36 @@ REVIEWS_JS = r"""
   const s=mk('revnamesave','저장');const x=mk('revnameclose','닫기');
   s.onclick=async()=>{const o=await post({op:'rename',project,review_id:a.review_id,name:i.value});if(!o.ok){say(o.j.error||'바꾸지 못했습니다');return}panel.style.display='none';say('이름을 바꿨습니다');await reload()};
   x.onclick=()=>{panel.style.display='none'};panel.append(i,el('span',' '),s,el('span',' '),x);i.focus()};
+
+ // 실행 이력: 이 검토의 과거 실행을 최신 순으로 읽는다. 열기는 저장된 결과를 읽기만 하며 현재 결과를 바꾸거나 계산하지 않는다.
+ const HSTATE={done:'✓ 완료(현재 결과로 반영됨)',late:'⚠ 이전 조건의 결과(이력에만)',cancelled_late:'⚠ 취소 요청 뒤 도착(이력에만)',cancelled:'⚠ 취소됨',failed:'✕ 실패',interrupted:'✕ 중단됨(이어지지 않음)',queued:'⏳ 대기 중',running:'⏳ 실행 중',history_trimmed:'이력 정리됨'};
+ const condText=p=>{try{return Object.entries(p||{}).filter(([k,v])=>typeof v!=='object').slice(0,8).map(([k,v])=>k+'='+v).join(', ')||'조건 기록 없음'}catch(e){return '조건 기록 없음'}};
+ bHis.onclick=async()=>{const a=active();if(!a)return;panel.style.display='block';panel.textContent='';
+  const x=mk('revhistclose','닫기');x.onclick=()=>{panel.style.display='none'};
+  const r=await get('/api/reviews?project='+encodeURIComponent(project)+'&history='+encodeURIComponent(a.review_id));
+  panel.append(el('b','실행 이력 · '+a.name),el('span',' '),x);
+  if(!r.ok){panel.appendChild(el('p',r.j.error||'이력을 읽지 못했습니다'));return}
+  const runs=r.j.runs||[];if(!runs.length){panel.appendChild(el('p','아직 실행한 기록이 없습니다. 위의 ‘실행’으로 이 검토의 조건을 계산할 수 있습니다.'));return}
+  const ul=el('ul',null,'list-style:none;margin:6px 0 0;padding:0;display:grid;gap:6px');ul.id='revhistlist';
+  for(const h of runs){const li=el('li',null,'border:1px solid #d7dde2;border-radius:8px;padding:6px 8px');li.dataset.runId=h.run_id;
+   li.append(el('div',(HSTATE[h.state]||h.state)+' · '+(h.started_at||'시각 기록 없음'),'font-weight:700'));
+   li.append(el('div','조건 개정 '+(h.base_revision==null?'기록 없음':h.base_revision)+' · '+condText(h.params),'font-size:12px;color:#51606b'));
+   if(h.reason)li.append(el('div',h.reason,'font-size:12px'));
+   if(h.ledger_error)li.append(el('div','원장 기록은 아직 완료되지 않았습니다(결과 상태는 위와 같음)','font-size:12px;color:#b45309'));
+   if(h.result_ref&&h.result_ref.run_id){const ob=el('button','결과 보기(읽기 전용)');ob.type='button';ob.style.minHeight='44px';
+    ob.onclick=async()=>{ob.disabled=true;const o=await get('/api/reviews?project='+encodeURIComponent(project)+'&history='+encodeURIComponent(a.review_id)+'&hist_run='+encodeURIComponent(h.run_id));ob.disabled=false;
+     let box=li.querySelector('.histres');if(box)box.remove();box=el('div',null,'margin-top:6px;border-top:1px dashed #d7dde2;padding-top:6px');box.className='histres';li.appendChild(box);
+     if(!o.ok){box.textContent=o.j.error||'결과를 읽지 못했습니다';return}
+     const res=o.j.result||{};
+     if(res.status!=='ok'){box.textContent='이 결과를 열 수 없습니다('+({missing:'파일 없음',hash_mismatch:'저장 내용이 기록된 해시와 다름',unreadable:'읽을 수 없음',none:res.reason||'결과 없음'}[res.status]||res.status)+'). 자동으로 다시 계산하지 않았습니다.';return}
+     const sm=res.summary||{};const u=(res.units||{});
+     box.append(el('div',(typeof sm.max_deflection_mm==='number'?'최대 처짐 '+sm.max_deflection_mm.toPrecision(6)+' mm':(res.headline||'저장된 결과')),'font-weight:700'),
+      el('div',(o.j.current_result?'지금 이 검토의 현재 결과입니다':'지금의 현재 결과가 아닙니다(이력 보기)')+' · 계산 시각 '+(res.calculated_at||'기록 없음'),'font-size:12px'),
+      el('div','조건: '+condText(res.conditions),'font-size:12px;color:#51606b'));
+     const det=el('details');det.appendChild(el('summary','근거(실행 ID·해시)'));det.appendChild(el('div','실행 '+res.run_id+' · 산출물 해시 '+res.sha256,'font-size:12px;word-break:break-all'));box.appendChild(det);box.appendChild(el('p',o.j.note||'','margin:4px 0 0;font-size:12px;color:#51606b'))};
+    li.appendChild(ob)}
+   ul.appendChild(li)}
+  panel.appendChild(ul)};
  bCmp.onclick=()=>{panel.style.display='block';panel.textContent='';
   const mkSel=(id,lab,def)=>{const l=el('label',lab+' ');const s=el('select');s.id=id;for(const r of list){const o=el('option',r.name);o.value=r.review_id;s.appendChild(o)}s.value=def;l.appendChild(s);return l};
   const a=active()||list[0],other=list.find(r=>r.review_id!==a.review_id);

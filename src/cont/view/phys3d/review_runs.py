@@ -364,6 +364,32 @@ def history(project: str, review_id: Any) -> dict[str, Any]:
     return {"project": project, "review_id": review_id, "keep_per_review": KEEP, "runs": items, "read_only": True}
 
 
+def history_result(project: str, review_id: Any, run_id: Any) -> dict[str, Any]:
+    """이력의 실행 하나가 만든 결과를 읽기 전용으로 읽는다(저장된 산출물과 해시 대조만, 계산·채택·세션 변경 없음). 이 프로젝트·이 검토의 실행만 열린다.
+    삭제·변조·읽기 실패는 상태로 알리고 자동으로 다시 계산하지 않는다."""
+    from cont.view.phys3d import reviews, studio_read
+    project = reviews._check_project(project)
+    if not isinstance(run_id, str) or not RUN_ID.match(run_id):
+        raise RunError("실행 ID 형식이 맞지 않습니다")
+    out = history(project, review_id)
+    h = next((x for x in out["runs"] if x["run_id"] == run_id), None)
+    if h is None:
+        raise RunError("이 검토의 실행 이력에 없는 실행입니다", 404)
+    ref = h.get("result_ref") or {}
+    if not ref.get("run_id"):
+        return {"run": h, "result": {"status": "none", "reason": "이 실행은 저장된 결과 산출물이 없습니다(실패·취소·중단)"}, "read_only": True, "current_result": False}
+    res = studio_read._result_summary(ref, False)
+    cur = None
+    try:
+        from cont.view.phys3d import session
+        rv = next(r for r in reviews._read(project)["reviews"] if r["review_id"] == review_id)
+        cur = (((session.load(rv["session_id"])["state"].get("result_refs") or {}).get("current")) or {}).get("run_id")
+    except Exception:
+        cur = None
+    return {"run": h, "result": res, "read_only": True, "current_result": bool(cur and cur == ref.get("run_id")),
+            "note": "저장된 결과를 읽기만 했습니다. 현재 결과로 올리거나 다시 계산하지 않았습니다"}
+
+
 def summary(project: str, review_id: str) -> dict[str, Any]:
     """검토 탭에 보이는 실행 요약: 가장 최근 실행의 상태와 이력 수. 읽기만 한다."""
     try:

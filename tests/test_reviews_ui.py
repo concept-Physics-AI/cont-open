@@ -453,3 +453,37 @@ def test_compare_panel_shows_scalar_difference_across_design_revisions_and_chang
         assert len(beams) == n                                                                   # 비교는 계산하지 않는다
         br.close()
     assert not errs, errs
+
+
+def test_history_panel_lists_runs_and_opens_stored_result_read_only(gateway):
+    """R08: 검토의 실행 이력을 화면에서 열어 과거 실행의 조건 개정·상태·사유를 읽고, 저장된 결과를 읽기 전용으로 본다. 열어도 계산·현재 결과 변경이 없다."""
+    base, rec, prov, tmp = gateway
+    direct, posts = [], []
+    with sync_api.sync_playwright() as p:
+        try:
+            b = p.chromium.launch(args=["--no-sandbox", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
+        except Exception as e:
+            pytest.skip(str(e)[:80])
+        pg = b.new_page(viewport={"width": 1440, "height": 900}); errs = []
+        pg.on("pageerror", lambda e: errs.append(str(e)))
+        pg.on("request", lambda r: (direct.append(r.url) if BEAM.search(r.url) else None, posts.append(r.url) if r.method == "POST" else None))
+        sid = _open_beam(pg, base, rec)
+        pg.wait_for_function("window.__reviewRun&&window.__reviewRun.available()", timeout=20000)
+        pg.click("#recalcnow")
+        pg.wait_for_function("!!window.__phys.S.data", timeout=90000)
+        api = f"{base}/physics-api/api"
+        cur0 = _get(f"{api}/session?id={sid}")["state"]["result_refs"]["current"]
+        pg.click("#revhist")
+        pg.wait_for_selector("#revhistlist li", timeout=15000)
+        txt = pg.inner_text("#revhistlist")
+        assert "완료(현재 결과로 반영됨)" in txt and "조건 개정" in txt
+        n_posts = len(posts)
+        pg.click("#revhistlist li button")
+        pg.wait_for_selector("#revhistlist .histres", timeout=15000)
+        pg.wait_for_function("document.querySelector('#revhistlist .histres').textContent.length>0")
+        box = pg.inner_text("#revhistlist .histres")
+        assert "최대 처짐" in box and "현재 결과입니다" in box and "읽기만" in box
+        assert len(posts) == n_posts and direct == []                                                 # 열기에 POST·직접 계산이 없다
+        assert _get(f"{api}/session?id={sid}")["state"]["result_refs"]["current"] == cur0             # 현재 결과 불변
+        b.close()
+    assert not errs, errs

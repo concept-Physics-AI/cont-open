@@ -118,6 +118,10 @@ def test_restart_marks_unfinished_run_interrupted_not_success(stated, calls, gat
     review_runs._RUNNING.clear()                                                                   # 서버가 다시 시작된 것처럼 메모리의 실행 목록을 비운다
     assert review_runs.get(P, out["run"]["run_id"])["run"]["state"] == "interrupted"
     ev.set()
+    end = time.time() + 15
+    while threading.active_count() > 1 and time.time() < end:                                        # 남은 실행 스레드가 끝날 때까지 기다린다(계산 잠금을 아직 잡기 전일 수 있어 잠금 상태만 보면 안 된다)
+        time.sleep(0.02)
+    assert threading.active_count() == 1 and not review_runs._COMPUTE.locked()
 
 
 def test_http_ops_run_get_cancel_and_bad_input(stated, calls):
@@ -297,3 +301,24 @@ def test_interrupted_ledger_is_reconciled_against_session_and_artifact(stated, c
 
 def call_count(calls):
     return calls["beam"]
+
+
+def test_history_result_is_read_only_scoped_and_reports_tampering_without_recompute(stated, calls):
+    """R08: 과거 결과 열기는 이 프로젝트·이 검토의 실행만, 읽기만 한다. 산출물이 바뀌었으면 오류 상태로 알리고 자동으로 다시 계산하지 않는다."""
+    from cont.view.phys3d import fem_store
+    a, b = _two(stated)
+    out = review_runs.start(P, a["review_id"], "req-hist-0001")
+    rid = out["run"]["run_id"]
+    _wait(P, rid, ("done",))
+    n = calls["beam"]
+    got = review_runs.history_result(P, a["review_id"], rid)
+    assert got["read_only"] is True and got["result"]["status"] == "ok" and got["current_result"] is True
+    with pytest.raises(review_runs.RunError) as e:                                                  # 다른 검토의 실행으로는 열 수 없다
+        review_runs.history_result(P, b["review_id"], rid)
+    assert e.value.http == 404
+    ref = got["run"]["result_ref"]
+    p = fem_store._artifact_path(ref["run_id"])
+    p.write_bytes(p.read_bytes() + b" ")                                                            # 산출물 변조
+    bad = review_runs.history_result(P, a["review_id"], rid)
+    assert bad["result"]["status"] == "hash_mismatch"
+    assert calls["beam"] == n                                                                       # 읽기만 했고 다시 계산하지 않았다

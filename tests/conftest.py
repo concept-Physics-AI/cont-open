@@ -67,10 +67,32 @@ def pytest_make_collect_report(collector):
             rep.longrepr = "필수 브라우저 시험 모듈이 수집 단계에서 건너뛰어졌습니다(성공으로 보지 않습니다): " + reason[:200]
 
 
+def _run_diag() -> str:
+    """서버 실행 작업의 현재 상태(시간초과 원인 조사용). 계산 잠금·진행 중 실행·살아 있는 스레드 수. 모듈이 없는 환경(정책 시험이 복사한 conftest)에서는 빈 문자열이다."""
+    try:
+        import threading
+        from cont.view.phys3d import review_runs as rr
+        act = [(k, v.get("state"), v.get("review_id")) for k, v in list(rr._RUNNING.items())]
+        return f"compute_locked={rr._COMPUTE.locked()} running={act} unlogged={list(rr._UNLOGGED)} threads={threading.active_count()} hooks={[n for n in ('BEFORE_COMPUTE','DURING_COMPUTE','AFTER_ADOPT_SAVE','AFTER_FINAL') if getattr(rr, n, None) is not None]}"
+    except Exception:
+        return ""
+
+
 @pytest.hookimpl(hookwrapper=True)
 def pytest_runtest_makereport(item, call):
     out = yield
     rep = out.get_result()
+    if rep.when in ("call", "teardown"):
+        d = _run_diag()
+        leak = rep.when == "teardown" and (("running=[]" not in d) or ("compute_locked=True" in d) or ("hooks=[]" not in d))   # 정리(teardown)가 끝났는데도 남은 것만 누수로 본다
+        if d and rep.failed and rep.when == "call":
+            rep.sections.append(("실행 상태 진단(실패 시점)", d))                                  # 시간초과 같은 실패의 원인 조사 근거(앞선 시험이 남긴 실행이 계산 잠금을 쥐고 있었는지)
+        if d and leak and os.environ.get("CONT_EVIDENCE_DIR"):
+            try:
+                with open(os.path.join(os.environ["CONT_EVIDENCE_DIR"], "run-state-leaks.log"), "a", encoding="utf-8") as f:
+                    f.write(f"{item.nodeid} {rep.outcome} {d}\n")                                   # 시험이 끝났는데 실행·잠금·훅이 남아 있으면 다음 시험을 늦출 수 있다
+            except OSError:
+                pass
     if os.environ.get("CONT_REQUIRE_BROWSER") == "1" and rep.skipped:
         reason = str(rep.longrepr[-1] if isinstance(rep.longrepr, tuple) else rep.longrepr).lower()
         marked = item.get_closest_marker("browser") is not None

@@ -267,6 +267,12 @@ def handle_get(query: dict[str, list[str]]) -> tuple[int, dict[str, Any]]:
     def one(k: str) -> str | None:
         return (query.get(k) or [None])[0] or None
     try:
+        if one("history") and one("hist_run"):
+            from cont.view.phys3d import review_runs
+            try:
+                return 200, review_runs.history_result(one("project"), one("history"), one("hist_run"))
+            except review_runs.RunError as e:
+                return e.http, {"error": str(e)}
         if one("history"):
             from cont.view.phys3d import review_runs
             try:

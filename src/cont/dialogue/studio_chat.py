@@ -290,6 +290,15 @@ class StudioSession:
 
     # --- 대화 ---
     def _draft_context(self, draft: Mapping[str, Any]) -> tuple[str, str]:
+        try:
+            return self._draft_context_core(draft)
+        except RuntimeError as e:                              # 고정 기록 읽기 모듈이 등록되지 않은 실행 환경(R09): 자료를 읽은 것처럼 두지 않고 명시 거절한다
+            if "등록되지 않았습니다" not in str(e):
+                raise
+            self._ctx_meta = None
+            return "", "이 실행 환경에서는 연결한 자료를 읽는 기능이 준비되지 않아 실행하지 않았습니다. 자료 없이 보내거나 Studio 서버 실행 경로에서 다시 보내 주세요."
+
+    def _draft_context_core(self, draft: Mapping[str, Any]) -> tuple[str, str]:
         """접수 때 고정한 초안 자료를 지금 서버에서 다시 읽어 (문맥 문장, 거절 사유)를 돌려준다. 종류·ID·개정·내용 해시가 하나라도 다르면 최신 자료로 바꾸지 않고 거절한다."""
         from cont.dialogue import results_index as ri
         lines = []
