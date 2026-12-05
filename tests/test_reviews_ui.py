@@ -118,3 +118,86 @@ def test_review_tabs_clone_switch_isolate_and_compare(gateway, monkeypatch):
         b.close()
     assert not errs, errs
     assert prov.calls == 1
+
+
+def test_server_run_in_a_does_not_block_switching_and_lands_only_in_a(gateway, monkeypatch):
+    """A를 서버에서 실행해 두고 기다리지 않고 B로 옮긴다. A 탭에 실행 중→완료가 보이고, 결과는 A 세션에만 기록되며 B 화면·세션은 그대로다."""
+    base, rec, prov, tmp = gateway
+    import time
+    from cont.view.phys3d import data
+    slow = {"on": False}
+    orig = data.beam_payload
+    monkeypatch.setattr(data, "beam_payload", lambda pr: (time.sleep(4) if slow["on"] else None, orig(pr))[1])
+    api = f"{base}/physics-api/api"
+    with sync_api.sync_playwright() as p:
+        try:
+            b = p.chromium.launch(args=["--no-sandbox", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
+        except Exception as e:
+            pytest.skip(str(e)[:80])
+        pg = b.new_page(viewport={"width": 1440, "height": 900}); errs = []; beams = []
+        pg.on("pageerror", lambda e: errs.append(str(e)))
+        pg.on("request", lambda r: beams.append(r.url) if BEAM.search(r.url) else None)
+        sid_a = _open_beam(pg, base, rec)
+        pg.wait_for_selector("#revbar [role=tab]", timeout=15000)
+        pg.click("#revnew")
+        pg.wait_for_url(re.compile(r"session=(?!%s)[0-9a-f]+" % sid_a), timeout=20000)
+        sid_b = _sid(pg)
+        pg.wait_for_function("document.querySelectorAll('#revtabs [role=tab]').length===2", timeout=15000)
+        pg.locator("#revtabs [role=tab]:not([aria-selected=true])").first.click()
+        pg.wait_for_url(re.compile(r"session=%s" % sid_a), timeout=30000)
+        pg.wait_for_function("window.__phys&&window.__phys.S", timeout=30000)
+        pg.wait_for_selector("#revrun:not([disabled])", timeout=15000)
+        slow["on"] = True
+        t0 = time.time()
+        pg.click("#revrun")
+        pg.wait_for_function("/서버에서 실행 중입니다/.test(document.getElementById('revnote').textContent)", timeout=10000)
+        pg.locator("#revtabs [role=tab]:not([aria-selected=true])").first.click()                # 기다리지 않고 B로
+        pg.wait_for_url(re.compile(r"session=%s" % sid_b), timeout=3500)
+        assert time.time() - t0 < 4.5 and "끝나면 이동" not in pg.inner_text("#revnote")          # 계산 종료를 기다리지 않았다
+        pg.wait_for_function("window.__phys&&window.__phys.S", timeout=30000)
+        pg.wait_for_function("[...document.querySelectorAll('#revtabs [role=tab]')].some(e=>!e.getAttribute('aria-selected').includes('true')&&/실행 중/.test(e.textContent))", timeout=8000)
+        pg.wait_for_function("[...document.querySelectorAll('#revtabs [role=tab]')].some(e=>/실행 완료/.test(e.textContent))", timeout=20000)    # 느린 서버 실행이 끝나면 A 탭에만 완료 표시
+        assert "실행 완료" not in pg.locator("#revtabs [role=tab][aria-selected=true]").inner_text()
+        assert not _get(f"{api}/session?id={sid_b}")["state"].get("result_refs")                  # B 세션·화면에 A의 결과가 들어오지 않았다
+        a_refs = _get(f"{api}/session?id={sid_a}")["state"].get("result_refs") or {}
+        assert a_refs.get("current", {}).get("run_id")                                            # A 세션에만 기록
+        assert beams == []                                                                         # 화면은 계산 호출을 하지 않았다(서버 작업이 계산)
+        b.close()
+    assert not errs, errs
+
+
+def test_keyboard_tab_navigation_and_mobile_single_active_review(gateway):
+    base, rec, prov, tmp = gateway
+    with sync_api.sync_playwright() as p:
+        try:
+            b = p.chromium.launch(args=["--no-sandbox", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
+        except Exception as e:
+            pytest.skip(str(e)[:80])
+        pg = b.new_page(viewport={"width": 1440, "height": 900}); errs = []
+        pg.on("pageerror", lambda e: errs.append(str(e)))
+        sid_a = _open_beam(pg, base, rec)
+        pg.wait_for_selector("#revbar [role=tab]", timeout=15000)
+        pg.click("#revnew")
+        pg.wait_for_url(re.compile(r"session=(?!%s)[0-9a-f]+" % sid_a), timeout=20000)
+        pg.wait_for_function("document.querySelectorAll('#revtabs [role=tab]').length===2", timeout=15000)
+        tabs = pg.locator("#revtabs [role=tab]")
+        sel = pg.locator("#revtabs [role=tab][aria-selected=true]")
+        assert sel.get_attribute("tabindex") == "0" and pg.locator("#revtabs [role=tab][aria-selected=false]").first.get_attribute("tabindex") == "-1"     # 선택 탭만 탭 순서에 있다
+        sel.focus()
+        pg.keyboard.press("Home")
+        assert pg.evaluate("document.activeElement.dataset.reviewId") == tabs.first.get_attribute("data-review-id")
+        pg.keyboard.press("End")
+        assert pg.evaluate("document.activeElement.dataset.reviewId") == tabs.last.get_attribute("data-review-id")
+        pg.keyboard.press("ArrowRight")                                                          # 끝에서 오른쪽은 처음으로
+        assert pg.evaluate("document.activeElement.dataset.reviewId") == tabs.first.get_attribute("data-review-id")
+        assert pg.evaluate("location.href.includes('%s')" % sid_a) is False                       # 방향키는 이동(전환)하지 않고 초점만 옮긴다
+        pg.set_viewport_size({"width": 390, "height": 800})                                      # 모바일: 활성 검토 하나 + 선택칸
+        pg.wait_for_timeout(300)
+        assert not pg.locator("#revtabs").is_visible() and pg.locator("#revsel").is_visible()
+        assert pg.locator("#revsel option").count() == 2 and pg.evaluate("document.documentElement.scrollWidth<=window.innerWidth+1")
+        pg.click("#revcmp"); pg.click("#revdo"); pg.wait_for_selector("#revdiff", timeout=15000)
+        assert pg.locator("#revout section.on").count() == 1 and pg.locator("#revsw").is_visible()   # 비교는 A/B 전환으로 한 번에 하나
+        pg.click("#revsw button:has-text('보기: B')")
+        assert pg.locator("#revout section.on").get_attribute("data-side") == "B"
+        b.close()
+    assert not errs, errs

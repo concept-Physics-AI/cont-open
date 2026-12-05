@@ -18,26 +18,45 @@ REVIEWS_JS = r"""
  const tabs=el('span',null,'display:inline-flex;gap:4px');tabs.id='revtabs';tabs.setAttribute('role','tablist');
  const note=el('span',null,'font-size:12px;color:#51606b;margin-left:6px');note.id='revnote';note.setAttribute('role','status');note.setAttribute('aria-live','polite');
  const mk=(id,t)=>{const b=el('button',t);b.type='button';b.id=id;return b};
- const bNew=mk('revnew','＋ 새 검토(복제)'),bRen=mk('revren','이름 바꾸기'),bCmp=mk('revcmp','비교');
- bar.append(tabs,bNew,bRen,bCmp,note);
+ const bNew=mk('revnew','＋ 새 검토(복제)'),bRen=mk('revren','이름 바꾸기'),bCmp=mk('revcmp','비교'),bRun=mk('revrun','이 검토 실행(백그라운드)'),bCan=mk('revcancel','실행 취소 요청');bCan.style.display='none';
+ bar.append(tabs,bNew,bRen,bCmp,bRun,bCan,note);
  const panel=el('div',null,'display:none;padding:10px 12px;border-bottom:1px solid #d7dde2;background:#fafbfc');panel.id='revpanel';
  const main=$('mainGrid');if(!main||!main.parentNode)return;main.parentNode.insertBefore(panel,main);main.parentNode.insertBefore(bar,panel);
  const say=t=>{note.textContent=t||''};
  const active=()=>list.find(r=>r.session_id===sid)||null;
- const label=r=>r.name+(r.validity==='stale'?' · 오래됨':'')+(r.has_result?'':' · 결과 없음');
+ const RUNTXT={running:'⏳ 실행 중',done:'✓ 실행 완료',late:'⚠ 이전 조건의 결과 도착(이력)',failed:'✕ 실행 실패',interrupted:'✕ 중단됨(서버 재시작)',cancelled_late:'⚠ 취소 뒤 결과 도착(이력)'};
+ const label=r=>r.name+(r.validity==='stale'?' · 오래됨':'')+(r.has_result?'':' · 결과 없음')+(r.run&&RUNTXT[r.run.state]?' · '+RUNTXT[r.run.state]:'');
+ const sel=el('select');sel.id='revsel';sel.setAttribute('aria-label','검토 선택');sel.style.cssText='display:none;min-height:44px;max-width:100%';
+ bar.insertBefore(sel,bNew);sel.onchange=()=>{const r=list.find(x=>x.review_id===sel.value);if(r)go(r)};
+ const css=el('style','@media (max-width:480px){#revsw{display:flex!important}#revtabs{display:none!important}#revsel{display:inline-block!important}#revbar{flex-wrap:wrap}#revbar button{min-height:44px}.revside{display:none}.revside.on{display:block}}');document.head.appendChild(css);
+ function paintSel(){sel.textContent='';for(const r of list){const o=el('option',label(r));o.value=r.review_id;if(r.session_id===sid)o.selected=true;sel.appendChild(o)}}
+ tabs.addEventListener('keydown',e=>{const t=[...tabs.querySelectorAll('[role=tab]')],i=t.indexOf(document.activeElement);if(i<0)return;let n=-1;
+  if(e.key==='ArrowRight')n=(i+1)%t.length;else if(e.key==='ArrowLeft')n=(i-1+t.length)%t.length;else if(e.key==='Home')n=0;else if(e.key==='End')n=t.length-1;
+  if(n>=0){e.preventDefault();t.forEach((x,k)=>x.tabIndex=k===n?0:-1);t[n].focus()}});
  function paint(){tabs.textContent='';
   for(const r of list){const b=el('button',label(r));b.type='button';b.setAttribute('role','tab');b.dataset.reviewId=r.review_id;b.setAttribute('aria-selected',String(r.session_id===sid));
    if(r.session_id===sid){b.style.fontWeight='700';b.style.borderColor='#1f6f78'}if(r.validity==='stale')b.dataset.stale='1';
    b.title=(r.cloned_from?'복제한 검토(원본 '+r.cloned_from.review_id+')':'')+(r.validity==='stale'?' 조건이 바뀌어 결과가 현재 조건의 결과가 아닙니다. 자동으로 다시 계산하지 않습니다.':'');
-   b.onclick=()=>go(r);tabs.appendChild(b)}
-  const a=active();bRen.disabled=!a;bNew.disabled=!a||list.length>=12;bCmp.disabled=list.length<2;bar.style.display='flex'}
- async function reload(){const r=await get('/api/reviews?project='+encodeURIComponent(project));if(!r.ok){say(r.j.error||'검토 목록을 읽지 못했습니다');return}list=r.j.reviews||[];paint()}
+   b.tabIndex=r.session_id===sid?0:-1;b.onclick=()=>go(r);tabs.appendChild(b)}
+  paintSel()
+  const a=active(),run=a&&a.run&&a.run.state==='running';bRen.disabled=!a;bNew.disabled=!a||list.length>=12;bCmp.disabled=list.length<2;bRun.disabled=!a||run||(a.kind!=='beam'&&a.kind!=='heat');bCan.style.display=run?'':'none';bCan.disabled=!!(a&&a.run&&a.run.cancel_requested);bar.style.display='flex'}
+ const stateOf=()=>{const m={};for(const r of list)m[r.review_id]=r.run&&r.run.state;return m};
+ async function reload(){const r=await get('/api/reviews?project='+encodeURIComponent(project));if(!r.ok){say(r.j.error||'검토 목록을 읽지 못했습니다');return}
+  const before=stateOf();list=r.j.reviews||[];paint();
+  const a=active();if(a&&before[a.review_id]==='running'&&a.run&&a.run.state!=='running'){say(a.run.state==='done'?'이 검토의 백그라운드 실행이 끝났습니다. 아래 단추로 결과를 불러옵니다(지금 입력 중인 내용은 바꾸지 않았습니다).':'이 검토의 실행이 끝났습니다('+(RUNTXT[a.run.state]||a.run.state)+').');
+   if(a.run.state==='done'&&!$('revload')){const b=mk('revload','결과 불러오기');b.onclick=()=>{location.reload()};note.after(b)}}}
+ setInterval(()=>{if(project&&!document.hidden)reload().catch(()=>{})},2500);
  async function settle(){// 이 검토의 계산·저장이 끝난 뒤에만 이동한다
   const P=window.__phys;if(!P||!P.contract)return true;
   for(let i=0;i<300;i++){const c=P.contract();if(!(c.compute.state==='running'||c.compute.busy>0||c.save.state==='saving'||c.save.dirty)){if(c.save.state==='failed'||c.save.stale){say('이 검토의 저장이 끝나지 않아 이동하지 않았습니다.');return false}return true}
    if(i===0)say('이 검토의 계산·저장이 끝나면 이동합니다…');await new Promise(r=>setTimeout(r,100))}
   say('계산·저장이 끝나지 않아 이동하지 않았습니다. 끝난 뒤 다시 눌러 주세요.');return false}
  async function go(r){if(r.session_id===sid||busy)return;busy=true;try{if(!(await settle()))return;location.href='?session='+encodeURIComponent(r.session_id)+'&project='+encodeURIComponent(project)}finally{busy=false}}
+ bRun.onclick=async()=>{const a=active();if(!a||busy)return;busy=true;bRun.disabled=true;say('이 검토의 조건을 저장한 뒤 서버에서 실행합니다…');
+  try{if(!(await settle()))return;const id='run'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+   const o=await post({op:'run',project,review_id:a.review_id,request_id:id});if(!o.ok){say(o.j.error||'실행을 시작하지 못했습니다');return}
+   say('서버에서 실행 중입니다. 기다리지 않고 다른 검토로 옮겨도 됩니다. 결과는 이 검토에만 기록됩니다.');await reload()}finally{busy=false;paint()}};
+ bCan.onclick=async()=>{const a=active();if(!a||!a.run||!a.run.run_id)return;const o=await post({op:'cancel',project,run_id:a.run.run_id});say(o.ok?(o.j.note||'취소를 요청했습니다'):(o.j.error||'취소하지 못했습니다'));await reload()};
  bNew.onclick=async()=>{const a=active();if(!a||busy)return;busy=true;bNew.disabled=true;say('복제하는 중(계산하지 않습니다)…');
   try{if(!(await settle()))return;const o=await post({op:'clone',project,review_id:a.review_id,name:(a.name+' 복제').slice(0,60)});
    if(!o.ok){say(o.j.error||'복제하지 못했습니다');return}location.href='?session='+encodeURIComponent(o.j.review.session_id)+'&project='+encodeURIComponent(project)}finally{busy=false;paint()}};
@@ -56,10 +75,13 @@ REVIEWS_JS = r"""
    const c=r.j,g=el('div',null,'display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px');
    for(const [lab,s] of [['A',c.a],['B',c.b]]){const card=el('section',null,'border:1px solid #d7dde2;border-radius:8px;padding:8px;background:#fff');card.dataset.side=lab;
     const row=(k,v)=>{const p=el('div');p.appendChild(el('span',k+' ','color:#51606b'));p.appendChild(el('b',v==null||v===''?'기록 없음':String(v)));card.appendChild(p)};
-    card.appendChild(el('h3',lab+' · '+s.name,'margin:0 0 4px;font-size:14px'));
+    card.className='revside'+(lab==='A'?' on':'');card.appendChild(el('h3',lab+' · '+s.name,'margin:0 0 4px;font-size:14px'));
     row('Studio 형상',(s.geometry?s.geometry.id+' v'+s.geometry.version:null));row('대상',s.target_id);row('세션 개정',s.revision);row('실행 ID',s.run_id);
     row('최대 처짐',typeof s.max_deflection_mm==='number'?s.max_deflection_mm.toPrecision(6)+' mm':null);row('결과 상태',s.validity==='valid'?'현재 조건의 결과':s.validity==='stale'?'오래됨(이전 조건)':(s.result_status||'결과 없음'));g.appendChild(card)}
    out.appendChild(g);
+   const sw=el('div',null,'display:none;gap:6px;margin-top:6px');sw.id='revsw';sw.className='revsw';
+   for(const lab of ['A','B']){const bt=el('button','보기: '+lab);bt.type='button';bt.style.minHeight='44px';bt.onclick=()=>{g.querySelectorAll('.revside').forEach(c=>c.classList.toggle('on',c.dataset.side===lab))};sw.appendChild(bt)}
+   out.insertBefore(sw,g);
    const v=el('p',null,'margin:8px 0 0');v.id='revdiff';
    if(c.comparable)v.textContent='B − A 최대 처짐: '+c.difference.b_minus_a.toPrecision(6)+' '+c.difference.unit+' · '+c.difference.basis;
    else v.textContent='차이를 계산하지 않았습니다: '+c.why_not.join(' · ');out.appendChild(v)};
