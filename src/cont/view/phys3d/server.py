@@ -216,6 +216,27 @@ def make_server(port: int = 8801, build: str = "", provider=None) -> ThreadingHT
             if u.path.startswith("/api/cadjob/") and u.path.endswith("/cancel"):
                 j = jobs.cancel(u.path.split("/")[3])
                 return self._json(200, j.view(False)) if j else self._json(404, {"error": "작업을 찾을 수 없습니다"})
+            if u.path == "/api/cad/request/check":             # CAD 해석 요청 확인(계산하지 않는다): 서버가 보관한 STEP 산출물에서 읽은 솔리드·면 목록으로만 선택을 검증한다
+                try:
+                    from cont.service import cad_request
+                    from cont.view.phys3d import step_store
+                    n = int(self.headers.get("Content-Length") or 0)
+                    if n > 200_000:
+                        return self._json(413, {"error": "요청이 너무 큽니다"})
+                    b = json.loads(self.rfile.read(n) or b"{}")
+                    if not isinstance(b, dict) or not isinstance(b.get("card"), dict):
+                        return self._json(400, {"error": "card(객체)가 필요합니다", "errors": [{"field": "card", "code": "bad_type", "message": "card는 객체여야 합니다"}]})
+                    inv, aid = None, b.get("step_artifact_id")
+                    if aid is not None:
+                        try:
+                            a = step_store.get(aid if isinstance(aid, str) else "")
+                        except step_store.StepArtifactError as e:
+                            return self._json(404 if "없습니다" in str(e) else 409 if "해시" in str(e) or "다릅니다" in str(e) else 400, {"error": str(e)})
+                        inv = cad_request.inventory_from_step(a["raw"], a["sha256"], a.get("cad_version"))
+                    out = cad_request.build_request(b["card"], inv)                                # 구속 검증·승인 엔진은 아직 연결되지 않아 constraints_verified·engine은 비어 있다
+                    return self._json(200, out)
+                except ValueError as e:
+                    return self._json(400, {"error": f"요청을 읽지 못했습니다: {e}"})
             if u.path == "/api/reviews":                       # 검토 담기·복제·이름 바꾸기·목록에서 빼기(계산하지 않는다)
                 try:
                     from cont.view.phys3d import reviews
