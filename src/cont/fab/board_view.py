@@ -117,7 +117,7 @@ def _pin_view(project: str, it: dict[str, Any], root: Any = None) -> dict[str, A
     return {**base, "state": "ok", "pin_label": "고정 참조 · 당시 결과 본문 사본", "target": (got.get("studio") or {}).get("target") or it["ref_id"],
             "current_version": got.get("revision"), "pin_headline": head if isinstance(head, (str, int, float)) else (head if isinstance(head, dict) else None),
             "pin_result_id": src.get("result_id"), "pin_sha256": got.get("sha256"), "pin_calculated_at": src.get("calculated_at"),
-            "open_url": with_project("/api/fab/pin/" + quote(it["ref_id"]), project),
+            "open_url": with_project("/fab/pin/" + quote(it["ref_id"]), project),
             "studio_url": _studio_url((got.get("studio") or {}).get("studio_result"), project)}
 
 

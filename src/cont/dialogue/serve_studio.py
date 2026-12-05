@@ -296,8 +296,14 @@ def make_handler(app: StudioApp, port: int):
                 if not app.ws.has(p0):
                     return self._send(404, "그 프로젝트가 없습니다".encode("utf-8"), "text/plain; charset=utf-8")
                 s0 = app.ws.get(p0)
-                got = sp.read_s8_pin(s0.root, s0.project_id, mfp.group(1))
                 back = "/fab/board?project=" + quote(s0.project_id)
+                if not sp.is_s8_pin(s0.root, mfp.group(1)):                      # Physics 고정 결과: 읽기 전용 화면(고정 본문 사본만, 계산 없음)
+                    from cont.view.phys3d import pinned_ref as pr
+                    pg = pr.read_pin_in(s0.root, s0.project_id, mfp.group(1))
+                    sr = ((pg.get("studio") or {}).get("studio_result") or {}) if pg.get("loadable") else {}
+                    su = f"/?result={quote(str(sr['id']))}&project={quote(s0.project_id)}" if sr.get("id") else ""
+                    return self._send(200 if pg.get("loadable") else 404, pr.render_html(pg, back, su).encode("utf-8"), "text/html; charset=utf-8")
+                got = sp.read_s8_pin(s0.root, s0.project_id, mfp.group(1))
                 return self._send(200 if got.get("loadable") else 404, sp.render_html(got, back).encode("utf-8"), "text/html; charset=utf-8")
             if path == "/api/identity":                     # 실행본: 시작 때 고정한 기록. 소스 폴더의 현재 HEAD가 아니다
                 return self._json(200, app.identity)
@@ -876,7 +882,7 @@ async function calcRes(){const box=$("galc");box.textContent="";let j;try{j=awai
  if(!j.results||!j.results.length)return;const h=document.createElement("h3");h.textContent="계산·고정 결과";box.appendChild(h);
  for(const r of j.results){const row=document.createElement("div");row.className="calcrow";const lab=document.createElement("span");lab.textContent=r.kind_label+" · "+r.title+(CK[r.status]?" · "+CK[r.status]:(CK[r.status]===undefined&&r.status!=="ok"?" · "+r.status:""));row.appendChild(lab);
   if(r.open){const b=document.createElement(r.kind==="pin"||r.kind==="physics_pin"?"a":"button");
-   if(r.kind==="physics_pin"){b.href=r.open.api+(PJ?"?project="+encodeURIComponent(PJ):"");b.target="_blank";b.rel="noopener";b.textContent="저장된 기록 보기"}
+   if(r.kind==="physics_pin"){b.href="/fab/pin/"+encodeURIComponent(r.ref.id)+(PJ?"?project="+encodeURIComponent(PJ):"");b.target="_blank";b.rel="noopener";b.textContent="고정 결과 열기"}
    else if(r.kind==="pin"){b.href="/fab/pin/"+encodeURIComponent(r.ref.id)+(PJ?"?project="+encodeURIComponent(PJ):"");b.target="_blank";b.rel="noopener";b.textContent="고정 결과 열기"}
    else{b.type="button";b.textContent="열전도 계산에서 열기";b.onclick=()=>{ConT.modal.close($("gal"));window.__s8open&&window.__s8open(r.ref.id)}}row.appendChild(b)}
   box.appendChild(row)}}

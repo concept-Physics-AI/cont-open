@@ -186,3 +186,37 @@ def read_board_pin(project_id: str, item_id: str, *, revision: int | None = None
     got = read_pin(project_id, item["ref_id"], revision=item.get("pinned_version"))
     got["item"] = item
     return got
+
+
+def render_html(got: dict[str, Any], back_url: str = "", studio_url: str = "") -> str:
+    """고정된 Physics 결과를 읽기 전용으로 보여 주는 화면: 고정 본문 사본의 값·단위·조건·근거만 쓴다. 계산·엔진 호출 없음, 최신 세션 값으로 바꾸지 않는다."""
+    import html as _h
+    e = _h.escape
+    head = ('<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>고정된 Physics 결과</title>'
+            '<style>body{font:16px/1.6 system-ui,"Noto Sans KR",sans-serif;color:#1d2a33;background:#fff;margin:0}main{max-width:760px;margin:0 auto;padding:20px}table{border-collapse:collapse;width:100%}'
+            'th,td{border:1px solid #dbe3e8;padding:6px 10px;text-align:left;font-size:14px;vertical-align:top;overflow-wrap:anywhere;word-break:break-word}th{background:#f3f6f8;width:34%}'
+            '.tag{display:inline-block;border:1px solid #1f6f78;color:#1f6f78;border-radius:10px;padding:0 8px;font-size:13px;margin-right:6px}.m{color:#5a6670;font-size:14px}h2{font-size:16px;margin:22px 0 6px}a{color:#1f6f78}'
+            'details summary{cursor:pointer;min-height:44px;display:flex;align-items:center}</style></head><body><main>')
+    back = f'<p><a href="{e(back_url)}">FAB 내 작업으로 돌아가기</a></p>' if back_url else ""
+    if not got.get("loadable"):
+        return head + f'<h1 style="font-size:20px">고정 결과를 열 수 없습니다</h1><p>{e(str(got.get("reason") or got.get("status") or ""))}</p><p>값을 보여 주지 않으며 최신 결과로 대신하지 않습니다.</p>{back}</main></body></html>'
+    p, src, studio = got.get("payload") or {}, got.get("source") or {}, got.get("studio") or {}
+    units = p.get("units") if isinstance(p.get("units"), dict) else {}
+    defl = ((p.get("results") or {}).get("deflection") or {})
+
+    def row(k: str, v: Any) -> str:
+        return f"<tr><th>{e(k)}</th><td>{e('기록 없음' if v is None or v == '' else str(v))}</td></tr>"
+    res = "".join([row("요약", got.get("headline")), row("최대 처짐", (f"{defl['max_mm']:.6g} {units.get('deflection', 'mm')}" if isinstance(defl.get("max_mm"), (int, float)) else None)),
+                   row("최대 처짐 위치", (f"{defl['max_at_x_mm']:.6g} {units.get('length', 'mm')}" if isinstance(defl.get("max_at_x_mm"), (int, float)) else None))])
+    cond = "".join(row(str(k), v) for k, v in (got.get("conditions") or {}).items())
+    unit_line = ", ".join(f"{k} {v}" for k, v in units.items()) or "기록 없음"
+    sr = studio.get("studio_result") or {}
+    back_studio = f'<p><a href="{e(studio_url)}">원본 구조 결과 열기(Studio)</a> <span class="m">· 이 화면은 고정된 계산 결과이고 위 링크는 원본 형상입니다</span></p>' if studio_url else ""
+    ev = (row("고정 ID", got.get("pin_id")) + row("고정 기록 sha256", got.get("sha256")) + row("프로젝트", got.get("project_id")) + row("세션 / 개정", f"{src.get('session_id')} / {src.get('session_revision')}")
+          + row("실행 번호(run_id)", src.get("run_id")) + row("결과 ID", src.get("result_id")) + row("결과 본문 sha256", src.get("artifact_sha256")) + row("결과 값 sha256", src.get("payload_sha256"))
+          + row("원본 구조 결과", f"{sr.get('id')} 개정 {sr.get('version')}" if sr else None) + row("고정한 시각", got.get("pinned_at")))
+    return (head + f'<h1 style="font-size:22px;margin:0 0 6px">고정된 {e(str(p.get("kind") or "Physics"))} 결과 · 개정 {e(str(got.get("revision")))}</h1>'
+            '<p><span class="tag">읽기 전용</span><span class="tag">고정 당시 본문 사본</span></p>'
+            '<p class="m">고정한 순간의 값·단위·조건을 그대로 보여 줍니다. 이 화면은 계산하지 않았고, 이후 바뀐 세션의 값으로 대신하지 않습니다. 새 검토로 이어가려면 Physics에서 복제하세요.</p>'
+            f'<h2>결과</h2><table>{res}</table><h2>조건</h2><table>{cond}</table><p class="m">단위: {e(unit_line)}</p>{back_studio}'
+            f'<details><summary>근거와 식별자(ID·해시 전체)</summary><table>{ev}<tr><th>검증 상태</th><td>제조 현장 검증 아님 · 학습 모델 아님 · 사람 승인 필요</td></tr></table></details>{back}</main></body></html>')

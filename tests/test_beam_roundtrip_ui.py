@@ -53,7 +53,7 @@ def _get(url):
 def test_beam_round_trip_keeps_project_target_revision_and_result(gateway):
     base, rec, prov, tmp = gateway
     phase = {"n": "A"}
-    reqs = {"A": [], "B": [], "C": []}
+    reqs = {"A": [], "B": [], "C": [], "D": []}
     with sync_api.sync_playwright() as p:
         try:
             b = p.chromium.launch(args=["--no-sandbox", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
@@ -146,8 +146,31 @@ def test_beam_round_trip_keeps_project_target_revision_and_result(gateway):
         assert st_after["results"][0]["ref"]["revision"] == rec["version"]
         # 고정 원본은 이동·열기 뒤에도 바이트 그대로
         assert hashlib.sha256(open(files[0], "rb").read()).hexdigest() == sha_before
+        # D) 고정한 계산 결과를 읽기 전용 화면으로 연다. 기대 해시는 고정 파일이 아니라 Physics 산출물에서 독립적으로 다시 계산한다
+        phase["n"] = "D"
+        runs0 = _get(f"{base}/physics-api/api/info")[1]["compute_runs"]                            # 서버 쪽 계산 실행 수(브라우저 요청 수와 별개)
+        n_res0 = len(glob.glob(str(tmp / "**/runs/results.jsonl"), recursive=True)) and sum(len(open(f).read().splitlines()) for f in glob.glob(str(tmp / "**/runs/results.jsonl"), recursive=True))
+        from cont.view.phys3d import fem_store
+        stt, bundle = fem_store.read(cur)
+        assert stt == "ok"
+        expect_payload_sha = hashlib.sha256(fem_store._raw(bundle["payload"]).encode()).hexdigest()
+        expect_max = bundle["payload"]["results"]["deflection"]["max_mm"]
+        assert expect_payload_sha == doc["source"]["payload_sha256"]                              # 고정 파일의 기록과 산출물에서 다시 계산한 값이 같다
+        pg.goto(base + pins[0]["open_url"])
+        pg.wait_for_selector("text=읽기 전용", timeout=15000)
+        txt = pg.inner_text("body")
+        assert f"{expect_max:.6g} mm" in txt and "계산하지 않았" in txt                           # 표시값은 고정 payload의 값(최신 세션 값으로 바꾸지 않음)
+        pg.click("summary:has-text('근거와 식별자')")
+        txt = pg.inner_text("body")
+        for want in (expect_payload_sha, cur["run_id"], cur["result_id"], sid, str(j1[1]["revision"]), pins[0]["pin_sha256"], rec["id"]):
+            assert want in txt, want                                                              # run·개정·해시·원본 구조 결과 전체 값이 화면에 있다
+        assert pg.get_attribute("a:has-text('원본 구조 결과 열기')", "href") == f"/?result={rec['id']}&project=prj-001"
+        assert _get(f"{base}/physics-api/api/info")[1]["compute_runs"] == runs0                    # 서버 내부 계산 실행 수 불변
+        assert sum(len(open(f).read().splitlines()) for f in glob.glob(str(tmp / "**/runs/results.jsonl"), recursive=True)) == n_res0   # 새 산출물 없음
+        assert hashlib.sha256(open(files[0], "rb").read()).hexdigest() == sha_before
         b.close()
     assert not errs, errs
     bad = [u for u in reqs["C"] if COMPUTE.search(u)]
     assert bad == [], bad                                                                       # C 구간(고정·이동·조회) 계산·대화·이미지·S8 호출 0
+    assert [u for u in reqs["D"] if COMPUTE.search(u)] == []                                    # D 구간(고정 결과 열기)도 계산 호출 0
     assert prov.calls == 1                                                                      # 대화 공급자는 시험 준비 때 보를 만든 1회뿐

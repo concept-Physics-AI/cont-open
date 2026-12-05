@@ -578,9 +578,18 @@ def test_fab_board_shows_pin_from_stored_body_and_never_substitutes_latest(state
         assert code == 200 and len(v["items"]) == 1
         it = v["items"][0]
         assert it["pin"] is True and it["state"] == "ok" and it["newer"] is None and it["stale"] is False
-        assert it["pin_result_id"] == ptr["result_id"] and it["current_version"] == saved["revision"] and it["open_url"].startswith("/api/fab/pin/pin-")
-        code, got = call("GET", it["open_url"])
+        assert it["pin_result_id"] == ptr["result_id"] and it["current_version"] == saved["revision"] and it["open_url"].startswith("/fab/pin/pin-")        # 열기는 읽기 전용 화면(JSON 원문이 아니다)
+        code, got = call("GET", "/api/fab/pin/" + it["ref_id"])
         assert code == 200 and got["loadable"] and got["payload"] == payload and got["validation"]["manufacturing_validated"] is False
+        # 읽기 전용 화면: 고정 본문 사본의 값·단위·근거를 보여 주고 계산하지 않는다
+        c = http.client.HTTPConnection("127.0.0.1", port, timeout=30)
+        c.request("GET", it["open_url"])
+        r = c.getresponse()
+        page = r.read().decode("utf-8")
+        mx = payload["results"]["deflection"]["max_mm"]
+        assert r.status == 200 and "읽기 전용" in page and "고정 당시 본문 사본" in page and f"{mx:.6g} mm" in page          # 값·단위는 고정 payload에서
+        assert it["pin_sha256"] in page and ptr["run_id"] in page and "계산하지 않았" in page
+        assert prov.calls == calls0
         assert call("POST", "/api/fab/board", {"op": "pin_session", "session_id": saved["id"], "expected_revision": 1})[0] == 400      # 같은 항목 중복은 담지 않는다
         # 원본 Physics 산출물을 지워도 고정 본문 사본으로 읽힌다
         import shutil
@@ -624,3 +633,26 @@ def test_common_results_list_includes_physics_pins_and_open_reads_only_the_calle
     f.write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
     bad = ri.unified(stated[0], kinds=["physics_pin"])["results"][0]
     assert bad["status"] == "hash_mismatch" and bad["open"] is None and bad["calculated"] is False   # 바뀐 고정 기록은 값을 보여 주지 않는다
+
+
+def test_old_pin_opens_unchanged_after_a_new_calculation_and_refuses_tampered_or_missing(stated):
+    """고정한 뒤 같은 세션에서 다시 계산해도 이전 고정은 당시 값 그대로 열린다. 변조·삭제·타 프로젝트는 값을 내주지 않는다(최신 값으로 대체하지 않음)."""
+    from cont.view.phys3d import data as pdata, pinned_ref, session as psess
+    s, rec, prov = stated
+    st, payload, ptr, saved = physics_saved(stated)
+    pin = pinned_ref.pin_result("prj-001", saved["id"])
+    assert pin["loadable"], pin
+    pid = pin["pin_id"]
+    first = pinned_ref.read_pin("prj-001", pid)
+    p2 = {**st["params"]["beam"], "e_mpa": 70000.0}
+    psess.record_result("beam", dict(p2), pdata.beam_payload(dict(p2)))                              # 같은 세션의 새 계산(다른 조건)
+    again = pinned_ref.read_pin("prj-001", pid)
+    assert again["loadable"] and again["payload"] == first["payload"] == payload and again["sha256"] == first["sha256"]     # 이전 고정은 당시 값 그대로
+    assert pinned_ref.read_pin("prj-002", pid)["loadable"] is False                                   # 다른 프로젝트로는 열리지 않는다
+    import glob, json, os
+    f = glob.glob(os.path.join(os.environ["CONT_STUDIO_ROOT"], "**", pid + ".json"), recursive=True)[0]
+    d = json.loads(open(f, encoding="utf-8").read()); d["body"]["headline"] = "변조"; open(f, "w", encoding="utf-8").write(json.dumps(d, ensure_ascii=False))
+    bad = pinned_ref.read_pin("prj-001", pid)
+    assert bad["loadable"] is False and "payload" not in bad                                          # 변조는 값을 내주지 않는다
+    os.unlink(f)
+    assert pinned_ref.read_pin("prj-001", pid)["loadable"] is False
