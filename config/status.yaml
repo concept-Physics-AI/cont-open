@@ -1,33 +1,39 @@
-updated: 2026-11-30
-# Physics 정합 점검: main b30c92c / 검토본 cf438ea. 다른 영역의 상태를 재인수한 날짜가 아니다.
+updated: '2026-12-05'
 items:
 - key: product_studio
   name: ConT Studio
   status: 뼈대
-  scope: 방향은 현실 세계 대상·현상 전반(ARCHITECTURE '세계 현상 범위')이나 현재 코드는 본딩 적층 구조 장면 하나에 맞춰져 있고 본딩이 아닌 사례는 아직 돌지 않음(방향 확정·구현 전). 체결 대화 화면 하나. 다른 영역 질문은 알아보고 아직 대화가 없다고 알리지만 다루지는 못함 (물리 영역을 가리지 않는 Studio는 아직 없음)
+  scope: 0a6c0ab의 공통 상단·새 작업/검색/최근 작업·입력 중심 Studio, S8 결과·FAB 고정 경로의 제출 근거가 있다. 자체 대화와 SDXL 실제 실행은 각각 기존 증거 SHA를
+    따른다. 전체 메뉴·토큰 실측·범용 계획 실행·본딩 전체 흐름·대표 인수는 미완료.
   evidence:
   - src/cont/dialogue
   - src/cont/view/fastening_app.py
+  - docs/release_record.yaml
+  - docs/ui_overhaul_20261204.md
 - key: product_physics
   name: ConT Physics (전문가용 제품 화면)
   status: 뼈대
-  scope: 체결 작업대 외에 phys3d 보·열 화면과 제한된 Gmsh CAD 편집이 main b30c92c에 있다. 검토본 cf438ea에는 구멍 판 FEM, 서버 결과 참조 저장·복원과 화면 정리가 있으며 main 미반영이다. 실제 FEM 대화·3D 필드 연결과 사용자 인수는 미완료.
-    외부 공개 상태는 확인하지 않았다.
+  scope: 체결 작업대 외 phys3d 보·열 화면과 제한된 CAD 편집이 있으며 기존 FEM·서버 결과 참조는 보존한다. 공통 공개 게이트웨이 경로가 있으나 프로젝트 대상의 보 왕복, 큰 장면
+    중심 UI, 실제 FEM 대화·3D 필드 전체 연결과 대표 인수는 미완료. 공개 주소 존재와 해당 작업 완주를 구분한다.
   evidence:
   - src/cont/view/phys3d
   - docs/physics_roadmap.md
+  - docs/release_record.yaml
+  - docs/ui_overhaul_20261204.md
 - key: product_fab
   name: ConT Fab
   status: 뼈대
-  scope: 고르기와 기본 구성기 있음 (조건·크기·순서 설정, 브라우저 저장과 파일 재열기). 현장 신호 연결은 기록만. 서버로 띄우고 실행 저장소(CONT_RUN_DIR)를 켜면 만든
-    결과가 실행 ID로 남고 다시 열 때 읽힘 (실제 브라우저 시험은 아직 없음). 시나리오, 공장 화면은 없음
+  scope: 0a6c0ab의 FAB 내 작업 단일 진입점, 작은 담기·자동 배치, 확인 후 프로젝트 가져오기·중복 방지, Studio 질문 초안 전달의 제출 근거를 연결했다. 브라우저 원본과 서버
+    저장소는 보존하며 자동 통합은 아니다. 질문은 선택 자료 이름 중심 초안이며 정확한 자료 ID·개정 참조 전달은 후속이다. 산업 카탈로그·자산 50종·실제 휴대폰 인수는 미확인.
   evidence:
   - src/cont/fab
+  - docs/release_record.yaml
+  - docs/ui_overhaul_20261204.md
 - key: c1_dialogue
   name: C1 대화·조율
   status: 있음
-  scope: 체결과 설비 진단 영역만. 계획 객체와 실행기(검증, 건너뜀, 재시도, 취소, 중복 방지, 체크포인트)는 체결 세션 도구와 `solve_physics`로만 시험했고 실제 LLM의
-    계획 생성은 확인하지 못함
+  scope: 기존 체결·설비 진단용 계획기와 일반 Studio 대화를 구분한다. 일반 Studio의 자체 모델 문맥·실제 응답 근거는 릴리스 기록에 있다. 계획 검증·재시도·취소·체크포인트의 기존
+    체결 도구 시험을 Studio 이미지·S8 다단계 자동 실행 완료로 확대하지 않는다.
   evidence:
   - src/cont/dialogue
   - src/cont_models/llm
@@ -40,7 +46,8 @@ items:
 - key: c3_compute
   name: C3 물리 계산
   status: 있음
-  scope: VDI 2230, 축대칭 FEM, 절삭력·신호·열 계산과 보 해석식이 있다. 검토본 cf438ea의 구멍 판 선형 정적 FEM은 제한된 입력 범위이며 일반 형상 정확도·실측 인수로 확대하지 않는다.
+  scope: VDI 2230, 축대칭 FEM, 절삭력·신호·열 계산과 보 해석식이 있다. 검토본 cf438ea의 구멍 판 선형 정적 FEM은 제한된 입력 범위이며 일반 형상 정확도·실측 인수로 확대하지
+    않는다.
   evidence:
   - src/cont/fem
   - src/cont/packs
@@ -71,17 +78,20 @@ items:
 - key: c7_learning
   name: C7 제작·학습
   status: 뼈대
-  scope: 열 영역 PINN 학습·평가 틀(선택 설치, 모델 파일은 커밋하지 않음)과 문지기. 그룹 분할·누출 검사, M05 단계 통계/경량 트리와 M06 체결력 선형 보정의 합성 비교
-    코드가 있음. 모델 계보 기록·검증 코드(`learn.lineage`)가 있으나 학습 실행이 아직 쓰지 않음. 실측 산업별 학습 모형은 없음
+  scope: 열 영역 PINN 학습·평가 틀(선택 설치, 모델 파일은 커밋하지 않음)과 문지기. 그룹 분할·누출 검사, M05 단계 통계/경량 트리와 M06 체결력 선형 보정의 합성 비교 코드가 있음.
+    모델 계보 기록·검증 코드(`learn.lineage`)가 있으나 학습 실행이 아직 쓰지 않음. 실측 산업별 학습 모형은 없음
   evidence:
   - src/cont/learn
 - key: service_api
   name: 서비스 층 (API)
   status: 뼈대
-  scope: 이 컴퓨터(127.0.0.1)에서만 열리고 인증이 없음. 엔진 목록, 계산 호출, 실행 저장(켜야 함. 요청 ID 대조와 동시 저장 잠금)과 다시 계산, 계보와 근거 자료 기록(자료
-    장부는 CONT_LEDGER_DIR, 기본 꺼짐). 사용자 구분과 외부 공개는 없음
+  scope: 내부 cont.service 엔진 API와 인터넷 공개 cont.public_front를 구분한다. 공개 앞단은 HTTPS·초대 로그인·사용자별 워커/폴더·권한 검사를 제공한다는 릴리스
+    증거가 있다. 웹·저장·S8은 NCP, 새 대화·이미지는 노트북과 터널 의존이다. OS 수준 격리·노트북 독립 상시 추론·최신 후보 전체 인수 완료로 확대하지 않는다. 0a6c0ab의 다른 사용자
+    직접 접근 404와 서비스 재시작 후 저장 결과 동일성 근거가 추가됐다. 전체 자료·OS 격리·백업 복원 인수를 대신하지 않는다.
   evidence:
   - src/cont/service
+  - docs/release_record.yaml
+  - docs/ui_overhaul_20261204.md
 - key: learned_model
   name: 학습된 모형 (PINN, 신경 연산자, 대리모형)
   status: 뼈대
@@ -96,10 +106,13 @@ items:
 - key: generative_conversation
   name: 핵심 1 실제 대화와 문맥 유지
   status: 뼈대
-  scope: LLM 어댑터와 제한된 최근 이력 전달. 실제 공급자 10턴 반복과 프로젝트별 사용자 격리는 미확인
+  scope: LLM 어댑터·프로젝트 문맥과 실제 자체 모델 공개 다중 턴·재로그인 재열기 증거가 제출됐다(02f59c0). 전문 품질 평가·10턴 정정/프로젝트 전환 전체 인수는 별도이며, 문서 연결만으로
+    대표 인수를 완료하지 않는다.
   evidence:
   - src/cont_models/llm
   - src/cont/dialogue/context.py
+  - docs/release_record.yaml
+  - docs/ui_overhaul_20261204.md
 - key: generative_plan
   name: 핵심 2 작업 계획과 순차 실행
   status: 뼈대
@@ -110,9 +123,8 @@ items:
 - key: generative_outputs
   name: 핵심 3 다양한 결과물 생성
   status: 뼈대
-  scope: 체결 계산 결과 렌더러와 이미지 생성 인터페이스·Fake/diffusers 어댑터·SDXL 설정. SDXL 실제 가중치 생성을 대표 PC에서 한 번 확인(1024², 30단계,
-    두 번째 호출 9.7초, 최대 VRAM 11.26GB, 같은 시드 같은 결과; docs/generation.md). 기본 용도 연결은 fake, FLUX·Qwen은 아직 없음. 설명 이미지는
-    명세에서 요청을 만들 수 있으나 그림 픽셀 검수는 없음 본딩 층별 3D·단계 4D가 있으며 대화-생성-화면-프로젝트 전체 통합 인수는 미완료
+  scope: 공개 Studio의 SDXL 실제 이미지 1장 생성·저장·동일 바이트 재열기 증거는 이미지 서비스 2e2a578 + 앞단 5e4c872에 귀속한다. 현재 운영 생성기는 release_record의
+    sdxl_remote이며 저장소 시험 기본값 fake와 다르다. S8 그래프·고정 결과는 별도 근거다. 본딩 구조·이미지·3D·4D 일관성, 이미지 편집·전체 계획 실행 인수는 미완료.
   evidence:
   - src/cont_models/generation
   - src/cont/view
@@ -121,10 +133,13 @@ items:
   - src/cont/objspec/image.py
   - src/cont/objspec/scene.py
   - tests/test_objspec_image.py
+  - docs/release_record.yaml
+  - docs/ui_overhaul_20261204.md
 - key: generative_selection_edit
   name: 핵심 4 선택한 결과 편집
   status: 뼈대
-  scope: 본딩 부품 ID·이름·층·옆면 도식 영역 선택과 선택 부품 편집·변경 비교가 있다. 3D 클릭 선택(`s4d:select`→`select_from_screen`)과 한 화면 연결(`dialogue.serve_scene`, 내 PC에서만, 실제 LLM 화면 측정 없음)은 있으나 생성 이미지 픽셀 영역 이해·그래프 공통 선택 연결은 아직 없다
+  scope: 본딩 부품 ID·이름·층·옆면 도식 영역 선택과 선택 부품 편집·변경 비교가 있다. 3D 클릭 선택(`s4d:select`→`select_from_screen`)과 한 화면 연결(`dialogue.serve_scene`,
+    내 PC에서만, 실제 LLM 화면 측정 없음)은 있으나 생성 이미지 픽셀 영역 이해·그래프 공통 선택 연결은 아직 없다
   evidence:
   - src/cont/objspec/select.py
   - tests/test_objspec_select.py
@@ -140,8 +155,8 @@ items:
 - key: generative_resume
   name: 핵심 6 작업 저장과 이어 하기
   status: 뼈대
-  scope: 기존 project·FAB 저장과 별도로 Physics 검토본 cf438ea에 서버 결과 ID를 참조하는 보·열·FEM 복원이 있다. main 미반영이며 B 실패 후 조건 유효성·늦은 복원 응답의 사용자 전환 보호는 Claude 후속 검토 중이라는 보고다. 제품 간 공통 재개와
-    외부 사용자 인수는 미완료.
+  scope: 기존 project·FAB 저장과 별도로 Physics 검토본 cf438ea에 서버 결과 ID를 참조하는 보·열·FEM 복원이 있다. main 미반영이며 B 실패 후 조건 유효성·늦은
+    복원 응답의 사용자 전환 보호는 Claude 후속 검토 중이라는 보고다. 제품 간 공통 재개와 외부 사용자 인수는 미완료.
   evidence:
   - src/cont/service/project.py
   - src/cont/fab
@@ -155,10 +170,12 @@ items:
 - key: generative_object_spec
   name: 공통 대상 명세 (표현 간 같은 부품 ID)
   status: 뼈대
-  scope: 본딩 층 구조(설명용 치수)의 부품 ID·공정 단계·내용 해시, 표현 일치 검사, 고친 뒤 다시 만들 표현 선택. 3D 장면·단계 4D 재생(카메라·단계 속도 수정 포함)은 이
-    명세를 읽어 브라우저에서 돈다. 이미지 요청도 이 명세의 부품 목록으로 만든다(그림 픽셀 검수는 없음). 가리킨 부품(ID·이름·층·옆면 도식 영역)만 고치는 선택 편집과 변경 전후·다시
-    만들 표현 선택이 있다. 명세·카메라·단계 속도·선택·재생 위치·이미지 기록은 폴더에 저장하고 모델 호출 없이 다시 열 수 있다(`service.project`). 그래프
-    연결, 대화 한 마디를 검증된 계획으로 풀어 이 기능들을 순서대로 실행하고 실패하면 요청 전체를 되돌리는 대화 연결이 있다(`dialogue.scene_chat`; 시험은 가짜 공급자만, 실제 LLM 계획 품질은 측정기(`dialogue.scene_eval`)로 로컬 gpt-oss:20b 13사례×3회를 한 번 측정(수정 전 36/39, 지시문 수정 후 39/39, 수정은 같은 사례 기준이라 일반화 근거 아님; docs/objspec.md), 한 화면에서 대화·3D 선택·저장을 쓰는 연결은 있으나 가짜 공급자로만 시험)
+  scope: 본딩 층 구조(설명용 치수)의 부품 ID·공정 단계·내용 해시, 표현 일치 검사, 고친 뒤 다시 만들 표현 선택. 3D 장면·단계 4D 재생(카메라·단계 속도 수정 포함)은 이 명세를
+    읽어 브라우저에서 돈다. 이미지 요청도 이 명세의 부품 목록으로 만든다(그림 픽셀 검수는 없음). 가리킨 부품(ID·이름·층·옆면 도식 영역)만 고치는 선택 편집과 변경 전후·다시 만들 표현 선택이
+    있다. 명세·카메라·단계 속도·선택·재생 위치·이미지 기록은 폴더에 저장하고 모델 호출 없이 다시 열 수 있다(`service.project`). 그래프 연결, 대화 한 마디를 검증된 계획으로
+    풀어 이 기능들을 순서대로 실행하고 실패하면 요청 전체를 되돌리는 대화 연결이 있다(`dialogue.scene_chat`; 시험은 가짜 공급자만, 실제 LLM 계획 품질은 측정기(`dialogue.scene_eval`)로
+    로컬 gpt-oss:20b 13사례×3회를 한 번 측정(수정 전 36/39, 지시문 수정 후 39/39, 수정은 같은 사례 기준이라 일반화 근거 아님; docs/objspec.md), 한 화면에서
+    대화·3D 선택·저장을 쓰는 연결은 있으나 가짜 공급자로만 시험)
   evidence:
   - src/cont/objspec
   - tests/test_objspec.py
@@ -170,3 +187,11 @@ items:
   - tests/test_objspec_select.py
   - src/cont/service/project.py
   - tests/test_project.py
+evidence_context:
+  reviewed_repository_sha: 709884a3385dc5cda6c60e2edac741ef6f6f3ef9
+  runtime_record: docs/release_record.yaml
+  runtime_pointer: docs/execution_ledger.yaml#runtime_release
+  source_kind: 저장소에 제출된 개발자 실행·검증 기록을 대조. 이번 문서 작업의 독립 실행 결과가 아님
+  scope: 아래 갱신 항목 외 기존 기능의 전체 재인수는 하지 않음. 뼈대/있음은 공개 완료·대표 인수와 다름
+  review_status: 제출 근거 연결·독립 운영 검토 대기
+  release_id: rel-20261205-bf09c65-c3

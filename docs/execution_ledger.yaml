@@ -10,7 +10,7 @@ integration_owner:
   name: Claude(채팅 개발 창)
   role: 통합 책임자(제품 반영 담당)
   since: 2026-11-30
-  merge_authority: 대표가 이 대화에서 병합을 승인했고 별도로 '대표만 병합'이라고 바꾼 지시는 없다. 통합 책임자는 병합 직전 head·기반·CI·충돌을 확인한 뒤 병합 커밋 방식(계보 유지)으로 병합한다
+  merge_authority: 현재 작업에 대한 대표의 명시적 지시 범위에 따른다. 아래 merge_log의 과거 승인은 새 PR·배포의 포괄 승인으로 사용하지 않는다. 문서 정합 수정은 제품 병합·배포·서비스 재시작 승인을 뜻하지 않는다
   merge_log: 2026-11-30 #132·#139·#134·#135·#133·#136·#138·#141·#137·#121 병합 완료, 이어 #142(병합 커밋 ed1a8a4)와 후속 #144(0cfa694) 병합. #142는 병합 뒤 서버 기동 실패(public_view 누락)와 세션 저장 결함이 발견되어 #144에서 고쳤다. 한 번에 한 PR씩 병합 직전 head·충돌·CI를 확인하고 병합 커밋 방식으로 진행. #133·#136·#137·#121은 충돌이 있어 그 PR 브랜치에 main을 병합해 풀고 CI 재통과 뒤 병합
   system_blocks: []
   scope: 정본 반영 순서 작성·병합 직전 확인·노트북 실행 SHA 고정·인수 흐름 확인·보존(Z:·Y:)과 독립 복원·인수를 막는 결함 수정. 새 기능 개발(화면 성능·구멍 판 FEM·AI 기능)은 별도 담당이 독립 브랜치에서 진행하고 공통 파일 변경은 이 담당을 거쳐 조정한다
@@ -66,7 +66,8 @@ entries:
   - 106
   - 109
   - 111
-  branches: []
+  branches:
+  - review/integ-rt-s8
   changed_paths:
   - src/cont_models/llm/providers.py
   - config/models/llm/providers.yaml
@@ -85,18 +86,34 @@ entries:
       state: partial
       evidence:
       - docs/integration_evidence_20261127.md
-      note: SDXL fp16 한 번, 로컬 Ollama gpt-oss:20b·mpai-gpt-oss-20b. 클라우드 공급자는 실행하지 않았다
+      - docs/release_record.yaml
+      note: '이전 근거 범위: SDXL fp16 한 번, 로컬 Ollama gpt-oss:20b·mpai-gpt-oss-20b. 클라우드 공급자는 실행하지 않았다
+
+        공개 자체 모델 대화는 02f59c0, 실제 SDXL은 서비스 2e2a578+앞단 5e4c872의 제출 근거다. 현재 공급자 선택은 release_record를 참조한다. 기존 PC 시험과
+        전문 품질 인수는 구분한다.'
     browser:
-      state: none
-      evidence: []
+      state: partial
+      evidence:
+      - docs/release_record.yaml
+      note: 공개 자체 모델 대화는 02f59c0, 실제 SDXL은 서비스 2e2a578+앞단 5e4c872의 제출 근거다. 현재 공급자 선택은 release_record를 참조한다. 기존 PC
+        시험과 전문 품질 인수는 구분한다.
     external_deploy:
-      state: none
-      evidence: []
+      state: partial
+      evidence:
+      - docs/release_record.yaml
+      note: 공개 자체 모델 대화는 02f59c0, 실제 SDXL은 서비스 2e2a578+앞단 5e4c872의 제출 근거다. 현재 공급자 선택은 release_record를 참조한다. 기존 PC
+        시험과 전문 품질 인수는 구분한다.
     user_acceptance:
       state: none
       evidence: []
-  blocker: 로컬 모델 실행은 검증 환경(대표 노트북)이 켜져 있고 Desktop Commander가 실행 중이어야 한다. 클라우드 공급자는 키·승인 필요
-  next_action: 설정의 비전 모델 이름(qwen3-vl:8b)과 설치된 이름(qwen3-vl:8b-instruct)을 맞추고 실제 응답으로 확인. 측정 결과에 코드 SHA·환경을 남기도록 측정기 보강
+  blocker: LLM·SDXL은 노트북/터널/GPU에 의존한다. 전문 품질 평가·비전 공급자 실행은 별도 미확인이다.
+  next_action: 새 공급자나 모델 실행을 반복하기 전에 제출된 SHA별 근거를 검토한다. 노트북 독립 운영과 비전 공급자 정합은 각각의 변경 범위로 진행한다.
+  evidence_review:
+    status: submitted_review_pending
+    source: docs/release_record.yaml
+    repository_sha: 709884a3385dc5cda6c60e2edac741ef6f6f3ef9
+    meaning: 기존 개발자 제출 근거를 작업 ID에 연결; raw 로그·공개 서버·노트북은 이번에 독립 재검증하지 않음
+    release_id: rel-20261205-bf09c65-c3
 - job_id: GF02
   owner: Claude(채팅 개발 창)
   prs:
@@ -144,8 +161,9 @@ entries:
   - 110
   - 111
   branches:
-  - fix/scene-chat-camera-groups (카메라·묶음 이름 지시, PR #118로 병합)
+  - fix/scene-chat-camera-groups (카메라·묶음 이름 지시, PR
   - feat/gf03-explain-clarify (설명·확인 질문·미지원 알림, 병합 전)
+  - review/integ-rt-s8
   changed_paths: []
   levels:
     code:
@@ -164,24 +182,39 @@ entries:
       state: partial
       evidence:
       - docs/objspec.md
-      note: 로컬 두 모델로 직접 쓴 사례 91개×3회(2026-11-29 카메라·묶음 지시 추가 후 새 25개 75/75, 앞 세 모음 후퇴 없음, 남은 실패 v_seek_four는 수정 전에도 0/10). 사례는 자체 작성이고 겨냥한 유형이라
-        일반화 근거가 아니다. 이 점수는 계획기 평가이며 제품 대화 성공률이 아니다
+      - docs/release_record.yaml
+      note: '이전 근거 범위: 로컬 두 모델로 직접 쓴 사례 91개×3회(2026-11-29 카메라·묶음 지시 추가 후 새 25개 75/75, 앞 세 모음 후퇴 없음, 남은 실패 v_seek_four는
+        수정 전에도 0/10). 사례는 자체 작성이고 겨냥한 유형이라 일반화 근거가 아니다. 이 점수는 계획기 평가이며 제품 대화 성공률이 아니다
+
+        공개 Studio 자체 모델 다중 턴·재로그인 문맥 유지(02f59c0) 근거를 연결했다. 기존 scene_chat 계획기 평가와 제품 자유 대화·전체 계획 실행은 다른 범위다.'
     browser:
-      state: none
-      evidence: []
+      state: partial
+      evidence:
+      - docs/release_record.yaml
+      note: 공개 Studio 자체 모델 다중 턴·재로그인 문맥 유지(02f59c0) 근거를 연결했다. 기존 scene_chat 계획기 평가와 제품 자유 대화·전체 계획 실행은 다른 범위다.
     external_deploy:
-      state: none
-      evidence: []
+      state: partial
+      evidence:
+      - docs/release_record.yaml
+      note: 공개 Studio 자체 모델 다중 턴·재로그인 문맥 유지(02f59c0) 근거를 연결했다. 기존 scene_chat 계획기 평가와 제품 자유 대화·전체 계획 실행은 다른 범위다.
     user_acceptance:
       state: none
       evidence: []
-  blocker: '설명 질문 미지원: 평가 사례 w_question_stage_count가 거절을 통과로 센다(fix 브랜치 사례 파일)'
-  next_action: (1) v_seek_four("보여줘"를 이미지 요청으로 읽어 make_image를 덧붙임) 원인 확인 (2) 설명·확인 질문을 지원하는 대화 설계. 지금은 '부품이 몇 개야?' 같은 질문을 빈 계획으로 거절한다 / 새 Studio의 중립 시작·일반 대화(대상 없이 시작, 요청하지 않은 본딩 결과 자동 표시 금지)가 최우선(방향 확정·구현 전)
+  blocker: 일반 Studio 계획→다단계 도구 실행·정정/선택 편집·본딩 전체 인수는 미완료. 과거 scene_chat 평가 결함은 그 경로에 한정하며 현재 자유 대화 전체 미구현으로 해석하지
+    않는다.
+  next_action: 현재 Studio 메뉴·결과 흐름을 개편하면서 계획 실행 연결과 문맥 인수 범위를 분리한다. 기존 공개 대화 증거를 재사용하고 영향받는 경로만 확인한다.
+  evidence_review:
+    status: submitted_review_pending
+    source: docs/release_record.yaml
+    repository_sha: 709884a3385dc5cda6c60e2edac741ef6f6f3ef9
+    meaning: 기존 개발자 제출 근거를 작업 ID에 연결; raw 로그·공개 서버·노트북은 이번에 독립 재검증하지 않음
+    release_id: rel-20261205-bf09c65-c3
 - job_id: GF04
   owner: Claude(채팅 개발 창)
   prs:
   - 126
-  branches: []
+  branches:
+  - review/integ-rt-s8
   changed_paths: []
   levels:
     code:
@@ -189,7 +222,7 @@ entries:
       evidence:
       - src/cont/dialogue/plan.py
       - src/cont/dialogue/studio_jobs.py
-      note: 장면 대화의 plan 실행기는 아직 호출하지 않는다. Studio 대화에는 U2 작업 관리자(작업 ID·대기열·취소·요청 ID 중복 방지·재시작 중단 표시, PR #126)가 연결됐다
+      note: 장면 대화의 plan 실행기는 아직 호출하지 않는다. Studio 대화에는 U2 작업 관리자(작업 ID·대기열·취소·요청 ID 중복 방지·재시작 중단 표시, PR
     unit_test:
       state: partial
       evidence:
@@ -200,26 +233,44 @@ entries:
       state: partial
       evidence:
       - docs/ui_handoff_u1_u7.md
-      note: 개발 PC 실제 gpt-oss+SDXL로 Studio 작업 상태·취소·새로고침 16개 항목 통과(PR #126, 인수 기록은 U2 절). 대표 직접 인수 전
+      - docs/release_record.yaml
+      note: '이전 근거 범위: 개발 PC 실제 gpt-oss+SDXL로 Studio 작업 상태·취소·새로고침 16개 항목 통과(PR
+
+        f11f9e1 연결 끊김 503·읽기 유지, 1a59dfe 요청 ID 중복 방지·대기 취소의 제출 근거를 추가 연결했다. 독립 재실행하지 않았고 모든 계획 도구의 취소 계약을 인수한 것은
+        아니다.'
     browser:
       state: partial
       evidence:
       - tools/acceptance/u2_screen.py
-      note: 가짜 공급자(클라우드)와 실제 모델(개발 PC) 두 번 실행. 장면 대화 화면에는 미연결
+      - docs/release_record.yaml
+      note: '이전 근거 범위: 가짜 공급자(클라우드)와 실제 모델(개발 PC) 두 번 실행. 장면 대화 화면에는 미연결
+
+        f11f9e1 연결 끊김 503·읽기 유지, 1a59dfe 요청 ID 중복 방지·대기 취소의 제출 근거를 추가 연결했다. 독립 재실행하지 않았고 모든 계획 도구의 취소 계약을 인수한 것은
+        아니다.'
     external_deploy:
-      state: none
-      evidence: []
+      state: partial
+      evidence:
+      - docs/release_record.yaml
+      note: f11f9e1 연결 끊김 503·읽기 유지, 1a59dfe 요청 ID 중복 방지·대기 취소의 제출 근거를 추가 연결했다. 독립 재실행하지 않았고 모든 계획 도구의 취소 계약을 인수한
+        것은 아니다.
     user_acceptance:
       state: none
       evidence: []
-  blocker: 선행 GF03의 실제 대화 인수가 끝나기 전에는 독립 설계 범위만 진행
-  next_action: (Studio 대화 U2는 PR #126에서 구현·검증, 대표 인수 대기) 장면 서버에 요청 ID·진행 이벤트·취소·재시도를 연결(진행 표시는 관측된 이벤트만) — U2 최소 범위(세션 잠금 분리·작업 ID·관측 단계만 표시)를 GF05 뒤에 먼저 착수
+  blocker: 공개 대화의 제한된 대기·취소 증거와 전체 계획 실행의 중단·재개 인수 사이에 차이가 있다. PC/휴대폰의 AI 장애 안내·작성 문장 유지 확인도 별도다.
+  next_action: GF03 전체 완료를 기다리지 않고 독립 가능한 작업 상태/취소·사용자 안내를 연결한다. 새 구현의 영향만 검증하고 과거 시험 수를 합산하지 않는다.
+  evidence_review:
+    status: submitted_review_pending
+    source: docs/release_record.yaml
+    repository_sha: 709884a3385dc5cda6c60e2edac741ef6f6f3ef9
+    meaning: 기존 개발자 제출 근거를 작업 ID에 연결; raw 로그·공개 서버·노트북은 이번에 독립 재검증하지 않음
+    release_id: rel-20261205-bf09c65-c3
 - job_id: GF05
   owner: Claude(채팅 개발 창)
   prs:
   - 102
   - 106
-  branches: []
+  branches:
+  - review/integ-rt-s8
   changed_paths: []
   levels:
     code:
@@ -237,18 +288,36 @@ entries:
       state: partial
       evidence:
       - docs/integration_evidence_20261127.md
-      note: SDXL 한 번(RTX 5080). 그림의 부품 수·구조가 명세와 맞는지는 확인하지 않았다. 2026-11-29 추가 실행(4dae2cc 스타일 전후 18장, 59b3f24 구간별 시간)은 docs/style_timing_20261129.md. 스타일은 톤·시점 일관성만 좋아졌고 현상 충실도는 좋아지지 않았다
+      - docs/release_record.yaml
+      note: '이전 근거 범위: SDXL 한 번(RTX 5080). 그림의 부품 수·구조가 명세와 맞는지는 확인하지 않았다. 2026-11-29 추가 실행(4dae2cc 스타일 전후 18장,
+        59b3f24 구간별 시간)은 docs/style_timing_20261129.md. 스타일은 톤·시점 일관성만 좋아졌고 현상 충실도는 좋아지지 않았다
+
+        공개 Studio 실제 SDXL 1024×1024 1장·저장·동일 바이트 재로그인 재열기·새 생성 없음·비로그인 401의 제출 근거(서비스 2e2a578 + 앞단 5e4c872). 244d2e7
+        신규 생성 시험으로 옮기지 않는다.'
     browser:
-      state: none
-      evidence: []
+      state: partial
+      evidence:
+      - docs/release_record.yaml
+      note: 공개 Studio 실제 SDXL 1024×1024 1장·저장·동일 바이트 재로그인 재열기·새 생성 없음·비로그인 401의 제출 근거(서비스 2e2a578 + 앞단 5e4c872).
+        244d2e7 신규 생성 시험으로 옮기지 않는다.
     external_deploy:
-      state: none
-      evidence: []
+      state: partial
+      evidence:
+      - docs/release_record.yaml
+      note: 공개 Studio 실제 SDXL 1024×1024 1장·저장·동일 바이트 재로그인 재열기·새 생성 없음·비로그인 401의 제출 근거(서비스 2e2a578 + 앞단 5e4c872).
+        244d2e7 신규 생성 시험으로 옮기지 않는다.
     user_acceptance:
       state: none
       evidence: []
-  blocker: serve_scene의 이미지 전달 경로가 없고 기본 생성기가 fake. 그림 검수 방법 미정
-  next_action: serve_scene에 이미지 전달 경로·이미지 카드·저장·재열기 연결, 생성기를 선택 가능하게(기본 fake 유지, real 여부를 화면에 표시) — U1 결과 카드·확대 보기·결과 모음(후속 PR; 개발 PC 실제 모델 인수는 보고된 29개 항목 통과, 대표 직접 인수 미완료). 다음 U2 작업 상태 / serve_scene에 이미지 전달 경로·이미지 카드·저장·재열기 연결, 생성기를 선택 가능하게(기본 fake 유지, real 여부를 화면에 표시) / 재열기·화면 전환 때 재생성하지 않고 같은 파일·버전 참조(방향 확정·구현 전)
+  blocker: 현재 공개 Studio 생성기는 sdxl_remote다. 과거 serve_scene의 fake/카드 부재와 구분한다. 이미지와 형상·물리의 일관성 품질, 참조·마스크 편집, 노트북
+    독립 운영은 미완료다.
+  next_action: 현재 생성 결과 카드·근거·저장 읽기를 UI 개편에 연결하고 기존 증거를 보존한다. 본딩 구조 일관성·선택 편집은 별도 인수하며 가짜 결과로 대체하지 않는다.
+  evidence_review:
+    status: submitted_review_pending
+    source: docs/release_record.yaml
+    repository_sha: 709884a3385dc5cda6c60e2edac741ef6f6f3ef9
+    meaning: 기존 개발자 제출 근거를 작업 ID에 연결; raw 로그·공개 서버·노트북은 이번에 독립 재검증하지 않음
+    release_id: rel-20261205-bf09c65-c3
 - job_id: GF06
   owner: Claude(채팅 개발 창)
   prs:
@@ -272,7 +341,11 @@ entries:
       - src/cont/world/spec.py
       - src/cont/dialogue/studio_structure.py
       - src/cont_models/generation/style.py
-      note: PR 130 브랜치 기준(미병합). 컵·관·보 구조 명세와 2D 단면 렌더러, 보 처짐 해석해, WorldSpec 최소 계약, 스타일 버전(cont-clean@2, cont-diagram@1), Studio 대화의 만들기·수정·계산·비교·검토 지점 저장·복원, 공통 확대 보기의 계산 결과 띠. 3D·4D 연결은 없다
+      - docs/release_record.yaml
+      note: 'PR 130 브랜치 기준(미병합). 컵·관·보 구조 명세와 2D 단면 렌더러, 보 처짐 해석해, WorldSpec 최소 계약, 스타일 버전(cont-clean@2, cont-diagram@1),
+        Studio 대화의 만들기·수정·계산·비교·검토 지점 저장·복원, 공통 확대 보기의 계산 결과 띠. 3D·4D 연결은 없다
+
+        2026-12-05 문서 대조: 0a6c0ab S8 그래프·고정·조회 무계산 근거(S8-REOPEN). 일반 그래프·3D 필드·전체 결과 계약 인수와 구분.'
     unit_test:
       state: partial
       evidence:
@@ -280,25 +353,42 @@ entries:
       - tests/test_world_spec.py
       - tests/test_style.py
       - tests/test_studio_structure.py
-      note: 명세 검증, 독립 수치 적분 대조, 말하지 않은 숫자 차단, 수정·계산 연동, 재시작 복원, 옛 스타일 지문 보존. 전체 시험은 뷰어 수정 직후 857 통과·1 건너뜀(그 뒤 수정은 일부만 재실행). 실제 이미지 품질 시험이 아니다
+      note: 명세 검증, 독립 수치 적분 대조, 말하지 않은 숫자 차단, 수정·계산 연동, 재시작 복원, 옛 스타일 지문 보존. 전체 시험은 뷰어 수정 직후 857 통과·1 건너뜀(그 뒤 수정은
+        일부만 재실행). 실제 이미지 품질 시험이 아니다
     real_model:
       state: partial
       evidence:
       - tools/acceptance/structure_flow.py
-      note: 'LLM gpt-oss:20b(ollama_local)로 관·보·컵 생성, 말로 수정, 보 처짐 계산 확인. 구조 단면은 생성 모델 없이 코드가 그림(generator none). 실행 기록은 개발 PC의 struct_out*_20261129에 있고 저장소에는 없다. cont-clean@2 SDXL 전후 비교·seed 2·3·인페인팅은 실행 전'
+      note: LLM gpt-oss:20b(ollama_local)로 관·보·컵 생성, 말로 수정, 보 처짐 계산 확인. 구조 단면은 생성 모델 없이 코드가 그림(generator none).
+        실행 기록은 개발 PC의 struct_out*_20261129에 있고 저장소에는 없다. cont-clean@2 SDXL 전후 비교·seed 2·3·인페인팅은 실행 전
     browser:
       state: partial
       evidence:
       - tools/acceptance/structure_flow.py
-      note: '실제 Chrome(playwright)에서 관 만들기→확대→수정→이전 버전 비교→검토 지점 저장→서버 재시작→복원→Physics 같은 결과 열기, 보 계산 띠, 컵 만들기·수정 확인. 관 둘+컵에서 대상 미지정 수정은 되묻고 "관 1이야"로 이어 수정되는 것을 1회 확인(표본 1). 모바일 대화 상태는 미확인'
+      - docs/release_record.yaml
+      note: '실제 Chrome(playwright)에서 관 만들기→확대→수정→이전 버전 비교→검토 지점 저장→서버 재시작→복원→Physics 같은 결과 열기, 보 계산 띠, 컵 만들기·수정
+        확인. 관 둘+컵에서 대상 미지정 수정은 되묻고 "관 1이야"로 이어 수정되는 것을 1회 확인(표본 1). 모바일 대화 상태는 미확인
+
+        2026-12-05 문서 대조: 0a6c0ab S8 그래프·고정·조회 무계산 근거(S8-REOPEN). 일반 그래프·3D 필드·전체 결과 계약 인수와 구분.'
     external_deploy:
-      state: none
-      evidence: []
+      state: partial
+      evidence:
+      - docs/release_record.yaml
+      note: '
+
+        2026-12-05 문서 대조: 0a6c0ab S8 그래프·고정·조회 무계산 근거(S8-REOPEN). 일반 그래프·3D 필드·전체 결과 계약 인수와 구분.'
     user_acceptance:
       state: none
       evidence: []
-  blocker: 'PR 130 미병합(병합은 자동 분류기가 막아 대표 허가 대기, 거부 원문 미확보·해제 조건 미확인)'
-  next_action: 낡은 화면에서 수정할 때의 안내(expect_latest 같은 보호는 없음), 관 압력·컵 냉각 계산기 없음 유지, cont-clean@2 SDXL 전후 비교와 인페인팅 준비, 3D 장면은 같은 명세에서 후속
+  blocker: PR 130 미병합(병합은 자동 분류기가 막아 대표 허가 대기, 거부 원문 미확보·해제 조건 미확인)
+  next_action: 낡은 화면에서 수정할 때의 안내(expect_latest 같은 보호는 없음), 관 압력·컵 냉각 계산기 없음 유지, cont-clean@2 SDXL 전후 비교와 인페인팅 준비,
+    3D 장면은 같은 명세에서 후속
+  evidence_review:
+    status: submitted_review_pending
+    source: docs/release_record.yaml
+    repository_sha: 709884a3385dc5cda6c60e2edac741ef6f6f3ef9
+    release_id: rel-20261205-bf09c65-c3
+    meaning: 제출 근거 연결; 이번 작업에서 원본 실행·서버 설정 대조 재실시하지 않음
 - job_id: GF07
   owner: Claude(채팅 개발 창)
   prs:
@@ -449,7 +539,8 @@ entries:
   - 105
   - 112
   - 113
-  branches: []
+  branches:
+  - review/integ-rt-s8
   changed_paths: []
   levels:
     code:
@@ -457,7 +548,11 @@ entries:
       evidence:
       - src/cont/service/project.py
       - src/cont/dialogue/plan_store.py
-      note: 'PR #105, #112, #113(중단된 요청 알림·재실행·버리기)'
+      - docs/release_record.yaml
+      note: 'PR #105, #112, #113(중단된 요청 알림·재실행·버리기)
+
+        2026-12-05 문서 대조: 0a6c0ab의 재로그인과 실제 서비스 재시작(2026-12-04 23:56:58 KST) 복원 근거를 각각 연결. FAB 단일 진입점·가져오기·질문 초안
+        전달 근거 포함. 원본 두 저장소는 보존.'
     unit_test:
       state: partial
       evidence:
@@ -466,21 +561,43 @@ entries:
       - tests/test_scene_chat.py
       note: 실제 하위 프로세스를 os._exit로 종료한 시험 포함
     real_model:
-      state: none
-      evidence: []
+      state: partial
+      evidence:
+      - docs/release_record.yaml
+      note: 95844bc 및 8024640 PC/390px의 S8 그래프→FAB 고정→재로그인 동일 실행 ID·해시 재열기(조회 호출 증가 없음), 244d2e7 PC 참조 이미지 가져오기·중복
+        방지·재로그인 유지의 제출 근거를 연결했다. 재로그인은 서버 재시작 복원이 아니다.
     browser:
       state: partial
       evidence:
       - tests/test_serve_scene.py
-      note: 저장 단추→폴더 저장→재열기. 중단된 요청 단추는 브라우저 시험 없음
+      - docs/release_record.yaml
+      note: '이전 근거 범위: 저장 단추→폴더 저장→재열기. 중단된 요청 단추는 브라우저 시험 없음
+
+        95844bc 및 8024640 PC/390px의 S8 그래프→FAB 고정→재로그인 동일 실행 ID·해시 재열기(조회 호출 증가 없음), 244d2e7 PC 참조 이미지 가져오기·중복 방지·재로그인
+        유지의 제출 근거를 연결했다. 재로그인은 서버 재시작 복원이 아니다.
+
+        2026-12-05 문서 대조: 0a6c0ab의 재로그인과 실제 서비스 재시작(2026-12-04 23:56:58 KST) 복원 근거를 각각 연결. FAB 단일 진입점·가져오기·질문 초안
+        전달 근거 포함. 원본 두 저장소는 보존.'
     external_deploy:
-      state: none
-      evidence: []
+      state: partial
+      evidence:
+      - docs/release_record.yaml
+      note: '95844bc 및 8024640 PC/390px의 S8 그래프→FAB 고정→재로그인 동일 실행 ID·해시 재열기(조회 호출 증가 없음), 244d2e7 PC 참조 이미지 가져오기·중복
+        방지·재로그인 유지의 제출 근거를 연결했다. 재로그인은 서버 재시작 복원이 아니다.
+
+        2026-12-05 문서 대조: 0a6c0ab의 재로그인과 실제 서비스 재시작(2026-12-04 23:56:58 KST) 복원 근거를 각각 연결. FAB 단일 진입점·가져오기·질문 초안
+        전달 근거 포함. 원본 두 저장소는 보존.'
     user_acceptance:
       state: none
       evidence: []
-  blocker: 재실행은 모든 단계를 다시 하므로 이미지 생성 같은 모델 호출이 중복된다. 선행 GF04 미충족
-  next_action: 중단된 요청 단추의 브라우저 시험, 재실행의 모델 호출 중복 정책, 자동 저장 여부 결정 — U7 FAB 내 화면 저장·재열기 포함 / 중단된 요청 단추의 브라우저 시험, 재실행의 모델 호출 중복 정책, 자동 저장 여부 결정 / 인수 세 경로(Studio만·Physics만·Studio↔Physics 이어 하기)(방향 확정·구현 전)
+  blocker: 보 전체 왕복·범용 계획 재개·두 저장소의 자동 통합은 미완료. 백업에서의 복구는 서비스 재시작 복원과 별개로 미확인.
+  next_action: 공통 결과 조회·프로젝트/대상/개정 참조를 연결하고 질문 초안의 ID·개정 전달을 보강한다. 확인된 재시작 복원은 보존하고 변경 영향에 해당하는 범위만 재검증한다.
+  evidence_review:
+    status: submitted_review_pending
+    source: docs/release_record.yaml
+    repository_sha: 709884a3385dc5cda6c60e2edac741ef6f6f3ef9
+    release_id: rel-20261205-bf09c65-c3
+    meaning: 제출 근거 연결; 이번 작업에서 원본 실행·서버 설정 대조 재실시하지 않음
 - job_id: GF12
   owner: Claude(채팅 개발 창)
   prs: []
@@ -510,29 +627,60 @@ entries:
 - job_id: GF13
   owner: Claude(채팅 개발 창)
   prs: []
-  branches: []
+  branches:
+  - review/integ-rt-s8
   changed_paths: []
   levels:
     code:
-      state: none
-      evidence: []
+      state: partial
+      evidence:
+      - docs/release_record.yaml
+      note: '공개 앞단·초대 로그인·사용자별 작업 공간과 접근 통제 28건(02f59c0+nginx 개정), 인증 저장 잠금(1a59dfe), S8 재로그인 흐름(8024640)의 제출 근거를
+        연결했다. 기록 검토이며 운영 재실행/대표 인수가 아니다.
+
+        2026-12-05 문서 대조: 0a6c0ab의 고정 페이지/API·보드·S8 목록/직접 결과에 대한 다른 사용자 접근 404 근거(AUTH-CROSS). 일반 인터넷 초대 로그인 제한
+        공개이며 OS 수준 격리·대표 인수는 아님.'
     unit_test:
-      state: none
-      evidence: []
+      state: partial
+      evidence:
+      - docs/release_record.yaml
+      note: 공개 앞단·초대 로그인·사용자별 작업 공간과 접근 통제 28건(02f59c0+nginx 개정), 인증 저장 잠금(1a59dfe), S8 재로그인 흐름(8024640)의 제출 근거를
+        연결했다. 기록 검토이며 운영 재실행/대표 인수가 아니다.
     real_model:
-      state: none
-      evidence: []
+      state: partial
+      evidence:
+      - docs/release_record.yaml
+      note: 공개 앞단·초대 로그인·사용자별 작업 공간과 접근 통제 28건(02f59c0+nginx 개정), 인증 저장 잠금(1a59dfe), S8 재로그인 흐름(8024640)의 제출 근거를
+        연결했다. 기록 검토이며 운영 재실행/대표 인수가 아니다.
     browser:
-      state: none
-      evidence: []
+      state: partial
+      evidence:
+      - docs/release_record.yaml
+      note: '공개 앞단·초대 로그인·사용자별 작업 공간과 접근 통제 28건(02f59c0+nginx 개정), 인증 저장 잠금(1a59dfe), S8 재로그인 흐름(8024640)의 제출 근거를
+        연결했다. 기록 검토이며 운영 재실행/대표 인수가 아니다.
+
+        2026-12-05 문서 대조: 0a6c0ab의 고정 페이지/API·보드·S8 목록/직접 결과에 대한 다른 사용자 접근 404 근거(AUTH-CROSS). 일반 인터넷 초대 로그인 제한
+        공개이며 OS 수준 격리·대표 인수는 아님.'
     external_deploy:
-      state: none
-      evidence: []
+      state: partial
+      evidence:
+      - docs/release_record.yaml
+      note: '공개 앞단·초대 로그인·사용자별 작업 공간과 접근 통제 28건(02f59c0+nginx 개정), 인증 저장 잠금(1a59dfe), S8 재로그인 흐름(8024640)의 제출 근거를
+        연결했다. 기록 검토이며 운영 재실행/대표 인수가 아니다.
+
+        2026-12-05 문서 대조: 0a6c0ab의 고정 페이지/API·보드·S8 목록/직접 결과에 대한 다른 사용자 접근 404 근거(AUTH-CROSS). 일반 인터넷 초대 로그인 제한
+        공개이며 OS 수준 격리·대표 인수는 아님.'
     user_acceptance:
       state: none
       evidence: []
-  blocker: ''
-  next_action: 사용자·프로젝트 접근 분리(외부 공개 전 필수). 지금은 폴더가 곧 프로젝트이고 127.0.0.1 단일 세션이다
+  blocker: 노트북 추론·터널 의존, 자동 시작·상시 GPU 이전·비용 미확정. 실제 휴대폰·OS 격리·전체 운영 인수는 미완료.
+  next_action: 공개 접근·기존 격리 증거를 유지하며 상시 운영·백업 복구·CLI 새 잠금 사용 여부를 해당 범위로 검증한다.
+  evidence_review:
+    status: submitted_review_pending
+    source: docs/release_record.yaml
+    repository_sha: 709884a3385dc5cda6c60e2edac741ef6f6f3ef9
+    release_id: rel-20261205-bf09c65-c3
+    meaning: 제출 근거 연결; 이번 작업에서 원본 실행·서버 설정 대조 재실시하지 않음
 - job_id: GF14
   owner: Claude(채팅 개발 창)
   prs: []
@@ -3699,3 +3847,89 @@ physics_entry_ui_handoff:   # 담당 UI(대표 지시 2026-12-02 13:05 의 1·2�
     real_model: false
     deploy: false
   not_built: [Studio 시작점(별도 가지), FAB 결과 배치(별도 가지), link 채우기·이어 열기, 서버 장애 시 서버 모드 화면의 안내 통일(서버 모드는 기존 connLost 동작 유지)]
+
+
+# 이 검토 개정은 기존 전체 상태를 재확인하거나 완료로 올리지 않는다.
+public_release_policy_review_20261204:
+  decision_date: '2026-12-04'
+  kind: documentation_policy_update_not_product_acceptance
+  reviewed_code_sha: 1a59dfe56d28b96f11b887c085b1c4d33975bcbd
+  scope: 기존 CT01~CT06·정본 연결·외부 공개/자체 운영 지시를 문서에 반영. 기존 levels·과거 증거·as_of_sha는 재검증하지 않아 유지.
+  recorded_by: GPT 문서 반영 담당(대표의 명시적 요청)
+  integration_owner: 기존 integration_owner 유지
+  source: 대표가 이 대화에서 승인한 외부 공개 실행·정본/운영 연결 개선 지시
+  directly_read:
+  - ARCHITECTURE.md
+  - docs/integration_jobs.yaml
+  - docs/development_system.md
+  - docs/public_deploy.md
+  code_observation: 1a59dfe에 인증 프로세스 간 잠금·접근 철회·생성기 선택 전달·AI 상태 세분화 변경이 있음. 이 문서 작업에서 실제 배포/모델/계산/시험은 재실행하지 않음.
+  reported_evidence: 자체 모델 공개 대화·재로그인·문맥 유지와 NCP S8 저장/재열기는 기존 개발자 보고·배포 기록을 보존. 이번 직접 실행 증거가 아님.
+  unverified:
+  - 현재 공개 서버 SHA·설정 개정·산출물 지문
+  - 최신 코드의 인증·생성기·장애 처리 공개 인수
+  - 보 왕복·S8 FAB 고정·본딩 전체 인수
+  next_actions:
+  - job_ids:
+    - CT01
+    - CT06
+    owner_role: 통합 책임자
+    action: 후보/배포/설정/모델/자산/저장 형식과 증거를 기존 릴리스 기록으로 연결
+  - job_ids:
+    - CT02
+    - CT03
+    - CT04
+    owner_role: 통합 책임자와 각 구현 담당
+    action: 실제 담당·파일 충돌·증거 출처를 원장에 갱신하고 대표 현황을 그 기록에서 읽기
+  - job_ids:
+    - CT05
+    - GF01
+    - GF05
+    - GF13
+    - QA02
+    owner_role: 구현·검증 담당
+    action: 최신 코드의 영향 검사와 실제 제공 범위 인수. 생성기 전달 구현과 실제 생성 완료 구분
+  - job_ids:
+    - GF02
+    - GF10
+    - GF11
+    - QA01
+    owner_role: 제품 연결 담당
+    action: 보/S8/FAB 공통 결과 왕복과 본딩 대표 흐름을 현재 공개 주소에 순차 연결
+  product_levels_changed: false
+  deployment_changed: false
+  automatic_gate_implemented: false
+
+
+documentation_reconciliation_20261204:
+  kind: existing_evidence_linkage_not_new_product_execution
+  reviewed_repository_sha: bfb441eaf0387dc8d0e45158b0cd278bb0543c51
+  current_release_record: docs/release_record.yaml
+  source_pr: 154
+  scope: 'PR #154 정책 보완과 후속 릴리스·상태표·GF01/GF03/GF04/GF05/GF11/GF13 증거를 연결'
+  legacy_snapshot: as_of_sha와 repository_snapshot은 당시 코드 감사 범위로 보존. 이 문서 개정으로 전체 코드 감사 시점을 바꾸지 않음
+  historical_sections: 날짜가 붙은 handoff/checkpoint/policy_review는 당시 기록이다. 현재 운영은 runtime_release, 현재 작업 상태는 entries를
+    우선한다
+  verification: 저장소 문서 대조·정적 구조 확인만; 모델/계산/프로젝트 쓰기/시험 재실행/배포 없음
+  acceptance: 품질 평가·대표 인수·전체 운영 인수 상태를 올리지 않음
+  ci_fix: 'PR #155는 별도 변경. 현재 CI 결론은 해당 PR/Actions에서 확인하고 과거 실패 상태로 덮어쓰지 않음'
+
+documentation_review:
+  date: '2026-12-05'
+  repository_sha: 709884a3385dc5cda6c60e2edac741ef6f6f3ef9
+  release_id: rel-20261205-bf09c65-c3
+  meaning: as_of_sha와 repository_snapshot은 과거 코드 조사 기준으로 보존. 현재 문서 대조 기준은 이 항목, 운영 값은 runtime_release를 따른다. 새 실제
+    시험 없음.
+
+documentation_reconciliation_20261205:
+  base_sha: 709884a3385dc5cda6c60e2edac741ef6f6f3ef9
+  source_pr: 156
+  runtime_record: docs/release_record.yaml
+  changes:
+  - 'PR #156과 최신 통합 문서 3방향 병합'
+  - GF06/GF11/GF13 및 기능 요약에 최신 제출 근거 연결
+  - 현재/이력 문서 목록 정리 및 정합 검사 추가
+  limits:
+  - 대표 인수·품질 평가 승격 없음
+  - 원본 자산·대화·모델 파일 수정 없음
+  - 서버 구성 실시간 대조 미실시

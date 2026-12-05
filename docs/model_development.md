@@ -2,6 +2,8 @@
 
 > 상태: 보조
 
+**2026-12-05 적용 범위:** 신규 공통 계산 커널 정본은 인텔리전스 담당이다. 아래 모형 개발 계약을 ConT의 중복 커널 구현 지시로 사용하지 않는다. ConT는 입력·단위·지원 범위·계산 원값/화면 보간값 구분과 저장·재열기를 연결한다. 현재 운영 근거는 [release_record.yaml](release_record.yaml), 화면 변경은 [ui_overhaul_20261204.md](ui_overhaul_20261204.md)을 따른다. 이 문서 갱신으로 시험을 다시 실행하지 않았다.
+
 기준 코드: `cd7a63ce705fa0553e2e0682fb8d7a8205638b32` (2026-11-25). 실행·인수는 [통합 정본](integration_control_plan.md), 작업 정의는 [integration_jobs.yaml](integration_jobs.yaml), 모형 능력 계약은 [model_readiness.yaml](model_readiness.yaml)을 따른다. 아래 계약은 개발 목표이며 아직 제공하지 않는 API를 현재 API처럼 사용하지 않는다.
 
 ## 1. 무엇을 직접 개발하는가

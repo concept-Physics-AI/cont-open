@@ -6,12 +6,14 @@ notes:
 - 모형 능력 슬롯과 연산자 목록이다. 13개 독립 거대모형을 학습하는 계획이 아니다.
 - runtime_acceptance는 이 제품 흐름에 대한 인수 상태다. 기존 연구·단위 시험의 존재를 부정하지 않는다.
 - config_ref는 설정 위치 참조다. 공급자 설치·실행·편집 지원을 증명하지 않는다.
-- 2026-11-29 설계 검토: 대상(entity)·영역(region)·현상(phenomenon) 참조를 입출력에 더하는 것은 방향 확정·구현 전이며 아직 계약이 아니다(ARCHITECTURE.md '세계 현상 범위'). 현재 입출력은 본딩 ObjectSpec 기준이다.
+- 2026-11-29 설계 검토: 대상(entity)·영역(region)·현상(phenomenon) 참조를 입출력에 더하는 것은 방향 확정·구현 전이며 아직 계약이 아니다(ARCHITECTURE.md
+    '세계 현상 범위'). 현재 입출력은 본딩 ObjectSpec 기준이다.
 - 새 학습은 현재 필수가 아니며 자동 실행하지 않는다. 미학습 PINN 물리 값은 지원하는 기준 계산에서만 낸다.
-- '2026-11-29 코드 대조: 각 역할에 status_axes(code/provider/real_run/quality_eval/screen)를 따로 적었다. runtime_acceptance는 대표 인수 상태이므로 pending을 유지하며, 단위 시험·실제 실행·화면 연결의 증거는
-  status_axes에 있다. 설정 파일의 모델은 설치·실행 완료로 세지 않는다. 함수 앞에 ''(없음) 제안''이 붙은 것은 구현이 아니라 제안 API다. 표는 docs/model_function_map.md.'
-- 증거 SHA는 evidence_sha_code(코드·시험이 있는 커밋)와 evidence_sha_real_run(실제 모델·브라우저 실행 커밋)로 나눈다. 이전 실제 실행 SHA를 새 코드의 증거로 쓰지 않는다. 표(docs/model_function_map.md)는 tools/gen_model_map.py로
-  이 파일에서 만든 요약이며, 실행·증거 상태의 단일 기록은 docs/execution_ledger.yaml이다.
+- '2026-11-29 코드 대조: 각 역할에 status_axes(code/provider/real_run/quality_eval/screen)를 따로 적었다. runtime_acceptance는
+  대표 인수 상태이므로 pending을 유지하며, 단위 시험·실제 실행·화면 연결의 증거는 status_axes에 있다. 설정 파일의 모델은 설치·실행 완료로 세지 않는다. 함수 앞에 ''(없음) 제안''이
+  붙은 것은 구현이 아니라 제안 API다. 표는 docs/model_function_map.md.'
+- 증거 SHA는 evidence_sha_code(코드·시험이 있는 커밋)와 evidence_sha_real_run(실제 모델·브라우저 실행 커밋)로 나눈다. 이전 실제 실행 SHA를 새 코드의 증거로
+  쓰지 않는다. 표(docs/model_function_map.md)는 tools/gen_model_map.py로 이 파일에서 만든 요약이며, 실행·증거 상태의 단일 기록은 docs/execution_ledger.yaml이다.
 models:
 - id: LLM_CHAT
   area: M01
@@ -40,10 +42,10 @@ models:
   model_kind4: 기반 AI 모델(외부 가중치 gpt-oss:20b, 자체 학습 없음)
   status_axes:
     code: '있음: 공급자 어댑터와 문맥 조립'
-    provider: '연결: ollama_local(gpt-oss:20b) 설정과 실제 호출 기록'
-    real_run: '실행함: 개발 PC U4 인수(8f7fbf6)에서 인사·후속 대화'
+    provider: '연결: ollama_local(gpt-oss:20b). 현재 운영 선택·실행 위치는 docs/release_record.yaml 참조'
+    real_run: '실행함: 개발 PC U4 인수(8f7fbf6)에서 인사·후속 대화; 공개 자체 모델 다중 턴·재로그인 문맥 유지(02f59c0) 제출 근거 추가. 독립 재실행 아님'
     quality_eval: '미실행: 전문 품질 평가 없음(studio_eval은 형식·거절 점검)'
-    screen: Studio 대화에 연결(U1~U4)
+    screen: Studio 대화에 연결(U1~U4); 공개 앞단 Studio 연결 보고. 전체 메뉴·품질·대표 인수와 구분
   functions:
   - cont_models.llm.get_provider / Provider.complete (src/cont_models/llm)
   - cont.dialogue.context.build_messages
@@ -58,6 +60,13 @@ models:
   - 8f7fbf6
   evidence_sha_real_run:
   - 8f7fbf6
+  - 02f59c0
+  public_runtime_evidence:
+    record: docs/release_record.yaml
+    review_status: submitted_review_pending
+    repository_sha: 709884a3385dc5cda6c60e2edac741ef6f6f3ef9
+    quality_and_user_acceptance: 기존 상태 유지. 실제 생성 성공을 전문 품질·대표 인수로 확대하지 않음
+    release_id: rel-20261205-bf09c65-c3
 - id: LLM_PLAN
   area: M01
   kind: 기반모형 추론
@@ -126,7 +135,8 @@ models:
   model_kind4: '기반 AI 모델(설정만 있음: qwen3-vl:8b)'
   status_axes:
     code: '없음: 이미지를 모델에 넘기는 코드 경로가 없다(Message는 문자열만)'
-    provider: '설정만: ollama_vision=qwen3-vl:8b. 개발 PC 설치 목록(2026-11-29 ollama list)에는 qwen3-vl:8b-instruct만 있어 설정명과 설치명이 다르다. 호출한 기록 없음'
+    provider: '설정만: ollama_vision=qwen3-vl:8b. 개발 PC 설치 목록(2026-11-29 ollama list)에는 qwen3-vl:8b-instruct만 있어 설정명과
+      설치명이 다르다. 호출한 기록 없음'
     real_run: 미실행
     quality_eval: 미실행
     screen: 없음
@@ -166,16 +176,20 @@ models:
   - 성공·실패·미실행 구분과 재현 명령
   model_kind4: 기반 AI 모델(외부 가중치 SDXL base 1.0, 자체 학습 없음)
   status_axes:
-    code: '있음: Generator 어댑터·요청 계약(참조·마스크·대상·스타일 필드)·ConT 스타일 최소판(generation/style.py: 식별자 기록+텍스트 규칙을 프롬프트로 적용, 개념 설명 이미지 전용)'
-    provider: '연결: sdxl(diffusers) 설정. 기본값은 fake'
-    real_run: '실행함: 8f7fbf6 SDXL 1024·30단계(U4 인수), 4dae2cc 스타일 전후 18장, 59b3f24 별도 포트 검토본에서 구간별 시간 3회'
-    quality_eval: '사람이 본 한계를 기록함(docs/style_timing_20261129.md): 톤·배경·시점 일관성은 좋아졌고 관 수축·보 처짐 같은 현상 충실도는 좋아지지 않음. 자동 평가 없음'
-    screen: Studio 이미지 생성에 연결(U1~U4)
+    code: '있음: Generator 어댑터·요청 계약(참조·마스크·대상·스타일 필드)·ConT 스타일 최소판(generation/style.py: 식별자 기록+텍스트 규칙을 프롬프트로 적용,
+      개념 설명 이미지 전용)'
+    provider: '연결: diffusers SDXL 및 공개 sdxl_remote(노트북). 저장소 시험 기본값 fake와 운영 설정을 구분'
+    real_run: '실행함: 8f7fbf6 SDXL 1024·30단계(U4 인수), 4dae2cc 스타일 전후 18장, 59b3f24 별도 포트 검토본에서 구간별 시간 3회; 공개 Studio
+      1장 생성·저장·동일 바이트 재열기(서비스 2e2a578 + 앞단 5e4c872). 두 SHA 조합의 제출 근거이며 244d2e7 신규 실행 아님'
+    quality_eval: '사람이 본 한계를 기록함(docs/style_timing_20261129.md): 톤·배경·시점 일관성은 좋아졌고 관 수축·보 처짐 같은 현상 충실도는 좋아지지 않음.
+      자동 평가 없음'
+    screen: Studio 이미지 생성에 연결(U1~U4); 공개 Studio 생성·저장 읽기 보고. 이미지 편집·본딩 구조 일관성 인수는 별도
   functions:
   - cont_models.generation.get_generator / Generator.generate
   - cont_models.generation.base.ImageRequest·ImageRef·ImageMask·ensure_supported·request_record
   - cont.objspec.image.image_prompt / generate_image
-  input_schema: ImageRequest(prompt, width, height, seed, steps, negative_prompt, mode, references, mask, target, style)
+  input_schema: ImageRequest(prompt, width, height, seed, steps, negative_prompt, mode, references, mask, target,
+    style)
   output_schema: ImageResult(png, model, weights, seed, real, params) + record()에 sha256
   engine: diffusers SDXL(실제) / fake(시험용 가짜, real=False)
   unsupported: mode=reference·edit, mask(모든 공급자가 거절), 참조 기반 스타일, 계산 결과·구조 표현(렌더러 몫이라 거절)
@@ -187,6 +201,14 @@ models:
   - 8f7fbf6
   - 4dae2cc
   - 59b3f24
+  - 2e2a578
+  - 5e4c872
+  public_runtime_evidence:
+    record: docs/release_record.yaml
+    review_status: submitted_review_pending
+    repository_sha: 709884a3385dc5cda6c60e2edac741ef6f6f3ef9
+    quality_and_user_acceptance: 기존 상태 유지. 실제 생성 성공을 전문 품질·대표 인수로 확대하지 않음
+    release_id: rel-20261205-bf09c65-c3
 - id: IMAGE_EDIT
   area: M04
   kind: 기반모형 추론
@@ -269,7 +291,8 @@ models:
   input_schema: ObjectSpec(parts, stages, 재료·치수) JSON
   output_schema: scene_data JSON, scene4d HTML, 장면 version(U4)
   engine: 코드 템플릿·자체 WebGL 뷰어(cont.view.scene4d, 외부 3D 라이브러리 없음). 생성형 3D 모델 아님
-  unsupported: 본딩 외 대상(보는 별도 구조 3D 뷰어 cont.view.structure_view3d 경로), 임의 CAD 형상. WorldSpec은 컵·관·보 구조 계약으로 구현돼 있다(cont.world.spec). 이 장면 경로에는 아직 연결되지 않았다
+  unsupported: 본딩 외 대상(보는 별도 구조 3D 뷰어 cont.view.structure_view3d 경로), 임의 CAD 형상. WorldSpec은 컵·관·보 구조 계약으로 구현돼 있다(cont.world.spec).
+    이 장면 경로에는 아직 연결되지 않았다
   failure_handling: 알 수 없는 부품·단계는 ObjectSpecError/SelectionError로 거절
   evidence_sha_code:
   - 762ef9a
@@ -567,3 +590,8 @@ models:
   - 9ec23eb
   evidence_sha_real_run: []
 baseline_commit_checked: 59b3f24
+documentation_review:
+  date: '2026-12-05'
+  repository_sha: 709884a3385dc5cda6c60e2edac741ef6f6f3ef9
+  release_id: rel-20261205-bf09c65-c3
+  scope: 실행 근거 연결만 갱신. baseline_commit_checked의 전체 함수 조사·품질 평가 재실시 아님
