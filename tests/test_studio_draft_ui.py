@@ -99,3 +99,29 @@ def test_draft_does_not_leak_into_another_project_and_keeps_the_question(stu):
         assert (sess.root / "drafts").exists() and call("GET", f"/api/draft/{made['draft_id']}?project={pid_b}")[0] == 404   # B에서는 A의 초안이 보이지 않는다
         b.close()
     assert not errs, errs
+
+
+def test_recheck_failure_keeps_refs_and_question_until_explicit_release(stu):
+    base, call, sess, prov = stu
+    S8Store(sess.root, sess.project_id).write(_rec("s8r-001", sess.project_id))
+    code, made = call("POST", "/api/draft", {"text": "이 계산을 설명해 줘", "refs": [{"kind": "s8_run", "id": "s8r-001", "revision": 1}]})
+    posts = []
+    with sync_api.sync_playwright() as p:
+        b = _browser(p)
+        pg = b.new_page(viewport={"width": 1100, "height": 800}); errs = []
+        pg.on("pageerror", lambda e: errs.append(str(e)))
+        pg.on("request", lambda r: posts.append(r.post_data) if r.method == "POST" and r.url.endswith("/api/turn") else None)
+        pg.goto(f"{base}/?project=prj-001&draft={made['draft_id']}")
+        pg.wait_for_function("/연결된 자료 1건/.test(document.getElementById('dref').textContent)", timeout=15000)
+        pg.route("**/api/draft/**", lambda route: route.fulfill(status=500, content_type="application/json", body='{"error":"일시 오류"}'))
+        pg.click("#b")
+        pg.wait_for_function("/자료를 지우지 않았고/.test(document.getElementById('dref').textContent)", timeout=5000)
+        pg.click("#b")                                                                           # 다시 눌러도 자료 없는 질문으로 새어 나가지 않는다
+        pg.wait_for_function("/자료를 지우지 않았고/.test(document.getElementById('dref').textContent)", timeout=5000)
+        assert posts == [] and pg.input_value("#t") == "이 계산을 설명해 줘" and pg.evaluate("!!DRAFT")
+        pg.unroute("**/api/draft/**")
+        pg.click("#dref button:has-text('자료 없이 보내기')")                                      # 명시적 해제로만 자료 없이 간다
+        pg.wait_for_function("document.getElementById('t').value===''", timeout=15000)
+        assert "draft_id" not in json.loads(posts[-1])
+        b.close()
+    assert not errs, errs

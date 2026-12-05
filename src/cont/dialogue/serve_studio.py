@@ -40,6 +40,8 @@ class StudioApp:
     def __init__(self, session: "StudioSession | Workspace", build: str = "", jobs: StudioJobs | None = None, assets: "AssetRegistry | None" = None):
         self.assets = assets
         self.ws = session if isinstance(session, Workspace) else Workspace.from_session(session)
+        from cont.dialogue import results_index as _ri
+        self.ws.asset_resolver = lambda aid: _ri.asset_identity(assets, aid)           # 실행 직전 자산 동일성 재검사에 쓴다
         self.session = self.ws.get()                       # 기본 프로젝트(프로젝트를 지정하지 않은 요청이 쓴다)
         self.build = build or os.environ.get("CONT_BUILD_ID", "") or "개발 검토본(배포 이름 미지정)"
         self.jobs = jobs or StudioJobs(self.ws.root, self._execute)
@@ -610,7 +612,7 @@ def make_handler(app: StudioApp, port: int):
                 if code != 200 or not body.get("sendable"):
                     return self._json(409, {"code": "draft_invalid", "error": body.get("error") or "연결된 자료가 바뀌었거나 없어져 보내지 않았습니다. FAB에서 다시 골라 보내 주세요"})
                 from cont.dialogue import results_index as ri
-                pinned = [{"kind": "asset", "id": r["id"], "revision": None, "digest": None} if r["kind"] == "asset" else ri.ref_identity(psess, r) for r in body["refs"]]
+                pinned = [ri.asset_identity(app.assets, r["id"]) if r["kind"] == "asset" else ri.ref_identity(psess, r) for r in body["refs"]]        # 자산도 해시를 다시 대조해 고정한다(digest 없는 자산은 통과시키지 않는다)
                 if any(r.get("status", "ok") != "ok" for r in pinned):
                     return self._json(409, {"code": "draft_invalid", "error": "연결된 자료가 바뀌었거나 없어져 보내지 않았습니다. FAB에서 다시 골라 보내 주세요"})
                 draft_pin = {"draft_id": did, "refs": [{k: r.get(k) for k in ("kind", "id", "revision", "digest")} for r in pinned]}     # 검증한 순간의 종류·ID·개정·내용 해시를 작업에 고정한다
@@ -894,7 +896,13 @@ async function draftLoad(){const qs=new URLSearchParams(location.search),di=qs.g
   $("t").value=j.text;tcount();$("t").focus();draftChip()}catch(e){box.hidden=false;box.textContent="초안을 열지 못했습니다. 질문 내용은 직접 입력해 주세요"}}
 function draftChip(){const box=$("dref");if(!DRAFT){box.hidden=true;return}const bad=DRAFT.refs.filter(r=>r.status!=="ok");
  box.hidden=false;box.textContent=DRAFT.refs.length?("연결된 자료 "+DRAFT.refs.length+"건: "+DRAFT.refs.map(r=>r.id+(r.status==="ok"?"":" ("+(r.status==="missing"?"없어짐":(r.status==="ambiguous"?"종류 불분명":"바뀜"))+")")).join(", ")+(bad.length?" · 확인되지 않는 자료가 있어 보내기 전에 FAB에서 다시 골라 주세요":" · 보내기를 누르기 전에는 모델을 호출하지 않습니다")):"FAB에서 넘어온 질문 초안입니다. 보내기를 누르기 전에는 모델을 호출하지 않습니다."}
-async function draftRecheck(){if(!DRAFT)return true;try{const r=await fetch("/api/draft/"+encodeURIComponent(DRAFT.draft_id)+(PJ?"?project="+encodeURIComponent(PJ):""));const j=await r.json();if(!r.ok){DRAFT=null;draftChip();add("a refused",j.error||"초안을 확인하지 못했습니다");return false}j.pj=DRAFT.pj;DRAFT=j;draftChip();if(!j.sendable){add("a refused","연결된 자료 중 확인되지 않는 것이 있어 보내지 않았습니다. FAB에서 다시 골라 보내 주세요.");return false}return true}catch(e){add("a refused","초안을 확인하지 못했습니다");return false}}
+function draftBlocked(msg){const box=$("dref");box.hidden=false;box.textContent=msg+" 입력한 질문과 연결 자료는 그대로 있습니다. ";
+ const a=document.createElement("button");a.type="button";a.textContent="다시 확인해서 보내기";a.onclick=()=>send();
+ const b=document.createElement("button");b.type="button";b.textContent="자료 없이 보내기";b.onclick=()=>{DRAFT=null;draftChip();send()};box.appendChild(a);box.appendChild(b)}
+async function draftRecheck(){if(!DRAFT)return true;const pj0=PJ,d0=DRAFT;try{const r=await fetch("/api/draft/"+encodeURIComponent(DRAFT.draft_id)+(PJ?"?project="+encodeURIComponent(PJ):""));const j=await r.json();
+ if(PJ!==pj0||DRAFT!==d0)return false;                                               // 확인하는 동안 프로젝트나 초안이 바뀌었으면 이 응답은 쓰지 않고 보내지도 않는다
+ if(!r.ok){draftBlocked((j.error||"초안의 자료를 확인하지 못했습니다.")+" 자료를 지우지 않았고 보내지도 않았습니다.");return false}      // 자료를 몰래 떼어 일반 질문으로 보내지 않는다
+ j.pj=d0.pj;DRAFT=j;draftChip();if(!j.sendable){draftBlocked("연결된 자료 중 확인되지 않는 것이 있어 보내지 않았습니다.");return false}return true}catch(e){if(PJ===pj0)draftBlocked("초안의 자료를 확인하지 못했습니다(연결 문제). 보내지 않았습니다.");return false}}
 async function openWanted(){const w=new URLSearchParams(location.search).get("result");if(!w||!/^(img|scn|str)-[0-9]{3,}-[0-9a-f]{12}$/.test(w))return;const pj0=PJ;
  try{const r=await fetch(U("/api/result/"+w));                                          // 목록을 쪽마다 넘기지 않고 ID로 바로 조회한다(읽기 전용)
   if(PJ!==pj0)return;                                                                   // 읽는 동안 프로젝트를 바꿨으면 이 응답은 지금 프로젝트의 화면에 쓰지 않는다

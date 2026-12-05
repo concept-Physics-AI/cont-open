@@ -216,3 +216,80 @@ def ref_identity(sess: Any, ref: dict[str, Any]) -> dict[str, Any]:
         except OSError:
             out["status"] = "missing"
     return out
+
+
+CONTENT_REF_MAX = 3000          # 자료 하나가 문맥에 차지하는 글자 상한(넘으면 어디까지 줬는지 표시한다)
+_SKIP = ("sha256", "digest", "code_sha", "token", "secret")
+
+
+def _summ(o: Any, out: list[str], path: str = "", depth: int = 0) -> None:
+    """자료 본문을 '경로: 값' 줄로 펼친다. 숫자 배열은 개수·범위·처음·끝 값으로 줄이고, 긴 글은 잘렸음을 표시한다. 읽기만 한다."""
+    if depth > 4 or len(out) > 400:
+        out.append(f"{path}: (더 깊은 내용은 생략)")
+        return
+    if isinstance(o, dict):
+        for k, v in o.items():
+            if any(s in str(k).lower() for s in _SKIP):
+                continue
+            _summ(v, out, f"{path}.{k}" if path else str(k), depth + 1)
+    elif isinstance(o, (list, tuple)):
+        nums = [x for x in o if isinstance(x, (int, float)) and not isinstance(x, bool)]
+        if o and len(nums) == len(o):
+            out.append(f"{path}: 숫자 {len(o)}개, 최소 {min(o):.6g}, 최대 {max(o):.6g}, 처음 {o[0]:.6g}, 끝 {o[-1]:.6g}")
+        else:
+            out.append(f"{path}: 항목 {len(o)}개")
+            for i, v in enumerate(list(o)[:5]):
+                _summ(v, out, f"{path}[{i}]", depth + 1)
+    elif isinstance(o, str):
+        out.append(f"{path}: " + (o if len(o) <= 200 else o[:200] + f"…(글자 {len(o)}개 중 200개만)"))
+    elif o is not None:
+        out.append(f"{path}: {o}")
+
+
+def ref_content(sess: Any, ref: dict[str, Any]) -> dict[str, Any]:
+    """검증을 통과한 자료 하나의 실제 내용(조건·결과값·단위·한계)을 문맥용 글로 돌려준다: {text, truncated, source}.
+    이 서버의 프로젝트 폴더에서만 읽고 모델·계산을 부르지 않는다. 읽지 못하면 text는 비고 reason을 준다(내용을 읽은 것처럼 쓰지 않는다)."""
+    kind, rid = ref.get("kind"), ref.get("id")
+    body: Any = None
+    source = ""
+    try:
+        if kind == "s8_run":
+            st, rec, why = s8_link.S8Store(sess.root, sess.project_id).read(rid)
+            body, source = ({k: rec.get(k) for k in ("status", "release", "input", "unit", "coord_unit", "coords", "values", "validation", "run_id")} if rec else None), "S8 열전도 계산 기록"
+        elif kind == "pin":
+            got = s8_pin.read_s8_pin(sess.root, sess.project_id, rid)
+            rec = got.get("record") if got.get("loadable") else None
+            body, source = ({k: rec.get(k) for k in ("input", "unit", "coord_unit", "coords", "values", "validation", "release")} if rec else None), "S8 고정 스냅샷(당시 본문 사본)"
+        elif kind == "physics_pin":
+            from cont.view.phys3d import pinned_ref
+            got = pinned_ref.read_pin_in(sess.root, sess.project_id, rid)
+            body, source = ({"headline": got.get("headline"), "conditions": got.get("conditions"), "payload": got.get("payload"), "validation": got.get("validation")} if got.get("loadable") else None), "Physics 고정 결과(당시 본문 사본)"
+        elif kind in ("image", "scene", "structure"):
+            r = sess.result(rid)
+            body, source = ({k: v for k, v in r.items() if k not in ("file", "path", "b64", "svg", "png", "data")} if r else None), {"image": "생성 이미지 기록", "scene": "설명용 장면 기록", "structure": "구조 정의 기록"}[kind]
+    except Exception as e:                                         # 읽기 실패는 정상 내용으로 쓰지 않는다
+        return {"text": "", "truncated": False, "source": source, "reason": type(e).__name__}
+    if body is None:
+        return {"text": "", "truncated": False, "source": source, "reason": "내용을 읽지 못했습니다"}
+    lines: list[str] = []
+    _summ(body, lines)
+    text = "\n".join(lines)
+    cut = len(text) > CONTENT_REF_MAX
+    return {"text": text[:CONTENT_REF_MAX], "truncated": cut or len(lines) > 400, "source": source, "total_chars": len(text)}
+
+
+def asset_identity(reg: Any, aid: Any) -> dict[str, Any]:
+    """자산 참조의 신원 {kind, id, revision, status, digest, title}. 파일 해시를 등록 기록과 다시 대조해 ok일 때만 digest를 준다.
+    해시를 기록하지 않았거나(unchecked) 파일이 바뀌었으면 ok가 아니다(검증 안 된 자산을 고정본으로 통과시키지 않는다). 읽기만 하며 계산하지 않는다."""
+    out: dict[str, Any] = {"kind": "asset", "id": aid, "revision": None, "status": "missing", "digest": None}
+    if reg is None or not isinstance(aid, str) or aid not in reg.assets:
+        return out
+    a = reg.assets[aid]
+    try:
+        f = reg.status(aid).get("file")
+    except Exception:
+        f = "missing"
+    out["title"] = getattr(a, "name", None) or getattr(a, "title", None) or aid
+    if f == "ok" and a.sha256:
+        return {**out, "status": "ok", "digest": a.sha256}
+    return {**out, "status": "changed" if f == "changed" else ("unverified" if f == "unchecked" else "missing")}
