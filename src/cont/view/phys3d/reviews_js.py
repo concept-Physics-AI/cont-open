@@ -68,7 +68,12 @@ REVIEWS_JS = r"""
   try{if(!(await settle()))return;const id='run'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
    const o=await post({op:'run',project,review_id:a.review_id,request_id:id});if(!o.ok){say(o.j.error||'실행을 시작하지 못했습니다');return}
    say('서버에서 실행 중입니다. 기다리지 않고 다른 검토로 옮겨도 됩니다. 결과는 이 검토에만 기록됩니다.');await reload()}finally{busy=false;paint()}};
- window.__reviewRun={available:()=>{const a=active();return !!(project&&a&&(a.kind==='beam'||a.kind==='heat')&&!(a.run&&(a.run.state==='running'||a.run.state==='queued')))},run:()=>bRun.onclick()};
+ const isRun=a=>!!(a&&a.run&&(a.run.state==='running'||a.run.state==='queued'));
+ // managed: 이 화면이 프로젝트 안의 검토로 열려 있으면 모든 재계산은 서버 실행 하나로만 간다(직접 계산으로 내려가지 않는다). reason: 지금 접수할 수 없는 이유.
+ const reasonNow=()=>{const a=active();if(!a)return 'loading';if(a.kind!=='beam'&&a.kind!=='heat')return 'unsupported';if(isRun(a)||busy)return 'busy';return ''};
+ const REASONTXT={loading:'검토 정보를 불러오는 중입니다. 잠시 뒤 다시 눌러 주세요.',unsupported:'이 검토 종류는 서버 실행을 지원하지 않습니다.',busy:'이 검토는 이미 실행 중이거나 접수 중입니다. 끝난 뒤 다시 실행할 수 있습니다.'};
+ window.__reviewRun={managed:()=>!!project,reason:reasonNow,available:()=>!!project&&reasonNow()==='',run:()=>bRun.onclick(),
+  trigger:()=>{const r=reasonNow();if(r){say(REASONTXT[r]);return false}bRun.onclick();return true}};
  bCan.onclick=async()=>{const a=active();if(!a||!a.run||!a.run.run_id)return;const o=await post({op:'cancel',project,run_id:a.run.run_id});say(o.ok?(o.j.note||'취소를 요청했습니다'):(o.j.error||'취소하지 못했습니다'));await reload()};
  bNew.onclick=async()=>{const a=active();if(!a||busy)return;busy=true;bNew.disabled=true;say('복제하는 중(계산하지 않습니다)…');
   try{if(!(await settle()))return;const o=await post({op:'clone',project,review_id:a.review_id,name:(a.name+' 복제').slice(0,60)});

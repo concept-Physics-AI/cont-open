@@ -276,6 +276,81 @@ def test_cad_form_uses_current_cad_without_json_and_separates_thermal_from_struc
     assert not errs, errs
 
 
+def test_recalc_while_run_active_never_falls_back_to_direct_compute(gateway, monkeypatch):
+    """R02: 서버 실행이 대기·실행 중일 때 재계산을 눌러도(연속 클릭 포함) 직접 계산으로 내려가지 않고, 접수는 하나뿐이며, 이유를 화면에 보여 준다."""
+    base, rec, prov, tmp = gateway
+    import time
+    from cont.view.phys3d import data
+    orig = data.beam_payload
+    monkeypatch.setattr(data, "beam_payload", lambda pr: (time.sleep(2.5), orig(pr))[1])
+    direct, runs = [], []
+    with sync_api.sync_playwright() as p:
+        try:
+            b = p.chromium.launch(args=["--no-sandbox", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
+        except Exception as e:
+            pytest.skip(str(e)[:80])
+        pg = b.new_page(viewport={"width": 1440, "height": 900}); errs = []
+        pg.on("pageerror", lambda e: errs.append(str(e)))
+        pg.on("request", lambda r: (direct.append(r.url) if BEAM.search(r.url) else None, runs.append(r.post_data) if r.url.endswith("/api/reviews") and r.post_data and '"run"' in r.post_data else None))
+        _open_beam(pg, base, rec)
+        pg.wait_for_selector("#recalcnow", state="visible", timeout=20000)
+        pg.wait_for_function("window.__reviewRun&&window.__reviewRun.available()", timeout=20000)
+        pg.evaluate("()=>{const b=document.getElementById('recalcnow');b.click();b.click();b.click()}")   # 빠른 연속 클릭
+        pg.wait_for_function("window.__reviewRun.reason()==='busy'", timeout=15000)
+        pg.click("#recalcnow")                                                                       # 실행 중에 다시 누른다
+        assert "이미 실행 중" in pg.inner_text("#revbar") or "접수 중" in pg.inner_text("#revbar")
+        assert len(runs) == 1 and direct == []                                                       # 접수 하나, 직접 계산 0
+        pg.wait_for_function("!!window.__phys.S.data", timeout=90000)
+        assert len(runs) == 1 and direct == []
+        b.close()
+    assert not errs, errs
+
+
+def test_cad_form_sends_current_face_after_cad_change_and_does_not_inherit_old_selection(gateway):
+    """R03: CAD를 바꾸면 면 선택 요소가 새로 만들어진다. 전송값은 지금 화면의 선택이어야 하고, 이전 CAD에서 고른 면은 승계되지 않는다(같은 #태그여도 다른 형상의 면일 수 있다)."""
+    base, rec, prov, tmp = gateway
+    import base64, hashlib
+    from cont.view.phys3d import session, step_store
+    from test_cad_request_route import STEP
+    STEP2 = STEP + b"\n/* second revision */\n"
+    a = step_store.put({"b64": base64.b64encode(STEP).decode(), "sha256": hashlib.sha256(STEP).hexdigest(), "version": "v1"})
+    b2 = step_store.put({"b64": base64.b64encode(STEP2).decode(), "sha256": hashlib.sha256(STEP2).hexdigest(), "version": "v2"})
+    sent, beams = [], []
+    with sync_api.sync_playwright() as p:
+        try:
+            b = p.chromium.launch(args=["--no-sandbox", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
+        except Exception as e:
+            pytest.skip(str(e)[:80])
+        pg = b.new_page(viewport={"width": 1440, "height": 900}); errs = []
+        pg.on("pageerror", lambda e: errs.append(str(e)))
+        pg.on("request", lambda r: (beams.append(r.url) if BEAM.search(r.url) else None, sent.append(json.loads(r.post_data)) if r.url.endswith("/api/cad/request/check") and r.post_data else None))
+        sid = _open_beam(pg, base, rec)
+        body = session.load(sid); st = body["state"]; st.pop("restore_check", None); st.pop("saved_result", None)
+        st["step_refs"] = [{"artifact_id": a["artifact_id"]}, {"artifact_id": b2["artifact_id"]}]
+        session.save(st, sid, body["revision"])
+        pg.reload()
+        pg.wait_for_function("window.__cadForm&&window.__cadForm.ready===true", timeout=20000)
+        pg.click("#cadchk")
+        pg.fill("#cadk", "200"); pg.fill("#cadksrc", "시험성적서"); pg.check("#cadkok"); pg.check("#cadack")
+        pg.select_option("#cadbd [aria-label='면 선택']", "#10"); pg.locator("#cadbd input").first.fill("20")
+        pg.click("#cadgo"); pg.wait_for_selector("#cadstatus", timeout=15000)
+        assert sent[-1]["card"]["thermal"]["boundaries"][0]["tag"] == "#10"
+        other = [o for o in pg.locator("#cadstepsel option").evaluate_all("els=>els.map(e=>e.value)") if o != pg.locator("#cadstepsel").input_value()]
+        assert other, "두 번째 CAD가 목록에 있어야 한다"
+        pg.select_option("#cadstepsel", other[0])                                                  # CAD 변경: 면 선택 요소가 새로 만들어진다
+        assert pg.locator("#cadbd [aria-label='면 선택']").input_value() == ""                     # 이전 선택을 승계하지 않는다
+        assert "다시 선택" in pg.inner_text("#cadbd .rowerr")
+        pg.click("#cadgo"); pg.wait_for_function("document.querySelector('#cadstatus')", timeout=15000)
+        assert sent[-1]["card"]["thermal"]["boundaries"][0]["tag"] == ""                           # 보이지 않는 이전 값을 보내지 않는다
+        assert sent[-1].get("step_artifact_id") == other[0]
+        pg.select_option("#cadbd [aria-label='면 선택']", "#11")                                   # 새 화면에서 고른 값이 요청에 실린다
+        pg.click("#cadgo"); pg.wait_for_function("document.getElementById('cadgo').disabled===false", timeout=15000)
+        assert sent[-1]["card"]["thermal"]["boundaries"][0]["tag"] == "#11"
+        assert beams == []
+        b.close()
+    assert not errs, errs
+
+
 def test_viewer_more_menu_keyboard_open_close_and_primary_actions(gateway):
     base, rec, prov, tmp = gateway
     with sync_api.sync_playwright() as p:

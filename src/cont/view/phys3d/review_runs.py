@@ -31,6 +31,8 @@ _G = threading.Lock()
 _COMPUTE = threading.Lock()
 DURING_COMPUTE: Callable[[dict[str, Any]], None] | None = None     # 시험용: 엔진을 시작한 직후 호출(엔진이 도는 중의 취소·조건 변경을 흉내 낼 때만 쓴다). 운영에서는 None
 BEFORE_COMPUTE: Callable[[dict[str, Any]], None] | None = None     # 시험용: 계산 직전 호출(느린 실행을 흉내 낼 때만 쓴다). 운영에서는 None
+AFTER_ADOPT_SAVE: Callable[[dict[str, Any]], None] | None = None   # 시험용: 세션 반영 직후·끝 상태 확정 전에 호출(취소 경합 장벽). 운영에서는 None
+AFTER_FINAL: Callable[[dict[str, Any]], None] | None = None        # 시험용: 끝 상태 확정 직후·원장 기록 전에 호출. 운영에서는 None
 
 
 class RunError(ValueError):
@@ -175,19 +177,25 @@ def _execute(project: str, run: dict[str, Any]) -> None:
                 refs["current"] = ptr
                 st["result_refs"] = refs
                 session.save(st, sid, body["revision"])
+                if AFTER_ADOPT_SAVE is not None:
+                    AFTER_ADOPT_SAVE(run)                           # 시험용 장벽: 세션에는 반영됐고 끝 상태는 아직 확정되지 않은 지점
         except session.SessionConflict:
             why = "저장하는 순간 이 검토가 다른 곳에서 바뀌어 이력에만 남겼습니다"
         except session.SessionError as e:
             why = f"이 검토 세션에 기록하지 못해 이력에만 남겼습니다({str(e)[:120]})"
         except OSError as e:                                        # 디스크 오류: 산출물은 남았으니 참조를 이력에 보존하고 현재 결과로는 올리지 않는다
             why = f"이 검토 세션을 저장하지 못했습니다({type(e).__name__}). 결과는 이력에 참조로 남겼고 현재 결과로 올리지 않았습니다"
-        finally:
-            run["adopting"] = False
-    if why:
-        run.update(state="cancelled_late" if run.get("cancel_requested") else "late", reason=why, engine_stopped=False if run.get("cancel_requested") else None)
-    else:
-        run["state"] = "done"
-    run["finished_at"] = _stamp()
+        except Exception as e:                                      # 예상 밖 오류도 반영하지 않은 것으로 이력에 남기고 반영 중 표시를 반드시 푼다
+            why = f"이 검토 세션에 기록하는 중 오류가 났습니다({type(e).__name__}). 현재 결과로 올리지 않았습니다"
+    with _G:                                                        # 반영 중 해제와 끝 상태 확정을 한 잠금 안에서 한다: 취소는 이 사이에 끼어들 수 없다
+        run["adopting"] = False
+        if why:
+            run.update(state="cancelled_late" if run.get("cancel_requested") else "late", reason=why, engine_stopped=False if run.get("cancel_requested") else None)
+        else:
+            run["state"] = "done"
+        run["finished_at"] = _stamp()
+    if AFTER_FINAL is not None:
+        AFTER_FINAL(run)                                            # 시험용 장벽: 끝 상태는 확정됐고 원장 기록은 아직인 지점
     _finish(project, run)
 
 
@@ -274,7 +282,7 @@ def cancel(project: str, run_id: Any) -> dict[str, Any]:
         raise RunError("이미 끝난 실행은 취소할 수 없습니다", 409)
     with _G:
         live = _RUNNING.get(run_id)
-        if live is None:
+        if live is None or live.get("state") not in ACTIVE:         # 잠금 안에서 실제 상태를 다시 확인한다(밖에서 읽은 값은 오래됐을 수 있다)
             raise RunError("이미 끝난 실행은 취소할 수 없습니다", 409)
         if live.get("adopting"):
             raise RunError("결과를 반영하는 중이라 취소할 수 없습니다. 끝난 뒤 이력에서 확인해 주세요", 409)

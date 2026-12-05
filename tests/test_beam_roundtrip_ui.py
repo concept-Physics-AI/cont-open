@@ -89,6 +89,7 @@ def test_beam_round_trip_keeps_project_target_revision_and_result(gateway):
         # B) 명시적 계산(이 구간에서만 계산 호출이 있다)
         phase["n"] = "B"
         pg.wait_for_selector("#recalcnow", state="visible", timeout=20000)
+        pg.wait_for_function("window.__reviewRun&&window.__reviewRun.available()", timeout=20000)   # 검토 정보가 준비되기 전의 클릭은 '불러오는 중' 안내만 한다(직접 계산으로 내려가지 않는다)
         pg.click("#recalcnow")
         pg.wait_for_function("!!window.__phys.S.data", timeout=90000)                           # 주 실행(서버 작업)이 끝나면 저장된 결과를 불러와 표시한다
         for _ in range(100):

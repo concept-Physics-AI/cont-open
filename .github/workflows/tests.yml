@@ -7,6 +7,9 @@ on:
   workflow_dispatch:           # 후보 SHA를 직접 골라 같은 시험을 돌릴 수 있다(증거 묶음 evidence-<sha>를 남긴다)
 permissions:
   contents: read
+defaults:
+  run:
+    shell: bash                # GitHub 문서상 명시한 bash는 -eo pipefail로 돈다: pytest | tee 에서 pytest 실패가 tee의 성공에 가려지지 않는다
 jobs:
   pytest:
     runs-on: ubuntu-latest

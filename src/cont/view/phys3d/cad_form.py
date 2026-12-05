@@ -49,7 +49,7 @@ CAD_FORM_JS = r"""
  const unitSel=(k,id)=>sel(U[k].map(u=>[u,u]),id);
  const faces=()=>{const s=(ctx&&ctx.steps||[]).find(x=>x.artifact_id===($('cadstepsel')||{}).value);return s&&s.faces?s.faces:[]};
  function $(i){return document.getElementById(i)}
- function faceSel(){const f=faces();if(!f.length){const i=num(null,'면 태그(예: #12)','110px');i.setAttribute('aria-label','면');return i}const s=sel(f.map(x=>[x,x]));s.setAttribute('aria-label','면 선택');return s}
+ function faceSel(blank){const f=faces();if(!f.length){const i=num(null,'면 태그(예: #12)','110px');i.setAttribute('aria-label','면');return i}const s=sel((blank?[['','— 면을 다시 선택하세요 —']]:[]).concat(f.map(x=>[x,x])));s.setAttribute('aria-label','면 선택');if(blank)s.value='';return s}
  function build(){body.textContent='';
   const steps=(ctx&&ctx.steps||[]).filter(s=>s.status==='ok');
   const top=el('div');
@@ -76,16 +76,18 @@ CAD_FORM_JS = r"""
   const gj=el('button','JSON으로 확인');gj.type='button';gj.id='cadgojson';gj.onclick=()=>run(null);adv.append(ta,el('br'),st2,el('span',' '),gj);
   body.append(top,fld('해석 종류',an),thermal,st,go,out,adv);rows={bd:[],cs:[]};addBd();addCs();paintAn()}
  function paintAn(){const t=$('cadanalysis').value==='thermoelastic';$('cadstruct').style.display=t?'grid':'none'}
- function buildRows(){for(const r of rows.bd.concat(rows.cs)){const f=r.querySelector('[aria-label=면],[aria-label="면 선택"]');if(f){const v=f.value;const n=faceSel();f.replaceWith(n);if(v)try{n.value=v}catch(e){}}}}
+ const faceOf=r=>{const f=r.querySelector('[aria-label=면],[aria-label="면 선택"]');return f?f.value:''};   // 전송값은 항상 지금 화면의 요소에서 읽는다(교체된 이전 요소를 가리키지 않는다)
+ function buildRows(){for(const r of rows.bd.concat(rows.cs)){const f=r.querySelector('[aria-label=면],[aria-label="면 선택"]');if(f){const n=faceSel(true);f.replaceWith(n);   // CAD가 바뀌면 이전 면 선택을 승계하지 않는다: 같은 #태그라도 다른 형상의 면일 수 있다
+   r.querySelector('.rowerr').textContent='CAD가 바뀌어 면 선택을 비웠습니다. 다시 선택해 주세요';r.style.borderLeftColor='#b45309'}}}
  function addBd(){const r=el('div',null,'display:flex;gap:6px;flex-wrap:wrap;align-items:center;border-left:3px solid transparent;padding-left:6px');r.dataset.row='bd';
   const f=faceSel(),kd=sel([['temperature','지정온도'],['convection','대류'],['inward_flux','유입 열유속']]);kd.setAttribute('aria-label','경계 종류');
   const v1=num(null,'값','80px'),u1=unitSel('temp'),v2=num(null,'주위온도','80px'),u2=unitSel('temp'),del=el('button','삭제');del.type='button';
   const msg=el('span',null,'color:#b42318;font-size:12px');msg.className='rowerr';
   const set=()=>{const c=kd.value;v1.placeholder=c==='convection'?'대류계수 h':c==='temperature'?'온도':'열유속';u1.replaceChildren(...(c==='convection'?U.h:c==='temperature'?U.temp:U.flux).map(u=>{const o=el('option',u);o.value=u;return o}));v2.style.display=u2.style.display=c==='convection'?'':'none'};
-  kd.onchange=set;set();del.onclick=()=>{rows.bd=rows.bd.filter(x=>x!==r);r.remove()};r.append(f,kd,v1,u1,v2,u2,del,msg);r._g=()=>({tag:f.value,kind:kd.value,v:v1.value,u:u1.value,a:v2.value,au:u2.value});rows.bd.push(r);$('cadbd').appendChild(r)}
+  kd.onchange=set;set();del.onclick=()=>{rows.bd=rows.bd.filter(x=>x!==r);r.remove()};r.append(f,kd,v1,u1,v2,u2,del,msg);r._g=()=>({tag:faceOf(r),kind:kd.value,v:v1.value,u:u1.value,a:v2.value,au:u2.value});rows.bd.push(r);$('cadbd').appendChild(r)}
  function addCs(){const r=el('div',null,'display:flex;gap:6px;flex-wrap:wrap;align-items:center;border-left:3px solid transparent;padding-left:6px');r.dataset.row='cs';
   const f=faceSel(),c=sel([['0','x 방향'],['1','y 방향'],['2','z 방향']]);c.setAttribute('aria-label','구속 방향');const v=num(null,'변위(기본 0)','90px'),u=unitSel('len'),del=el('button','삭제');del.type='button';const msg=el('span',null,'color:#b42318;font-size:12px');msg.className='rowerr';
-  del.onclick=()=>{rows.cs=rows.cs.filter(x=>x!==r);r.remove()};r.append(f,c,v,u,del,msg);r._g=()=>({tag:f.value,c:+c.value,v:v.value,u:u.value});rows.cs.push(r);$('cadcs').appendChild(r)}
+  del.onclick=()=>{rows.cs=rows.cs.filter(x=>x!==r);r.remove()};r.append(f,c,v,u,del,msg);r._g=()=>({tag:faceOf(r),c:+c.value,v:v.value,u:u.value});rows.cs.push(r);$('cadcs').appendChild(r)}
  const n=(s)=>{const t=String(s).trim().replace(',','.');return t===''?NaN:Number(t)};
  const prop=(v,u,src,ok)=>{const p={value:n(v),unit:u};if(src)p.source=src;if(ok)p.confirmed_by='user';return p};
  function card(){const an=$('cadanalysis').value,st=(ctx&&ctx.steps||[]).find(x=>x.artifact_id===($('cadstepsel')||{}).value);

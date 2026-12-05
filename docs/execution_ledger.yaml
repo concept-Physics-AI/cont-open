@@ -3783,3 +3783,17 @@ integ_n1_n4_candidate:   # 통합 책임자(대표 지시 2026-12-05 17:01, 09b7
     - "자료 지시문을 데이터로 다루는 안내 문장은 있으나 모델의 안전한 동작은 실제 모델로 검증하지 않았다"
     - "FAB 가져오기 중간 실패 이어 하기, 42/50 자산 대조, 실제 휴대폰 확인, 성능 측정, 전후 화면 캡처, 새로고침·재로그인·실제 프로세스 재시작·독립 백업 복원 증거, 깨끗한 CI 실행은 아직 없음"
   note: 후보 기능을 공개 실행본의 active_features에 올리지 않았다. 공개 서비스 완료로 읽지 않는다
+
+integ_r_bundle1_candidate:   # 통합 책임자(검토 지시 2026-12-05 18:58, 92ee591 기준 R01~R09 중 첫 묶음). 후보이며 공개 실행본(bf09c65)에는 배포되지 않았다
+  branch: review/integ-rt-s8
+  base_candidate_sha: 92ee59195363edb8ab8ff82f8b9c22f98b4b61b1
+  stages: {document: true, code: true, automated_tests: true, screen: false, real_model: false, deploy: false}   # 시험은 합성 데이터·테스트용 응답. SHA별 근거는 최종 보고에 적는다
+  done_in_candidate:
+    - "R01 CI: workflow 기본 셸을 bash(-eo pipefail)로 지정해 pytest | tee 에서 시험 실패가 가려지지 않게 함. 실제 CI 실행으로 실패 전달을 확인한 것은 아님(격리 실패 점검 미실행)"
+    - "R02 실행 우회: 프로젝트 안의 검토 화면은 재계산이 서버 실행 하나로만 간다(managed/trigger). 로딩·대기·실행·지원 밖일 때 이유를 표시하고 직접 계산으로 내려가지 않는다. 서버는 이미 같은 검토의 중복 접수를 409로 막는다"
+    - "R03 CAD 면: 전송값을 현재 화면 요소에서 읽고, CAD 변경 때 면 선택을 비워 다시 고르게 함(같은 #태그도 승계하지 않음)"
+    - "R06 취소 경합: 반영 중 해제와 끝 상태 확정을 한 잠금 안에서 하고, 취소는 잠금 안에서 실제 상태를 다시 확인함. 장벽 시험(반영 직후·확정 직후)으로 고정"
+  not_done:
+    - "R04 동일 스냅샷 읽기, R05 생략 표시 계약, R07 저장 완료 정합, R08 이력 화면, R09 독립 초기화, N4 화면 완주, UI 전후 캡처, 전체 시험·깨끗한 CI(최종 SHA), G 운영·복원"
+    - "검토 탭 시험(test_review_tabs_clone_switch_isolate_and_compare)의 90초 시간초과: 7446d8b 전체 실행에서 1회 발생, 단독·부분 실행에서는 통과. 원인 미확정(부하 원인은 가설)"
+  note: 후보 기능을 공개 실행본의 active_features에 올리지 않았다

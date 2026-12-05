@@ -215,3 +215,35 @@ def test_history_lists_past_runs_without_computing(stated, calls, gate):
     code, h = reviews.handle_get({"project": [P], "history": [a["review_id"]]})
     assert code == 200 and h["read_only"] and h["runs"][0]["state"] == "late" and h["runs"][0]["result_ref"]["run_id"] and h["runs"][0]["params"]
     assert calls["beam"] == n                                                                     # 이력을 읽어도 계산하지 않는다
+
+
+@pytest.fixture
+def adopt_barrier():
+    at_save, go_save, at_final, go_final = threading.Event(), threading.Event(), threading.Event(), threading.Event()
+    review_runs.AFTER_ADOPT_SAVE = lambda run: (at_save.set(), go_save.wait(15))
+    review_runs.AFTER_FINAL = lambda run: (at_final.set(), go_final.wait(15))
+    yield at_save, go_save, at_final, go_final
+    go_save.set(); go_final.set()
+    review_runs.AFTER_ADOPT_SAVE = None
+    review_runs.AFTER_FINAL = None
+
+
+def test_cancel_after_result_adopted_is_refused_and_result_stays_current(stated, calls, adopt_barrier):
+    """R06: 세션 반영 직후(반영 중)와 끝 상태 확정 직후에 온 취소는 접수되지 않고, 이미 반영된 결과는 현재 결과로 남는다. sleep이 아니라 장벽으로 순서를 고정한다."""
+    at_save, go_save, at_final, go_final = adopt_barrier
+    a, _b = _two(stated)
+    out = review_runs.start(P, a["review_id"], "req-race-0001")
+    rid = out["run"]["run_id"]
+    assert at_save.wait(10)                                                                         # 세션에는 반영됐고 끝 상태는 아직 아님
+    with pytest.raises(review_runs.RunError) as e1:
+        review_runs.cancel(P, rid)
+    assert e1.value.http == 409 and "반영하는 중" in str(e1.value)
+    go_save.set()
+    assert at_final.wait(10)                                                                        # 끝 상태 확정 직후, 원장 기록 전
+    with pytest.raises(review_runs.RunError) as e2:
+        review_runs.cancel(P, rid)
+    assert e2.value.http == 409 and "이미 끝난" in str(e2.value)
+    go_final.set()
+    r = _wait(P, rid, ("done", "late", "cancelled_late"))
+    assert r["state"] == "done" and not r.get("cancel_requested")
+    assert {x["review_id"]: x for x in reviews.list_reviews(P)["reviews"]}[a["review_id"]]["has_result"]
