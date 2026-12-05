@@ -1,0 +1,123 @@
+"""검토별 비동기 실행: A 실행 중 B를 열고 고쳐도 서로 섞이지 않고, A의 응답은 A에만 기록되며, 조건이 바뀐 뒤 도착한 결과는 이력에만 남는다. 합성 데이터·테스트용 응답(해석해는 실제 코드)."""
+import threading
+import time
+
+import pytest
+
+from test_beam_link_contract import env, stated, studio, _create, Counting, NoGen  # noqa: F401
+from test_reviews import P, _open, _change, calls  # noqa: F401
+from cont.view.phys3d import data, review_runs, reviews, session
+
+
+@pytest.fixture
+def gate():
+    ev, started = threading.Event(), threading.Event()
+    review_runs.BEFORE_COMPUTE = lambda run: (started.set(), ev.wait(15))
+    yield ev, started
+    ev.set()
+    review_runs.BEFORE_COMPUTE = None
+
+
+def _wait(project, run_id, want, t=15):
+    end = time.time() + t
+    while time.time() < end:
+        r = review_runs.get(project, run_id)["run"]
+        if r["state"] in want:
+            return r
+        time.sleep(0.05)
+    raise AssertionError(f"기다린 상태 {want}에 도달하지 못함: {r['state']}")
+
+
+def _two(stated):
+    s, rec, _ = stated
+    a = _open(s, rec)
+    b = reviews.clone(P, a["review"]["review_id"], "B안")["review"]
+    return a["review"], b
+
+
+def test_a_running_while_b_is_edited_and_a_result_lands_only_in_a(stated, calls, gate):
+    ev, started = gate
+    a, b = _two(stated)
+    rb0 = session.load(b["session_id"])["revision"]
+    out = review_runs.start(P, a["review_id"], "req-run-a-0001")
+    assert out["created"] and out["run"]["state"] == "running" and calls["beam"] == 0           # 시작은 즉시 돌아온다(계산은 뒤에서)
+    assert started.wait(5)
+    body = session.load(b["session_id"]); st = body["state"]; st.pop("restore_check", None); st.pop("saved_result", None)
+    st["params"]["beam"] = {**st["params"]["beam"], "e_mpa": 70000.0}
+    session.save(st, b["session_id"], body["revision"])                                           # A가 도는 동안 B를 편집·저장
+    assert review_runs.summary(P, a["review_id"])["state"] == "running"                          # A 탭 상태는 실행 중
+    ev.set()
+    r = _wait(P, out["run"]["run_id"], ("done", "late", "failed"))
+    assert r["state"] == "done" and r["result_ref"]["run_id"]
+    la, lb = {x["review_id"]: x for x in reviews.list_reviews(P)["reviews"]}[a["review_id"]], {x["review_id"]: x for x in reviews.list_reviews(P)["reviews"]}[b["review_id"]]
+    assert la["has_result"] and la["run_id"] == r["result_ref"]["run_id"] and la["validity"] == "valid"   # A에만 현재 결과로 기록
+    assert not lb["has_result"] and session.load(b["session_id"])["state"]["params"]["beam"]["e_mpa"] == 70000.0   # B의 화면·조건·결과는 그대로
+    assert session.load(b["session_id"])["revision"] == rb0 + 1                                  # B는 내 편집 한 번만 반영(A의 완료가 B를 건드리지 않음)
+    assert calls["beam"] == 1
+
+
+def test_late_result_after_condition_change_is_history_not_current(stated, calls, gate):
+    ev, started = gate
+    a, _b = _two(stated)
+    out = review_runs.start(P, a["review_id"], "req-run-late-01")
+    assert started.wait(5)
+    _change(a["session_id"], e_mpa=70000.0)                                                       # v1 실행 중 v2 조건으로 변경
+    ev.set()
+    r = _wait(P, out["run"]["run_id"], ("done", "late", "failed"))
+    assert r["state"] == "late" and "조건이 바뀌어" in r["reason"] and r["result_ref"]["run_id"]    # v1은 이력
+    la = {x["review_id"]: x for x in reviews.list_reviews(P)["reviews"]}[a["review_id"]]
+    assert not la["has_result"] and la["run"]["state"] == "late" and la["run"]["history"] == 1       # 현재 결과로 채택하지 않음
+    refs = session.load(a["session_id"])["state"].get("result_refs") or {}
+    assert "current" not in refs
+
+
+def test_same_request_id_makes_one_run_and_second_start_is_refused_while_running(stated, calls, gate):
+    ev, started = gate
+    a, _b = _two(stated)
+    r1 = review_runs.start(P, a["review_id"], "req-dup-000001")
+    r2 = review_runs.start(P, a["review_id"], "req-dup-000001")                                   # 응답을 잃어 재전송
+    assert r1["created"] and not r2["created"] and r1["run"]["run_id"] == r2["run"]["run_id"]
+    assert started.wait(5)
+    with pytest.raises(review_runs.RunError) as e:
+        review_runs.start(P, a["review_id"], "req-other-0001")
+    assert e.value.http == 409
+    ev.set()
+    _wait(P, r1["run"]["run_id"], ("done",))
+    assert calls["beam"] == 1                                                                     # 중복 실행 없음
+
+
+def test_cancel_request_is_not_engine_stop_and_late_result_is_not_adopted(stated, calls, gate):
+    ev, started = gate
+    a, _b = _two(stated)
+    out = review_runs.start(P, a["review_id"], "req-cancel-001")
+    assert started.wait(5)
+    c = review_runs.cancel(P, out["run"]["run_id"])
+    assert c["run"]["cancel_requested"] is True and "멈출 수 없어" in c["note"]
+    ev.set()
+    r = _wait(P, out["run"]["run_id"], ("cancelled_late", "done", "late"))
+    assert r["state"] == "cancelled_late" and r["engine_stopped"] is False and r["result_ref"]["run_id"]
+    assert not {x["review_id"]: x for x in reviews.list_reviews(P)["reviews"]}[a["review_id"]]["has_result"]
+    with pytest.raises(review_runs.RunError):
+        review_runs.cancel(P, out["run"]["run_id"])                                                # 끝난 실행은 취소 불가
+
+
+def test_restart_marks_unfinished_run_interrupted_not_success(stated, calls, gate):
+    ev, started = gate
+    a, _b = _two(stated)
+    out = review_runs.start(P, a["review_id"], "req-restart-01")
+    assert started.wait(5)
+    review_runs._RUNNING.clear()                                                                   # 서버가 다시 시작된 것처럼 메모리의 실행 목록을 비운다
+    assert review_runs.get(P, out["run"]["run_id"])["run"]["state"] == "interrupted"
+    ev.set()
+
+
+def test_http_ops_run_get_cancel_and_bad_input(stated, calls):
+    a, _b = _two(stated)
+    code, o = reviews.handle_post({"op": "run", "project": P, "review_id": a["review_id"], "request_id": "req-http-0001"})
+    assert code == 202 and o["run"]["state"] in ("running", "done")
+    _wait(P, o["run"]["run_id"], ("done",))
+    code, g = reviews.handle_get({"project": [P], "run": [o["run"]["run_id"]]})
+    assert code == 200 and g["run"]["state"] == "done"
+    assert reviews.handle_post({"op": "run", "project": P, "review_id": "rvw-" + "0" * 16, "request_id": "req-http-0002"})[0] == 404
+    assert reviews.handle_post({"op": "run", "project": P, "review_id": a["review_id"], "request_id": "x"})[0] == 400
+    assert reviews.handle_get({"project": [P], "run": ["bad"]})[0] == 400

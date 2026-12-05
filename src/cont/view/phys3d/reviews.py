@@ -114,6 +114,8 @@ def _entry(project: str, r: dict[str, Any]) -> dict[str, Any]:
     out.update({"revision": body.get("revision"), "geometry": lk.get("studio_result"), "target_id": (lk.get("world") or {}).get("target_id"),
                 "has_result": bool(cur), "run_id": (cur or {}).get("run_id"), "validity": v.get("state"), "recompute_needed": bool(v.get("recompute_needed")),
                 "kind": st.get("kind"), "pending": bool(st.get("link_pending"))})
+    from cont.view.phys3d import review_runs
+    out["run"] = review_runs.summary(project, r["review_id"])          # 이 검토의 서버 실행 상태(실행 중·완료·늦게 도착·실패)
     return out
 
 
@@ -243,6 +245,12 @@ def handle_get(query: dict[str, list[str]]) -> tuple[int, dict[str, Any]]:
     def one(k: str) -> str | None:
         return (query.get(k) or [None])[0] or None
     try:
+        if one("run"):
+            from cont.view.phys3d import review_runs
+            try:
+                return 200, review_runs.get(one("project"), one("run"))
+            except review_runs.RunError as e:
+                return e.http, {"error": str(e)}
         if one("a") or one("b"):
             return 200, compare(one("project"), one("a"), one("b"))
         return 200, list_reviews(one("project"))
@@ -251,10 +259,17 @@ def handle_get(query: dict[str, list[str]]) -> tuple[int, dict[str, Any]]:
 
 
 def handle_post(body: Any) -> tuple[int, dict[str, Any]]:
-    if not isinstance(body, dict) or body.get("op") not in ("add", "clone", "rename", "remove"):
-        return 400, {"error": "op는 add·clone·rename·remove 중 하나여야 합니다"}
+    if not isinstance(body, dict) or body.get("op") not in ("add", "clone", "rename", "remove", "run", "cancel"):
+        return 400, {"error": "op는 add·clone·rename·remove·run·cancel 중 하나여야 합니다"}
     try:
         op, project = body["op"], body.get("project")
+        if op in ("run", "cancel"):
+            from cont.view.phys3d import review_runs
+            try:
+                out = review_runs.start(project, body.get("review_id"), body.get("request_id")) if op == "run" else review_runs.cancel(project, body.get("run_id"))
+            except review_runs.RunError as e:
+                return e.http, {"error": str(e)}
+            return (202 if out.get("created") else 200), out
         if op == "add":
             out = add(project, body.get("session_id"), body.get("name"))
         elif op == "clone":
