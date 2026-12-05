@@ -851,7 +851,10 @@ let SEEN={},HK="",CTX={pid:null,text:""},HP=[];
  function set(c){closed=c;sh.classList.toggle("closed",c);sb.setAttribute("aria-expanded",String(!c));try{localStorage.setItem("cont.side",c?"0":"1")}catch(e){}}set(closed);sb.onclick=()=>set(!closed);$("sbx").onclick=()=>{set(true);sb.focus()};window.__closeSide=()=>{if(innerWidth<=760)set(true)}})();
 const MAXT=2000,clen=s=>[...s].length;
 function tcount(){const n=clen($("t").value.trim()),e=$("tcount");if(n<=MAXT*0.8){e.hidden=true;e.textContent="";return}e.hidden=false;e.textContent=n>MAXT?"질문이 너무 깁니다("+n+"자 / 최대 "+MAXT+"자). 줄여야 보낼 수 있습니다. 입력한 내용은 그대로 있습니다.":n+"자 / 최대 "+MAXT+"자"}
-async function send(over,extra){if(busy)return;const v=(over||$("t").value).trim();if(!v)return;if(clen(v)>MAXT){tcount();return}busy=true;
+function draftOtherProject(){if(!DRAFT||DRAFT.pj===PJ)return false;const box=$("dref");box.hidden=false;box.textContent="이 질문에는 다른 프로젝트("+DRAFT.pj+")의 자료가 연결되어 있어 보내지 않았습니다. 입력한 내용은 그대로 있습니다. ";
+ const a=document.createElement("button");a.type="button";a.textContent="원래 프로젝트로 돌아가기";a.onclick=()=>{$("pj").value=DRAFT.pj;$("pj").onchange()};
+ const b=document.createElement("button");b.type="button";b.textContent="자료 없이 이 프로젝트에 보내기";b.onclick=()=>{DRAFT=null;draftChip();send()};box.appendChild(a);box.appendChild(b);return true}
+async function send(over,extra){if(busy)return;const v=(over||$("t").value).trim();if(!v)return;if(clen(v)>MAXT){tcount();return}if(draftOtherProject())return;busy=true;
  if(DRAFT&&!(await draftRecheck())){busy=false;return}
  if(DRAFT){extra=Object.assign({draft_id:DRAFT.draft_id},extra||{})}
  const id=rid();pending=true;
@@ -883,13 +886,15 @@ for(const id of ["gal","inf"])$(id).addEventListener("mousedown",e=>{if(e.target
 $("pj").onchange=()=>{PJ=$("pj").value;try{sessionStorage.setItem("cont.project",PJ)}catch(e){}load();if(window.__closeSide)window.__closeSide()};
 
 let DRAFT=null;
-async function draftLoad(){const qs=new URLSearchParams(location.search),di=qs.get("draft");if(!di)return;const box=$("dref");
+async function draftLoad(){const qs=new URLSearchParams(location.search),di=qs.get("draft");if(!di)return;const box=$("dref"),pj0=PJ;
  try{const r=await fetch("/api/draft/"+encodeURIComponent(di)+(PJ?"?project="+encodeURIComponent(PJ):""));const j=await r.json();
+  if(PJ!==pj0)return;                                                                   // 읽는 동안 프로젝트를 바꿨으면 이 응답은 지금 프로젝트의 입력·문맥에 쓰지 않는다
   if(!r.ok){box.hidden=false;box.textContent=(j.error||"초안을 열지 못했습니다")+" · 질문 내용은 직접 입력해 주세요";return}
-  DRAFT=j;$("t").value=j.text;tcount();$("t").focus();draftChip()}catch(e){box.hidden=false;box.textContent="초안을 열지 못했습니다. 질문 내용은 직접 입력해 주세요"}}
+  j.pj=pj0;DRAFT=j;if($("t").value.trim()&&$("t").value!==j.text){box.hidden=false;box.textContent="작성 중인 질문이 있어 초안의 질문을 입력칸에 넣지 않았습니다. 초안의 연결 자료 "+j.refs.length+"건은 그대로 연결되어 있습니다.";return}
+  $("t").value=j.text;tcount();$("t").focus();draftChip()}catch(e){box.hidden=false;box.textContent="초안을 열지 못했습니다. 질문 내용은 직접 입력해 주세요"}}
 function draftChip(){const box=$("dref");if(!DRAFT){box.hidden=true;return}const bad=DRAFT.refs.filter(r=>r.status!=="ok");
  box.hidden=false;box.textContent=DRAFT.refs.length?("연결된 자료 "+DRAFT.refs.length+"건: "+DRAFT.refs.map(r=>r.id+(r.status==="ok"?"":" ("+(r.status==="missing"?"없어짐":(r.status==="ambiguous"?"종류 불분명":"바뀜"))+")")).join(", ")+(bad.length?" · 확인되지 않는 자료가 있어 보내기 전에 FAB에서 다시 골라 주세요":" · 보내기를 누르기 전에는 모델을 호출하지 않습니다")):"FAB에서 넘어온 질문 초안입니다. 보내기를 누르기 전에는 모델을 호출하지 않습니다."}
-async function draftRecheck(){if(!DRAFT)return true;try{const r=await fetch("/api/draft/"+encodeURIComponent(DRAFT.draft_id)+(PJ?"?project="+encodeURIComponent(PJ):""));const j=await r.json();if(!r.ok){DRAFT=null;draftChip();add("a refused",j.error||"초안을 확인하지 못했습니다");return false}DRAFT=j;draftChip();if(!j.sendable){add("a refused","연결된 자료 중 확인되지 않는 것이 있어 보내지 않았습니다. FAB에서 다시 골라 보내 주세요.");return false}return true}catch(e){add("a refused","초안을 확인하지 못했습니다");return false}}
+async function draftRecheck(){if(!DRAFT)return true;try{const r=await fetch("/api/draft/"+encodeURIComponent(DRAFT.draft_id)+(PJ?"?project="+encodeURIComponent(PJ):""));const j=await r.json();if(!r.ok){DRAFT=null;draftChip();add("a refused",j.error||"초안을 확인하지 못했습니다");return false}j.pj=DRAFT.pj;DRAFT=j;draftChip();if(!j.sendable){add("a refused","연결된 자료 중 확인되지 않는 것이 있어 보내지 않았습니다. FAB에서 다시 골라 보내 주세요.");return false}return true}catch(e){add("a refused","초안을 확인하지 못했습니다");return false}}
 async function openWanted(){const w=new URLSearchParams(location.search).get("result");if(!w||!/^(img|scn|str)-[0-9]{3,}-[0-9a-f]{12}$/.test(w))return;
  try{await galMore(true);let n=0;while(!galItems.some(r=>r.id===w)&&!$("galm").hidden&&n++<40)await galMore(false);
   const i=galItems.findIndex(r=>r.id===w);if(i>=0)ConT.viewer.open(galItems.map(item),i,document.activeElement);else add("a refused","열려는 결과 "+w+"를 이 프로젝트에서 찾지 못했습니다")}catch(e){add("a refused","결과를 열지 못했습니다")}}
