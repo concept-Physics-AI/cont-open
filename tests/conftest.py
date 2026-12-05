@@ -20,10 +20,25 @@ def pytest_configure(config):
     config.addinivalue_line("markers", "browser: Playwright·Chromium이 필요한 화면 시험(소스에 playwright가 있으면 자동으로 붙는다). 필수 CI는 -m browser로 모두 돌린다")
 
 
+_BROWSER_FIXTURES = ("gateway",)         # 이 fixture를 쓰는 시험은 소스에 playwright라는 글자가 없어도 브라우저 시험으로 본다(공통 fixture로 옮긴 시험 누락 방지)
+ALLOWED_SKIP = "[allowed-skip]"          # 필수 브라우저 시험을 건너뛸 수 있는 유일한 표시: 이유 문장에 이 표지를 적고 그 사유는 보고에 따로 적는다
+
+
+def _browser_listed(f: str) -> bool:
+    """명시 목록(tests/browser_required.txt)의 파일은 소스 내용과 무관하게 브라우저 시험이다."""
+    try:
+        names = {ln.strip() for ln in open(os.path.join(os.path.dirname(__file__), "browser_required.txt"), encoding="utf-8") if ln.strip() and not ln.startswith("#")}
+    except OSError:
+        return False
+    return os.path.basename(f) in names
+
+
 def pytest_collection_modifyitems(config, items):
     cache: dict = {}
     for it in items:
         f = str(it.fspath)
+        if os.path.basename(f) != "test_conftest_policy.py" and (_browser_listed(f) or any(x in getattr(it, "fixturenames", ()) for x in _BROWSER_FIXTURES)):
+            it.add_marker(pytest.mark.browser)
         if f not in cache:
             try:
                 cache[f] = "playwright" in open(f, encoding="utf-8").read()
@@ -51,7 +66,9 @@ def pytest_runtest_makereport(item, call):
     rep = out.get_result()
     if os.environ.get("CONT_REQUIRE_BROWSER") == "1" and rep.skipped:
         reason = str(rep.longrepr[-1] if isinstance(rep.longrepr, tuple) else rep.longrepr).lower()
-        if any(w in reason for w in _BROWSER_WORDS):
+        marked = item.get_closest_marker("browser") is not None
+        # 브라우저 표시가 붙은 시험의 건너뜀은 이유와 상관없이 미실행이다. 허용 표지가 있는 것만 건너뜀으로 남기고 보고에 사유를 적는다
+        if (any(w in reason for w in _BROWSER_WORDS) or marked) and ALLOWED_SKIP not in reason:
             rep.outcome = "failed"
             rep.longrepr = "필수 브라우저 시험이 건너뛰어졌습니다(성공으로 보지 않습니다): " + reason[:200]
 

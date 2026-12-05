@@ -104,3 +104,15 @@
 | 고정 결과 | Physics 고정 결과 읽기 전용 화면 | tests/test_beam_roundtrip_ui.py | 후보 |
 
 이 표는 후보 변경이며 대표 화면 승인이나 공개 완료를 뜻하지 않는다.
+
+## 2026-12-05 후보 변경 3차(09b750f 이후, 공개 실행본 bf09c65에는 없음)
+
+| 화면 | 변경 | 근거 | 한계 |
+|---|---|---|---|
+| Physics 실행 | 화면의 "재계산"과 검토 줄의 "실행"이 같은 서버 실행. 끝나면 입력 중이 아닐 때만 결과를 불러오고, 대기·취소 상태를 글자로 표시 | tests/test_reviews_ui.py, tests/test_review_runs.py | 전역 직렬 계산, 공개 서버 확인 전 |
+| Physics 비교 | 같은 대상의 다른 개정도 최대 처짐 차이·형상 개정·바뀐 조건 표시. 공간장 차이는 미제공 문구 | tests/test_reviews_ui.py(scalar), tests/test_shelf_flow.py | 저장값 표, 3D 두 장면 아님 |
+| Physics 조건 탭 | CAD 입력 확인 폼(현재 CAD 자동 선택·면 선택·해석 종류별 입력). JSON은 고급 상세 | tests/test_reviews_ui.py(cad_form) | 하중 입력·형상 커널 검사 미연결 |
+| 고정 결과 | 보 처짐 곡선·확대율, 열 시각 슬라이더·범례·프레임 표 | tests/test_pinned_media.py, tests/test_pinned_media_ui.py | 2D 판 프레임, 대표 화면 승인 전 |
+
+이 표는 후보 변경이며 대표 화면 승인이나 공개 완료를 뜻하지 않는다.
+

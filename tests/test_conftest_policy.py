@@ -22,8 +22,35 @@ def _run(tmp_path, env_extra):
 
 def test_required_mode_turns_browser_skip_into_failure_but_not_other_skips(tmp_path):
     code, out = _run(tmp_path, {"CONT_REQUIRE_BROWSER": "1"})
-    assert code == 1 and "1 failed" in out and "1 skipped" in out and "필수 브라우저 모드" in out
+    assert code == 1 and "2 failed" in out and "필수 브라우저 모드" in out          # 이 파일은 playwright가 들어 있어 브라우저 시험이다: 이유와 상관없이 건너뜀은 미실행
     assert "필수 브라우저 시험이 건너뛰어졌습니다" in out
+
+
+def test_allowed_skip_marker_is_the_only_exception_in_required_mode(tmp_path):
+    import os, shutil
+    (tmp_path / "test_a.py").write_text('import pytest\n# playwright\ndef test_ok():\n    pytest.skip("[allowed-skip] 이 환경에는 GPU가 없음")\ndef test_bad():\n    pytest.skip("그냥")\n', encoding="utf-8")
+    shutil.copy(os.path.join(os.path.dirname(__file__), "conftest.py"), tmp_path / "conftest.py")
+    r = subprocess.run([sys.executable, "-m", "pytest", "test_a.py", "-q", "-p", "no:cacheprovider", "-o", "addopts=", "-rs"], cwd=tmp_path, env={**os.environ, "CONT_REQUIRE_BROWSER": "1"}, capture_output=True, text=True)
+    assert "1 failed" in r.stdout and "1 skipped" in r.stdout and r.returncode == 1
+
+
+def test_explicit_list_and_gateway_fixture_also_mark_browser(tmp_path):
+    import os, shutil
+    (tmp_path / "test_listed.py").write_text('def test_x():\n    pass\n', encoding="utf-8")
+    (tmp_path / "test_fx.py").write_text('import pytest\n@pytest.fixture\ndef gateway():\n    return 1\ndef test_y(gateway):\n    pass\ndef test_z():\n    pass\n', encoding="utf-8")
+    (tmp_path / "browser_required.txt").write_text("# 설명\ntest_listed.py\n", encoding="utf-8")
+    shutil.copy(os.path.join(os.path.dirname(__file__), "conftest.py"), tmp_path / "conftest.py")
+    r = subprocess.run([sys.executable, "-m", "pytest", "--collect-only", "-q", "-m", "browser", "-p", "no:cacheprovider", "-o", "addopts="], cwd=tmp_path, capture_output=True, text=True)
+    assert "test_listed.py::test_x" in r.stdout and "test_fx.py::test_y" in r.stdout and "test_z" not in r.stdout
+
+
+def test_every_test_using_gateway_fixture_is_collected_as_browser():
+    import os
+    here = os.path.dirname(__file__)
+    r = subprocess.run([sys.executable, "-m", "pytest", "--collect-only", "-q", "-m", "browser", "-p", "no:cacheprovider", "-o", "addopts=", here], capture_output=True, text=True)
+    got = {os.path.basename(ln.split("::")[0]) for ln in r.stdout.splitlines() if "::" in ln}
+    users = {f for f in os.listdir(here) if f.startswith("test_") and f != "test_conftest_policy.py" and "(gateway" in open(os.path.join(here, f), encoding="utf-8").read()}
+    assert users and not (users - got), sorted(users - got)
 
 
 def test_optional_mode_keeps_skips_and_reports_counts(tmp_path):

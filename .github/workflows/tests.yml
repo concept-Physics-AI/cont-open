@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:           # 후보 SHA를 직접 골라 같은 시험을 돌릴 수 있다(증거 묶음 evidence-<sha>를 남긴다)
 permissions:
   contents: read
 jobs:
@@ -20,7 +21,17 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - run: pip install -e .[dev]
-      - run: pytest -q
+      - name: 시험 실행(수집·통과·실패·건너뜀을 JUnit과 로그로 남긴다)
+        run: |
+          mkdir -p evidence
+          { echo "sha=${{ github.sha }}"; python --version; pip freeze; } > evidence/env-py${{ matrix.python-version }}.txt
+          pytest --collect-only -q | tee evidence/collected-py${{ matrix.python-version }}.txt | tail -3
+          pytest -q -rs --junitxml=evidence/junit-py${{ matrix.python-version }}.xml 2>&1 | tee evidence/pytest-py${{ matrix.python-version }}.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: evidence-pytest-py${{ matrix.python-version }}-${{ github.sha }}
+          path: evidence/
   # 브라우저 전용 작업: Playwright·Chromium이 필요한 화면 시험만 따로 돈다. 없어서 건너뛰면 실패(CONT_REQUIRE_BROWSER). 위 pytest 작업에는 브라우저가 없어 이 시험들이 건너뛰어진다.
   browser:
     runs-on: ubuntu-latest
@@ -37,9 +48,17 @@ jobs:
       - name: 브라우저 사전 확인(없으면 여기서 실패)
         run: python -c "from playwright.sync_api import sync_playwright as s; p=s().start(); b=p.chromium.launch(args=['--no-sandbox']); print('chromium', b.version); b.close(); p.stop()"
       - name: 수집 목록 기록(브라우저 표시가 붙은 시험 전부)
-        run: pytest --collect-only -q -m browser | tee collected_browser.txt | tail -3
-      - run: pytest -q -rs -m browser
-      - run: pytest -q -rs tests/test_conftest_policy.py
+        run: |
+          mkdir -p evidence
+          { echo "sha=${{ github.sha }}"; python --version; pip freeze; python -c "from playwright.sync_api import sync_playwright as s; p=s().start(); b=p.chromium.launch(args=['--no-sandbox']); print('chromium', b.version); b.close(); p.stop()"; } > evidence/env-browser.txt
+          pytest --collect-only -q -m browser | tee evidence/collected_browser.txt | tail -3
+      - run: pytest -q -rs -m browser --junitxml=evidence/junit-browser.xml 2>&1 | tee evidence/pytest-browser.log
+      - run: pytest -q -rs tests/test_conftest_policy.py 2>&1 | tee evidence/pytest-policy.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: evidence-browser-${{ github.sha }}
+          path: evidence/
   # 학습 전용 작업: PyTorch(CPU)가 필요한 시험만 따로 돈다. 위 작업은 torch 없이 돌아 학습 시험을 건너뛴다.
   learn:
     runs-on: ubuntu-latest
