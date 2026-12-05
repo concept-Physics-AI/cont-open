@@ -22,6 +22,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Callable, Mapping
 
+from cont.dialogue.drafts import MAX_TEXT as DRAFT_MAX_TEXT
 from cont.dialogue.context import ContextLimits, build_messages, configured_limits
 from cont.dialogue.studio_jobs import Cancelled, NoJob
 from cont_models.generation import GenerationCancelled, GenerationError, ImageRequest, apply_style
@@ -34,7 +35,7 @@ from cont.world import Condition, WorldSpec, next_target_id, world_from_structur
 FILE = "studio_chat.json"
 BACKUP_V1 = "studio_chat.schema1.json"       # 옛 형식(최근 400턴만 남던 파일)의 원본. 새 형식으로 바꾸기 전에 그대로 복사해 둔다
 SCHEMA = 2
-MAX_TEXT = 600
+MAX_TEXT = DRAFT_MAX_TEXT      # 질문 한도(글자=코드 포인트 수)는 서버 초안과 같은 값 하나만 쓴다. 이미지 프롬프트 한도(MAX_IMAGE_PROMPT)는 별개다
 MAX_REPLY = 4000
 PAGE_MAX = 100
 DEFAULT_PROJECT = ("prj-001", "기본 프로젝트")
@@ -288,14 +289,30 @@ class StudioSession:
         return {"total": len(ch), "turns": [t.to_dict() for t in part], "has_more": len(pool) > len(part)}
 
     # --- 대화 ---
-    def _messages(self, text: str) -> list[Any]:
+    def _draft_context(self, draft: Mapping[str, Any]) -> tuple[str, str]:
+        """접수 때 고정한 초안 자료를 지금 서버에서 다시 읽어 (문맥 문장, 거절 사유)를 돌려준다. 종류·ID·개정·내용 해시가 하나라도 다르면 최신 자료로 바꾸지 않고 거절한다."""
+        from cont.dialogue import results_index as ri
+        lines = []
+        for r in draft.get("refs") or []:
+            if not isinstance(r, Mapping):
+                return "", "연결된 자료 정보가 올바르지 않아 실행하지 않았습니다."
+            if r.get("kind") == "asset":
+                lines.append(f"- 자산 {r.get('id')}")
+                continue
+            now = ri.ref_identity(self, {"kind": r.get("kind"), "id": r.get("id"), "revision": r.get("revision")})
+            if now["status"] != "ok" or now.get("digest") != r.get("digest") or now.get("revision") != r.get("revision"):
+                return "", f"연결한 자료({r.get('id')})가 대기 중 바뀌었거나 없어져 실행하지 않았습니다. 접수 때의 개정을 그대로 쓰지 않았고 최신 자료로 바꾸지도 않았습니다. FAB에서 다시 골라 보내 주세요."
+            lines.append(f"- {now.get('kind_label') or now['kind']} {now['id']} · 개정 {now['revision']} · 이름 {now.get('title')} · 내용 해시 {str(now['digest'])[:12]}")
+        return "사용자가 이 질문에 연결한 자료(서버가 확인한 것만; 값은 해당 결과의 저장 기록에서 보며 추측하지 않습니다):\n" + "\n".join(lines), ""
+
+    def _messages(self, text: str, attach: str = "") -> list[Any]:
         with self._lock:
             history = [(t.text, t.reply + (f"\n(요청 묘사: {t.data['image'].get('prompt', '')})" if t.kind == "image" else
                                               f"\n(만든 장면: {t.data['scene'].get('name', '')}, 설명용)" if t.kind == "scene" else
                                               f"\n(만든 구조: {t.data['structure'].get('target_id', '')} {t.data['structure'].get('name', '')} version {t.data['structure'].get('version', 1)})" if t.kind == "structure" else ""))
                        for t in self.chain() if t.kind in ("chat", "image", "scene", "structure")]                                 # 지금 흐름의 턴만, 거절된 턴은 문맥에 넣지 않는다
         return build_messages(SYSTEM_PROMPT + (IMAGE_RULE if self.generator is not None else "") + SCENE_RULE + sst.STRUCT_RULE,
-                              _capability_text(self.generator) + self._targets_text(), history, text, self.limits)
+                              _capability_text(self.generator) + self._targets_text() + (("\n" + attach) if attach else ""), history, text, self.limits)
 
     def _append(self, t: StudioTurn) -> StudioTurn:
         ign = getattr(self, "_ignored_notice", None)
@@ -322,9 +339,11 @@ class StudioSession:
         return self.run_turn(text, NoJob(extra))
 
     def run_turn(self, text: str, job: Any) -> StudioTurn:
-        text = (text or "").strip()[:MAX_TEXT]
+        text = (text or "").strip()
         if not text:
             return StudioTurn("", "refused", "말을 입력하세요.")                       # 기록하지 않는다
+        if len(text) > MAX_TEXT:                                                   # 조용히 자르지 않는다. 기록하지 않고 이유와 한도를 알린다
+            return StudioTurn("", "refused", f"질문이 너무 깁니다({len(text)}자 / 최대 {MAX_TEXT}자). 줄여서 다시 보내 주세요.")
         if self.provider is None:
             return self._end(StudioTurn(text, "refused", UNCONNECTED_REPLY), job)
         tm: dict[str, float] = {}
@@ -336,8 +355,16 @@ class StudioSession:
         resumed = self._try_pending(text, job, tm, seen)
         if resumed is not None:
             return resumed
+        attach = ""
+        if isinstance(extra.get("draft"), Mapping):
+            attach, why = self._draft_context(extra["draft"])
+            if why:
+                return self._end(StudioTurn(text, "refused", why), job)
         t0 = time.perf_counter()
-        msgs = self._messages(text)
+        try:
+            msgs = self._messages(text, attach)
+        except ValueError:                                                         # 질문·연결 자료·상태가 문맥 예산을 넘음: 자르지 않고 알린다
+            return self._end(StudioTurn(text, "refused", "질문과 연결한 자료가 한 번에 보낼 수 있는 길이를 넘어 보내지 않았습니다. 질문이나 자료 수를 줄여 주세요."), job)
         tm["context_s"] = round(time.perf_counter() - t0, 4)
         job.phase("llm")
         t0 = time.perf_counter()

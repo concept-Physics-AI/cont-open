@@ -1,0 +1,116 @@
+"""질문 전달: 한도 하나(2,000자)·조용한 자르기 없음·검증한 초안 자료가 실행 문맥까지 전달됨. 대화 공급자는 테스트용 응답이다(실제 모델 확인 아님)."""
+import http.client
+import json
+import threading
+from types import SimpleNamespace
+
+from cont.dialogue import drafts as dr
+from cont.dialogue import studio_chat as sc
+from cont.dialogue.s8_link import S8Store
+from cont.dialogue.serve_studio import PAGE, make_server
+from cont.dialogue.studio_chat import StudioSession
+from test_drafts import _rec
+
+
+class Rec:
+    def __init__(self):
+        self.msgs = []
+
+    def complete(self, msgs, **kw):
+        self.msgs.append(msgs)
+        return SimpleNamespace(text="네, 확인했습니다.")
+
+
+def _serve(tmp_path):
+    prov = Rec()
+    sess = StudioSession(prov, root=tmp_path / "chat")
+    srv = make_server(sess, 0, "", None, None)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+
+    def call(method, path, body=None):
+        c = http.client.HTTPConnection("127.0.0.1", srv.server_address[1])
+        c.request(method, path, json.dumps(body) if body is not None else None, {"Content-Type": "application/json"} if body is not None else {})
+        x = c.getresponse()
+        raw = x.read()
+        try:
+            return x.status, json.loads(raw or b"{}")
+        except ValueError:
+            return x.status, {}
+    return srv, call, sess, prov
+
+
+def test_one_limit_everywhere_and_ui_has_no_600():
+    assert sc.MAX_TEXT == dr.MAX_TEXT == 2000
+    assert 'maxlength="600"' not in PAGE and "slice(0,600)" not in PAGE and "slice(0,400)" not in PAGE
+    assert "const MAXT=%d," % sc.MAX_TEXT in PAGE                                            # 화면 상수가 서버 한도와 같다
+    assert "tcount" in PAGE and "[...s].length" in PAGE
+
+
+def test_600_601_2000_are_kept_whole_and_2001_is_refused_without_model_call(tmp_path):
+    srv, call, sess, prov = _serve(tmp_path)
+    try:
+        for n, txt in ((600, "가" * 600), (601, "나" * 601), (2000, "다" * 2000), (1000, "😀" * 1000)):       # 이모지는 UTF-16으로 2칸이어도 한 글자로 센다
+            code, j = call("POST", "/api/turn", {"text": txt, "request_id": "req-%d-%s" % (n, txt[0].encode().hex()[:4]), "wait": True})
+            assert code == 200 and j["turn"]["text"] == txt, (n, code)
+            assert prov.msgs[-1][-1].content == txt                                              # 공급자에게도 그대로 간다
+        calls = len(prov.msgs)
+        code, j = call("POST", "/api/turn", {"text": "라" * 2001, "request_id": "req-over-2001"})
+        assert code == 400 and j["code"] == "text_too_long" and j["limit"] == 2000 and j["length"] == 2001
+        assert len(prov.msgs) == calls and sess.turns[-1].text != "라" * 2000                     # 모델 호출 0, 잘라 보낸 흔적 없음
+        assert sess.run_turn("마" * 2001, sc.NoJob()).kind == "refused"                           # 직접 호출 경로도 자르지 않고 거절
+        assert len(prov.msgs) == calls
+    finally:
+        srv.shutdown()
+
+
+def test_verified_draft_refs_are_pinned_on_the_job_and_reach_the_model_context(tmp_path):
+    srv, call, sess, prov = _serve(tmp_path)
+    try:
+        S8Store(sess.root, sess.project_id).write(_rec("s8r-001", sess.project_id))
+        code, made = call("POST", "/api/draft", {"text": "이 계산을 설명해 줘", "refs": [{"kind": "s8_run", "id": "s8r-001", "revision": 1}]})
+        assert code == 201
+        code, j = call("POST", "/api/turn", {"text": "이 계산을 설명해 줘", "request_id": "req-draft-1", "draft_id": made["draft_id"], "wait": True})
+        assert code == 200
+        pin = j["job"]["draft"]
+        assert pin["draft_id"] == made["draft_id"] and pin["refs"][0]["kind"] == "s8_run" and pin["refs"][0]["id"] == "s8r-001" and pin["refs"][0]["revision"] == 1
+        assert len(pin["refs"][0]["digest"]) == 64                                                # 내용 해시까지 고정
+        ctx = "\n".join(m.content for m in prov.msgs[-1] if m.role == "system")
+        assert "s8r-001" in ctx and pin["refs"][0]["digest"][:12] in ctx and "개정 1" in ctx        # 서버가 읽은 신원이 실행 문맥에 들어간다
+        # 같은 요청 ID에 다른 초안이면 충돌
+        code, j2 = call("POST", "/api/turn", {"text": "이 계산을 설명해 줘", "request_id": "req-draft-1"})
+        assert code == 409
+    finally:
+        srv.shutdown()
+
+
+def test_draft_changed_while_queued_is_refused_not_replaced_by_latest(tmp_path):
+    srv, call, sess, prov = _serve(tmp_path)
+    try:
+        store = S8Store(sess.root, sess.project_id)
+        store.write(_rec("s8r-001", sess.project_id))
+        code, made = call("POST", "/api/draft", {"text": "설명해 줘", "refs": [{"kind": "s8_run", "id": "s8r-001"}]})
+        from cont.dialogue import results_index as ri
+        ident = ri.ref_identity(sess, {"kind": "s8_run", "id": "s8r-001", "revision": None})
+        pin = {"draft_id": made["draft_id"], "refs": [{k: ident[k] for k in ("kind", "id", "revision", "digest")}]}
+        p = sess.root / "s8_runs" / "s8r-001.json"
+        d = json.loads(p.read_text(encoding="utf-8"))
+        d["values"] = [1.0, 2.0]                                                                   # 접수 뒤 저장 기록이 바뀜
+        p.write_text(json.dumps(d), encoding="utf-8")
+        calls = len(prov.msgs)
+        t = sess.turn("설명해 줘", {"draft": pin})
+        assert t.kind == "refused" and "바뀌었" in t.reply and "최신 자료로 바꾸지도 않았습니다" in t.reply
+        assert len(prov.msgs) == calls                                                            # 모델을 부르지 않았다
+        p.unlink()
+        assert sess.turn("설명해 줘", {"draft": pin}).kind == "refused"                             # 사라진 자료도 거절
+    finally:
+        srv.shutdown()
+
+
+def test_plain_turn_context_has_no_draft_block(tmp_path):
+    srv, call, sess, prov = _serve(tmp_path)
+    try:
+        code, j = call("POST", "/api/turn", {"text": "안녕", "request_id": "req-plain-1", "wait": True})
+        assert code == 200 and "job" in j and "draft" not in j["job"]
+        assert "연결한 자료" not in "\n".join(m.content for m in prov.msgs[-1])
+    finally:
+        srv.shutdown()

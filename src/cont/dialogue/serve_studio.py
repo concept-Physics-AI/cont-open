@@ -31,7 +31,7 @@ from cont.assets.files import asset_card, asset_file
 from cont.fab.explore import explore_page
 from cont.view.workspaces import physics_page
 
-MAX_BODY = 4000
+MAX_BODY = 32000        # 질문 2,000자(UTF-8 최대 8KB, JSON 이스케이프 시 더 큼)·참조 20개가 들어가도록. 본문 한도 때문에 질문이 조용히 거절되지 않게 한다
 
 
 class StudioApp:
@@ -590,6 +590,8 @@ def make_handler(app: StudioApp, port: int):
             text = d.get("text") if d else None
             if not isinstance(text, str) or not text.strip():
                 return self._json(400, {"error": "말을 입력하세요"})
+            if len(text.strip()) > MAX_TEXT:                      # 길이는 글자(코드 포인트) 수. 조용히 자르지 않고 이유와 한도를 알려 거절한다(입력한 문장은 화면이 그대로 둔다)
+                return self._json(400, {"code": "text_too_long", "error": "질문이 너무 깁니다(%d자 / 최대 %d자). 입력한 문장은 그대로 두었습니다. 줄여서 다시 보내 주세요" % (len(text.strip()), MAX_TEXT), "limit": MAX_TEXT, "length": len(text.strip())})
             rid = d.get("request_id")
             if rid is not None and not isinstance(rid, str):
                 return self._json(400, {"error": "요청 ID 형식이 맞지 않습니다"})
@@ -607,7 +609,14 @@ def make_handler(app: StudioApp, port: int):
                 code, body = dr.DraftStore(psess.root).read(did if isinstance(did, str) else "", _draft_exists(app, psess))
                 if code != 200 or not body.get("sendable"):
                     return self._json(409, {"code": "draft_invalid", "error": body.get("error") or "연결된 자료가 바뀌었거나 없어져 보내지 않았습니다. FAB에서 다시 골라 보내 주세요"})
+                from cont.dialogue import results_index as ri
+                pinned = [{"kind": "asset", "id": r["id"], "revision": None, "digest": None} if r["kind"] == "asset" else ri.ref_identity(psess, r) for r in body["refs"]]
+                if any(r.get("status", "ok") != "ok" for r in pinned):
+                    return self._json(409, {"code": "draft_invalid", "error": "연결된 자료가 바뀌었거나 없어져 보내지 않았습니다. FAB에서 다시 골라 보내 주세요"})
+                draft_pin = {"draft_id": did, "refs": [{k: r.get(k) for k in ("kind", "id", "revision", "digest")} for r in pinned]}     # 검증한 순간의 종류·ID·개정·내용 해시를 작업에 고정한다
             extra: dict[str, Any] = {}
+            if did is not None:
+                extra["draft"] = draft_pin
             seen, res = d.get("seen"), d.get("resolve")
             if seen is not None:                                  # 요청을 낸 화면이 보고 있던 구조 version(대상 ID → version). 저장 시점의 version과 다르면 조용히 적용하지 않는다
                 if not isinstance(seen, dict) or len(seen) > 100 or any(not isinstance(k, str) or len(k) > 80 or isinstance(v, bool) or not isinstance(v, int) for k, v in seen.items()):
@@ -751,7 +760,7 @@ PAGE = """<!doctype html><html lang="ko" data-ui-tokens="ui-tokens-2.0"><head><m
 <div id="comp"><div class="chips"><span class="cur" id="cur">열린 프로젝트 없음</span><button type="button" class="chip" id="imgb" title="입력칸에 이미지 요청 문장을 채웁니다(보내기를 눌러야 실행)">이미지 만들기</button><button type="button" class="chip" id="gb">결과 모음 <span id="gn"></span></button>"""+S8_SIDE+"""<button type="button" class="chip" id="phb" aria-expanded="false" aria-controls="phl">Physics에서 열기</button></div><div id="phl" class="phl" hidden></div>
 <div id="ai" class="aistat" role="status" aria-live="polite" hidden></div>
 <div id="dref" class="note" role="status" hidden></div>
-<form id="f"><textarea id="t" rows="1" maxlength="600" placeholder="무엇이든 말씀해 보세요" aria-label="말 입력"></textarea><button id="b" class="pri" type="submit">보내기</button></form></div>
+<form id="f"><textarea id="t" rows="1" placeholder="무엇이든 말씀해 보세요" aria-label="말 입력" aria-describedby="tcount"></textarea><button id="b" class="pri" type="submit">보내기</button></form><div id="tcount" class="note" role="status" aria-live="polite" hidden></div></div>
 </main></div>
 <div class="ov" id="gal" role="dialog" aria-modal="true" aria-labelledby="galt" hidden><div class="box"><header><h2 id="galt">결과 모음</h2><button type="button" id="galx" aria-label="닫기">닫기</button></header>
  <div class="gal" id="galg"></div><div id="galc" class="galc" aria-label="계산·고정 결과"></div><div class="vtools"><span id="galn" class="badge"></span><span class="sp"></span><button type="button" id="galm">더 보기</button></div></div></div>
@@ -814,7 +823,7 @@ function paint(s){const keep=near(),top=log.scrollTop;log.textContent="";total=s
   +(rec.length?'<div class="jl"><b>최근 작업</b>'+rec.map(j=>'<div>'+esc(j.job_id+" · "+j.status+(j.error?" · "+j.error:"")+(j.notes&&j.notes.length?" · "+j.notes.join(" / "):""))+'</div>').join("")+'</div>':"")
   +((s.jobs||{}).persist_error?'<div class="jl">작업 기록 저장 실패: '+esc(s.jobs.persist_error)+'</div>':"");
  if(act.length&&!poll)poll=setInterval(load,1000);if(!act.length&&poll){clearInterval(poll);poll=null}}
-try{const sy=new URLSearchParams(location.search).get("say");if(sy){$("t").value=sy.slice(0,400)}}catch(e){}
+try{const sy=new URLSearchParams(location.search).get("say");if(sy){$("t").value=sy}}catch(e){}
 async function physList(){const box=$("phl");box.textContent="";let all;
  try{all=(await (await fetch(U("/api/results?limit=100"))).json()).results}catch(e){box.textContent="결과 목록을 불러오지 못했습니다.";return}
  const best={};for(const r of all)if(r.kind==="structure"&&r.structure_kind==="beam"&&r.target_id&&(!best[r.target_id]||best[r.target_id].version<r.version))best[r.target_id]=r;
@@ -840,7 +849,9 @@ async function cancel(id){try{paint((await (await fetch("/api/job/"+id+"/cancel"
 let SEEN={},HK="",CTX={pid:null,text:""},HP=[];
 (function(){const sh=document.querySelector(".shell"),sb=$("sb");let closed=innerWidth<=760;try{const v=localStorage.getItem("cont.side");if(v!==null)closed=v==="0"}catch(e){}if(innerWidth<=760)closed=true;   // 좁은 화면에서는 저장된 값과 관계없이 닫힌 채로 시작(대화가 가려지지 않게)
  function set(c){closed=c;sh.classList.toggle("closed",c);sb.setAttribute("aria-expanded",String(!c));try{localStorage.setItem("cont.side",c?"0":"1")}catch(e){}}set(closed);sb.onclick=()=>set(!closed);$("sbx").onclick=()=>{set(true);sb.focus()};window.__closeSide=()=>{if(innerWidth<=760)set(true)}})();
-async function send(over,extra){if(busy)return;const v=(over||$("t").value).trim();if(!v)return;busy=true;
+const MAXT=2000,clen=s=>[...s].length;
+function tcount(){const n=clen($("t").value.trim()),e=$("tcount");if(n<=MAXT*0.8){e.hidden=true;e.textContent="";return}e.hidden=false;e.textContent=n>MAXT?"질문이 너무 깁니다("+n+"자 / 최대 "+MAXT+"자). 줄여야 보낼 수 있습니다. 입력한 내용은 그대로 있습니다.":n+"자 / 최대 "+MAXT+"자"}
+async function send(over,extra){if(busy)return;const v=(over||$("t").value).trim();if(!v)return;if(clen(v)>MAXT){tcount();return}busy=true;
  if(DRAFT&&!(await draftRecheck())){busy=false;return}
  if(DRAFT){extra=Object.assign({draft_id:DRAFT.draft_id},extra||{})}
  const id=rid();pending=true;
@@ -865,7 +876,7 @@ async function calcRes(){const box=$("galc");box.textContent="";let j;try{j=awai
    else{b.type="button";b.textContent="열전도 계산에서 열기";b.onclick=()=>{ConT.modal.close($("gal"));window.__s8open&&window.__s8open(r.ref.id)}}row.appendChild(b)}
   box.appendChild(row)}}
 $("f").addEventListener("submit",e=>{e.preventDefault();send()});
-$("t").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){e.preventDefault();send()}});
+$("t").addEventListener("input",tcount);$("t").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){e.preventDefault();send()}});
 $("gb").onclick=async e=>{await galMore(true);ConT.modal.open($("gal"),e.currentTarget)};$("galm").onclick=()=>galMore(false);$("galx").onclick=()=>ConT.modal.close($("gal"));
 $("ib").onclick=e=>ConT.modal.open($("inf"),e.currentTarget);$("infx").onclick=()=>ConT.modal.close($("inf"));
 for(const id of ["gal","inf"])$(id).addEventListener("mousedown",e=>{if(e.target===$(id))ConT.modal.close($(id))});
@@ -875,7 +886,7 @@ let DRAFT=null;
 async function draftLoad(){const qs=new URLSearchParams(location.search),di=qs.get("draft");if(!di)return;const box=$("dref");
  try{const r=await fetch("/api/draft/"+encodeURIComponent(di)+(PJ?"?project="+encodeURIComponent(PJ):""));const j=await r.json();
   if(!r.ok){box.hidden=false;box.textContent=(j.error||"초안을 열지 못했습니다")+" · 질문 내용은 직접 입력해 주세요";return}
-  DRAFT=j;$("t").value=j.text.slice(0,600);$("t").focus();draftChip()}catch(e){box.hidden=false;box.textContent="초안을 열지 못했습니다. 질문 내용은 직접 입력해 주세요"}}
+  DRAFT=j;$("t").value=j.text;tcount();$("t").focus();draftChip()}catch(e){box.hidden=false;box.textContent="초안을 열지 못했습니다. 질문 내용은 직접 입력해 주세요"}}
 function draftChip(){const box=$("dref");if(!DRAFT){box.hidden=true;return}const bad=DRAFT.refs.filter(r=>r.status!=="ok");
  box.hidden=false;box.textContent=DRAFT.refs.length?("연결된 자료 "+DRAFT.refs.length+"건: "+DRAFT.refs.map(r=>r.id+(r.status==="ok"?"":" ("+(r.status==="missing"?"없어짐":(r.status==="ambiguous"?"종류 불분명":"바뀜"))+")")).join(", ")+(bad.length?" · 확인되지 않는 자료가 있어 보내기 전에 FAB에서 다시 골라 주세요":" · 보내기를 누르기 전에는 모델을 호출하지 않습니다")):"FAB에서 넘어온 질문 초안입니다. 보내기를 누르기 전에는 모델을 호출하지 않습니다."}
 async function draftRecheck(){if(!DRAFT)return true;try{const r=await fetch("/api/draft/"+encodeURIComponent(DRAFT.draft_id)+(PJ?"?project="+encodeURIComponent(PJ):""));const j=await r.json();if(!r.ok){DRAFT=null;draftChip();add("a refused",j.error||"초안을 확인하지 못했습니다");return false}DRAFT=j;draftChip();if(!j.sendable){add("a refused","연결된 자료 중 확인되지 않는 것이 있어 보내지 않았습니다. FAB에서 다시 골라 보내 주세요.");return false}return true}catch(e){add("a refused","초안을 확인하지 못했습니다");return false}}

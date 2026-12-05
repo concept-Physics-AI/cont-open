@@ -44,7 +44,7 @@ def _chat_items(sess: Any) -> list[dict[str, Any]]:
             "status": st, "latest": r["id"] in heads, "recovered": bool(r.get("recovered")),
             "calculated": False,           # 이미지·장면·구조 정의는 계산 결과가 아니다(구조 안의 계산 표시는 해당 결과 상세에서 본다)
             "open": {"api": {"image": "/api/image/", "scene": "/api/scene/", "structure": "/api/structure/"}[kind] + r["id"]},
-            "_t": _mtime(sess._file_of(r)),
+            "_t": _mtime(sess._file_of(r)), "_p": sess._file_of(r),
         }
         out.append(item)
     return out
@@ -67,7 +67,7 @@ def _s8_items(sess: Any) -> list[dict[str, Any]]:
         out.append({"ref": {"project_id": sess.project_id, "kind": "s8_run", "id": rid, "revision": body.get("revision")}, "kind": "s8_run", "kind_label": LABEL["s8_run"],
                     "title": "열전도 계산 " + rid, "status": "ok" if status == "succeeded" else (status or "unknown"),
                     "calculated": status == "succeeded", "run_id": body.get("run_id"), "release": body.get("release"),
-                    "open": {"api": "/api/s8/run/" + rid}, "_t": t})
+                    "open": {"api": "/api/s8/run/" + rid}, "_t": t, "_p": d / (rid + ".json") if d is not None else None})
     return out
 
 
@@ -127,7 +127,7 @@ def _pin_items(sess: Any) -> list[dict[str, Any]]:
     return out
 
 
-def collect(sess: Any, kinds: list[str] | None = None) -> list[dict[str, Any]]:
+def collect(sess: Any, kinds: list[str] | None = None, keep_private: bool = False) -> list[dict[str, Any]]:
     """종류별로 모은 전체 항목(쪽 나누기 없음, 최신 순). `_t`(저장 파일 수정 시각)는 지운다. 초안 참조 검사처럼 ID를 정확히 대조할 때 쓴다."""
     want = [k for k in (kinds or KINDS) if k in KINDS]
     items: list[dict[str, Any]] = []
@@ -140,6 +140,8 @@ def collect(sess: Any, kinds: list[str] | None = None) -> list[dict[str, Any]]:
     items.sort(key=lambda i: (i["_t"], i["ref"]["id"]), reverse=True)
     for i in items:
         i.pop("_t", None)
+        if not keep_private:
+            i.pop("_p", None)
     return items
 
 
@@ -184,8 +186,33 @@ def unified(sess: Any, kinds: list[str] | None = None, offset: int = 0, limit: i
     page = items[offset:offset + limit]
     for i in page:
         i.pop("_t", None)
+        i.pop("_p", None)
     counts: dict[str, int] = {}
     for i in items:
         counts[i["kind"]] = counts.get(i["kind"], 0) + 1
     return {"project": sess.project_id, "total": len(items), "offset": offset, "counts": counts, "kinds": want, "results": page,
             "read_only": True, "note": "목록 조회는 계산·모델 호출을 하지 않습니다. 각 항목은 기존 저장소의 ID를 가리키며 이 목록에 사본을 두지 않습니다."}
+
+
+def ref_identity(sess: Any, ref: dict[str, Any]) -> dict[str, Any]:
+    """초안 참조를 작업에 고정할 때 쓰는 신원: {kind, id, revision, status, digest}. digest는 저장 파일 바이트의 SHA-256(고정 스냅샷은 검증한 본문 해시).
+    종류 없는 옛 참조(result)는 정확히 하나로 정해질 때만 실제 종류로 풀어 고정한다. 읽기와 해시 대조만 하며 모델·계산을 부르지 않는다."""
+    import hashlib
+    status = resolve_ref(sess, ref)
+    out = {"kind": ref.get("kind"), "id": ref.get("id"), "revision": ref.get("revision"), "status": status, "digest": None}
+    if status != "ok":
+        return out
+    hits = [i for i in collect(sess, [ref["kind"]] if ref.get("kind") in KINDS else None, keep_private=True) if i["ref"]["id"] == ref.get("id")]
+    if not hits:
+        return {**out, "status": "missing"}
+    it = hits[0]
+    out["kind"], out["revision"] = it["kind"], it["ref"].get("revision")
+    out["title"], out["kind_label"] = it.get("title"), it.get("kind_label")
+    if isinstance(it.get("sha256"), str):
+        out["digest"] = it["sha256"]
+    elif it.get("_p") is not None:
+        try:
+            out["digest"] = hashlib.sha256(Path(it["_p"]).read_bytes()).hexdigest()
+        except OSError:
+            out["status"] = "missing"
+    return out
