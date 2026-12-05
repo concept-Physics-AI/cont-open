@@ -107,6 +107,44 @@ def pin_result(project_id: str, session_id: str, *, role: str = "current", revis
             "board": board_entry({"pin_id": pid, "revision": sess["revision"], "headline": bundle.get("headline"), "result_id": bundle["result_id"]})}
 
 
+def media_info(payload: Any) -> dict[str, Any]:
+    """고정 결과 본문이 어떤 매체인지 구분한다(공통 결과 형식의 media_kind). 읽기만 한다.
+    deflection_curve: 해석해로 계산한 처짐 곡선 / physical_time_series: 계산기가 낸 시각별 온도 프레임(물리 시간) / unknown.
+    설명용 애니메이션·생성 영상과 다르다: 시간 결과는 계산 시각이 있는 프레임이고 프레임 사이는 보간하지 않는다."""
+    p = payload if isinstance(payload, dict) else {}
+    res = p.get("results") if isinstance(p.get("results"), dict) else {}
+    prov = p.get("provenance") if isinstance(p.get("provenance"), dict) else {}
+    base = {"units": p.get("units") if isinstance(p.get("units"), dict) else {}, "source": prov.get("source"), "method": prov.get("method"), "limits": prov.get("support_scope"), "revision": p.get("version")}
+    t = res.get("temperature") if isinstance(res.get("temperature"), dict) else None
+    tm = p.get("time") if isinstance(p.get("time"), dict) else {}
+    if p.get("kind") == "heat" and t and isinstance(t.get("frames"), list) and isinstance(tm.get("times"), list) and len(tm["times"]) == len(t["frames"]) and t["frames"]:
+        return {**base, "media_kind": "physical_time_series", "label": "계산 기반 시간 결과(물리 시간 프레임, 설명용 영상 아님)", "frames": len(t["frames"]), "time_unit": tm.get("unit"), "interpolation": tm.get("interpolation")}
+    d = res.get("deflection") if isinstance(res.get("deflection"), dict) else None
+    if p.get("kind") == "beam" and d and isinstance(d.get("x_mm"), list) and isinstance(d.get("y_mm"), list) and len(d["x_mm"]) == len(d["y_mm"]) and d["x_mm"]:
+        return {**base, "media_kind": "deflection_curve", "label": "해석해로 계산한 처짐 곡선", "points": len(d["x_mm"]), "display_scale": prov.get("display_scale")}
+    return {**base, "media_kind": "unknown", "label": "표시할 수 있는 매체 형식을 확인하지 못했습니다"}
+
+
+def _svg_curve(xs: list[float], ys: list[float], ux: str, uy: str, mx: float | None) -> str:
+    import html as _h
+    W, H, L, B, T, R = 640, 240, 56, 34, 12, 14
+    x0, x1 = min(xs), max(xs)
+    y0, y1 = min(min(ys), 0.0), max(max(ys), 0.0)
+    if x1 == x0:
+        x1 = x0 + 1.0
+    if y1 == y0:
+        y1 = y0 + 1.0
+    px = lambda v: L + (v - x0) / (x1 - x0) * (W - L - R)
+    py = lambda v: T + (v - y0) / (y1 - y0) * (H - T - B)                       # 아래로 처짐(+)이 아래쪽
+    pts = " ".join(f"{px(a):.1f},{py(b):.1f}" for a, b in zip(xs, ys))
+    lab = f"최대 {mx:.6g} {uy}" if isinstance(mx, (int, float)) else ""
+    return (f'<svg role="img" aria-label="처짐 곡선: 가로 위치({_h.escape(ux)}), 세로 처짐({_h.escape(uy)})" viewBox="0 0 {W} {H}" style="width:100%;max-width:640px;border:1px solid #dbe3e8">'
+            f'<line x1="{L}" y1="{py(0):.1f}" x2="{W - R}" y2="{py(0):.1f}" stroke="#9aa7b0" stroke-dasharray="4 3"/>'
+            f'<polyline fill="none" stroke="#1f6f78" stroke-width="2.5" points="{pts}"/>'
+            f'<text x="{L}" y="{H - 8}" font-size="12" fill="#5a6670">위치 {x0:.6g} ~ {x1:.6g} {_h.escape(ux)}</text>'
+            f'<text x="{L}" y="{T + 10}" font-size="12" fill="#5a6670">{_h.escape(lab)} · 세로축 {y0:.3g} ~ {y1:.3g} {_h.escape(uy)}</text></svg>')
+
+
 def board_entry(pin: dict[str, Any]) -> dict[str, Any]:
     """기존 `fab.board.Board.add(kind, ref_id, version, title, expected_revision)`에 그대로 넘길 인자(보드 형식은 바뀌지 않는다)."""
     title = f"Physics 보 결과 {pin.get('result_id', '')[:8]} (개정 {pin['revision']})"
@@ -157,7 +195,7 @@ def verify_pin_bytes(raw: bytes, project_id: str, pin_id: str, *, revision: int 
         return _bad(rr.HASH_MISMATCH, f"요청한 개정 {revision}이 고정한 개정 {src.get('session_revision')}과 다릅니다")
     return {"status": rr.OK, "loadable": True, "pin_id": pin_id, "sha256": sha, "project_id": project_id, "revision": src.get("session_revision"), "source": dict(src),
             "studio": rec.get("studio"), "conditions": rec.get("conditions"), "headline": rec.get("headline"), "validation": rec.get("validation"),
-            "payload": body["payload"], "pinned_at": rec.get("pinned_at"), "restorable_from": "embedded_body"}
+            "payload": body["payload"], "pinned_at": rec.get("pinned_at"), "restorable_from": "embedded_body", "media": media_info(body["payload"])}
 
 
 def read_pin_in(root: Any, project_id: str, pin_id: str, *, revision: int | None = None, sha256: str | None = None) -> dict[str, Any]:
@@ -206,8 +244,15 @@ def render_html(got: dict[str, Any], back_url: str = "", studio_url: str = "") -
 
     def row(k: str, v: Any) -> str:
         return f"<tr><th>{e(k)}</th><td>{e('기록 없음' if v is None or v == '' else str(v))}</td></tr>"
-    res = "".join([row("요약", got.get("headline")), row("최대 처짐", (f"{defl['max_mm']:.6g} {units.get('deflection', 'mm')}" if isinstance(defl.get("max_mm"), (int, float)) else None)),
-                   row("최대 처짐 위치", (f"{defl['max_at_x_mm']:.6g} {units.get('length', 'mm')}" if isinstance(defl.get("max_at_x_mm"), (int, float)) else None))])
+    if p.get("kind") == "heat":
+        tt = ((p.get("results") or {}).get("temperature") or {})
+        tu = units.get("temperature", "°C")
+        res = "".join([row("요약", got.get("headline")), row("전체 최저 온도", f"{tt['min']:.6g} {tu}" if isinstance(tt.get("min"), (int, float)) else None),
+                       row("전체 최고 온도", f"{tt['max']:.6g} {tu}" if isinstance(tt.get("max"), (int, float)) else None),
+                       row("계산 시간", f"{(p.get('time') or {}).get('times', [None])[-1]} {units.get('time', 's')}" if (p.get('time') or {}).get('times') else None)])
+    else:
+        res = "".join([row("요약", got.get("headline")), row("최대 처짐", (f"{defl['max_mm']:.6g} {units.get('deflection', 'mm')}" if isinstance(defl.get("max_mm"), (int, float)) else None)),
+                       row("최대 처짐 위치", (f"{defl['max_at_x_mm']:.6g} {units.get('length', 'mm')}" if isinstance(defl.get("max_at_x_mm"), (int, float)) else None))])
     cond = "".join(row(str(k), v) for k, v in (got.get("conditions") or {}).items())
     unit_line = ", ".join(f"{k} {v}" for k, v in units.items()) or "기록 없음"
     sr = studio.get("studio_result") or {}
@@ -215,8 +260,37 @@ def render_html(got: dict[str, Any], back_url: str = "", studio_url: str = "") -
     ev = (row("고정 ID", got.get("pin_id")) + row("고정 기록 sha256", got.get("sha256")) + row("프로젝트", got.get("project_id")) + row("세션 / 개정", f"{src.get('session_id')} / {src.get('session_revision')}")
           + row("실행 번호(run_id)", src.get("run_id")) + row("결과 ID", src.get("result_id")) + row("결과 본문 sha256", src.get("artifact_sha256")) + row("결과 값 sha256", src.get("payload_sha256"))
           + row("원본 구조 결과", f"{sr.get('id')} 개정 {sr.get('version')}" if sr else None) + row("고정한 시각", got.get("pinned_at")))
+    media = got.get("media") or media_info(p)
+    mk = media.get("media_kind")
+    mhtml = ""
+    if mk == "deflection_curve":
+        d = (p.get("results") or {}).get("deflection") or {}
+        mhtml = ("<h2>처짐 곡선</h2>" + _svg_curve([float(v) for v in d["x_mm"]], [float(v) for v in d["y_mm"]], units.get("length", "mm"), units.get("deflection", "mm"), d.get("max_mm"))
+                 + f'<p class="m">{e(str(media.get("label")))} · 변형 확대율: {e(str(media.get("display_scale") or "표시 전용"))}(고정 당시 값에서 읽은 곡선이며 새로 계산하지 않았습니다)</p>')
+    elif mk == "physical_time_series":
+        t = (p.get("results") or {}).get("temperature") or {}
+        tm = (p.get("time") or {})
+        frames = t["frames"]
+        rows_ = "".join(f"<tr><td>{e(f'{tt:.6g}')}</td><td>{e(f'{min(fr):.6g}')}</td><td>{e(f'{max(fr):.6g}')}</td></tr>" for tt, fr in zip(tm["times"], frames))
+        pj = json.dumps({"nx": t.get("nx"), "ny": t.get("ny"), "times": tm["times"], "frames": frames, "lo": t.get("min"), "hi": t.get("max")}, ensure_ascii=False).replace("</", "<\\/")
+        tu, uu = e(str(units.get("time", "s"))), e(str(units.get("temperature", "°C")))
+        mhtml = (f'<h2>시간 결과</h2><p class="m"><span class="tag">{e(str(media.get("label")))}</span> 프레임 {len(frames)}개 · 프레임 사이는 보간하지 않고 가장 가까운 계산 프레임을 보여 줍니다.</p>'
+                 f'<div id="tsbox"><label>시각 <input id="tsr" type="range" min="0" max="{len(frames) - 1}" value="0" aria-label="계산 시각 선택" style="width:60%;min-height:44px"> <b id="tst"></b></label>'
+                 f'<div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start"><canvas id="tsc" width="310" height="190" role="img" aria-label="선택한 시각의 온도장" style="border:1px solid #dbe3e8;max-width:100%"></canvas>'
+                 f'<div><div id="tsleg" style="width:150px;height:14px;border:1px solid #dbe3e8"></div><div class="m" id="tslegt"></div><div id="tsv" class="m" role="status" aria-live="polite"></div></div></div></div>'
+                 f'<details><summary>프레임별 값(표)</summary><table><tr><th>시각({tu})</th><th>최소({uu})</th><th>최대({uu})</th></tr>{rows_}</table></details>'
+                 f'<script id="tsdata" type="application/json">{pj}</script>'
+                 '<script>(function(){var D=JSON.parse(document.getElementById("tsdata").textContent),c=document.getElementById("tsc"),x=c.getContext("2d"),r=document.getElementById("tsr");'
+                 'function col(v){var u=Math.max(0,Math.min(1,(v-D.lo)/((D.hi-D.lo)||1)));return "rgb("+Math.round(255*u)+","+Math.round(70+60*(1-Math.abs(2*u-1)))+","+Math.round(255*(1-u))+")"}'
+                 'var lg=document.getElementById("tsleg");lg.style.background="linear-gradient(90deg,"+col(D.lo)+","+col((D.lo+D.hi)/2)+","+col(D.hi)+")";'
+                 'document.getElementById("tslegt").textContent="범례: "+D.lo.toPrecision(4)+" ~ "+D.hi.toPrecision(4)+" (고정 당시 전체 범위)";'
+                 'function draw(){var f=+r.value,a=D.frames[f],w=c.width/D.nx,h=c.height/D.ny,mn=1e9,mx=-1e9,s=0;for(var j=0;j<D.ny;j++)for(var i=0;i<D.nx;i++){var v=a[j*D.nx+i];x.fillStyle=col(v);x.fillRect(i*w,(D.ny-1-j)*h,w+1,h+1);mn=Math.min(mn,v);mx=Math.max(mx,v);s+=v}'
+                 'document.getElementById("tst").textContent=D.times[f]+" s (프레임 "+(f+1)+"/"+D.frames.length+")";document.getElementById("tsv").textContent="선택 시각 최소 "+mn.toPrecision(4)+" · 최대 "+mx.toPrecision(4)+" · 평균 "+(s/a.length).toPrecision(4)}'
+                 'r.addEventListener("input",draw);draw()})()</script>')
+    prov_rows = row("방법", media.get("method")) + row("지원 범위·한계", media.get("limits")) + row("매체 종류", media.get("label")) + row("결과 개정", media.get("revision"))
+    ev = ev + prov_rows
     return (head + f'<h1 style="font-size:22px;margin:0 0 6px">고정된 {e(str(p.get("kind") or "Physics"))} 결과 · 개정 {e(str(got.get("revision")))}</h1>'
             '<p><span class="tag">읽기 전용</span><span class="tag">고정 당시 본문 사본</span></p>'
             '<p class="m">고정한 순간의 값·단위·조건을 그대로 보여 줍니다. 이 화면은 계산하지 않았고, 이후 바뀐 세션의 값으로 대신하지 않습니다. 새 검토로 이어가려면 Physics에서 복제하세요.</p>'
-            f'<h2>결과</h2><table>{res}</table><h2>조건</h2><table>{cond}</table><p class="m">단위: {e(unit_line)}</p>{back_studio}'
+            f'<h2>결과</h2><table>{res}</table>{mhtml}<h2>조건</h2><table>{cond}</table><p class="m">단위: {e(unit_line)}</p>{back_studio}'
             f'<details><summary>근거와 식별자(ID·해시 전체)</summary><table>{ev}<tr><th>검증 상태</th><td>제조 현장 검증 아님 · 학습 모델 아님 · 사람 승인 필요</td></tr></table></details>{back}</main></body></html>')
