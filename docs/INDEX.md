@@ -25,6 +25,7 @@
 | [docs/archive_adoption.md](archive_adoption.md) | 참고 | 설계·계약·기술 설명; 현재 제공 범위는 릴리스 근거와 대조 |
 | [docs/asset_registry.md](asset_registry.md) | 보조 | 후속 적용 범위 명시·기존 기술/실행 기록 보존 |
 | [docs/beam_link_contract.md](beam_link_contract.md) | 보조 | 설계·계약·기술 설명; 현재 제공 범위는 릴리스 근거와 대조 |
+| [docs/cad_integration_map.md](cad_integration_map.md) | 보조 | 같은 CAD 열·열탄성 연결 코드 지도·차단 사유·시험 범위(bf09c65 기준 현황) |
 | [docs/development_system.md](development_system.md) | 보조 | 현재 운영/변경 요약 갱신·미확인 구분 |
 | [docs/diagnosis.md](diagnosis.md) | 보조 | 설계·계약·기술 설명; 현재 제공 범위는 릴리스 근거와 대조 |
 | [docs/diagnosis_screen.md](diagnosis_screen.md) | 보조 | 설계·계약·기술 설명; 현재 제공 범위는 릴리스 근거와 대조 |

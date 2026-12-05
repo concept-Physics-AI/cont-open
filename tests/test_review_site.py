@@ -3,6 +3,7 @@
 공개 저장소 규칙을 본다. 브라우저 시험은 Chrome/Playwright가 없으면 건너뛴다. 실제 공개 배포·CORS·인증·서버 계산은 다루지 않는다."""
 from __future__ import annotations
 
+from phys_panel import show
 import functools
 import http.server
 import importlib.util
@@ -237,6 +238,7 @@ def test_offline_exploration_and_preserved_result(browser, static_server, site):
     # 화면 SHA와 서버 SHA 구분(개발 정보는 접힌 채, 일반 화면에는 SHA가 보이지 않는다)
     assert pg.get_attribute("#runinfo", "open") is None
     assert pg.evaluate("[...document.querySelectorAll('header,#vp,.chat,#evid')].map(e=>e.innerText).join(' ')").count("SHA") == 0
+    show(pg, "cond")
     pg.click("#runinfo summary")
     assert pg.text_content("#ri_screen") == SHA[:12] and pg.text_content("#ri_sha") == "연결 안 됨" and "연결 안 됨" in pg.text_content("#ri_shalab")
     # 보존된 예시 결과 표시
@@ -282,6 +284,7 @@ def test_actions_needing_server_show_connection_required(browser, static_server,
     assert posts() == 0
     assert pg.evaluate("document.querySelectorAll('#msgs .m').length") == msgs0            # 성공처럼 대화가 남지 않는다
     # 계산 조건: 잠겨 있고 안내가 있다
+    show(pg, "cond")
     pg.click("#condBox summary")
     assert pg.evaluate("[...document.querySelectorAll('#condBox input')].every(e=>e.disabled)")
     # 조건 변경을 코드로 밀어 넣어도 서버 계산 결과처럼 보이지 않는다(요청은 연결 필요로 실패하고 결과는 보존본 그대로)
@@ -431,6 +434,7 @@ def test_connection_notice_is_in_one_place_and_dev_commands_are_hidden(browser, 
     assert "python -m" not in body and "127.0.0.1" not in body and "localhost" not in body.lower() and "SHA" not in body
     assert "연결 필요" not in pg.inner_text("#connreq") or True
     assert pg.inner_text("#presbar").startswith("기본 조건 계산 결과") and "실측 아님" in pg.inner_text("#presbar")
+    show(pg, "cond")
     pg.click("#runinfo summary")
     assert "개발 정보" in pg.inner_text("#runinfo summary") and "python -m cont.service.serve" in pg.text_content("#ri_serve")
     # 변형 표시 배율과 실제 처짐값은 계속 따로 보인다

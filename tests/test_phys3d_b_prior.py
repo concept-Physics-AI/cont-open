@@ -5,6 +5,7 @@
 화면(소프트웨어 렌더러 SwiftShader)에서는 실패 주입(B 계산 요청 중단)으로 표시·저장·재접속·재시작 뒤 구분을 확인한다."""
 from __future__ import annotations
 
+from phys_panel import show
 import json
 import re
 import threading
@@ -265,6 +266,7 @@ def test_condition_change_then_failed_recalc_keeps_last_valid_result_as_prior_an
     # 재시도 성공 → 새 current, prior 사라짐
     c2 = _open(browser, f"{base}/?session={sid}")
     _restored(c2)
+    show(c2, "evid")
     c2.click("#recalcbtn")
     c2.wait_for_function("!window.__phys.S.fromSaved&&window.__phys.RUN.state==='done'", timeout=60000)
     for _ in range(100):

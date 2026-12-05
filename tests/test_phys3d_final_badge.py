@@ -3,6 +3,7 @@ AI 성공('AI 해석')이나 테스트 모드와 구분한다. 서버 쪽 응답
 실제 모델을 부르지 않고 출력을 정해 둔 테스트용 응답을 쓴다(실제 모델 인수는 별도)."""
 from __future__ import annotations
 
+from phys_panel import show
 import json
 import threading
 from types import SimpleNamespace
@@ -95,6 +96,7 @@ def test_screen_badge_distinguishes_substitution_failure_success_and_test_mode(b
     except Exception:
         pytest.skip("이 환경의 브라우저에서 3D 장면을 준비하지 못했다(WebGL 없음)")
     pg.route("**/api/chat", lambda r: r.fulfill(status=200, content_type="application/json", body=json.dumps(_reply(engine, ok=not engine.get("failed")))))
+    show(pg, "chat")
     pg.fill("#chatin", "어디가 가장 많이 휘나요?")
     pg.click("#chatsend")
     pg.wait_for_function("!document.getElementById('chatsend').disabled", timeout=20000)

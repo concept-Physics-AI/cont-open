@@ -2,6 +2,7 @@
 재접속·서버 재시작 복원 전후 수치 대조, 비교 대상 누락 시 안내. 테스트 모드(고정 응답) 기준이며 실제 AI 모델 확인이 아니다."""
 from __future__ import annotations
 
+from phys_panel import show
 import json
 import os
 import threading
@@ -63,6 +64,7 @@ def _open(browser, url, vp=(1440, 960)):
 
 
 def _say(pg, text):
+    show(pg, "chat")
     pg.fill("#chatin", text)
     pg.click("#chatsend")
     pg.wait_for_function("!document.getElementById('chatsend').disabled", timeout=20000)
@@ -80,6 +82,7 @@ def _solve_reqs(pg):
 def _scenario(pg):
     """2000 N → 패널로 3500 N → 이 하중을 반으로 → 1750 N → 저장."""
     _say(pg, "가운데에 2000N을 걸어줘")
+    show(pg, "evid")
     pg.click("#evidbody .hl[data-hl=cond]")
     _set_panel_load(pg, 3500)
     _say(pg, "이 하중을 반으로 줄여줘")
@@ -174,6 +177,7 @@ def test_reconnect_restores_same_values_with_zero_compute_and_recalc_button_comp
     assert "저장한 보와 중앙 하중 선택을 복원했습니다. 저장된 계산 결과를 표시합니다." in msgs
     assert "선택 없음" not in msgs and "형상 해당 없음" not in msgs and sid[:8] not in msgs     # 기본 안내에는 세션 ID·형상 해당 없음 없음
     _compare(before, snap(p2), "재접속")
+    show(p2, "evid")
     p2.click("#recalcbtn")                                                       # 재계산 버튼 후에는 계산이 1건 이상
     p2.wait_for_function("window.__phys.S.fromSaved === false", timeout=10000)
     assert len(_solve_reqs(p2)) >= 1 and _compute_runs(env["base"]) - runs0 >= 1

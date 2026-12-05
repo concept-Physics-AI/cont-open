@@ -194,4 +194,4 @@ evidence_context:
   source_kind: 저장소에 제출된 개발자 실행·검증 기록을 대조. 이번 문서 작업의 독립 실행 결과가 아님
   scope: 아래 갱신 항목 외 기존 기능의 전체 재인수는 하지 않음. 뼈대/있음은 공개 완료·대표 인수와 다름
   review_status: 제출 근거 연결·독립 운영 검토 대기
-  release_id: rel-20261204-0a6c0ab-c3
+  release_id: rel-20261205-bf09c65-c3

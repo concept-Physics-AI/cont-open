@@ -66,7 +66,7 @@ models:
     review_status: submitted_review_pending
     repository_sha: 709884a3385dc5cda6c60e2edac741ef6f6f3ef9
     quality_and_user_acceptance: 기존 상태 유지. 실제 생성 성공을 전문 품질·대표 인수로 확대하지 않음
-    release_id: rel-20261204-0a6c0ab-c3
+    release_id: rel-20261205-bf09c65-c3
 - id: LLM_PLAN
   area: M01
   kind: 기반모형 추론
@@ -208,7 +208,7 @@ models:
     review_status: submitted_review_pending
     repository_sha: 709884a3385dc5cda6c60e2edac741ef6f6f3ef9
     quality_and_user_acceptance: 기존 상태 유지. 실제 생성 성공을 전문 품질·대표 인수로 확대하지 않음
-    release_id: rel-20261204-0a6c0ab-c3
+    release_id: rel-20261205-bf09c65-c3
 - id: IMAGE_EDIT
   area: M04
   kind: 기반모형 추론
@@ -593,5 +593,5 @@ baseline_commit_checked: 59b3f24
 documentation_review:
   date: '2026-12-05'
   repository_sha: 709884a3385dc5cda6c60e2edac741ef6f6f3ef9
-  release_id: rel-20261204-0a6c0ab-c3
+  release_id: rel-20261205-bf09c65-c3
   scope: 실행 근거 연결만 갱신. baseline_commit_checked의 전체 함수 조사·품질 평가 재실시 아님

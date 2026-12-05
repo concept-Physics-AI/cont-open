@@ -3,6 +3,7 @@
 화면 시험은 소프트웨어 렌더러(SwiftShader) 자동 측정이며 실제 GPU 확인이 아니다."""
 from __future__ import annotations
 
+from phys_panel import show
 import json
 import threading
 import urllib.error
@@ -137,6 +138,7 @@ def _open(p, base, size=(1440, 960)):
 
 
 def _say(pg, text):
+    show(pg, "chat")
     pg.fill("#chatin", text)
     pg.click("#chatsend")
     pg.wait_for_function("!document.getElementById('chatsend').disabled", timeout=30000)

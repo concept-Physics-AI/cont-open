@@ -4,6 +4,7 @@
 소프트웨어 렌더러(SwiftShader)에서의 자동 시험이며 GPU 성능 측정이 아니다."""
 from __future__ import annotations
 
+from phys_panel import show
 import json
 import re
 import threading
@@ -53,6 +54,7 @@ def _open(browser, url):
 
 
 def _say(pg, text):
+    show(pg, "chat")
     pg.fill("#chatin", text)
     pg.click("#chatsend")
     pg.wait_for_function("!document.getElementById('chatsend').disabled", timeout=20000)

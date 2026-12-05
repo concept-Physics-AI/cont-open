@@ -2,6 +2,7 @@
 관측은 화면에 연결되지 않았으므로 '연결 전' 표시와, 합성 데이터로 채운 차이 목록(테스트용)만 확인한다."""
 from __future__ import annotations
 
+from phys_panel import show
 import re
 import threading
 
@@ -55,6 +56,7 @@ def pg(base):
 
 
 def _say(page, text):
+    show(page, "chat")
     page.fill("#chatin", text)
     page.click("#chatsend")
     page.wait_for_function("!document.getElementById('chatsend').disabled", timeout=20000)
@@ -103,16 +105,21 @@ def test_add_physics_menu_lists_supported_and_unconnected(pg):
 
 
 # ------------------------------------------------------------------ 접기/펼치기
-def test_rail_and_ai_fold_unfold_by_mouse_and_keyboard(pg):
+def test_aux_panel_is_single_and_switches_by_mouse_and_keyboard(pg):
+    # 기본: 큰 장면 + 보조 패널 하나(대화). 조건·근거는 탭으로 전환하고, 같은 탭을 다시 누르면 닫혀 장면이 전체 폭을 쓴다
+    assert pg.evaluate("document.getElementById('mainGrid').dataset.aux") == "chat"
+    assert pg.is_visible("#chatin") and not pg.is_visible("#rail") and not pg.is_visible("#evid")
     w0 = _rect(pg, "#stage")[4]
     pg.click("#railtoggle")
-    assert pg.get_attribute("#railtoggle", "aria-expanded") == "false" and not pg.is_visible("#rail")
-    assert _rect(pg, "#stage")[4] > w0 + 150
-    pg.focus("#railtoggle")
-    pg.keyboard.press("Enter")                                                # 키보드로 다시 펼침(한 번에 한 번만 전환)
-    assert pg.get_attribute("#railtoggle", "aria-expanded") == "true" and pg.is_visible("#rail")
-    pg.click("#aitoggle")
-    assert not pg.is_visible("#chatin") and pg.get_attribute("#aitoggle", "aria-expanded") == "false"
+    assert pg.get_attribute("#railtoggle", "aria-pressed") == "true" and pg.get_attribute("#aitoggle", "aria-pressed") == "false"
+    assert pg.is_visible("#rail") and not pg.is_visible("#chatin") and not pg.is_visible("#evid")      # 한 번에 하나만 보인다
+    pg.focus("#evtoggle")
+    pg.keyboard.press("Enter")                                                # 키보드로 전환
+    assert pg.is_visible("#evid") and not pg.is_visible("#rail") and not pg.is_visible("#chatin")
+    pg.click("#evtoggle")                                                     # 같은 탭 다시: 닫힘
+    assert pg.evaluate("document.getElementById('mainGrid').dataset.aux") == "none"
+    assert not pg.is_visible("#rail") and not pg.is_visible("#chatin") and not pg.is_visible("#evid")
+    assert _rect(pg, "#stage")[4] > w0 + 150                                  # 장면이 넓어진다
     pg.focus("#aitoggle")
     pg.keyboard.press("Space")
     assert pg.is_visible("#chatin") and pg.get_attribute("#aitoggle", "aria-expanded") == "true"
@@ -121,10 +128,11 @@ def test_rail_and_ai_fold_unfold_by_mouse_and_keyboard(pg):
 
 def test_folding_keeps_conversation_selection_and_inputs(pg):
     _say(pg, "가운데에 2000N을 걸어줘")
+    show(pg, "evid")
     pg.click("#evidbody .hl[data-hl=cond]")
     before = pg.evaluate("JSON.stringify([window.__phys.S.sel,window.__phys.CH.log.length,window.__phys.S.dataCond])")
     n = _solves(pg)
-    pg.click("#aitoggle"); pg.click("#railtoggle"); pg.click("#aitoggle"); pg.click("#railtoggle")
+    pg.click("#railtoggle"); pg.click("#evtoggle"); pg.click("#aitoggle"); pg.click("#railtoggle"); pg.click("#aitoggle")
     assert pg.evaluate("JSON.stringify([window.__phys.S.sel,window.__phys.CH.log.length,window.__phys.S.dataCond])") == before
     assert _solves(pg) == n                                                  # 접고 펼쳐도 계산을 다시 하지 않는다
 
@@ -190,6 +198,7 @@ def test_hidden_physics_hypotheses_labeled_and_no_certainty(pg):
     pg.click("#difflist .diffitem")
     assert not pg.is_disabled("#hypbtn")
     pg.click("#hypbtn")
+    show(pg, "evid")                                                          # 가설 후보는 근거 패널에 열린다
     assert pg.is_visible("#hypPanel")
     items = pg.eval_on_selector_all("#hyplist li", "e=>e.map(x=>x.innerText)")
     assert len(items) >= 3 and all("가설" in i and "확인 방법" in i for i in items)
@@ -203,6 +212,7 @@ def test_hidden_physics_hypotheses_labeled_and_no_certainty(pg):
 # ------------------------------------------------------------------ P03 변경안
 def _select_load(pg):
     _say(pg, "가운데에 2000N을 걸어줘")
+    show(pg, "evid")
     pg.click("#evidbody .hl[data-hl=cond]")
     pg.wait_for_function("!document.getElementById('planBox').hidden", timeout=5000)
 
@@ -379,6 +389,7 @@ def test_plan_for_unsupported_target_does_not_offer_apply(pg):
 # ------------------------------------------------------------------ 채팅 Enter 규칙은 그대로
 def test_chat_enter_sends_once_and_shift_enter_does_not(pg):
     u0 = pg.evaluate("document.querySelectorAll('#msgs .m.u').length")
+    show(pg, "chat")
     pg.fill("#chatin", "지금 하중이 얼마야?")
     pg.focus("#chatin")
     pg.keyboard.press("Shift+Enter")
@@ -412,14 +423,17 @@ def test_mobile_390_plan_box_and_chat_input_reachable(base):
         _select_load(page)
         page.fill("#planin", "3500")
         for sel in ("#planin", "#planapply", "#plancancel", "#planundo", "#chatin", "#chatsend"):
+            show(page, "chat" if sel.startswith("#chat") else "evid")           # 모바일도 보조 패널은 하나씩: 근거(계획)·대화를 탭으로 전환
             page.locator(sel).scroll_into_view_if_needed()
             box = page.evaluate("s=>{const e=document.querySelector(s),b=e.getBoundingClientRect(),m=document.elementFromPoint(b.left+b.width/2,b.top+b.height/2);return [b.left,b.right,b.top,innerHeight,m===e||e.contains(m)]}", sel)
             assert box[0] >= -1 and box[1] <= 391 and 0 <= box[2] < box[3] and box[4], (sel, box)   # 화면 안에 들어오고 다른 요소에 가려지지 않는다
+        show(page, "evid")
         page.locator("#planapply").scroll_into_view_if_needed()
         page.click("#planapply")
         _wait_phase(page, "done")
         page.locator("#plannote").scroll_into_view_if_needed()
         assert page.is_visible("#plannote") and not page.evaluate("document.documentElement.scrollWidth>innerWidth+1")
+        show(page, "chat")
         page.fill("#chatin", "지금 하중이 얼마야?")                          # 입력창은 모바일에서도 쓸 수 있다
         assert page.input_value("#chatin") == "지금 하중이 얼마야?"
         assert not page.errs, page.errs

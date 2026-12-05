@@ -17,7 +17,7 @@ header{display:flex;align-items:center;gap:16px;padding:10px 18px;background:#ff
 .pill{font-size:12px;color:var(--sub);border:1px solid var(--line);border-radius:999px;padding:2px 10px}
 button,select,input{font:inherit;color:inherit}button{background:#fff;border:1px solid var(--line);border-radius:8px;padding:5px 13px;cursor:pointer}
 button:hover{border-color:var(--teal)}button[aria-pressed=true]{background:var(--ink);color:#fff;border-color:var(--ink)}button:focus-visible,input:focus-visible,select:focus-visible,canvas:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
-.main{display:grid;grid-template-columns:var(--railw,244px) minmax(0,1fr) var(--aiw,clamp(320px,26%,400px));gap:12px;padding:12px 16px;max-width:1900px;margin:0 auto}.rail{min-width:0;display:flex;flex-direction:column;gap:10px;align-self:start}.main[data-rail=closed]{grid-template-columns:minmax(0,1fr) var(--aiw)}.main[data-ai=closed]{grid-template-columns:var(--railw) minmax(0,1fr)}.main[data-rail=closed][data-ai=closed]{grid-template-columns:minmax(0,1fr)}.main[data-rail=closed] .rail,.main[data-ai=closed] .side{display:none}
+.main{display:grid;grid-template-columns:minmax(0,1fr) var(--aiw,clamp(320px,28%,420px));gap:12px;padding:12px 16px;max-width:1900px;margin:0 auto}.rail{min-width:0;display:flex;flex-direction:column;gap:10px;align-self:start}
 .col{min-width:0;display:flex;flex-direction:column;gap:10px}.bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.bar .sp{flex:1}
 #vp{position:relative;display:grid;grid-template-columns:1fr;gap:8px;height:clamp(460px,66vh,820px);min-height:0}#vp.two{grid-template-columns:1fr 1fr}
 .cvw{position:relative;min-width:0;border-radius:12px;overflow:hidden;border:1px solid var(--line);background:#edf1f5}canvas{width:100%;height:100%;display:block;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}
@@ -58,6 +58,7 @@ h2 #sessid{position:static;display:inline-block;margin:0 6px 0 4px;pointer-event
 @media(max-width:1000px){.main{grid-template-columns:1fr}.graphs{grid-template-columns:1fr}#vp.two{grid-template-columns:1fr}}
 #sessid:empty,#engmode:empty,.pill:empty{display:none}#newmsg{align-self:flex-end;font-size:12px;padding:2px 10px;border-color:var(--teal);color:var(--teal)}
 #pdlg{position:absolute;z-index:6;width:260px;max-width:calc(100% - 12px);background:#fff;border:1px solid var(--teal);border-radius:10px;box-shadow:0 6px 20px rgba(0,0,0,.22);padding:6px 8px;display:grid;gap:4px;font-size:12px}#pdlg[hidden]{display:none}#pdlg .pdhelp{font-size:11.5px;color:var(--mut,#53657a)}#pdlg .pdh{display:flex;justify-content:space-between;align-items:center}#pdlg .pds{margin-left:6px;margin-right:auto;font-size:11px;color:var(--mut,#666)}#pdlg .pdr{min-height:0;color:var(--ink);max-height:3.2em;overflow:hidden}#pdlg .pdr.bad{color:#a33}#pdlg form{display:flex;gap:4px}#pdlg input{flex:1;min-width:0}#pdlg.pdb{position:fixed;left:6px;right:6px;bottom:6px;top:auto;width:auto;max-width:none}
+@media(max-width:1000px){body:has(#pdlg.pdb:not([hidden])){padding-bottom:260px}}
 body.noconn #condBox,body.noconn #cases,body.noconn #chatform{opacity:.5;pointer-events:none}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
 
@@ -75,6 +76,15 @@ details.obs{padding:8px 12px}details.obs>summary{min-height:40px;display:flex;al
 .planprev{font-size:13px;margin:8px 0}.aiextra{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.aiextra button[disabled]{opacity:.6;cursor:not-allowed}
 .chatform button#chatsend,#chatsend{min-height:44px}#chatin{min-height:44px}
 @media(max-width:1000px){.main{grid-template-columns:1fr}.stage{order:1}.side{order:2}.rail{order:3}.legendrow{grid-template-columns:1fr}}
+/* 보조 패널은 한 번에 하나(조건·대화·근거). 장면을 크게 두고 닫으면 장면이 전체 폭을 쓴다 */
+.main .rail,.main .side{grid-column:2;grid-row:1}.main .stage{grid-column:1;grid-row:1}
+.main[data-aux=none]{grid-template-columns:minmax(0,1fr)}.main[data-aux=none] .rail,.main[data-aux=none] .side{display:none}
+.main[data-aux=cond] .side,.main[data-aux=chat] .rail,.main[data-aux=evid] .rail{display:none}
+.main[data-aux=chat] #detail,.main[data-aux=evid] .chat{display:none}
+#auxSeg button[data-alert="1"]::after{content:" ●";color:#b3261e;font-size:10px}
+#auxSeg{display:inline-flex;gap:0}#auxSeg button{border-radius:0;margin-left:-1px}#auxSeg button:first-child{border-radius:8px 0 0 8px;margin-left:0}#auxSeg button:last-child{border-radius:0 8px 8px 0}
+@media(max-width:1000px){.main[data-aux]{grid-template-columns:1fr}.main .stage,.main .rail,.main .side{grid-column:1}.main .stage{grid-row:1}.main .rail,.main .side{grid-row:2}}
+
 @media(min-width:1001px) and (min-height:620px){.rail{overflow:auto;max-height:100%;align-self:stretch}}
 """
 
@@ -86,7 +96,7 @@ HTML = """<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name=
 <div id="addphys" class="pop" hidden role="group" aria-label="물리 추가"><b>보려는 물리</b><button type="button" data-kind="beam">보 처짐 — 정적 해석 (지원)</button><button type="button" data-kind="heat">구멍 있는 판 열전달 — 4D (지원)</button><button type="button" disabled aria-describedby="addphyswhy">냉각 구조 · 그 외 물리 (연결 전)</button><div class="note" id="addphyswhy">연결 전: 냉각 구조(K0–K4)와 다른 물리는 아직 화면에 연결되지 않았습니다.</div></div>
 <span class="sp"></span><span id="status" class="status" role="status" aria-live="polite"></span><button id="shot">화면 저장(PNG)</button></header>
 <div id="connreq" class="jobbar" data-state="failed" role="alert" hidden>서버에 연결할 수 없습니다(연결 필요). 계산·편집은 서버가 연결된 뒤에만 쓸 수 있습니다. <button type="button" onclick="location.reload()">다시 확인</button></div>
-<div class="main" id="mainGrid" data-rail="open" data-ai="open">
+<div class="main" id="mainGrid" data-aux="chat">
 <aside class="rail" id="rail" aria-label="조건과 화면 표현"><div id="railbody" class="railbody">
  <details class="card fold" id="condBox"><summary>계산 조건 <span class="note" id="condsum">(바꾸면 다시 계산합니다)</span></summary>
   <div class="kv"><div id="target"></div><div>선택 부품 <b id="sel">없음</b></div><div id="numbers"></div></div>
@@ -101,7 +111,7 @@ HTML = """<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name=
   <div class="kv"><div>대상 <b id="ri_target"></b></div><div>저장 번호 <b id="ri_sid">아직 없음</b></div><div>복원 정보 <b id="ri_restore">없음</b></div><div>실행 SHA(서버) <b id="ri_sha">확인 중</b></div><div>화면 SHA <b id="ri_screen">확인 중</b> <span id="ri_cmp" class="note"></span></div><div>API 기준 주소 <b id="ri_base"></b></div><div>시작 <b id="ri_start"></b></div><div>대화 해석 <b id="engine"></b></div><div>화면 구분 <b>검토 화면 · 독립 실행</b></div><div class="note">GL: <span id="glinfo"></span></div></div></details>
 </div></aside>
 <div class="col stage" id="stage" data-diff="0">
- <div class="bar stagebar"><button id="railtoggle" type="button" aria-expanded="true" aria-controls="railbody">조건 접기</button><span id="modeSeg" role="group" aria-label="보기 모드"><button type="button" data-mode="struct" aria-pressed="false">구조</button><button type="button" data-mode="phys" aria-pressed="true">물리</button><button type="button" data-mode="diff" aria-pressed="false">차이</button></span><span id="tabs" role="group" aria-label="표현"></span><span class="sp"></span><span role="group" aria-label="카메라"><label class="i camlab">시점 <select id="camSel" aria-label="시점 선택"><option value="iso">등각</option><option value="front">정면</option><option value="top">위</option><option value="side">측면</option><option value="end">끝면</option></select></label> <button id="fitbtn" type="button" title="대상 전체가 보이도록 맞춤">맞춤</button></span> <button id="aitoggle" type="button" aria-expanded="true" aria-controls="aiside">AI 접기</button></div>
+ <div class="bar stagebar"><span id="modeSeg" role="group" aria-label="보기 모드"><button type="button" data-mode="struct" aria-pressed="false">구조</button><button type="button" data-mode="phys" aria-pressed="true">물리</button><button type="button" data-mode="diff" aria-pressed="false">차이</button></span><span id="tabs" role="group" aria-label="표현"></span><span class="sp"></span><span role="group" aria-label="카메라"><label class="i camlab">시점 <select id="camSel" aria-label="시점 선택"><option value="iso">등각</option><option value="front">정면</option><option value="top">위</option><option value="side">측면</option><option value="end">끝면</option></select></label> <button id="fitbtn" type="button" title="대상 전체가 보이도록 맞춤">맞춤</button></span> <span id="auxSeg" role="group" aria-label="보조 패널(한 번에 하나)"><button id="railtoggle" type="button" data-aux="cond" aria-expanded="false" aria-pressed="false" aria-controls="rail">조건</button><button id="aitoggle" type="button" data-aux="chat" aria-expanded="true" aria-pressed="true" aria-controls="aiside">대화</button><button id="evtoggle" type="button" data-aux="evid" aria-expanded="false" aria-pressed="false" aria-controls="aiside">근거</button></span></div>
  <div id="vp"><div id="legend"><div id="lgbar"></div><div class="lgl"><span id="lghi"></span><span id="lgmid"></span><span id="lglo"></span></div></div><div class="cvw"><div id="ready" class="ready">장면을 준비하는 중입니다…</div><canvas id="cv" aria-label="3D 보기: 끌어서 회전, 휠로 확대, Shift 끌기로 이동, 클릭으로 선택"></canvas><div class="chip" id="chipA">A</div><div class="chip defchip" id="defchip" role="status"></div><div class="chip loadtag" id="loadtag" hidden></div><div class="chip diffchip" id="diffchip" role="status" hidden>차이 보기 — 관측이 연결되지 않아 표시할 차이가 없습니다(연결 전). 3D에는 예측만 보입니다.</div>
   <div id="tip" hidden></div></div>
   <div class="cvw" id="cv2wrap" hidden><canvas id="cv2" aria-label="비교 B 3D 보기"></canvas><div class="chip">B · 비교 재질 <select id="bmat" aria-label="비교 재질"></select></div><div class="chip defchip priorchip" id="bprior" role="status" hidden></div></div></div>
