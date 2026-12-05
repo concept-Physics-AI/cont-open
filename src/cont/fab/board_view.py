@@ -1,6 +1,7 @@
 """FAB 내 작업 화면과 항목 상태 확인. 보드 파일(board.py)은 참조만 저장하므로, 화면에서는 현재 프로젝트의 결과를 조회해 상태를 붙인다."""
 from __future__ import annotations
 
+import re
 import json
 from typing import Any
 from urllib.parse import quote
@@ -33,6 +34,7 @@ async function load(keep){const r=await fetch(U('/api/fab/board'));const j=await
   const src=it.pin&&it.pin_text?`<div class="meta">${esc(it.pin_text)}</div>`:it.pin?`<div class="meta">${it.state==='ok'?`고정 당시 결과 ${esc(String(it.pin_result_id||'').slice(0,8))} · Physics 세션 개정 ${esc(it.current_version)} · 본문 사본에서 읽음(원본이 바뀌어도 그대로)`:'고정 기록을 읽지 못해 값을 보여 주지 않습니다'}</div>`:it.kind==='result'?`<div class="meta">대상 ${esc(it.target||it.ref_id)} · 개정 version ${esc(it.pinned_version||'?')}${it.current_version&&it.current_version!==it.pinned_version?` (지금 최신 ${esc(it.current_version)})`:''}</div>`:'';
   return `<div class="it" data-id="${esc(it.item_id)}"><div>${pv}<h2>${esc(it.title)}</h2><div class="meta">${tags.join('')}</div>${src}</div><div class="acts">
   ${it.open_url?`<a class="b" href="${esc(it.open_url)}">${it.pin?'고정 내용 보기':'열기'}</a>`:''}
+  ${it.studio_url?`<a class="b" href="${esc(it.studio_url)}">Studio에서 이 보 보기</a>`:''}
   ${it.newer?`<button data-a="repin" data-i="${i}">새 version으로 바꾸기</button>`:''}
   <button data-a="up" data-i="${i}" ${i===0?'disabled':''} aria-label="위로">↑</button><button data-a="down" data-i="${i}" ${i===L.length-1?'disabled':''} aria-label="아래로">↓</button>
   <button data-a="rm" data-i="${i}">보드에서 빼기</button></div></div>`}).join('');window.ITEMS=L}
@@ -93,6 +95,14 @@ def _s8_pin_view(root: Any, project: str, it: dict[str, Any]) -> dict[str, Any]:
             "pin_sha256": got.get("sha256"), "open_url": with_project("/fab/pin/" + quote(it["ref_id"]), project)}
 
 
+def _studio_url(sr: Any, project: str | None) -> str:
+    """고정한 Physics 결과가 온 Studio 보 결과로 돌아가는 주소(같은 프로젝트·같은 결과 ID). 형식이 맞지 않으면 만들지 않는다."""
+    rid = sr.get("id") if isinstance(sr, dict) else None
+    if not isinstance(rid, str) or not re.fullmatch(r"str-\d{3,}-[0-9a-f]{12}", rid):
+        return ""
+    return with_project("/?result=" + quote(rid), project)
+
+
 def _pin_view(project: str, it: dict[str, Any], root: Any = None) -> dict[str, Any]:
     """`pin-` 항목의 표시 정보. 고정 기록은 바뀌지 않으므로 newer·stale은 없고, 새 계산을 보려면 사용자가 다시 고정한다."""
     from . import s8_pin as sp
@@ -107,7 +117,8 @@ def _pin_view(project: str, it: dict[str, Any], root: Any = None) -> dict[str, A
     return {**base, "state": "ok", "pin_label": "고정 참조 · 당시 결과 본문 사본", "target": (got.get("studio") or {}).get("target") or it["ref_id"],
             "current_version": got.get("revision"), "pin_headline": head if isinstance(head, (str, int, float)) else (head if isinstance(head, dict) else None),
             "pin_result_id": src.get("result_id"), "pin_sha256": got.get("sha256"), "pin_calculated_at": src.get("calculated_at"),
-            "open_url": with_project("/api/fab/pin/" + quote(it["ref_id"]), project)}
+            "open_url": with_project("/api/fab/pin/" + quote(it["ref_id"]), project),
+            "studio_url": _studio_url((got.get("studio") or {}).get("studio_result"), project)}
 
 
 def view(board: Board, sess: Any) -> dict[str, Any]:
