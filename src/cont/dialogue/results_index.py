@@ -15,7 +15,22 @@ from pathlib import Path
 from typing import Any
 
 from cont.dialogue import s8_link
-from cont.fab import s8_pin
+
+
+_BACKENDS: dict[str, Any] = {}
+
+
+def register_backend(name: str, mod: Any) -> None:
+    """고정 기록을 읽는 4층 모듈(s8_pin·pinned_ref)이 자신을 등록한다. 3층은 4층을 가져오지 않는다(ARCHITECTURE.md 층 구조)."""
+    _BACKENDS[name] = mod
+
+
+def _b(name: str) -> Any:
+    m = _BACKENDS.get(name)
+    if m is None:
+        raise RuntimeError(f"고정 기록 읽기 모듈 '{name}'이(가) 등록되지 않았습니다 (해당 모듈을 먼저 가져와야 합니다)")
+    return m
+
 
 KINDS = ("image", "scene", "structure", "s8_run", "pin", "physics_pin")
 LABEL = {"image": "생성 이미지", "scene": "설명용 장면", "structure": "구조 정의", "s8_run": "열전도 계산(엔진)", "pin": "고정 스냅샷", "physics_pin": "고정 Physics 결과"}
@@ -73,7 +88,7 @@ def _s8_items(sess: Any) -> list[dict[str, Any]]:
 
 def _physics_pin_item(sess: Any, d: Path, fn: str, pid: str) -> dict[str, Any] | None:
     """Physics 고정 기록을 읽어 목록 항목으로. 다른 스키마의 파일은 None(건너뜀). 열기는 /api/fab/pin/<id>가 아니라 Physics 고정 전용 경로."""
-    from cont.view.phys3d import pinned_ref
+    pinned_ref = _b("pinned_ref")
     p = d / fn
     try:
         if p.is_symlink() or not p.is_file():
@@ -103,19 +118,19 @@ def _pin_items(sess: Any) -> list[dict[str, Any]]:
     root = sess.root
     if root is None:
         return out
-    d = Path(root) / s8_pin.PIN_DIR
+    d = Path(root) / _b("s8_pin").PIN_DIR
     try:
         names = sorted(f for f in os.listdir(d) if _PIN_FILE.match(f))
     except OSError:
         return out
     for fn in names:
         pid = fn[:-5]
-        if not s8_pin.is_s8_pin(root, pid):
+        if not _b("s8_pin").is_s8_pin(root, pid):
             item = _physics_pin_item(sess, d, fn, pid)                 # S8 고정이 아니면 Physics 고정인지 확인한다(읽기와 해시 대조만)
             if item is not None:
                 out.append(item)
             continue
-        got = s8_pin.read_s8_pin(root, sess.project_id, pid)
+        got = _b("s8_pin").read_s8_pin(root, sess.project_id, pid)
         t = _mtime(d / fn)
         if not got.get("loadable"):
             out.append({"ref": {"project_id": sess.project_id, "kind": "pin", "id": pid, "revision": None}, "kind": "pin", "kind_label": LABEL["pin"], "title": pid,
@@ -288,12 +303,11 @@ def ref_content(sess: Any, ref: dict[str, Any]) -> dict[str, Any]:
             st, rec, why = s8_link.S8Store(sess.root, sess.project_id).read(rid)
             body, source = ({k: rec.get(k) for k in ("status", "release", "input", "unit", "coord_unit", "coords", "values", "validation", "run_id")} if rec else None), "S8 열전도 계산 기록"
         elif kind == "pin":
-            got = s8_pin.read_s8_pin(sess.root, sess.project_id, rid)
+            got = _b("s8_pin").read_s8_pin(sess.root, sess.project_id, rid)
             rec = got.get("record") if got.get("loadable") else None
             body, source = ({k: rec.get(k) for k in ("input", "unit", "coord_unit", "coords", "values", "validation", "release")} if rec else None), "S8 고정 스냅샷(당시 본문 사본)"
         elif kind == "physics_pin":
-            from cont.view.phys3d import pinned_ref
-            got = pinned_ref.read_pin_in(sess.root, sess.project_id, rid)
+            got = _b("pinned_ref").read_pin_in(sess.root, sess.project_id, rid)
             body, source = ({"headline": got.get("headline"), "conditions": got.get("conditions"), "payload": got.get("payload"), "validation": got.get("validation")} if got.get("loadable") else None), "Physics 고정 결과(당시 본문 사본)"
         elif kind in ("image", "scene", "structure"):
             r = sess.result(rid)

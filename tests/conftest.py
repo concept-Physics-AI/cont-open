@@ -8,6 +8,13 @@ for _k in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
     os.environ.setdefault(_k, "1")
 
 
+try:                                      # 3층 목록이 쓰는 고정 기록 읽기 모듈을 등록한다(정책 시험이 복사한 conftest에는 src가 없을 수 있다)
+    import cont.fab.s8_pin  # noqa: F401
+    import cont.view.phys3d.pinned_ref  # noqa: F401
+except ImportError:
+    pass
+
+
 # --- 필수 브라우저 시험의 건너뜀을 성공으로 두지 않는다(T01) ---
 # CONT_REQUIRE_BROWSER=1(필수 CI)이면 Playwright·Chromium이 없어서 건너뛴 시험은 실패로 바꾼다. 로컬 선택 실행(변수 없음)은 이전처럼 건너뛴다.
 # 실행 끝에 수집·통과·실패·건너뜀 수와 건너뜀 이유를 한 줄씩 남겨 시험 수를 근거 없이 말하지 않게 한다.

@@ -294,3 +294,7 @@ def render_html(got: dict[str, Any], back_url: str = "", studio_url: str = "") -
             '<p class="m">고정한 순간의 값·단위·조건을 그대로 보여 줍니다. 이 화면은 계산하지 않았고, 이후 바뀐 세션의 값으로 대신하지 않습니다. 새 검토로 이어가려면 Physics에서 복제하세요.</p>'
             f'<h2>결과</h2><table>{res}</table>{mhtml}<h2>조건</h2><table>{cond}</table><p class="m">단위: {e(unit_line)}</p>{back_studio}'
             f'<details><summary>근거와 식별자(ID·해시 전체)</summary><table>{ev}<tr><th>검증 상태</th><td>제조 현장 검증 아님 · 학습 모델 아님 · 사람 승인 필요</td></tr></table></details>{back}</main></body></html>')
+
+
+from cont.dialogue import results_index as _ri  # noqa: E402  (3층 목록 읽기에 이 모듈을 등록한다)
+_ri.register_backend("pinned_ref", __import__(__name__, fromlist=["x"]))

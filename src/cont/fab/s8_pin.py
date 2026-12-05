@@ -166,3 +166,7 @@ def render_html(got: dict[str, Any], back_url: str = "") -> str:
             f'<tr><th>실행 시각</th><td>{e(str(r.get("created_at") or ""))} → {e(str(r.get("finished_at") or ""))}</td></tr><tr><th>고정 기록 sha256</th><td>{e(str(got.get("sha256") or ""))}</td></tr>'
             '<tr><th>검증 상태</th><td>제조 현장 검증 아님 · 학습 모델 아님 · 사람 승인 필요</td></tr></table>'
             f'{f"<p><a href={chr(34)}{e(back_url)}{chr(34)}>FAB 내 작업으로 돌아가기</a></p>" if back_url else ""}</main></body></html>')
+
+
+from cont.dialogue import results_index as _ri  # noqa: E402  (3층 목록 읽기에 이 모듈을 등록한다)
+_ri.register_backend("s8_pin", __import__(__name__, fromlist=["x"]))

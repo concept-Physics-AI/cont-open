@@ -29,6 +29,8 @@ from cont.view.viewer3d import viewer_data
 from cont.assets import AssetError, AssetRegistry
 from cont.assets.files import asset_card, asset_file
 from cont.fab.explore import explore_page
+from cont.fab import s8_pin as _s8_pin_reg  # noqa: F401  (고정 기록 읽기 모듈 등록)
+from cont.view.phys3d import pinned_ref as _pinned_ref_reg  # noqa: F401
 from cont.view.workspaces import physics_page
 
 MAX_BODY = 32000        # 질문 2,000자(UTF-8 최대 8KB, JSON 이스케이프 시 더 큼)·참조 20개가 들어가도록. 본문 한도 때문에 질문이 조용히 거절되지 않게 한다
