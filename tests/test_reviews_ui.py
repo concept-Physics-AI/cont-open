@@ -206,14 +206,13 @@ def test_keyboard_tab_navigation_and_mobile_single_active_review(gateway):
     assert not errs, errs
 
 
-def test_cad_input_check_panel_separates_stages_and_never_computes(gateway):
+def test_cad_form_uses_current_cad_without_json_and_separates_thermal_from_structural(gateway):
+    """사용자는 JSON·STEP ID를 넣지 않는다: 현재 세션의 CAD가 자동 선택되고 서버가 읽은 면 목록에서 면을 고른다. 열 전용은 구조 구속이 '해당 없음'이다. 계산하지 않는다."""
     base, rec, prov, tmp = gateway
     import base64, hashlib
-    from cont.view.phys3d import step_store
-    from test_cad_request import _card
+    from cont.view.phys3d import session, step_store
     from test_cad_request_route import STEP
     a = step_store.put({"b64": base64.b64encode(STEP).decode(), "sha256": hashlib.sha256(STEP).hexdigest(), "version": "v1"})
-    card = _card(); card["geometry_revision"] = "step-" + a["sha256"][:20]
     beams = []
     with sync_api.sync_playwright() as p:
         try:
@@ -223,23 +222,55 @@ def test_cad_input_check_panel_separates_stages_and_never_computes(gateway):
         pg = b.new_page(viewport={"width": 1440, "height": 900}); errs = []
         pg.on("pageerror", lambda e: errs.append(str(e)))
         pg.on("request", lambda r: beams.append(r.url) if BEAM.search(r.url) else None)
-        _open_beam(pg, base, rec)
-        pg.wait_for_selector("#cadchk", timeout=15000)
+        sid = _open_beam(pg, base, rec)
+        body = session.load(sid); st = body["state"]; st.pop("restore_check", None); st.pop("saved_result", None)
+        st["step_refs"] = [{"artifact_id": a["artifact_id"]}]
+        session.save(st, sid, body["revision"])                                                    # 세션이 현재 CAD(서버 보관 STEP)를 참조한다
+        pg.reload()
+        pg.wait_for_function("window.__cadForm&&window.__cadForm.ready===true", timeout=20000)
         pg.click("#cadchk")
-        pg.fill("#cadcard", json.dumps(card))
-        pg.fill("#cadstep", a["artifact_id"])
+        assert pg.locator("#cadBox").evaluate("e=>e.open")
+        assert a["artifact_id"] in pg.inner_text("#cadstepnote") or "자동 선택" in pg.inner_text("#cadstepnote")   # 현재 CAD 자동 선택
+        assert pg.locator("#cadstepsel").input_value() == a["artifact_id"]
+        opts = pg.locator("#cadbd [aria-label='면 선택'] option").all_inner_texts()
+        assert "#10" in opts and len(opts) == 7                                                    # 서버가 읽은 면 목록에서 고른다(직접 입력 아님)
+        assert pg.locator("#cadstruct").evaluate("e=>getComputedStyle(e).display") == "none"       # 열 전용에는 구조 입력이 없다
+        pg.fill("#cadk", "200"); pg.fill("#cadksrc", "공급사 시험성적서"); pg.check("#cadkok"); pg.check("#cadack")
+        pg.select_option("#cadbd [aria-label='면 선택']", "#10")
+        pg.locator("#cadbd input").first.fill("20")
         pg.click("#cadgo")
         pg.wait_for_selector("#cadstatus", timeout=15000)
         txt = pg.inner_text("#cadout")
-        assert "확인이 더 필요합니다" in pg.inner_text("#cadstatus")                              # HTTP 200이어도 성공 배지가 아니다
-        assert "솔리드 1개, 면 7개" in txt and "미검증" in txt and "구속 개수나 방향으로 안정한 구조라고 판단하지 않습니다" in txt
-        assert "✕ 승인된 실제 엔진이 연결되지 않았습니다" in txt and "✕ 실행할 수 없습니다" in txt
-        card["thermal"]["boundaries"][0]["tag"] = "#404"                                          # 서버 목록에 없는 면
-        pg.fill("#cadcard", json.dumps(card)); pg.click("#cadgo")
+        assert "요청 형식 정상(계산 아님)" in pg.inner_text("#cadstatus")
+        assert "구조 구속 충분성" in txt and "해당 없음: 열 전용 해석은 구조 구속 검증 대상이 아닙니다" in txt
+        assert "✕ 승인된 실제 엔진이 연결되지 않았습니다" in txt and "✕ 실행할 수 없습니다" in txt and "미연결" in txt   # 형식 정상 ≠ 실행 가능, 형상 커널 검사 미연결
+        # 열탄성으로 바꾸면 구조 입력이 나타나고 구속 검증 전 상태가 보인다
+        pg.select_option("#cadanalysis", "thermoelastic")
+        assert pg.locator("#cadstruct").evaluate("e=>getComputedStyle(e).display") != "none"
+        pg.click("#cadgo")
+        pg.wait_for_function("/확인이 더 필요합니다|지원하지 않는/.test((document.getElementById('cadstatus')||{}).textContent||'')", timeout=10000)
+        assert "엔진의 구속 검증 전" in pg.inner_text("#cadout")
+        # 잘못된 값은 해당 행에 표시된다
+        pg.select_option("#cadanalysis", "thermal")
+        pg.locator("#cadbd input").first.fill("abc")
+        pg.click("#cadgo")
+        pg.wait_for_function("document.querySelector('#cadbd .rowerr').textContent.length>0", timeout=10000)
+        assert pg.locator("#cadbd [data-row=bd]").first.evaluate("e=>e.style.borderLeftColor") != "transparent"
+        # 네트워크 실패에도 입력을 보존한다
+        pg.route("**/api/cad/request/check", lambda r: r.abort())
+        pg.click("#cadgo")
+        pg.wait_for_function("/연결하지 못했습니다/.test(document.getElementById('cadout').textContent)", timeout=10000)
+        assert pg.input_value("#cadk") == "200" and pg.input_value("#cadksrc") == "공급사 시험성적서"
+        pg.unroute("**/api/cad/request/check")
+        # 고급(개발자): JSON·산출물 ID 입력 경로는 접힌 상세에만 있다
+        assert not pg.locator("#cadcard").is_visible()
+        pg.click("#cadadv summary")
+        from test_cad_request import _card
+        card = _card(); card["geometry_revision"] = "step-" + a["sha256"][:20]
+        card["thermal"]["boundaries"][0]["tag"] = "#404"
+        pg.fill("#cadcard", json.dumps(card)); pg.fill("#cadstep", a["artifact_id"]); pg.click("#cadgojson")
         pg.wait_for_function("/지원하지 않는 요청/.test((document.getElementById('cadstatus')||{}).textContent||'')", timeout=10000)
-        assert "맞지 않는 선택" in pg.inner_text("#cadout") and "#404" in pg.inner_text("#cadout")
-        pg.fill("#cadcard", "{깨진"); pg.click("#cadgo")
-        assert "올바른 JSON이 아닙니다" in pg.inner_text("#cadout")
+        assert "#404" in pg.inner_text("#cadout")
         assert beams == []                                                                         # 입력 확인은 계산하지 않는다
         b.close()
     assert not errs, errs

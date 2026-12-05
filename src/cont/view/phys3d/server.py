@@ -165,6 +165,9 @@ def make_server(port: int = 8801, build: str = "", provider=None) -> ThreadingHT
                     return self._json(200, body)
                 except session.SessionError as e:
                     return self._json(404, {"error": str(e)})
+            if u.path == "/api/cad/request/context":            # 현재 세션의 CAD(서버 보관 STEP)와 읽은 면 목록(읽기만, 계산하지 않음)
+                from cont.view.phys3d import cad_form
+                return self._json(200, cad_form.context((parse_qs(u.query).get("session") or [""])[0]))
             if u.path == "/api/cad/mesh":
                 try:
                     r = cadjob.run(_spec(parse_qs(u.query), mesh=(parse_qs(u.query).get("quality") or ["standard"])[0]))

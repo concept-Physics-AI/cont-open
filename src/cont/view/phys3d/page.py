@@ -9,6 +9,7 @@ from cont.view.phys3d.data import MATERIALS
 from cont.view.phys3d.redesign_js import REDESIGN_JS
 from cont.view.phys3d.link_open_js import LINK_OPEN_JS, FAB_PIN_JS
 from cont.view.phys3d.reviews_js import REVIEWS_JS
+from cont.view.phys3d.cad_form import CAD_FORM_JS
 from cont.view.phys3d.renderer_js import RENDERER_JS
 
 CSS = """
@@ -153,7 +154,7 @@ HTML = """<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name=
 <script type="application/json" id="cfg">__CFG__</script>
 <script type="application/json" id="mats">__MATS__</script>
 <script type="application/json" id="looks">__LOOKS__</script>
-<script>""" + RENDERER_JS + APP_JS + REDESIGN_JS + LINK_OPEN_JS + FAB_PIN_JS + REVIEWS_JS + """
+<script>""" + RENDERER_JS + APP_JS + REDESIGN_JS + LINK_OPEN_JS + FAB_PIN_JS + REVIEWS_JS + CAD_FORM_JS + """
 document.addEventListener('DOMContentLoaded',()=>{document.getElementById('fitbtn').onclick=()=>window.__phys.V1.fit(window.__phys.V1.bb);});
 </script></body></html>"""
 
