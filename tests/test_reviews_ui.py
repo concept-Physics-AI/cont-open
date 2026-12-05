@@ -201,3 +201,42 @@ def test_keyboard_tab_navigation_and_mobile_single_active_review(gateway):
         assert pg.locator("#revout section.on").get_attribute("data-side") == "B"
         b.close()
     assert not errs, errs
+
+
+def test_cad_input_check_panel_separates_stages_and_never_computes(gateway):
+    base, rec, prov, tmp = gateway
+    import base64, hashlib
+    from cont.view.phys3d import step_store
+    from test_cad_request import _card
+    from test_cad_request_route import STEP
+    a = step_store.put({"b64": base64.b64encode(STEP).decode(), "sha256": hashlib.sha256(STEP).hexdigest(), "version": "v1"})
+    card = _card(); card["geometry_revision"] = "step-" + a["sha256"][:20]
+    beams = []
+    with sync_api.sync_playwright() as p:
+        try:
+            b = p.chromium.launch(args=["--no-sandbox", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
+        except Exception as e:
+            pytest.skip(str(e)[:80])
+        pg = b.new_page(viewport={"width": 1440, "height": 900}); errs = []
+        pg.on("pageerror", lambda e: errs.append(str(e)))
+        pg.on("request", lambda r: beams.append(r.url) if BEAM.search(r.url) else None)
+        _open_beam(pg, base, rec)
+        pg.wait_for_selector("#cadchk", timeout=15000)
+        pg.click("#cadchk")
+        pg.fill("#cadcard", json.dumps(card))
+        pg.fill("#cadstep", a["artifact_id"])
+        pg.click("#cadgo")
+        pg.wait_for_selector("#cadstatus", timeout=15000)
+        txt = pg.inner_text("#cadout")
+        assert "확인이 더 필요합니다" in pg.inner_text("#cadstatus")                              # HTTP 200이어도 성공 배지가 아니다
+        assert "솔리드 1개, 면 7개" in txt and "미검증" in txt and "구속 개수나 방향으로 안정한 구조라고 판단하지 않습니다" in txt
+        assert "✕ 승인된 실제 엔진이 연결되지 않았습니다" in txt and "✕ 실행할 수 없습니다" in txt
+        card["thermal"]["boundaries"][0]["tag"] = "#404"                                          # 서버 목록에 없는 면
+        pg.fill("#cadcard", json.dumps(card)); pg.click("#cadgo")
+        pg.wait_for_function("/지원하지 않는 요청/.test(document.getElementById('cadstatus').textContent)", timeout=10000)
+        assert "맞지 않는 선택" in pg.inner_text("#cadout") and "#404" in pg.inner_text("#cadout")
+        pg.fill("#cadcard", "{깨진"); pg.click("#cadgo")
+        assert "올바른 JSON이 아닙니다" in pg.inner_text("#cadout")
+        assert beams == []                                                                         # 입력 확인은 계산하지 않는다
+        b.close()
+    assert not errs, errs

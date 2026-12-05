@@ -222,3 +222,17 @@ def test_analysis_must_be_declared():
     card.pop("analysis")
     r = _ready(card)
     assert r["status"] == "unsupported" and any(e["field"] == "analysis" for e in r["errors"])
+
+
+def test_unit_boundaries_huge_ints_and_overflow_after_conversion_give_field_errors_not_exceptions():
+    from cont.service.cad_request import to_si, UnitError
+    for bad in (10 ** 400, -10 ** 400, float("inf"), float("nan"), True, "1", None):
+        with pytest.raises(UnitError):
+            to_si("length", bad, "mm")                                                   # OverflowError 등 다른 예외로 새지 않는다
+    with pytest.raises(UnitError):
+        to_si("pressure", 1e308, "GPa")                                                  # 변환 뒤 무한대
+    assert to_si("pressure", 210, "GPa") == 210e9
+    card = _card()
+    card["thermoelastic"] = card.get("thermoelastic") or {}
+    out = c.build_request({**card, "analysis": "thermoelastic", "material": {"youngs_modulus": {"value": 10 ** 400, "unit": "Pa", "source": "s", "confirmed_by": "user"}}}, None)
+    assert out["status"] in ("unsupported", "needs_confirmation") and out["request"] is None or out["status"] != "ready"

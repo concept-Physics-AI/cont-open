@@ -34,7 +34,13 @@ class UnitError(ValueError):
 
 def to_si(quantity: str, value: Any, unit: str) -> float:
     """온도(절대)는 K·°C를 오프셋 변환하고, 온도차는 따로 쓴다(둘을 같은 함수로 섞지 않는다). bool·NaN·무한값·알 수 없는 단위는 거절."""
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise UnitError("값이 유한한 숫자가 아닙니다")
+    try:
+        value = float(value)                                    # 아주 큰 정수는 여기서 OverflowError가 난다(예외로 새지 않게 막는다)
+    except OverflowError:
+        raise UnitError("값이 너무 커서 처리할 수 없습니다") from None
+    if not math.isfinite(value):
         raise UnitError("값이 유한한 숫자가 아닙니다")
     unit = re.sub(r"[()\s·*^]", "", unit) if isinstance(unit, str) else unit      # W/(m·K) → W/mK, W/m^2K → W/m2K
     if quantity == "temperature":
@@ -50,11 +56,19 @@ def to_si(quantity: str, value: Any, unit: str) -> float:
     tab = _TABLE.get(quantity)
     if tab is None or unit not in tab:
         raise UnitError("지원하지 않는 단위 조합입니다: %s [%s]" % (quantity, unit))
-    return float(value) * tab[unit]
+    out = float(value) * tab[unit]
+    if not math.isfinite(out):                                  # 단위 변환 뒤에 넘치는 값(예: 1e308 GPa)도 거절한다
+        raise UnitError("단위를 바꾼 값이 너무 커서 처리할 수 없습니다")
+    return out
 
 
 def _fin(v: Any) -> bool:
-    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+    if not isinstance(v, (int, float)) or isinstance(v, bool):
+        return False
+    try:
+        return math.isfinite(v)
+    except OverflowError:
+        return False
 
 
 def _prop(card: Mapping[str, Any], key: str, quantity: str, need: list[str], errors: list[dict[str, str]], field: str, positive: bool = True) -> dict[str, Any] | None:

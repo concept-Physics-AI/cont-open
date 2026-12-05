@@ -18,8 +18,8 @@ REVIEWS_JS = r"""
  const tabs=el('span',null,'display:inline-flex;gap:4px');tabs.id='revtabs';tabs.setAttribute('role','tablist');
  const note=el('span',null,'font-size:12px;color:#51606b;margin-left:6px');note.id='revnote';note.setAttribute('role','status');note.setAttribute('aria-live','polite');
  const mk=(id,t)=>{const b=el('button',t);b.type='button';b.id=id;return b};
- const bNew=mk('revnew','＋ 새 검토(복제)'),bRen=mk('revren','이름 바꾸기'),bCmp=mk('revcmp','비교'),bRun=mk('revrun','이 검토 실행(백그라운드)'),bCan=mk('revcancel','실행 취소 요청');bCan.style.display='none';
- bar.append(tabs,bNew,bRen,bCmp,bRun,bCan,note);
+ const bNew=mk('revnew','＋ 새 검토(복제)'),bRen=mk('revren','이름 바꾸기'),bCmp=mk('revcmp','비교'),bRun=mk('revrun','이 검토 실행(백그라운드)'),bChk=mk('cadchk','입력 확인'),bCan=mk('revcancel','실행 취소 요청');bCan.style.display='none';
+ bar.append(tabs,bNew,bRen,bCmp,bRun,bChk,bCan,note);
  const panel=el('div',null,'display:none;padding:10px 12px;border-bottom:1px solid #d7dde2;background:#fafbfc');panel.id='revpanel';
  const main=$('mainGrid');if(!main||!main.parentNode)return;main.parentNode.insertBefore(panel,main);main.parentNode.insertBefore(bar,panel);
  const say=t=>{note.textContent=t||''};
@@ -52,6 +52,27 @@ REVIEWS_JS = r"""
    if(i===0)say('이 검토의 계산·저장이 끝나면 이동합니다…');await new Promise(r=>setTimeout(r,100))}
   say('계산·저장이 끝나지 않아 이동하지 않았습니다. 끝난 뒤 다시 눌러 주세요.');return false}
  async function go(r){if(r.session_id===sid||busy)return;busy=true;try{if(!(await settle()))return;location.href='?session='+encodeURIComponent(r.session_id)+'&project='+encodeURIComponent(project)}finally{busy=false}}
+ const STAGE=(ok,t)=>({ok,t});
+ bChk.onclick=()=>{panel.style.display='block';panel.textContent='';
+  const ta=el('textarea',null,'width:100%;min-height:120px;font:12px monospace');ta.id='cadcard';ta.setAttribute('aria-label','CAD 해석 요청 카드(JSON)');ta.placeholder='조건 카드(JSON): analysis, thermal, structural …';
+  const st=el('input',null,'min-width:260px');st.id='cadstep';st.setAttribute('aria-label','보관된 STEP 산출물 ID');st.placeholder='보관된 STEP 산출물 ID(step-…, 없으면 형상 검증 불가)';
+  const go3=mk('cadgo','확인(계산하지 않음)'),x=mk('cadclose','닫기'),out=el('div',null,'margin-top:8px');out.id='cadout';out.setAttribute('role','status');
+  x.onclick=()=>{panel.style.display='none'};
+  go3.onclick=async()=>{out.textContent='';let card;try{card=JSON.parse(ta.value)}catch(e){out.textContent='카드가 올바른 JSON이 아닙니다. 계산하지 않았습니다.';return}
+   const body={card};if(st.value.trim())body.step_artifact_id=st.value.trim();
+   const r=await fetch(API+'/api/cad/request/check',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});let j={};try{j=await r.json()}catch(e){}
+   if(!r.ok&&!j.errors){out.textContent=(j.error||'확인하지 못했습니다')+' (계산하지 않았습니다)';return}
+   const inv=j.inventory,errs=j.errors||[];
+   const rows=[['요청 형식',errs.length?'✕ 필드 오류 '+errs.length+'건: '+errs.map(e=>(e.field||'')+' '+(e.message||'')).join(' / '):'✓ 형식과 단위 변환 통과'],
+    ['자료·개정·선택',inv?((j.unsupported||[]).some(m=>/면|선택|태그|#/.test(m))?'✕ 서버가 읽은 면 목록과 맞지 않는 선택이 있음':'✓ 서버가 보관한 STEP에서 읽은 목록 기준(솔리드 '+inv.solids+'개, 면 '+inv.faces+'개)'):'… 서버가 확인한 형상 목록 없음: 면 선택을 검증하지 못했습니다'],
+    ['형상 커널 검증','… 미검증: STEP 안의 텍스트 목록만 읽었고 수밀·위상 유효성은 확인하지 않았습니다'],
+    ['경계조건 충분성','… 엔진의 구속 검증 전: 구속 개수나 방향으로 안정한 구조라고 판단하지 않습니다'],
+    ['엔진 제공',(j.engine&&j.engine.provided)?'✓ 승인된 엔진이 연결됨':'✕ 승인된 실제 엔진이 연결되지 않았습니다'],
+    ['실행 가능',j.runnable?'✓ 실행할 수 있습니다':'✕ 실행할 수 없습니다'+((j.needs_confirmation||[]).length||(j.unsupported||[]).length?' — 아래 사유를 먼저 해결하세요':'')]];
+   const tb=el('table',null,'border-collapse:collapse;width:100%');for(const [k,v] of rows){const tr=el('tr');tr.append(el('th',k,'text-align:left;border:1px solid #d7dde2;padding:4px 8px;width:26%'),el('td',v,'border:1px solid #d7dde2;padding:4px 8px'));tb.appendChild(tr)}
+   const badge=el('p',{ready:'요청 형식 정상(계산 아님)',needs_confirmation:'확인이 더 필요합니다',unsupported:'지원하지 않는 요청입니다'}[j.status]||String(j.status));badge.id='cadstatus';
+   out.append(badge,tb);for(const [t,l] of [['지원 밖',j.unsupported],['확인 필요',j.needs_confirmation]])if(l&&l.length){const u=el('ul');u.setAttribute('aria-label',t);for(const m of l)u.appendChild(el('li',m));out.appendChild(el('b',t));out.appendChild(u)}};
+  panel.append(ta,el('br'),st,el('span',' '),go3,el('span',' '),x,out)};
  bRun.onclick=async()=>{const a=active();if(!a||busy)return;busy=true;bRun.disabled=true;say('이 검토의 조건을 저장한 뒤 서버에서 실행합니다…');
   try{if(!(await settle()))return;const id='run'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
    const o=await post({op:'run',project,review_id:a.review_id,request_id:id});if(!o.ok){say(o.j.error||'실행을 시작하지 못했습니다');return}
