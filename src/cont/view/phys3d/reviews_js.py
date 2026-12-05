@@ -13,7 +13,7 @@ REVIEWS_JS = r"""
  const el=(t,txt,css)=>{const e=document.createElement(t);if(txt!=null)e.textContent=txt;if(css)e.style.cssText=css;return e};
  const get=async u=>{const r=await fetch(API+u);let j={};try{j=await r.json()}catch(e){}return{ok:r.ok,j}};
  const post=async b=>{const r=await fetch(API+'/api/reviews',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});let j={};try{j=await r.json()}catch(e){}return{ok:r.ok,j}};
- let project=null,list=[],busy=false,scope='unknown';   // scope: unknown(서버 세션 확인 전) | managed(프로젝트 검토) | standalone(확인된 독립 화면) | error(확인 실패). 알 수 없는 상태를 독립 화면으로 취급하지 않는다
+ let project=null,list=[],busy=false,scope='unknown',loaded=false;   // scope: unknown(서버 세션 확인 전) | managed(프로젝트 검토) | standalone(확인된 독립 화면) | error(확인 실패). 알 수 없는 상태를 독립 화면으로 취급하지 않는다
  window.__reviewRun={managed:()=>true,scope:()=>'unknown',reason:()=>'loading',available:()=>false,trigger:()=>{const n=document.getElementById('revnote');if(n){n.parentNode.style.display='flex';n.textContent='검토 정보를 확인하는 중입니다. 잠시 뒤 다시 눌러 주세요.'}return false},run:()=>false};   // 준비 전 클릭도 직접 계산으로 내려가지 않는다
  const bar=el('nav',null,'display:none;gap:6px;align-items:center;padding:6px 12px;border-bottom:1px solid #d7dde2;overflow-x:auto;white-space:nowrap');bar.id='revbar';bar.setAttribute('aria-label','검토');
  const tabs=el('span',null,'display:inline-flex;gap:4px');tabs.id='revtabs';tabs.setAttribute('role','tablist');
@@ -51,7 +51,7 @@ REVIEWS_JS = r"""
  async function loadResult(b){const P=window.__phys;if(!(P&&P.restoreSession)){location.reload();return}
   try{await P.restoreSession(sid);if(b)b.remove();say('이 검토의 새 결과를 불러왔습니다.')}catch(e){if(b)b.disabled=false;say('결과를 불러오지 못했습니다. 입력은 그대로 두었습니다.')}}
  async function reload(){const r=await get('/api/reviews?project='+encodeURIComponent(project));if(!r.ok){say(r.j.error||'검토 목록을 읽지 못했습니다');return}
-  const before=stateOf();list=r.j.reviews||[];paint();
+  const before=stateOf();list=r.j.reviews||[];loaded=true;paint();
   const a=active(),wasActive=a&&(before[a.review_id]==='running'||before[a.review_id]==='queued');
   if(a&&wasActive&&a.run&&a.run.state!=='running'&&a.run.state!=='queued'){
    if(a.run.state==='done'){if(!dirtyNow()){await loadResult(null)}   // 작성 중인 내용이 없을 때만 바로 불러온다
@@ -71,8 +71,8 @@ REVIEWS_JS = r"""
    say('서버에서 실행 중입니다. 기다리지 않고 다른 검토로 옮겨도 됩니다. 결과는 이 검토에만 기록됩니다.');await reload()}finally{busy=false;paint()}};
  const isRun=a=>!!(a&&a.run&&(a.run.state==='running'||a.run.state==='queued'));
  // managed: 이 화면이 프로젝트 안의 검토로 열려 있으면 모든 재계산은 서버 실행 하나로만 간다(직접 계산으로 내려가지 않는다). reason: 지금 접수할 수 없는 이유.
- const reasonNow=()=>{if(scope==='unknown')return 'loading';if(scope==='error')return 'error';const a=active();if(!a)return 'loading';if(a.kind!=='beam'&&a.kind!=='heat')return 'unsupported';if(isRun(a)||busy)return 'busy';return ''};
- const REASONTXT={error:'이 화면이 프로젝트 검토인지 확인하지 못해 계산하지 않았습니다. 새로고침한 뒤 다시 시도해 주세요.',loading:'검토 정보를 불러오는 중입니다. 잠시 뒤 다시 눌러 주세요.',unsupported:'이 검토 종류는 서버 실행을 지원하지 않습니다.',busy:'이 검토는 이미 실행 중이거나 접수 중입니다. 끝난 뒤 다시 실행할 수 있습니다.'};
+ const reasonNow=()=>{if(scope==='unknown')return 'loading';if(scope==='error')return 'error';const a=active();if(!a)return loaded?'unregistered':'loading';if(a.kind!=='beam'&&a.kind!=='heat')return 'unsupported';if(isRun(a)||busy)return 'busy';return ''};
+ const REASONTXT={unregistered:'이 세션은 아직 이 프로젝트의 검토로 등록되지 않아 서버에서 실행할 수 없습니다. Studio나 Physics 열기 화면에서 검토로 열어 주세요. 계산하지 않았습니다.',error:'이 화면이 프로젝트 검토인지 확인하지 못해 계산하지 않았습니다. 새로고침한 뒤 다시 시도해 주세요.',loading:'검토 정보를 불러오는 중입니다. 잠시 뒤 다시 눌러 주세요.',unsupported:'이 검토 종류는 서버 실행을 지원하지 않습니다.',busy:'이 검토는 이미 실행 중이거나 접수 중입니다. 끝난 뒤 다시 실행할 수 있습니다.'};
  window.__reviewRun={managed:()=>scope!=='standalone',scope:()=>scope,reason:reasonNow,available:()=>scope==='managed'&&reasonNow()==='',run:()=>bRun.onclick(),
   trigger:()=>{const r=reasonNow();if(r){bar.style.display='flex';say(REASONTXT[r]);return false}bRun.onclick();return true}};
  bCan.onclick=async()=>{const a=active();if(!a||!a.run||!a.run.run_id)return;const o=await post({op:'cancel',project,run_id:a.run.run_id});say(o.ok?(o.j.note||'취소를 요청했습니다'):(o.j.error||'취소하지 못했습니다'));await reload()};
