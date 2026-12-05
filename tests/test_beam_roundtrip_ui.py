@@ -1,15 +1,48 @@
-"""보 왕복: Studio 보 → Physics(명시적 확인·계산) → FAB 고정 → Studio로 같은 보 열기. 합성 데이터·테스트용 응답이며 실제 모델 확인이 아니다.
-같은 프로젝트·같은 Studio 결과 ID·같은 Physics 세션 개정·같은 결과(run_id)가 끝까지 이어지는지, 조회·이동에서 모델 호출이 늘지 않는지 본다."""
+"""보 왕복: Studio 보 카드 클릭 → Physics(명시적 확인·계산) → FAB 고정 → Studio로 같은 보 열기. 합성 데이터·테스트용 응답이며 실제 모델 확인이 아니다.
+끝까지 같은 프로젝트·대상·Studio 결과(ID·개정·해시)·Physics 세션 개정·실행 ID·결과 ID·페이로드 해시가 이어지는지 직접 대조하고,
+조회·이동·고정 구간에서 계산·대화·이미지·S8 호출이 없는지 구간별 요청 기록으로 따로 센다(대화 공급자 호출 수와 별개)."""
+import glob
+import hashlib
 import json
+import re
 import urllib.request
 
 import pytest
 
 from test_beam_link_contract import env, studio, _create, tree, NoGen, Counting  # noqa: F401
-from test_link_open_ui import gateway  # noqa: F401
-from phys_panel import show
+from cont.dialogue.serve_studio import make_server as studio_server
+from cont.runtime_gateway import make_gateway
+from cont.view.phys3d.page import page
+from cont.view.phys3d.server import make_server as physics_server
+from cont.view.switcher import with_switcher
+import socket
+import threading
+from cont.view.phys3d import pinned_ref
 
 sync_api = pytest.importorskip("playwright.sync_api")
+
+# 계산·모델을 부르는 진입점(읽기 조회와 구분): Physics 계산, 대화/턴, 이미지 생성, S8 실행 요청
+COMPUTE = re.compile(r"/api/(beam|heat)\?|/api/chat\b|/api/turn\b|/api/image/(gen|make)|/api/s8/(run|start|submit)\b(?!/)")
+
+
+@pytest.fixture
+def gateway(tmp_path, env, monkeypatch):  # noqa: F811
+    """test_link_open_ui의 통합 주소 구성과 같되, Studio가 Physics 열기 주소를 알도록 CONT_PHYS3D_URL을 게이트웨이 주소로 둔다."""
+    sk = socket.socket(); sk.bind(("127.0.0.1", 0)); port = sk.getsockname()[1]; sk.close()
+    monkeypatch.setenv("CONT_PHYS3D_URL", f"http://127.0.0.1:{port}/physics")
+    s, prov = studio(tmp_path, _create(length=500, load_n=1500))
+    rec = s.turn("길이 500 보에 1500N").data["structure"]
+    st = studio_server(s, 0, "t")
+    ph = physics_server(0, "t", None)
+    nav = {"studio": "/", "physics": "/physics", "fab": "/fab"}
+    pages = {"/physics": with_switcher(page("/physics-api", "t"), "physics", nav, "server").encode()}
+    pages["/physics/"] = pages["/physics"]
+    gw = make_gateway(port, {"studio": st.server_port, "physics": ph.server_port, "fab": ph.server_port}, pages, f"http://127.0.0.1:{port}")
+    for x in (st, ph, gw):
+        threading.Thread(target=x.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{gw.server_port}", rec, prov, tmp_path
+    for x in (gw, st, ph):
+        x.shutdown(); x.server_close()
 
 
 def _get(url):
@@ -19,7 +52,8 @@ def _get(url):
 
 def test_beam_round_trip_keeps_project_target_revision_and_result(gateway):
     base, rec, prov, tmp = gateway
-    calls0 = prov.calls
+    phase = {"n": "A"}
+    reqs = {"A": [], "B": [], "C": []}
     with sync_api.sync_playwright() as p:
         try:
             b = p.chromium.launch(args=["--no-sandbox", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
@@ -27,22 +61,34 @@ def test_beam_round_trip_keeps_project_target_revision_and_result(gateway):
             pytest.skip(str(e)[:80])
         pg = b.new_page(viewport={"width": 1440, "height": 900}); errs = []
         pg.on("pageerror", lambda e: errs.append(str(e)))
-        # 1) Studio 보 → Physics: 확인한 값만 열고 새 계산은 하지 않는다
-        pg.goto(f"{base}/physics/?project=prj-001&result={rec['id']}")
+        pg.on("request", lambda r: reqs[phase["n"]].append(f"{r.method} {r.url}"))
+        # A) Studio 실제 카드의 'Physics에서 열기'로 시작(주소 직행 아님): 확인한 값만 열고 새 계산은 하지 않는다
+        pg.goto(f"{base}/?project=prj-001")
+        pg.click("#phb")                                                                         # 입력 위 'Physics에서 열기' → 보 목록 → 새 탭
+        pg.wait_for_selector("#phl a", timeout=20000)
+        with pg.context.expect_page() as popup:
+            pg.locator("#phl a").first.click()
+        studio_pg = pg
+        pg = popup.value
+        pg.on("pageerror", lambda e: errs.append(str(e)))
+        pg.on("request", lambda r: reqs[phase["n"]].append(f"{r.method} {r.url}"))
+        pg.wait_for_load_state()
         pg.wait_for_selector("#lkp table", timeout=20000)
+        assert f"result={rec['id']}" in pg.url and "project=prj-001" in pg.url
         for cb in pg.locator("#lkp input[type=checkbox]").all():
             cb.check()
         pg.locator("#lkp input[type=text][aria-label='탄성계수 E (MPa)']").fill("210000")
         pg.click("#lkp button")
         pg.wait_for_url("**session=*")
         sid = pg.url.split("session=")[1].split("&")[0]
-        pg.wait_for_function("document.getElementById('ri_sid')&&document.getElementById('ri_sid').textContent.length>3", timeout=30000)
         pg.wait_for_function("window.__phys&&window.__phys.S", timeout=30000)
         j0 = _get(f"{base}/physics-api/api/session?id={sid}")[1]
-        assert not (j0["state"].get("result_refs") or {}).get("current")                       # 열기만으로는 계산 결과가 없다
-        # 2) 명시적 계산 → 결과 참조가 세션에 남는다
+        assert not (j0["state"].get("result_refs") or {}).get("current")                        # 열기만으로는 계산 결과가 없다
+        assert [u for u in reqs["A"] if COMPUTE.search(u)] == []                                 # A 구간 계산 호출 0
+        # B) 명시적 계산(이 구간에서만 계산 호출이 있다)
+        phase["n"] = "B"
         pg.wait_for_selector("#recalcnow", state="visible", timeout=20000)
-        pg.click("#recalcnow")                                                                  # 명시적 계산: 새 세션은 결과가 없는 상태에서 시작한다
+        pg.click("#recalcnow")
         pg.wait_for_function("!window.__phys.S.fromSaved&&!!window.__phys.S.data", timeout=90000)
         for _ in range(100):
             j1 = _get(f"{base}/physics-api/api/session?id={sid}")
@@ -51,25 +97,57 @@ def test_beam_round_trip_keeps_project_target_revision_and_result(gateway):
             pg.wait_for_timeout(200)
         st1 = j1[1]["state"]
         cur = st1["result_refs"]["current"]
-        assert st1["link"]["studio_result"]["id"] == rec["id"] and st1["link"]["project_id"] == "prj-001"
-        # 3) FAB에 고정(이 시점의 결과 본문 사본)
+        assert cur and cur.get("run_id") and cur.get("result_id")
+        assert len([u for u in reqs["B"] if re.search(r"/api/(beam|heat)\?", u)]) >= 1            # 명시적 계산은 실제로 계산을 불렀다
+        lk = st1["link"]
+        assert lk["project_id"] == "prj-001" and lk["studio_result"]["id"] == rec["id"]
+        assert lk["studio_result"]["version"] == rec["version"] and re.fullmatch(r"[0-9a-f]{64}", lk["studio_result"]["sha256"])
+        assert lk["world"]["target_id"] == rec["target_id"]                                      # 대상
+        # C) FAB 고정 → FAB 카드 → Studio 복귀. 이 구간에는 계산·대화·이미지·S8 호출이 없다(고정 파일 쓰기는 정상)
+        phase["n"] = "C"
         pg.wait_for_selector("#fabpin", state="visible", timeout=10000)
         pg.click("#fabpin")
         pg.wait_for_function("/고정해 담았습니다/.test(document.getElementById('fabpinnote').textContent)", timeout=20000)
         board = _get(f"{base}/api/fab/board?project=prj-001")[1]
         pins = [i for i in board["items"] if i.get("pin")]
         assert len(pins) == 1 and pins[0]["state"] == "ok"
-        assert cur, "계산 뒤 세션에 결과 참조가 남아야 한다"
-        assert pins[0]["current_version"] == j1[1]["revision"]                                   # 고정한 Physics 세션 개정
-        assert pins[0]["studio_url"] == f"/?result={rec['id']}&project=prj-001"                  # 같은 프로젝트·같은 Studio 결과로 돌아가는 주소
-        # 4) FAB 내 작업 화면의 링크로 Studio에서 같은 보를 연다
+        assert pins[0]["pin_result_id"] == cur["result_id"]
+        assert pins[0]["current_version"] == j1[1]["revision"]                                   # 고정한 Physics 세션 개정(결과 개정의 대체값이 아님)
+        assert pins[0]["studio_url"] == f"/?result={rec['id']}&project=prj-001"
+        # 고정 파일을 디스크에서 직접 읽어 바이트·해시·식별자를 대조한다
+        files = glob.glob(str(tmp / "**/fab_pins/pin-*.json"), recursive=True)
+        assert len(files) == 1
+        raw = open(files[0], "rb").read()
+        sha_before = hashlib.sha256(raw).hexdigest()
+        got = pinned_ref.verify_pin_bytes(raw, "prj-001", pins[0]["ref_id"])
+        assert got["loadable"] and got["status"] == "ok"
+        doc = json.loads(raw.decode("utf-8"))["body"]
+        assert doc["project_id"] == "prj-001"
+        assert doc["source"]["run_id"] == cur["run_id"] and doc["source"]["result_id"] == cur["result_id"]
+        assert doc["source"]["session_id"] == sid and doc["source"]["session_revision"] == j1[1]["revision"]
+        assert doc["source"]["cad_version"] == cur["cad_version"]
+        assert re.fullmatch(r"[0-9a-f]{64}", doc["source"]["payload_sha256"])
+        assert doc["studio"]["studio_result"] == lk["studio_result"]                             # 고정에 담긴 Studio 원본 식별(ID·개정·해시)
+        assert doc["studio"]["world"]["target_id"] == rec["target_id"]
         pg.goto(f"{base}/fab/board?project=prj-001")
         pg.wait_for_selector("a.b:has-text('Studio에서 이 보 보기')", timeout=15000)
         pg.click("a.b:has-text('Studio에서 이 보 보기')")
         pg.wait_for_url("**result=*")
-        pg.wait_for_function("document.querySelector('[role=dialog]:not([hidden])')||document.querySelector('.vw:not([hidden])')||document.getElementById('viewer')", timeout=20000)
-        body = pg.inner_text("body")
-        assert "찾지 못했습니다" not in body
+        assert f"result={rec['id']}" in pg.url and "project=prj-001" in pg.url
+        pg.wait_for_function("document.body.innerText.includes('Physics에서 편집')", timeout=20000)  # 같은 보의 큰 보기(viewer)가 열림
+        pg.wait_for_selector("#vw img", timeout=15000)
+        src = pg.get_attribute("#vw img", "src")
+        assert f"/api/structure/{rec['id']}/" in src and "project=prj-001" in src                 # 돌아온 큰 보기가 같은 Studio 구조 결과(ID)·프로젝트의 그림을 보여 준다
+        href = pg.get_attribute("#vwo", "href")
+        assert rec["id"] in href and "project=prj-001" in href                                    # '편집' 링크도 같은 결과
+        assert "찾지 못했습니다" not in pg.inner_text("body")
+        st_after = _get(f"{base}/api/results/all?project=prj-001&kinds=structure")[1]
+        assert [i["ref"]["id"] for i in st_after["results"]] == [rec["id"]]                        # Studio 쪽 원본이 그대로이고 새 결과가 생기지 않았다
+        assert st_after["results"][0]["ref"]["revision"] == rec["version"]
+        # 고정 원본은 이동·열기 뒤에도 바이트 그대로
+        assert hashlib.sha256(open(files[0], "rb").read()).hexdigest() == sha_before
         b.close()
     assert not errs, errs
-    assert prov.calls == calls0                                                               # 이동·조회·고정 어디에서도 대화 모델을 부르지 않았다
+    bad = [u for u in reqs["C"] if COMPUTE.search(u)]
+    assert bad == [], bad                                                                       # C 구간(고정·이동·조회) 계산·대화·이미지·S8 호출 0
+    assert prov.calls == 1                                                                      # 대화 공급자는 시험 준비 때 보를 만든 1회뿐

@@ -831,7 +831,7 @@ async function physList(){const box=$("phl");box.textContent="";let all;
  if(!list.length){const p=document.createElement("p");p.textContent="이 프로젝트에는 아직 보 구조가 없습니다. 대화로 보를 만들면 여기서 열 수 있습니다.";box.appendChild(p);return}
  for(const r of list){const lab=r.name+" · "+r.target_id+" · v"+r.version;const u=physUrl(r);let e;
   if(u){e=document.createElement("a");e.href=u;e.target="_blank";e.rel="noopener";e.textContent=lab+" 열기"}else{e=document.createElement("span");e.className="t";e.textContent=lab+" · Physics 작업 화면 주소가 정해지지 않았습니다"}box.appendChild(e)}
- const p=document.createElement("p");p.textContent="주소에는 프로젝트와 결과 ID만 담깁니다. 열린 Physics 화면이 이 대상을 이어 받는 기능은 아직 연결되지 않았습니다.";box.appendChild(p)}
+ const p=document.createElement("p");p.textContent="주소에는 프로젝트와 결과 ID만 담깁니다. 새 탭에서 Studio가 읽은 값이 표로 나타나고, 내가 확인한 값만 Physics가 이어 받습니다(확인 전에는 계산하지 않습니다).";box.appendChild(p)}
 $("phb").onclick=()=>{const box=$("phl"),open=box.hidden;box.hidden=!open;$("phb").setAttribute("aria-expanded",String(open));if(open)physList()};
 async function aiStat(){const el=$("ai");if(!el)return;try{const r=await fetch("/api/ai/status");if(!r.ok){el.hidden=true;return}const a=await r.json();let t="",bad=false;
   if(a.state==="unreachable"){t="대화 AI와 연결되지 않았습니다. 지금은 새 대화를 보낼 수 없고, 입력한 문장은 그대로 남습니다. 로그인·프로젝트·저장된 결과 보기는 계속 쓸 수 있습니다. 연결이 돌아오면 이 안내가 사라집니다.";bad=true}
