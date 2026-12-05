@@ -127,6 +127,11 @@ def read_pin(project_id: str, pin_id: str, *, revision: int | None = None, sha25
     raw = rr._read_bytes(p)
     if raw is None:
         return _bad(rr.MISSING if not p.exists() else rr.UNREADABLE, "고정 기록 파일이 없거나 읽을 수 없습니다")
+    return verify_pin_bytes(raw, project_id, pin_id, revision=revision, sha256=sha256)
+
+
+def verify_pin_bytes(raw: bytes, project_id: str, pin_id: str, *, revision: int | None = None, sha256: str | None = None) -> dict[str, Any]:
+    """고정 기록 파일의 바이트를 검증한다(스키마·자기 해시·ID·프로젝트·본문 사본 해시). Studio 저장 루트 환경변수에 기대지 않아 호출한 쪽이 이미 권한 확인한 폴더의 파일을 읽을 때 쓴다."""
     try:
         doc = json.loads(raw.decode("utf-8"))
         rec, sha = doc["body"], doc["sha256"]
@@ -153,6 +158,20 @@ def read_pin(project_id: str, pin_id: str, *, revision: int | None = None, sha25
     return {"status": rr.OK, "loadable": True, "pin_id": pin_id, "sha256": sha, "project_id": project_id, "revision": src.get("session_revision"), "source": dict(src),
             "studio": rec.get("studio"), "conditions": rec.get("conditions"), "headline": rec.get("headline"), "validation": rec.get("validation"),
             "payload": body["payload"], "pinned_at": rec.get("pinned_at"), "restorable_from": "embedded_body"}
+
+
+def read_pin_in(root: Any, project_id: str, pin_id: str, *, revision: int | None = None, sha256: str | None = None) -> dict[str, Any]:
+    """호출한 쪽이 권한을 확인한 프로젝트 폴더(root)의 고정 기록을 읽는다. 환경 변수의 Studio 저장 루트를 쓰지 않는다. 링크·폴더 밖 경로는 열지 않는다."""
+    if root is None or not isinstance(pin_id, str) or not _PIN_ID.match(pin_id) or not isinstance(project_id, str) or not rr._PROJECT.match(project_id):
+        return _bad(rr.BAD_REF, "프로젝트 ID·pin ID의 형식이 맞지 않거나 프로젝트 폴더가 없습니다")
+    p = Path(root) / PIN_DIR / (pin_id + ".json")
+    try:
+        if p.is_symlink() or not p.is_file():
+            return _bad(rr.MISSING, "고정 기록 파일이 없습니다")
+        raw = p.read_bytes()
+    except OSError:
+        return _bad(rr.UNREADABLE, "고정 기록 파일을 읽을 수 없습니다")
+    return verify_pin_bytes(raw, project_id, pin_id, revision=revision, sha256=sha256)
 
 
 def read_board_pin(project_id: str, item_id: str, *, revision: int | None = None, sha256: str | None = None) -> dict[str, Any]:

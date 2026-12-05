@@ -126,16 +126,14 @@ class StudioApp:
 
 
 def _draft_exists(app: Any, sess: Any):
-    """초안 참조 검사: 이 사용자의 이 프로젝트에서 읽을 수 있는 자료인가(ok · missing · changed)."""
+    """초안 참조 검사: 이 사용자의 이 프로젝트에서 읽을 수 있는 자료인가(ok · missing · changed · ambiguous). 결과는 kind·id·개정으로 정확히 대조한다."""
     from cont.dialogue import results_index as ri
-    known = {i["ref"]["id"]: i["status"] for i in ri.unified(sess, None, 0, ri.PAGE_MAX)["results"]} if sess.root is not None else {}
     reg = app.assets
 
     def exists(r: dict[str, Any]) -> str:
         if r["kind"] == "asset":
             return "ok" if reg is not None and r["id"] in reg.assets else "missing"
-        st = known.get(r["id"])
-        return "missing" if st is None else ("ok" if st == "ok" else ("changed" if st in ("changed", "tampered", "hash_mismatch") else st))
+        return ri.resolve_ref(sess, r) if sess.root is not None else "missing"
     return exists
 
 
@@ -326,7 +324,7 @@ def make_handler(app: StudioApp, port: int):
                     got = sp.read_s8_pin(sess.root, sess.project_id, mpin.group(1))
                     return self._json(200 if got.get("loadable") else 404, got)
                 from cont.view.phys3d import pinned_ref as pr
-                got = pr.read_pin(sess.project_id, mpin.group(1))
+                got = pr.read_pin_in(sess.root, sess.project_id, mpin.group(1))   # 호출한 세션의 프로젝트 폴더에서만 읽는다(환경 변수의 저장 루트에 기대지 않음)
                 return self._json(200 if got.get("loadable") else 404, got)
             if path.startswith("/api/s8/"):
                 return self._s8_get(path, sess)
@@ -858,11 +856,12 @@ async function galMore(reset){if(reset){galItems=[];galOff=0;$("galg").textConte
   b.onclick=()=>ConT.viewer.open(galItems.map(item),galItems.indexOf(r),b);$("galg").appendChild(b)}
  $("galn").textContent=j.total?(galOff+" / "+j.total+"건"):"아직 만든 결과가 없습니다";$("galm").hidden=galOff>=j.total;if(reset)calcRes()}
 const CK={ok:"",missing:"파일 없음",tampered:"저장 기록이 바뀜",hash_mismatch:"저장 기록이 바뀜",unreadable:"읽을 수 없음",failed:"실패",cancelled:"취소됨",interrupted:"중단됨"};
-async function calcRes(){const box=$("galc");box.textContent="";let j;try{j=await (await fetch(U("/api/results/all?kinds=s8_run,pin&limit=50"))).json()}catch(e){return}
+async function calcRes(){const box=$("galc");box.textContent="";let j;try{j=await (await fetch(U("/api/results/all?kinds=s8_run,pin,physics_pin&limit=50"))).json()}catch(e){return}
  if(!j.results||!j.results.length)return;const h=document.createElement("h3");h.textContent="계산·고정 결과";box.appendChild(h);
  for(const r of j.results){const row=document.createElement("div");row.className="calcrow";const lab=document.createElement("span");lab.textContent=r.kind_label+" · "+r.title+(CK[r.status]?" · "+CK[r.status]:(CK[r.status]===undefined&&r.status!=="ok"?" · "+r.status:""));row.appendChild(lab);
-  if(r.open){const b=document.createElement(r.kind==="pin"?"a":"button");
-   if(r.kind==="pin"){b.href="/fab/pin/"+encodeURIComponent(r.ref.id)+(PJ?"?project="+encodeURIComponent(PJ):"");b.target="_blank";b.rel="noopener";b.textContent="고정 결과 열기"}
+  if(r.open){const b=document.createElement(r.kind==="pin"||r.kind==="physics_pin"?"a":"button");
+   if(r.kind==="physics_pin"){b.href=r.open.api+(PJ?"?project="+encodeURIComponent(PJ):"");b.target="_blank";b.rel="noopener";b.textContent="저장된 기록 보기"}
+   else if(r.kind==="pin"){b.href="/fab/pin/"+encodeURIComponent(r.ref.id)+(PJ?"?project="+encodeURIComponent(PJ):"");b.target="_blank";b.rel="noopener";b.textContent="고정 결과 열기"}
    else{b.type="button";b.textContent="열전도 계산에서 열기";b.onclick=()=>{ConT.modal.close($("gal"));window.__s8open&&window.__s8open(r.ref.id)}}row.appendChild(b)}
   box.appendChild(row)}}
 $("f").addEventListener("submit",e=>{e.preventDefault();send()});
@@ -878,7 +877,7 @@ async function draftLoad(){const qs=new URLSearchParams(location.search),di=qs.g
   if(!r.ok){box.hidden=false;box.textContent=(j.error||"초안을 열지 못했습니다")+" · 질문 내용은 직접 입력해 주세요";return}
   DRAFT=j;$("t").value=j.text.slice(0,600);$("t").focus();draftChip()}catch(e){box.hidden=false;box.textContent="초안을 열지 못했습니다. 질문 내용은 직접 입력해 주세요"}}
 function draftChip(){const box=$("dref");if(!DRAFT){box.hidden=true;return}const bad=DRAFT.refs.filter(r=>r.status!=="ok");
- box.hidden=false;box.textContent=DRAFT.refs.length?("연결된 자료 "+DRAFT.refs.length+"건: "+DRAFT.refs.map(r=>r.id+(r.status==="ok"?"":" ("+(r.status==="missing"?"없어짐":"바뀜")+")")).join(", ")+(bad.length?" · 확인되지 않는 자료가 있어 보내기 전에 FAB에서 다시 골라 주세요":" · 보내기를 누르기 전에는 모델을 호출하지 않습니다")):"FAB에서 넘어온 질문 초안입니다. 보내기를 누르기 전에는 모델을 호출하지 않습니다."}
+ box.hidden=false;box.textContent=DRAFT.refs.length?("연결된 자료 "+DRAFT.refs.length+"건: "+DRAFT.refs.map(r=>r.id+(r.status==="ok"?"":" ("+(r.status==="missing"?"없어짐":(r.status==="ambiguous"?"종류 불분명":"바뀜"))+")")).join(", ")+(bad.length?" · 확인되지 않는 자료가 있어 보내기 전에 FAB에서 다시 골라 주세요":" · 보내기를 누르기 전에는 모델을 호출하지 않습니다")):"FAB에서 넘어온 질문 초안입니다. 보내기를 누르기 전에는 모델을 호출하지 않습니다."}
 async function draftRecheck(){if(!DRAFT)return true;try{const r=await fetch("/api/draft/"+encodeURIComponent(DRAFT.draft_id)+(PJ?"?project="+encodeURIComponent(PJ):""));const j=await r.json();if(!r.ok){DRAFT=null;draftChip();add("a refused",j.error||"초안을 확인하지 못했습니다");return false}DRAFT=j;draftChip();if(!j.sendable){add("a refused","연결된 자료 중 확인되지 않는 것이 있어 보내지 않았습니다. FAB에서 다시 골라 보내 주세요.");return false}return true}catch(e){add("a refused","초안을 확인하지 못했습니다");return false}}
 draftLoad();
 $("imgb").onclick=()=>{const i=$("t");if(!i.value)i.value="이미지를 만들어줘: ";i.focus()};

@@ -601,3 +601,26 @@ def test_fab_board_shows_pin_from_stored_body_and_never_substitutes_latest(state
         assert call("POST", "/api/fab/board", {"op": "add", "kind": "result", "ref_id": "pin-" + "0" * 24, "expected_revision": 1})[0] == 404   # 없는 pin은 담지 않는다
     finally:
         srv.shutdown()
+
+
+def test_common_results_list_includes_physics_pins_and_open_reads_only_the_callers_project_folder(stated, tmp_path):
+    from cont.dialogue import results_index as ri
+    st, payload, ptr, saved, got = pinned(stated, tmp_path, pinned_at="2026-12-05T00:00:00")
+    before = tree(tmp_path / "studio")
+    j = ri.unified(stated[0], kinds=["physics_pin"])
+    assert j["counts"] == {"physics_pin": 1} and j["read_only"] is True
+    it = j["results"][0]
+    assert it["ref"] == {"project_id": "prj-001", "kind": "physics_pin", "id": got["pin_id"], "revision": 1} and it["status"] == "ok" and it["calculated"] is True
+    assert it["source_run_id"] == ptr["run_id"] and it["sha256"] == got["sha256"] and it["open"]["api"] == "/api/fab/pin/" + got["pin_id"]
+    assert tree(tmp_path / "studio") == before                                                  # 목록 조회는 아무 것도 바꾸지 않는다
+    assert ri.unified(stated[0], kinds=["pin"])["total"] == 0                                           # S8 고정 목록과 섞이지 않는다
+    opened = pr.read_pin_in(stated[0].root, "prj-001", got["pin_id"])
+    assert opened["status"] == "ok" and opened["payload"] == payload and opened["revision"] == 1
+    assert pr.read_pin_in(stated[0].root, "prj-002", got["pin_id"])["status"] == "hash_mismatch"         # 다른 프로젝트 ID로는 열리지 않는다
+    assert pr.read_pin_in(tmp_path / "elsewhere", "prj-001", got["pin_id"])["status"] == "missing"   # 호출한 폴더 밖 저장소는 보지 않는다
+    f = tmp_path / "studio" / "fab_pins" / (got["pin_id"] + ".json")
+    doc = json.loads(f.read_text(encoding="utf-8"))
+    doc["body"]["headline"] = "바뀐 값"
+    f.write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
+    bad = ri.unified(stated[0], kinds=["physics_pin"])["results"][0]
+    assert bad["status"] == "hash_mismatch" and bad["open"] is None and bad["calculated"] is False   # 바뀐 고정 기록은 값을 보여 주지 않는다

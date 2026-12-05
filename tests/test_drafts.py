@@ -107,3 +107,29 @@ def test_turn_with_invalid_draft_is_refused_before_any_job(tmp_path):
         assert code == 409                                                             # 없는 초안 ID도 접수하지 않는다
     finally:
         srv.shutdown()
+
+
+def test_refs_resolve_by_kind_id_and_revision_not_by_id_alone(tmp_path):
+    srv, call, root, sess = _serve(tmp_path)
+    try:
+        S8Store(root, sess.project_id).write(_rec("s8r-001", sess.project_id))
+        ok = lambda ref: call("POST", "/api/draft", {"text": "질문", "refs": [ref]})
+        assert ok({"kind": "s8_run", "id": "s8r-001", "revision": 1})[0] == 201                   # 공통 결과 종류 이름 그대로 받는다
+        code, j = ok({"kind": "s8_run", "id": "s8r-001", "revision": 7})
+        assert code == 400 and "s8r-001" in j["error"]                                            # 개정이 다르면 오래된 참조로 거절
+        code, j = ok({"kind": "image", "id": "s8r-001"})
+        assert code == 400                                                                       # 같은 ID라도 다른 종류로는 찾지 않는다(ID만으로 저장소를 추측하지 않음)
+        assert ok({"kind": "physics_pin", "id": "pin-" + "0" * 24})[0] == 400
+        assert ok({"kind": "nope", "id": "x"})[0] == 400
+    finally:
+        srv.shutdown()
+
+
+def test_ref_check_covers_all_items_not_only_the_first_page(tmp_path):
+    from cont.dialogue import results_index as ri
+    sess = StudioSession(None, root=tmp_path / "chat")
+    st = S8Store(sess.root, sess.project_id)
+    for n in range(1, ri.PAGE_MAX + 6):
+        st.write(_rec("s8r-%03d" % n, sess.project_id))
+    assert ri.resolve_ref(sess, {"kind": "s8_run", "id": "s8r-001", "revision": 1}) == "ok"       # 가장 오래된 항목도 첫 100개 밖이어도 찾는다
+    assert ri.resolve_ref(sess, {"kind": "result", "id": "s8r-001"}) == "ok"                      # 옛 참조(종류 없음)는 하나로 정해질 때만

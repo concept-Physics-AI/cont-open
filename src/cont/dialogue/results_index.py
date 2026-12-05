@@ -8,6 +8,7 @@
 """
 from __future__ import annotations
 
+import json
 import os
 import re
 from pathlib import Path
@@ -16,8 +17,8 @@ from typing import Any
 from cont.dialogue import s8_link
 from cont.fab import s8_pin
 
-KINDS = ("image", "scene", "structure", "s8_run", "pin")
-LABEL = {"image": "생성 이미지", "scene": "설명용 장면", "structure": "구조 정의", "s8_run": "열전도 계산(엔진)", "pin": "고정 스냅샷"}
+KINDS = ("image", "scene", "structure", "s8_run", "pin", "physics_pin")
+LABEL = {"image": "생성 이미지", "scene": "설명용 장면", "structure": "구조 정의", "s8_run": "열전도 계산(엔진)", "pin": "고정 스냅샷", "physics_pin": "고정 Physics 결과"}
 PAGE_MAX = 100
 _PIN_FILE = re.compile(r"^pin-[0-9a-f]{24}\.json$")
 
@@ -70,6 +71,33 @@ def _s8_items(sess: Any) -> list[dict[str, Any]]:
     return out
 
 
+def _physics_pin_item(sess: Any, d: Path, fn: str, pid: str) -> dict[str, Any] | None:
+    """Physics 고정 기록을 읽어 목록 항목으로. 다른 스키마의 파일은 None(건너뜀). 열기는 /api/fab/pin/<id>가 아니라 Physics 고정 전용 경로."""
+    from cont.view.phys3d import pinned_ref
+    p = d / fn
+    try:
+        if p.is_symlink() or not p.is_file():
+            return None
+        raw = p.read_bytes()
+        doc = json.loads(raw.decode("utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(doc, dict) or doc.get("schema") != pinned_ref.PIN_SCHEMA:
+        return None
+    t = _mtime(p)
+    got = pinned_ref.verify_pin_bytes(raw, sess.project_id, pid)
+    base = {"kind": "physics_pin", "kind_label": LABEL["physics_pin"], "_t": t}
+    if not got.get("loadable"):
+        return {**base, "ref": {"project_id": sess.project_id, "kind": "physics_pin", "id": pid, "revision": None}, "title": pid,
+                "status": got.get("status") or "unreadable", "reason": got.get("reason"), "calculated": False, "open": None}
+    src = got.get("source") or {}
+    head = got.get("headline")
+    return {**base, "ref": {"project_id": sess.project_id, "kind": "physics_pin", "id": pid, "revision": got.get("revision")},
+            "title": pinned_ref.board_entry({"pin_id": pid, "revision": got["revision"], "result_id": str(src.get("result_id") or "")})["title"],
+            "status": "ok", "calculated": True, "headline": head if isinstance(head, (str, int, float)) else None, "source_run_id": src.get("run_id"),
+            "sha256": got.get("sha256"), "open": {"api": "/api/fab/pin/" + pid}}
+
+
 def _pin_items(sess: Any) -> list[dict[str, Any]]:
     out = []
     root = sess.root
@@ -83,7 +111,10 @@ def _pin_items(sess: Any) -> list[dict[str, Any]]:
     for fn in names:
         pid = fn[:-5]
         if not s8_pin.is_s8_pin(root, pid):
-            continue                                                   # 다른 종류의 고정(Physics)은 이 어댑터의 범위 밖: 읽지 않고 건너뛴다
+            item = _physics_pin_item(sess, d, fn, pid)                 # S8 고정이 아니면 Physics 고정인지 확인한다(읽기와 해시 대조만)
+            if item is not None:
+                out.append(item)
+            continue
         got = s8_pin.read_s8_pin(root, sess.project_id, pid)
         t = _mtime(d / fn)
         if not got.get("loadable"):
@@ -96,6 +127,48 @@ def _pin_items(sess: Any) -> list[dict[str, Any]]:
     return out
 
 
+def collect(sess: Any, kinds: list[str] | None = None) -> list[dict[str, Any]]:
+    """종류별로 모은 전체 항목(쪽 나누기 없음, 최신 순). `_t`(저장 파일 수정 시각)는 지운다. 초안 참조 검사처럼 ID를 정확히 대조할 때 쓴다."""
+    want = [k for k in (kinds or KINDS) if k in KINDS]
+    items: list[dict[str, Any]] = []
+    if any(k in want for k in ("image", "scene", "structure")):
+        items.extend(i for i in _chat_items(sess) if i["kind"] in want)
+    if "s8_run" in want:
+        items.extend(_s8_items(sess))
+    if "pin" in want or "physics_pin" in want:
+        items.extend(i for i in _pin_items(sess) if i["kind"] in want)
+    items.sort(key=lambda i: (i["_t"], i["ref"]["id"]), reverse=True)
+    for i in items:
+        i.pop("_t", None)
+    return items
+
+
+def resolve_ref(sess: Any, ref: dict[str, Any]) -> str:
+    """결과 참조 {kind, id, revision}의 현재 상태. 이 프로젝트 폴더에서만 찾는다.
+    ok · missing · changed(저장 기록이 바뀜 또는 요청한 개정과 다름) · ambiguous(kind 없이 ID만 줬는데 종류가 둘 이상) · 그 밖의 저장 상태(failed 등)."""
+    kind, rid, rev = ref.get("kind"), ref.get("id"), ref.get("revision")
+    if kind in KINDS:
+        hits = [i for i in collect(sess, [kind]) if i["ref"]["id"] == rid]
+    elif kind == "result":                                   # 옛 FAB 참조(종류 없음): 정확히 하나로 정해질 때만 인정한다
+        hits = [i for i in collect(sess) if i["ref"]["id"] == rid]
+        if len({i["kind"] for i in hits}) > 1:
+            return "ambiguous"
+    else:
+        return "missing"
+    if not hits:
+        return "missing"
+    it = hits[0]
+    st = it["status"]
+    if st in ("changed", "tampered", "hash_mismatch"):
+        return "changed"
+    if st != "ok":
+        return str(st)
+    cur = it["ref"].get("revision")
+    if rev is not None and cur is not None and rev != cur:
+        return "changed"
+    return "ok"
+
+
 def unified(sess: Any, kinds: list[str] | None = None, offset: int = 0, limit: int = 24) -> dict[str, Any]:
     """프로젝트의 모든 결과를 최신 순(저장 파일의 수정 시각)으로. kinds로 종류를 거르고 offset·limit으로 쪽을 나눈다."""
     want = [k for k in (kinds or KINDS) if k in KINDS]
@@ -104,8 +177,8 @@ def unified(sess: Any, kinds: list[str] | None = None, offset: int = 0, limit: i
         items.extend(i for i in _chat_items(sess) if i["kind"] in want)
     if "s8_run" in want:
         items.extend(_s8_items(sess))
-    if "pin" in want:
-        items.extend(_pin_items(sess))
+    if "pin" in want or "physics_pin" in want:
+        items.extend(i for i in _pin_items(sess) if i["kind"] in want)
     items.sort(key=lambda i: (i["_t"], i["ref"]["id"]), reverse=True)
     offset, limit = max(0, int(offset)), min(max(1, int(limit)), PAGE_MAX)
     page = items[offset:offset + limit]

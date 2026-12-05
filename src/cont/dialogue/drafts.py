@@ -1,7 +1,7 @@
 """FAB → Studio 질문 초안(구조화 전달).
 
 질문 본문과 긴 참조를 URL에 넣지 않는다. 서버가 이 프로젝트 폴더에 초안(drf-…)을 저장하고, 화면은 초안 ID만 주소에 담는다.
-- 자료는 `{kind: asset|result, id, revision}` 참조로 담고, 저장할 때와 **읽을 때마다** 존재·소속을 다시 검사한다(삭제·변경된 자료는 상태로 알린다).
+- 자료는 `{kind, id, revision}`(kind는 asset·옛 result·공통 결과 종류) 참조로 담고, 저장할 때와 **읽을 때마다** 존재·소속을 다시 검사한다(삭제·변경된 자료는 상태로 알린다).
 - 초안 읽기·저장은 모델을 부르지 않는다. 사용자가 Studio에서 보내기를 눌러야 대화가 시작된다.
 - 소유권: 초안은 호출한 사용자의 프로젝트 폴더에만 저장된다. 다른 사용자·다른 프로젝트의 초안 ID는 찾을 수 없다(404).
 - 만료: 7일이 지나면 expired로 읽힌다(파일은 지우지 않는다).
@@ -21,7 +21,7 @@ DIR = "drafts"
 DRAFT_ID = re.compile(r"^drf-[0-9a-f]{16}$")
 TTL_S = 7 * 24 * 3600
 MAX_TEXT, MAX_REFS = 2000, 20
-KINDS = ("asset", "result")
+KINDS = ("asset", "result", "image", "scene", "structure", "s8_run", "pin", "physics_pin")   # asset=자산 레지스트리, result=옛 FAB 참조(종류 없음), 그 밖은 공통 결과 목록(results_index.KINDS)과 같은 이름
 
 
 class DraftError(ValueError):
@@ -34,7 +34,7 @@ def _clean_refs(refs: Any) -> list[dict[str, Any]]:
     out = []
     for r in refs:
         if not isinstance(r, dict) or r.get("kind") not in KINDS or not isinstance(r.get("id"), str) or not r["id"] or len(r["id"]) > 80:
-            raise DraftError("자료 참조 형식이 맞지 않습니다(kind=asset|result, id)")
+            raise DraftError("자료 참조 형식이 맞지 않습니다(kind=asset|result|image|scene|structure|s8_run|pin|physics_pin, id)")
         rev = r.get("revision")
         if rev is not None and (isinstance(rev, bool) or not isinstance(rev, int)):
             raise DraftError("개정은 정수여야 합니다")
