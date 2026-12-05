@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from playwright import sync_api
+sync_api = pytest.importorskip("playwright.sync_api")       # Playwright가 없는 환경에서는 수집 오류가 아니라 건너뜀(필수 브라우저 작업에서는 실패로 바뀐다)
 from s8_fake import FakeS8
 from test_s8_connection import NoGen, NoLLM, serve
 from cont.dialogue import studio_chat as sc

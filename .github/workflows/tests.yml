@@ -24,7 +24,7 @@ jobs:
   # 브라우저 전용 작업: Playwright·Chromium이 필요한 화면 시험만 따로 돈다. 없어서 건너뛰면 실패(CONT_REQUIRE_BROWSER). 위 pytest 작업에는 브라우저가 없어 이 시험들이 건너뛰어진다.
   browser:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
     env:
       CONT_REQUIRE_BROWSER: "1"
     steps:
@@ -34,7 +34,12 @@ jobs:
           python-version: "3.13"
       - run: pip install -e .[dev] playwright
       - run: python -m playwright install --with-deps chromium
-      - run: pytest -q -rs tests/test_beam_roundtrip_ui.py tests/test_reviews_ui.py tests/test_link_open_ui.py tests/test_conftest_policy.py
+      - name: 브라우저 사전 확인(없으면 여기서 실패)
+        run: python -c "from playwright.sync_api import sync_playwright as s; p=s().start(); b=p.chromium.launch(args=['--no-sandbox']); print('chromium', b.version); b.close(); p.stop()"
+      - name: 수집 목록 기록(브라우저 표시가 붙은 시험 전부)
+        run: pytest --collect-only -q -m browser | tee collected_browser.txt | tail -3
+      - run: pytest -q -rs -m browser
+      - run: pytest -q -rs tests/test_conftest_policy.py
   # 학습 전용 작업: PyTorch(CPU)가 필요한 시험만 따로 돈다. 위 작업은 torch 없이 돌아 학습 시험을 건너뛴다.
   learn:
     runs-on: ubuntu-latest

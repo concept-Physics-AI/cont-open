@@ -16,6 +16,35 @@ import pytest  # noqa: E402
 _BROWSER_WORDS = ("playwright", "chromium", "executable doesn't exist", "browsertype.launch")
 
 
+def pytest_configure(config):
+    config.addinivalue_line("markers", "browser: Playwright·Chromium이 필요한 화면 시험(소스에 playwright가 있으면 자동으로 붙는다). 필수 CI는 -m browser로 모두 돌린다")
+
+
+def pytest_collection_modifyitems(config, items):
+    cache: dict = {}
+    for it in items:
+        f = str(it.fspath)
+        if f not in cache:
+            try:
+                cache[f] = "playwright" in open(f, encoding="utf-8").read()
+            except OSError:
+                cache[f] = False
+        if cache[f] and os.path.basename(f) != "test_conftest_policy.py":
+            it.add_marker(pytest.mark.browser)
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_make_collect_report(collector):
+    """수집 단계의 건너뜀(모듈 맨 위 importorskip)도 필수 브라우저 모드에서는 실패로 본다(실행 단계 검사만으로는 이것을 놓친다)."""
+    out = yield
+    rep = out.get_result()
+    if os.environ.get("CONT_REQUIRE_BROWSER") == "1" and rep.outcome == "skipped":
+        reason = str(rep.longrepr[-1] if isinstance(rep.longrepr, tuple) else rep.longrepr).lower()
+        if any(w in reason for w in _BROWSER_WORDS):
+            rep.outcome = "failed"
+            rep.longrepr = "필수 브라우저 시험 모듈이 수집 단계에서 건너뛰어졌습니다(성공으로 보지 않습니다): " + reason[:200]
+
+
 @pytest.hookimpl(hookwrapper=True)
 def pytest_runtest_makereport(item, call):
     out = yield
