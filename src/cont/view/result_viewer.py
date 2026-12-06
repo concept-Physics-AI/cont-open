@@ -30,6 +30,7 @@ button:hover:not(:disabled),.btn:hover{border-color:var(--sig)}
 .vtools{display:flex;flex-wrap:wrap;gap:8px;padding:10px 14px;border-top:1px solid var(--line);align-items:center}
 .vtools .sp{flex:1}
 .vmore{position:relative}.vmore summary{list-style:none;cursor:pointer;min-height:44px;display:inline-flex;align-items:center;padding:0 12px;border:1px solid var(--line);border-radius:8px}.vmore summary::-webkit-details-marker{display:none}
+.vmore:not([open]) .vmenu{display:none}   /* 닫힌 메뉴는 도킹 모드에서도 보이지 않게 한다 */
 .vmenu{position:absolute;right:0;bottom:calc(100% + 4px);z-index:5;background:#fff;border:1px solid var(--line);border-radius:10px;padding:6px;display:flex;flex-direction:column;gap:4px;min-width:180px}.vmenu>*{min-height:44px;text-align:left}
 .vcalc{margin:0 14px 8px;padding:8px 12px;border:1px solid var(--line,#d5dbd7);border-radius:8px;background:#f3f8f6;font-size:14px;line-height:1.5}.vcalc b{font-weight:600}
 .vinfo{padding:0 14px 12px;font-size:13.5px;color:var(--sub);overflow:auto;max-height:30dvh}
@@ -147,6 +148,7 @@ window.ConT=window.ConT||{};
   close(){if(C.viewer.docked){C.viewer.empty();if(C.viewer.onclear)C.viewer.onclear();return}C.modal.close($("vw"))}};
  window.addEventListener("message",e=>{if(e.origin===location.origin&&e.data&&e.data.cont==="close-viewer"&&C.modal.top()===$("vw"))C.modal.close($("vw"))});
  document.addEventListener("DOMContentLoaded",()=>{$("vwx").onclick=()=>C.viewer.close();$("vwf").onclick=fit;$("vwm").onclick=()=>zoom(.8);$("vwa").onclick=()=>zoom(1.25);$("vwv").onclick=saveView;$("vwc").onclick=compare;$("vwk").onclick=savePoint;$("vwp").onclick=()=>go(-1);$("vwn").onclick=()=>go(1);
+  $("vwmore").addEventListener("keydown",e=>{const m=e.currentTarget;if(e.key==="Escape"&&m.open){e.preventDefault();e.stopPropagation();m.open=false;m.querySelector("summary").focus()}});   // 도킹 모드(모달 아님)에서도 Esc로 메뉴만 닫고 초점을 돌려 준다
   $("vw").addEventListener("mousedown",e=>{if(e.target===$("vw")&&!C.viewer.docked)C.modal.close($("vw"))})});
 })(window.ConT);
 """
