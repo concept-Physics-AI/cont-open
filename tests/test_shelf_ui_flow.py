@@ -104,8 +104,6 @@ def _run_main(pg, base, sid):
     pg.wait_for_selector("#recalcnow", state="visible", timeout=20000)
     NETLOG.clear()
     pg.click("#recalcnow")                                                                       # 화면의 주 실행(서버 작업)
-    pg.wait_for_timeout(2000)
-    NOTE2S[0] = pg.evaluate("()=>(document.getElementById('revnote')||{}).textContent")           # 클릭 2초 뒤 화면 안내문(진단용 읽기만)
     try:
         pg.wait_for_function("!!window.__phys.S.data", timeout=90000)
     except Exception as e:                                                                        # 시간초과 원인 조사: 화면의 실행 상태·서버 이력·콘솔을 함께 남긴다(시간 증가·재시도 없음)

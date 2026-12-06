@@ -48,15 +48,20 @@ REVIEWS_JS = r"""
   const a=active(),run=a&&a.run&&(a.run.state==='running'||a.run.state==='queued');bRen.disabled=!a;bHis.disabled=!a;bNew.disabled=!a||list.length>=12;bCmp.disabled=list.length<2;bRun.disabled=!a||run||(a.kind!=='beam'&&a.kind!=='heat');bCan.style.display=run?'':'none';bCan.disabled=!!(a&&a.run&&a.run.cancel_requested);bar.style.display='flex'}
  const stateOf=()=>{const m={};for(const r of list)m[r.review_id]=r.run&&r.run.state;return m};
  function dirtyNow(){const P=window.__phys,c=P&&P.contract?P.contract():null;return !!(c&&(c.save.dirty||c.save.state==='saving'||c.compute.busy>0||c.compute.state==='running'))}
- async function loadResult(b){const P=window.__phys;if(!(P&&P.restoreSession)){location.reload();return}
-  try{await P.restoreSession(sid);if(b)b.remove();say('이 검토의 새 결과를 불러왔습니다.')}catch(e){if(b)b.disabled=false;say('결과를 불러오지 못했습니다. 입력은 그대로 두었습니다.')}}
+ const shown={},tried={};// shown: 검토별로 화면이 이미 보여 주는 실행 ID, tried: 자동 불러오기를 이미 시도한 실행 ID
+ async function loadResult(b,runId){const P=window.__phys;if(!(P&&P.restoreSession)){location.reload();return false}
+  let ok=false;try{ok=(await P.restoreSession(sid))===true}catch(e){ok=false}
+  if(ok&&P.S&&P.S.data){const a=active();if(a)shown[a.review_id]=runId||(a.run&&a.run.run_id)||null;if(b)b.remove();say('이 검토의 새 결과를 불러왔습니다.');return true}
+  if(b)b.disabled=false;say('결과를 불러오지 못했습니다. 입력은 그대로 두었습니다.');return false}
+ function offerLoad(a){if($('revload'))return;const rid=a.run.run_id;const b=mk('revload','결과 불러오기');b.onclick=async()=>{if(dirtyNow()){say('입력 중이거나 저장 중인 내용이 있어 불러오지 않았습니다. 저장이 끝난 뒤 다시 눌러 주세요.');return}b.disabled=true;await loadResult(b,rid)};note.after(b)}
  async function reload(){const r=await get('/api/reviews?project='+encodeURIComponent(project));if(!r.ok){say(r.j.error||'검토 목록을 읽지 못했습니다');return}
-  const before=stateOf();list=r.j.reviews||[];loaded=true;paint();
-  const a=active(),wasActive=a&&(before[a.review_id]==='running'||before[a.review_id]==='queued');
-  if(a&&wasActive&&a.run&&a.run.state!=='running'&&a.run.state!=='queued'){
-   if(a.run.state==='done'){if(!dirtyNow()){await loadResult(null)}   // 작성 중인 내용이 없을 때만 바로 불러온다
-    else if(!$('revload')){say('실행이 끝났습니다. 입력 중이거나 저장 중인 내용이 있어 자동으로 바꾸지 않았습니다. 아래 단추로 불러옵니다.');const b=mk('revload','결과 불러오기');b.onclick=async()=>{if(dirtyNow()){say('입력 중이거나 저장 중인 내용이 있어 불러오지 않았습니다. 저장이 끝난 뒤 다시 눌러 주세요.');return}b.disabled=true;await loadResult(b)};note.after(b)}}
-   else say('이 검토의 실행이 끝났습니다('+(RUNTXT[a.run.state]||a.run.state)+').')}}
+  const first=!loaded;list=r.j.reviews||[];loaded=true;paint();
+  if(first){for(const x of list)shown[x.review_id]=(x.run&&x.run.state==='done')?x.run.run_id:null}   // 처음 열 때 화면은 이미 현재 결과를 복원했다
+  const a=active();if(!a||!a.run)return;
+  if(a.run.state==='done'&&a.run.run_id&&shown[a.review_id]!==a.run.run_id&&!tried[a.run.run_id]){   // 상태 전환을 보지 못해도(첫 조회가 이미 완료) 아직 보여 주지 않은 완료 결과면 불러온다
+   if(!dirtyNow()){tried[a.run.run_id]=true;if(!(await loadResult(null,a.run.run_id)))offerLoad(a)}   // 작성 중인 내용이 없을 때만 바로 불러온다
+   else{say('실행이 끝났습니다. 입력 중이거나 저장 중인 내용이 있어 자동으로 바꾸지 않았습니다. 아래 단추로 불러옵니다.');offerLoad(a)}}
+  else if(a.run.state!=='done'&&a.run.state!=='running'&&a.run.state!=='queued'&&!tried['s'+a.run.run_id]){tried['s'+a.run.run_id]=true;say('이 검토의 실행이 끝났습니다('+(RUNTXT[a.run.state]||a.run.state)+').')}}
  let tick=0;setInterval(()=>{tick+=1;const act=list.some(r=>r.run&&(r.run.state==='running'||r.run.state==='queued'));if(project&&!document.hidden&&(act?tick%1===0:tick%3===0))reload().catch(()=>{})},800);
  async function settle(){// 이 검토의 계산·저장이 끝난 뒤에만 이동한다
   const P=window.__phys;if(!P||!P.contract)return true;

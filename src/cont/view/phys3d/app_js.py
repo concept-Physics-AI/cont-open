@@ -353,8 +353,8 @@ function rsNotice(R){   // ⑤ 안내: 위 단계가 끝난 최종 상태(S·CH)
  S.compareNote=null}
 async function restoreSession(id){const g=++SV.gen;CH.stash=null;try{history.replaceState(null,'','?session='+id);$('ri_sid').textContent=id}catch(e){}
  const R={id,g,nav:SV.nav,cw:camWatch()};
- try{if(!await rsOwn(R))return;rsResult(R);if(!await rsScene(R))return;if(!await rsView(R))return;if(!await rsCamera(R))return;rsNotice(R)}
- catch(e){if(rsLive(R))addMsg('e','세션을 복원하지 못했습니다: '+e.message)}finally{R.cw.stop();if(R.g===SV.gen&&window.__execId===S.restoreExec)window.__execId=null}}
+ try{if(!await rsOwn(R))return false;rsResult(R);if(!await rsScene(R))return false;if(!await rsView(R))return false;if(!await rsCamera(R))return false;rsNotice(R);return rsLive(R)}   // true는 끝까지 반영됐고 그 사이 다른 복원이 끼어들지 않았을 때만
+ catch(e){if(rsLive(R))addMsg('e','세션을 복원하지 못했습니다: '+e.message);return false}finally{R.cw.stop();if(R.g===SV.gen&&window.__execId===S.restoreExec)window.__execId=null}}
 // ---------- FEM 저장 결과 표시 ----------
 function paintFem(){const box=$('femres');if(!box)return;box.innerHTML='';const L=(CH.femCls||[]).filter(c=>!CH.femHide[c.run_id]);box.hidden=!L.length;if(!L.length)return;
  const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!==undefined)e.textContent=x;return e};
