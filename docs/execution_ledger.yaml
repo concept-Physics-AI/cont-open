@@ -3797,3 +3797,39 @@ integ_r_bundle1_candidate:   # 통합 책임자(검토 지시 2026-12-05 18:58, 
     - "R04 동일 스냅샷 읽기, R05 생략 표시 계약, R07 저장 완료 정합, R08 이력 화면, R09 독립 초기화, N4 화면 완주, UI 전후 캡처, 전체 시험·깨끗한 CI(최종 SHA), G 운영·복원"
     - "검토 탭 시험(test_review_tabs_clone_switch_isolate_and_compare)의 90초 시간초과: 7446d8b 전체 실행에서 1회 발생, 단독·부분 실행에서는 통과. 원인 미확정(부하 원인은 가설)"
   note: 후보 기능을 공개 실행본의 active_features에 올리지 않았다
+
+integ_r_bundle2_candidate:   # 통합 책임자(2026-12-05 19:20 종합 지시·2026-12-06 현황 지시). 후보이며 공개 실행본(기록상 bf09c65)에는 배포되지 않았다
+  branch: review/integ-rt-s8
+  remote_sha_at_record: e779de8979cc8abcf009b0a1b877f8d02983f24a   # 이 블록의 코드 후보(b6ae334)는 기록 시점에 원격에 없었음; 푸시는 별도 승인 범위
+  code_candidate_sha: b6ae33467c1ec592b39e0737e7c41886dc32a989
+  stages: {document: true, code: true, automated_tests: true, screen: false, real_model: false, deploy: false}   # 시험은 합성 데이터·테스트용 응답. 전체 시험 결과는 test_scope 에만 연결
+  test_scope:
+    full_suite_sha: b6ae33467c1ec592b39e0737e7c41886dc32a989
+    full_suite_result: "1929건 수집 → 통과 1926 · 실패 2 · 건너뜀 1 · 오류 0 · 종료코드 1 (2292초). 실패: test_review_runs::test_restart_marks_unfinished_run_interrupted_not_success, test_shelf_ui_flow::test_shelf_full_browser_flow"
+    full_suite_note: "고정 SHA의 별도 worktree에서 시험 중 무변경으로 실행. 로그·JUnit·수집목록·환경·종료코드는 검토 자료 묶음에 보존"
+    failure_analysis:
+      - "restart 시험: 시험 자체의 결함(b550713에서 넣은 전체 스레드 수==1 조건이 전체 실행에서 앞선 시험의 남은 스레드 때문에 성립하지 않음). 이 시험이 시작한 스레드만 기다리도록 후속 커밋에서 수정. 제품 코드 변경 없음"
+      - "shelf 시험: 주 실행 클릭 뒤 90초 안에 화면에 결과가 오지 않은 시간초과. 실패 시점 서버는 실행 중 작업 0·미기록 0·잠금 해제 상태, 화면 주 스레드 지연 최대 18ms. 원인 미확정. 전체 실행 앞부분 313건(소요 323~494초)에서는 5회 중 5회 실패(같은 계열로 review_tabs·history_panel 시험도 1회씩 실패), 진단을 부작용 없는 형태로 바꾼 뒤 2회(237초)는 통과. 느린 실행에서만 나타나는 부하·시간 의존으로 보이나 증명하지 못했음. fsync 지연 가설은 감시기로 검증했으나 지지되지 않았고, 중간에 낸 'POST가 90초 뒤 전송' 증거는 진단 코드가 실행을 일으킨 것이어서 철회함"
+      - "시험 계측(후속 커밋): CONT_EVIDENCE_DIR 지정 시 느린 fsync/replace 기록, 실패 시 전체 스레드 스택 저장, shelf 실패 시 클릭 뒤 POST 기록과 화면 상태 저장. 제품 동작·판정에 영향 없음"
+    invalid_runs:
+      - {sha: b550713, reason: "전체 시험 도중 소스(reviews_js.py)를 수정해 해당 SHA의 증거로 쓸 수 없음. 중단 후 인수 증거에서 제외, 로그는 삭제하지 않음"}
+      - {sha: b6ae334, reason: "첫 실행은 백그라운드 프로세스가 응답 종료와 함께 사라져 점 10개만 남음(pytest-full.INVALID_process_lost.log). 새 worktree에서 재실행"}
+    pre_commit_note: "브라우저 13건(test_reviews_ui, test_shelf_ui_flow, test_heat_ui_flow, test_beam_roundtrip_ui) 통과는 a50e568 커밋 전 작업 트리 결과이며 b6ae334 통과로 옮기지 않는다"
+  done_in_candidate:
+    - "R02-I(ed209d0): 세션 확인 전·세션 읽기 실패 때 직접 계산 우회 차단. a50e568에서 검토 목록을 읽은 뒤 미등록 세션은 loading이 아닌 unregistered 사유 표시"
+    - "R04(ed209d0): 확인 전후 같은 바이트(bound_digest)로 읽고 A→B→A 변경도 거절(s8_run/pin/physics_pin). 채팅 종류는 record_immutable"
+    - "R05(ed209d0): 생략 종류·요약을 하나의 계약으로(omit_kind/omission_summary), 텍스트 맥락과 기록이 같은 상태"
+    - "R07(ed209d0): 최종 기록 쓰기 실패 시 진짜 상태를 유지하고 재시도, 중단된 기록은 세션·산출물과 대조해 정합"
+    - "R08(b550713): 실행 이력 화면(#revhist)과 읽기 전용 결과 보기(history_result, 변조 보고, 재계산 없음)"
+    - "R09(b550713): 지원 진입점은 새 프로세스에서 핀 백엔드를 명시 등록하고 미등록 환경은 읽은 척하지 않고 거절"
+    - "TIMEOUT 진단(b550713): 실행 상태 진단·누수 기록(tests/conftest.py). 원인은 미확정"
+    - "N4-S(a50e568): 선반 20→14mm 고정·열기·새 계산·재열기 브라우저 흐름 시험(단계별 계산 요청 0 확인)"
+    - "N4-H(a50e568): 저장 열 결과 고정→시각 선택→서버 실행 새 계산→이전 고정 재열기 시험(프레임·값·범례·고정 파일 바이트·원래 시간 배열 불변)"
+    - "G 준비(b6ae334): docs/ops_backup_restore.md (계획만, 실행 없음)"
+  not_done:
+    - "R08: 과거 실행의 고정·비교 미연결. R03: 열 경계·구속 행·사라진 면·형상 개정 불일치 시험 미수행. R01: 실제 CI 실패 전달 격리 확인 미수행"
+    - "N4-H 계측 범위: 브라우저 요청 0은 시험으로 확인, 서버 내부 엔진 호출·신규 산출물 증가 0은 별도 계측하지 않음. N4 A 실행 중 B 편집은 선반 흐름에 포함되지 않음"
+    - "TIMEOUT 원인 확정, UI 전후(PC/390px) 캡처, 실제 휴대폰, 성능 측정, 새로고침·재로그인·실제 재시작·독립 백업 복원 증거, 실제 모델·엔진 검증, 공개 인수, 깨끗한 CI"
+    - "CAT01 자료·활용·수행 이력 통합 목록(2026-12-06 지시): 수동 관리 키트(문서 3건 등록)만 준비됨. 공통 등록기·자료함 조회·개정 재열기·자동 대조는 미착수. 내부 경로가 있어 공개 저장소에 키트를 올리지 않음"
+    - "FAB 디지털 트윈 UI-F01~F06(제품 기준 v1.19) 미착수: 현재 고정 결과 왕복은 기반일 뿐 완료 아님"
+  note: 후보 기능을 공개 실행본의 active_features에 올리지 않았다. 원장 변경은 문서 변경이며 b6ae334 전체 시험 결과를 후속 SHA의 전체 통과로 바꾸지 않는다

@@ -113,15 +113,17 @@ def test_cancel_request_is_not_engine_stop_and_late_result_is_not_adopted(stated
 def test_restart_marks_unfinished_run_interrupted_not_success(stated, calls, gate):
     ev, started = gate
     a, _b = _two(stated)
+    before = set(threading.enumerate())                                                            # 앞선 시험이 남긴 스레드는 이 시험의 책임이 아니다(전체 실행에서 수십 개가 있을 수 있다)
     out = review_runs.start(P, a["review_id"], "req-restart-01")
     assert started.wait(5)
     review_runs._RUNNING.clear()                                                                   # 서버가 다시 시작된 것처럼 메모리의 실행 목록을 비운다
     assert review_runs.get(P, out["run"]["run_id"])["run"]["state"] == "interrupted"
     ev.set()
     end = time.time() + 15
-    while threading.active_count() > 1 and time.time() < end:                                        # 남은 실행 스레드가 끝날 때까지 기다린다(계산 잠금을 아직 잡기 전일 수 있어 잠금 상태만 보면 안 된다)
+    mine = lambda: [t for t in threading.enumerate() if t not in before and t.is_alive()]
+    while mine() and time.time() < end:                                                            # 이 시험이 시작한 실행 스레드만 끝날 때까지 기다린다(계산 잠금을 아직 잡기 전일 수 있어 잠금 상태만 보면 경합한다)
         time.sleep(0.02)
-    assert threading.active_count() == 1 and not review_runs._COMPUTE.locked()
+    assert mine() == [] and not review_runs._COMPUTE.locked()
 
 
 def test_http_ops_run_get_cancel_and_bad_input(stated, calls):

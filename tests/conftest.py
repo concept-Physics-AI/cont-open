@@ -1,5 +1,6 @@
 """시험 공통 설정: 화면 시험이 PINN을 오래 학습하지 않도록 열 비교 화면은 짧은 설정을 쓴다 (수렴을 기대하지 않는 시험용)."""
 import os
+import re
 
 os.environ.setdefault("CONT_HEAT_COMPARE_PROFILE", "smoke")
 # 시험을 둘 이상 동시에 돌리면 수치 라이브러리의 스레드가 CPU를 서로 뺏어 HTTP 시험이 시간초과로 실패했다.
@@ -85,6 +86,13 @@ def pytest_runtest_makereport(item, call):
     if rep.when in ("call", "teardown"):
         d = _run_diag()
         leak = rep.when == "teardown" and (("running=[]" not in d) or ("compute_locked=True" in d) or ("hooks=[]" not in d))   # 정리(teardown)가 끝났는데도 남은 것만 누수로 본다
+        if rep.failed and rep.when == "call" and os.environ.get("CONT_EVIDENCE_DIR"):
+            try:
+                import faulthandler
+                with open(os.path.join(os.environ["CONT_EVIDENCE_DIR"], "threads-" + re.sub(r"[^A-Za-z0-9_]+", "_", item.nodeid)[-90:] + ".txt"), "w", encoding="utf-8") as f:
+                    faulthandler.dump_traceback(file=f, all_threads=True)                       # 실패 시점의 모든 스레드 위치(잠금·fsync 대기 확인)
+            except OSError:
+                pass
         if d and rep.failed and rep.when == "call":
             rep.sections.append(("실행 상태 진단(실패 시점)", d))                                  # 시간초과 같은 실패의 원인 조사 근거(앞선 시험이 남긴 실행이 계산 잠금을 쥐고 있었는지)
         if d and leak and os.environ.get("CONT_EVIDENCE_DIR"):
@@ -108,3 +116,60 @@ def pytest_terminal_summary(terminalreporter):
     tr.write_line("시험 집계: " + ", ".join(f"{k} {v}" for k, v in c.items()) + (" · 필수 브라우저 모드" if os.environ.get("CONT_REQUIRE_BROWSER") == "1" else " · 선택 실행 모드"))
     for r in tr.stats.get("skipped", [])[:20]:
         tr.write_line("  건너뜀: " + str(getattr(r, "nodeid", "")) + " — " + str(r.longrepr[-1] if isinstance(r.longrepr, tuple) else r.longrepr)[:120])
+
+# ---- 시간초과 원인 조사용 계측(제품 동작·판정에 영향 없음): 증거 폴더가 지정된 실행에서만 켠다 ----
+_PROBE = {"node": "-", "stop": False}
+
+
+def _fsync_probe(path):
+    """2초마다 작은 파일을 fsync해 걸린 시간을 기록한다. 서버 요청이 fsync에서 멈추는 시간초과와 시험 순서를 맞춰 보기 위한 것."""
+    import tempfile
+    import time as _t
+    while not _PROBE["stop"]:
+        try:
+            fd, tmp = tempfile.mkstemp(prefix=".probe.")
+            try:
+                os.write(fd, b"x" * 2000)
+                t0 = _t.time(); os.fsync(fd); dt = _t.time() - t0
+            finally:
+                os.close(fd); os.unlink(tmp)
+            if dt > 0.2:                                                                       # 느린 것만 남긴다(정상은 수 ms)
+                with open(path, "a", encoding="utf-8") as f:
+                    f.write(f"{_t.strftime('%H:%M:%S')} fsync={dt:.2f}s node={_PROBE['node']}\n")
+        except OSError:
+            pass
+        _t.sleep(2)
+
+
+def pytest_sessionstart(session):
+    ed = os.environ.get("CONT_EVIDENCE_DIR")
+    if ed:
+        import threading
+        os.makedirs(ed, exist_ok=True)
+        import builtins, time as _t
+        builtins._CONT_INFLIGHT = {}                                                              # 지금 실행 중인 저장 호출(스레드→(이름, 시작 시각)). 실패 때 얼마나 오래 걸렸는지 본다
+        for _name in ("fsync", "replace"):
+            def _wrap(real, name):
+                def f(*a, **k):
+                    key = threading.get_ident(); builtins._CONT_INFLIGHT[key] = (name, _t.time())
+                    try:
+                        return real(*a, **k)
+                    finally:
+                        t0 = builtins._CONT_INFLIGHT.pop(key, (name, _t.time()))[1]
+                        if _t.time() - t0 > 0.3:
+                            with open(os.path.join(ed, "slow-io.log"), "a", encoding="utf-8") as lf:
+                                lf.write(f"{_t.strftime('%H:%M:%S')} os.{name}={_t.time() - t0:.2f}s node={_PROBE['node']}\n")
+                return f
+            setattr(os, _name, _wrap(getattr(os, _name), _name))
+        threading.Thread(target=_fsync_probe, args=(os.path.join(ed, "fsync-probe.log"),), daemon=True, name="fsync-probe").start()
+
+
+def pytest_sessionfinish(session, exitstatus):
+    _PROBE["stop"] = True
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_runtest_setup(item):
+    _PROBE["node"] = item.nodeid
+
+

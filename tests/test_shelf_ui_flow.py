@@ -77,10 +77,48 @@ def _confirm_open(pg):
     return re.search(r"session=([0-9a-f]+)", pg.url).group(1)
 
 
+NOTE2S = [None]
+PENDING = {}                                                                                # 응답이 아직 오지 않은 요청(시간초과 때 원인 조사)
+
+
+NETLOG = []                                                                                    # 클릭 뒤 POST 요청·응답(시각, 종류, 내용 앞부분)
+
+
+def _track(pg):
+    t0 = __import__("time").time()
+    pg.on("request", lambda r: NETLOG.append((round(__import__("time").time() - t0, 1), "req", r.method, r.url.split("?")[0][-40:], (r.post_data or "")[:90])) if r.method == "POST" else None)
+    pg.on("response", lambda r: NETLOG.append((round(__import__("time").time() - t0, 1), "res", r.status, r.url.split("?")[0][-40:], "")) if r.request.method == "POST" else None)
+    pg.on("request", lambda r: PENDING.__setitem__(f"{r.method} {r.url.split('?')[0]}", __import__("time").time()))
+    for ev in ("requestfinished", "requestfailed"):
+        pg.on(ev, lambda r: PENDING.pop(f"{r.method} {r.url.split('?')[0]}", None))
+
+
+LAGJS = """()=>{if(window.__lag)return;window.__lag={max:0,at:0,clicks:[],last:performance.now()};
+ setInterval(()=>{const n=performance.now(),g=n-window.__lag.last-100;if(g>window.__lag.max){window.__lag.max=g;window.__lag.at=n}window.__lag.last=n},100);
+ document.addEventListener('click',()=>window.__lag.clicks.push(performance.now()),true)}"""
+
+
 def _run_main(pg, base, sid):
+    _track(pg)
+    pg.evaluate(LAGJS)                                                                           # 화면 주 스레드가 막히는지(타이머 지연)와 클릭 처리 시각을 잰다
     pg.wait_for_selector("#recalcnow", state="visible", timeout=20000)
+    NETLOG.clear()
     pg.click("#recalcnow")                                                                       # 화면의 주 실행(서버 작업)
-    pg.wait_for_function("!!window.__phys.S.data", timeout=90000)
+    pg.wait_for_timeout(2000)
+    NOTE2S[0] = pg.evaluate("()=>(document.getElementById('revnote')||{}).textContent")           # 클릭 2초 뒤 화면 안내문(진단용 읽기만)
+    try:
+        pg.wait_for_function("!!window.__phys.S.data", timeout=90000)
+    except Exception as e:                                                                        # 시간초과 원인 조사: 화면의 실행 상태·서버 이력·콘솔을 함께 남긴다(시간 증가·재시도 없음)
+        info = pg.evaluate("()=>({managed:window.__reviewRun&&window.__reviewRun.managed(),available:window.__reviewRun&&window.__reviewRun.available(),reason:window.__reviewRun&&window.__reviewRun.reason&&window.__reviewRun.reason(),hasData:!!window.__phys.S.data,now:performance.now(),lag:window.__lag,url:location.href,note:(document.getElementById('revnote')||{}).textContent})")
+        cur = (_get(f"{base}/physics-api/api/session?id={sid}")["state"].get("result_refs") or {}).get("current")
+        import faulthandler, os                                                                   # 서버 스레드가 어디서 기다리는지(잠금·입출력) 남긴다
+        ed = os.environ.get("CONT_EVIDENCE_DIR") or "."
+        try:
+            with open(os.path.join(ed, "threads-shelf-timeout.txt"), "w", encoding="utf-8") as f:
+                import builtins, time as _t; now = _t.time(); f.write("pending_age_s=" + repr({k: round(now - v, 1) for k, v in PENDING.items()}) + " inflight_io_age_s=" + repr({k: (v[0], round(now - v[1], 1)) for k, v in getattr(builtins, "_CONT_INFLIGHT", {}).items()}) + "\n"); f.flush(); faulthandler.dump_traceback(file=f, all_threads=True)
+        except OSError:
+            pass
+        raise AssertionError(f"주 실행 뒤 화면에 결과가 오지 않음: note_after_2s={NOTE2S[0]!r} post_log={NETLOG} page={info} server_current={bool(cur)} errs={getattr(pg, '_errs', None)}") from e
     for _ in range(100):
         cur = (_get(f"{base}/physics-api/api/session?id={sid}")["state"].get("result_refs") or {}).get("current")
         if cur:
