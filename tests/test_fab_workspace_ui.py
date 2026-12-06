@@ -312,3 +312,94 @@ def test_scene_pick_preview_cancel_apply_properties_save_reopen(browser, site):
         assert pg.errs == []
     finally:
         ctx.close()
+
+
+@pytest.fixture()
+def served(page, tmp_path, monkeypatch):
+    """FAB 화면을 http로 내보내고 /physics-api/* 는 실제 Physics 서버로 넘긴다(게이트웨이와 같은 한 출처). 계산은 Physics 서버가 한다."""
+    import http.server
+    import threading
+    import urllib.request
+
+    from cont.view.phys3d.server import make_server
+
+    monkeypatch.setenv("CONT_PHYS3D_DATA", str(tmp_path / "phys"))
+    phys = make_server(0, "fab-review-test")
+    threading.Thread(target=phys.serve_forever, daemon=True).start()
+    pbase = f"http://127.0.0.1:{phys.server_address[1]}"
+    calls: list[str] = []
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *a):  # noqa: D401
+            pass
+
+        def do_GET(self):  # noqa: N802
+            if self.path.startswith("/physics-api/"):
+                calls.append(self.path)
+                try:
+                    r = urllib.request.urlopen(pbase + self.path[len("/physics-api"):], timeout=30)
+                    body, code = r.read(), 200
+                except urllib.error.HTTPError as e:
+                    body, code = e.read(), e.code
+                self.send_response(code); self.send_header("Content-Type", "application/json"); self.end_headers(); self.wfile.write(body); return
+            body = page.encode("utf-8")
+            self.send_response(200); self.send_header("Content-Type", "text/html; charset=utf-8"); self.end_headers(); self.wfile.write(body)
+
+    web = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=web.serve_forever, daemon=True).start()
+    try:
+        yield f"http://127.0.0.1:{web.server_address[1]}/", calls, pbase
+    finally:
+        web.shutdown(); web.server_close(); phys.shutdown(); phys.server_close()
+
+
+def test_part_review_result_reference_partial_apply_and_reject(browser, served):
+    """부품(블록) 선택 → 물리 검토 요청(실제 Physics 보 계산 2회) → 결과 참조 → 거절은 변화 없음 → 적용은 고른 블록에만 → 저장·다시 열기."""
+    import json
+    import urllib.request
+
+    url, calls, pbase = served
+    ctx, pg = _open(browser, url + "?project=prj-fab-1")
+    try:
+        pg.click("#t-work")
+        for _ in range(2):                                                                    # 같은 원본으로 두 블록을 놓는다
+            pg.click("#sc-src button >> nth=0"); pg.click("#sc-apply")
+        assert pg.locator("#cv .blk").count() == 2
+        pg.click("#cv .blk >> nth=0 >> .bb")                                                  # 첫 블록(부품)을 고른다
+        assert "물리 검토" in pg.inner_text("#sc-prop") and "실제 부품 모델이 아니며" in pg.inner_text("#sc-prop")
+        pg.fill("#rv-new", "3000")
+        pg.click("#rv-ask")
+        pg.wait_for_selector("#rv-res", timeout=30000)
+        direct = json.load(urllib.request.urlopen(pbase + "/api/beam?load_n=3000"))["results"]["deflection"]
+        assert f"{round(direct['max_mm'], 4):g}" in pg.inner_text("#rv-res") and direct["fingerprint"] in pg.inner_text("#sc-prop")   # 값·지문은 Physics 계산 그대로
+        assert sum("/api/beam" in c for c in calls) == 2
+        pg.click("#rv-reject")                                                                # 거절: 하중이 바뀌지 않는다
+        assert pg.evaluate("window.__ws.doc().blocks[0].params") is None and pg.get_attribute("#rv-state", "data-state") == "rejected"
+        pg.fill("#rv-new", "3000"); pg.click("#rv-ask"); pg.wait_for_selector("#rv-res", timeout=30000)
+        pg.click("#rv-apply")                                                                 # 적용: 고른 블록에만
+        d = pg.evaluate("window.__ws.doc().blocks")
+        assert d[0]["params"] == {"load_n": 3000} and "params" not in d[1] and d[0]["review"]["state"] == "applied"
+        pg.click("#w-save")
+        pg.reload(); pg.wait_for_selector("#p-work", state="attached"); pg.click("#t-work")
+        d2 = pg.evaluate("window.__ws.doc().blocks")
+        assert d2[0]["params"] == {"load_n": 3000} and d2[0]["review"]["state"] == "applied" and "params" not in d2[1]
+        pg.click("#cv .blk >> nth=0 >> .bb")
+        assert pg.get_attribute("#rv-state", "data-state") == "applied" and pg.input_value("#rv-cur") == "3000"
+        assert pg.errs == []
+    finally:
+        ctx.close()
+
+
+def test_review_failure_applies_nothing_and_says_so(browser, served):
+    url, calls, pbase = served
+    ctx, pg = _open(browser, url)
+    try:
+        pg.click("#t-work"); pg.click("#sc-src button >> nth=0"); pg.click("#sc-apply")
+        pg.fill("#rv-new", "0"); pg.click("#rv-ask")                                           # 잘못된 값은 요청하지 않는다
+        assert "0보다 커야" in pg.inner_text("#rv-msg") and not calls
+        pg.route("**/physics-api/**", lambda r: r.abort())                                     # 연결 실패
+        pg.fill("#rv-new", "3000"); pg.click("#rv-ask")
+        pg.wait_for_function("document.getElementById('rv-msg').innerText.includes('검토하지 못했습니다')", timeout=10000)
+        assert pg.locator("#rv-apply").count() == 0 and pg.evaluate("window.__ws.doc().blocks[0].params") is None
+    finally:
+        ctx.close()

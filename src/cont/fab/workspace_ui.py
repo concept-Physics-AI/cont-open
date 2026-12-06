@@ -376,7 +376,7 @@ window.__ws={state:function(){return JSON.parse(JSON.stringify(S));},doc:doc,loa
 
 def workspace_blob(assets: dict[str, Any], studio_url: str = "") -> str:
     data = {"state": assets["state"], "note": assets["note"], "assets": assets["assets"], "connected": assets["connected"], "server": {"base": os.environ.get("CONT_STUDIO_SERVER_URL", "").strip().rstrip("/")},
-            "field_order": list(FIELD_ORDER), "field_label": FIELD_LABEL, "studio_url": studio_url}
+            "field_order": list(FIELD_ORDER), "field_label": FIELD_LABEL, "studio_url": studio_url, "physics_api": os.environ.get("CONT_PHYSICS_API", "/physics-api").rstrip("/")}
     return json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
 
 
