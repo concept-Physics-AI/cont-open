@@ -3834,8 +3834,9 @@ integ_r_bundle2_candidate:   # 통합 책임자(2026-12-05 19:20 종합 지시·
     - "FAB 디지털 트윈 UI-F01~F06(제품 기준 v1.19) 미착수: 현재 고정 결과 왕복은 기반일 뿐 완료 아님"
   note: 후보 기능을 공개 실행본의 active_features에 올리지 않았다. 원장 변경은 문서 변경이며 b6ae334 전체 시험 결과를 후속 SHA의 전체 통과로 바꾸지 않는다
 
-- id: integ_r_bundle3_review_result_reflect
-  code_candidate_sha: b03f72a1022463128dd77e13c0cf6873712cffdc
-  note: 완료 결과의 화면 반영(reload 조건·restoreSession 반환값) 수정. 이전 시간초과의 원인 후보였으며 조회 응답 역전 시험이 수정 전 소스에서 60초 시간초과로 재현됨. 과거 전체 시험 실패 2건과의 동일 원인은 확정하지 않음.
+integ_r_bundle3_review_result_reflect:   # 통합 책임자(2026-12-06 17:54 지시). 후보이며 공개 실행본에는 배포되지 않았다
+  code_candidate_sha: "b03f72a1022463128dd77e13c0cf6873712cffdc"
+  note: "완료 결과의 화면 반영(reload 조건·restoreSession 반환값) 수정. 조회 응답 역전 시험이 수정 전 소스에서 60초 시간초과로 재현됨. 과거 전체 시험 실패 2건과 같은 원인인지는 확정하지 않음."
   test_scope: "b03f72a 고정 작업 트리(깨끗함) 전체 시험: 1930 통과 · 실패 0 · 건너뜀 1 · 오류 0 · 종료코드 0 (2200초, 합성 데이터·테스트 모드)"
-  not_done: 깨끗한 CI 미실행, 실제 브라우저 PC·390px 캡처·재열기 미수행, 공개 배포·main 병합·운영 재시작·실제 모델 호출 미수행
+  not_done:
+    - "깨끗한 CI 미실행, 브라우저 PC·390px 캡처·재열기 미수행, 공개 배포·main 병합·운영 재시작·실제 모델 호출 미수행"
