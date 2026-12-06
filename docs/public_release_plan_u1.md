@@ -1,6 +1,8 @@
 # 정식 주소 반영 계획 — 새 Studio 본문(U1)부터 순차 반영
 
-> 상태: 보조 (승인 전 계획. 이 문서는 공개 반영을 실행한 기록이 아니다. 실행·승인 상태는 `docs/release_record.yaml`과 `docs/execution_ledger.yaml`이 따른다.)
+> 상태: 보조
+
+승인 전 계획이다. 이 문서는 공개 반영을 실행한 기록이 아니며, 실행·승인 상태는 `docs/release_record.yaml`과 `docs/execution_ledger.yaml`이 따른다.
 
 ## 목표와 범위
 - 정식 주소는 `https://cont.conception-ai.com` 하나를 유지한다. 새 주소를 만들지 않는다.
