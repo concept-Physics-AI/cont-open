@@ -183,3 +183,18 @@ def test_other_user_cannot_read_or_reference_my_materials(tmp_path, env):  # noq
     finally:
         for x in (st1, st2):
             x.shutdown(); x.server_close()
+
+
+def test_numeric_notice_names_the_material_only_when_every_number_is_in_it():
+    from cont.dialogue.studio_chat import MATERIAL_NOTICE, NUMERIC_NOTICE, mark_numbers
+    src = "지점 간격: 871 mm\n집중 하중: 1,399 N (중앙)"
+    r, n = mark_numbers("간격 871 mm, 하중 1399 N 입니다.", src)
+    assert n and r.endswith(MATERIAL_NOTICE) and NUMERIC_NOTICE not in r                      # 자료에 적힌 값
+    r, n = mark_numbers("간격 871 mm, 하중 1500 N 입니다.", src)
+    assert n and r.endswith(NUMERIC_NOTICE)                                                    # 하나라도 자료에 없으면 일반 표시
+    r, n = mark_numbers("간격 871 mm 입니다.", "")
+    assert n and r.endswith(NUMERIC_NOTICE)                                                    # 자료가 없으면 일반 표시
+    r, n = mark_numbers("간격 87 mm 입니다.", src)
+    assert n and r.endswith(NUMERIC_NOTICE)                                                    # 871 안의 87은 일치로 세지 않는다
+    r, n = mark_numbers("숫자 없는 답변입니다.", src)
+    assert not n

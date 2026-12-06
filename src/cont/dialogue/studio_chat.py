@@ -80,6 +80,7 @@ SYSTEM_PROMPT = (
 _PHYS_NUM = re.compile(r"\d[\d,]*(?:\.\d+)?\s*(?:°\s?[CF]|℃|K\b|MPa|GPa|kPa|Pa\b|N·m|Nm\b|kN|N\b|W/m|W\b|J\b|kJ|mm|µm|μm|um|nm|cm|kg|g/cm|m/s|℃/s|도\b|켈빈|메가파스칼|기가파스칼|뉴턴)")
 from cont.dialogue.unit_guard import CORRECTION as UNIT_CORRECTION, SAFE_REPLY as UNIT_SAFE_REPLY, unit_issues  # noqa: E402
 NUMERIC_NOTICE = "※ 위 숫자는 일반 설명용 예시이며 이 대화에서 계산·측정한 결과가 아닙니다."
+MATERIAL_NOTICE = "※ 위 숫자는 연결한 자료에 적힌 값이며, 이 대화에서 계산·측정한 결과가 아닙니다."
 UNCONNECTED_REPLY = "대화를 만들 LLM 공급자가 연결되어 있지 않습니다. 지금은 답할 수 없습니다."
 
 
@@ -189,11 +190,16 @@ def parse_image_request(raw: str) -> str | None:
     return prompt.strip()[:MAX_IMAGE_PROMPT]
 
 
-def mark_numbers(reply: str) -> tuple[str, bool]:
-    """물리 단위가 붙은 숫자가 있으면 계산·측정 결과가 아니라는 표시를 코드가 덧붙인다."""
-    if _PHYS_NUM.search(reply) and NUMERIC_NOTICE not in reply:
-        return reply.rstrip() + "\n" + NUMERIC_NOTICE, True
-    return reply, False
+def mark_numbers(reply: str, source: str = "") -> tuple[str, bool]:
+    """물리 단위가 붙은 숫자가 있으면 계산·측정 결과가 아니라는 표시를 코드가 덧붙인다.
+    그 숫자가 전부 이번에 읽은 자료 본문에 그대로 있으면 '일반 예시'가 아니라 '자료에 적힌 값'이라고 밝힌다."""
+    ms = list(_PHYS_NUM.finditer(reply))
+    if not ms or NUMERIC_NOTICE in reply or MATERIAL_NOTICE in reply:
+        return reply, False
+    nums = {re.match(r"\d[\d,]*(?:\.\d+)?", m.group(0)).group(0).replace(",", "") for m in ms}
+    src = (source or "").replace(",", "")
+    from_material = bool(src) and all(re.search(r"(?<![\d.])" + re.escape(n) + r"(?![\d])", src) for n in nums)
+    return reply.rstrip() + "\n" + (MATERIAL_NOTICE if from_material else NUMERIC_NOTICE), True
 
 
 def _clean_reply(raw: Any) -> str:
@@ -319,6 +325,7 @@ class StudioSession:
                 c = ms.content(str(r.get("id")))
                 head = f"- 자료 {r.get('id')} · 이름 {ident.get('title')} · 파일 해시 {str(ident['digest'])[:12]}"
                 if c.get("read"):
+                    self._mat_text = getattr(self, "_mat_text", "") + "\n" + c["text"]
                     body = "\n".join("  | " + ln for ln in c["text"].splitlines())
                     head += (f" · 텍스트 내용{' 일부만 제공(글자 ' + str(c['total_chars']) + '개 중 ' + str(len(c['text'])) + '개)' if c['truncated'] else ''}:\n" + body)
                 else:
@@ -409,6 +416,7 @@ class StudioSession:
         self._selected = extra.get("selected") if isinstance(extra.get("selected"), str) else None
         attach = ""
         self._ctx_meta = None
+        self._mat_text = ""
         if isinstance(extra.get("draft"), Mapping):                              # 충돌 해결·대기 재개를 포함한 모든 실행 분기보다 먼저 연결 자료를 검증한다
             attach, why = self._draft_context(extra["draft"])
             if why:
@@ -475,7 +483,7 @@ class StudioSession:
                 reply = reply2
             else:
                 reply, guard["unit_guard"]["replaced"] = UNIT_SAFE_REPLY, True
-        reply, noted = mark_numbers(reply)
+        reply, noted = mark_numbers(reply, getattr(self, "_mat_text", ""))
         return self._end(StudioTurn(text, "chat", reply, ({"numeric_notice": True} if noted else {}) | guard), job)
 
     # --- 이미지 ---
