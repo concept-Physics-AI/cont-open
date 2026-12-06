@@ -58,7 +58,13 @@ jobs:
           mkdir -p evidence
           { echo "sha=${{ github.sha }}"; python --version; pip freeze; python -c "from playwright.sync_api import sync_playwright as s; p=s().start(); b=p.chromium.launch(args=['--no-sandbox']); print('chromium', b.version); b.close(); p.stop()"; } > evidence/env-browser.txt
           pytest --collect-only -q -m browser | tee evidence/collected_browser.txt | tail -3
-      - run: pytest -q -rs -m browser --ignore=tests/test_physics_flow_capture.py --junitxml=evidence/junit-browser.xml 2>&1 | tee evidence/pytest-browser.log
+      - name: 브라우저 시험 본 실행(로그는 파일로 받고 끝에 출력한다. 파이프가 끊겨 종료코드 141로 끝난 실행의 진짜 종료 원인을 남기기 위함)
+        run: |
+          set +e
+          PYTHONFAULTHANDLER=1 pytest -v -rs -m browser --ignore=tests/test_physics_flow_capture.py --junitxml=evidence/junit-browser.xml > evidence/pytest-browser.log 2>&1
+          rc=$?
+          echo "pytest 종료코드=$rc"; grep -n "passed\|failed" evidence/pytest-browser.log | tail -3; tail -40 evidence/pytest-browser.log
+          exit $rc
       - name: 화면 캡처 시험(증거 폴더를 지정해야 실행되는 시험이라 따로 돌린다. 증거 폴더 계측이 켜지므로 본 실행과 섞지 않는다)
         run: CONT_EVIDENCE_DIR=${{ github.workspace }}/evidence CONT_CAPTURE_LABEL=ci pytest -q -rs tests/test_physics_flow_capture.py --junitxml=evidence/junit-capture.xml 2>&1 | tee evidence/pytest-capture.log
       - run: pytest -q -rs tests/test_conftest_policy.py 2>&1 | tee evidence/pytest-policy.log
