@@ -58,7 +58,9 @@ jobs:
           mkdir -p evidence
           { echo "sha=${{ github.sha }}"; python --version; pip freeze; python -c "from playwright.sync_api import sync_playwright as s; p=s().start(); b=p.chromium.launch(args=['--no-sandbox']); print('chromium', b.version); b.close(); p.stop()"; } > evidence/env-browser.txt
           pytest --collect-only -q -m browser | tee evidence/collected_browser.txt | tail -3
-      - run: CONT_EVIDENCE_DIR=evidence pytest -q -rs -m browser --junitxml=evidence/junit-browser.xml 2>&1 | tee evidence/pytest-browser.log
+      - run: pytest -q -rs -m browser --ignore=tests/test_physics_flow_capture.py --junitxml=evidence/junit-browser.xml 2>&1 | tee evidence/pytest-browser.log
+      - name: 화면 캡처 시험(증거 폴더를 지정해야 실행되는 시험이라 따로 돌린다. 증거 폴더 계측이 켜지므로 본 실행과 섞지 않는다)
+        run: CONT_EVIDENCE_DIR=${{ github.workspace }}/evidence CONT_CAPTURE_LABEL=ci pytest -q -rs tests/test_physics_flow_capture.py --junitxml=evidence/junit-capture.xml 2>&1 | tee evidence/pytest-capture.log
       - run: pytest -q -rs tests/test_conftest_policy.py 2>&1 | tee evidence/pytest-policy.log
       - uses: actions/upload-artifact@v4
         if: always()
