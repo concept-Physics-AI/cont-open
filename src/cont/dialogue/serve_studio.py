@@ -871,7 +871,7 @@ async function send(over,extra){if(busy)return;const v=(over||$("t").value).trim
  const id=rid();pending=true;
  try{const r=await post(Object.assign({text:v,request_id:id,seen:SEEN},extra||{}),3);                         // 응답을 잃으면 같은 요청 ID로 다시 보내므로 두 번 만들어지지 않는다
   if(!r){add("a refused","서버에 연결하지 못했습니다. 작업이 등록됐는지 상태를 다시 확인합니다.");await load()}
-  else{const j=await r.json();if(!r.ok){add("a refused",j.error||"요청을 처리하지 못했습니다");if(j.code==="ai_unavailable")aiStat()}else{if(!over)$("t").value="";DRAFT=null;draftChip();paint(j)}}}
+  else{const j=await r.json();if(!r.ok){add("a refused",j.error||"요청을 처리하지 못했습니다");if(j.code==="ai_unavailable")aiStat()}else{if(!over)$("t").value="";if(DRAFT){try{const u=new URL(location.href);u.searchParams.delete("draft");history.replaceState(null,"",u.pathname+u.search+u.hash)}catch(e){}}DRAFT=null;draftChip();paint(j)}}}
  catch(e){add("a refused","요청을 처리하지 못했습니다")}
  busy=false;$("t").focus()}
 async function galMore(reset){if(reset){galItems=[];galOff=0;$("galg").textContent=""}
@@ -904,7 +904,7 @@ async function draftLoad(){const qs=new URLSearchParams(location.search),di=qs.g
   j.pj=pj0;DRAFT=j;if($("t").value.trim()&&$("t").value!==j.text){box.hidden=false;box.textContent="작성 중인 질문이 있어 초안의 질문을 입력칸에 넣지 않았습니다. 초안의 연결 자료 "+j.refs.length+"건은 그대로 연결되어 있습니다.";return}
   $("t").value=j.text;tcount();$("t").focus();draftChip()}catch(e){box.hidden=false;box.textContent="초안을 열지 못했습니다. 질문 내용은 직접 입력해 주세요"}}
 function draftChip(){const box=$("dref");if(!DRAFT){box.hidden=true;return}const bad=DRAFT.refs.filter(r=>r.status!=="ok");
- box.hidden=false;box.textContent=DRAFT.refs.length?("연결된 자료 "+DRAFT.refs.length+"건: "+DRAFT.refs.map(r=>r.id+(r.status==="ok"?"":" ("+(r.status==="missing"?"없어짐":(r.status==="ambiguous"?"종류 불분명":"바뀜"))+")")).join(", ")+(bad.length?" · 확인되지 않는 자료가 있어 보내기 전에 FAB에서 다시 골라 주세요":" · 보내기를 누르기 전에는 모델을 호출하지 않습니다")):"FAB에서 넘어온 질문 초안입니다. 보내기를 누르기 전에는 모델을 호출하지 않습니다."}
+ box.hidden=false;box.textContent=DRAFT.refs.length?("연결된 자료 "+DRAFT.refs.length+"건: "+DRAFT.refs.map(r=>r.id+(r.status==="ok"?"":" ("+(r.status==="missing"?"없어짐":(r.status==="ambiguous"?"종류 불분명":"바뀜"))+")")).join(", ")+(bad.length?" · 확인되지 않는 자료가 있어 보내기 전에 FAB에서 다시 골라 주세요":" · 보내기를 누르기 전에는 모델을 호출하지 않습니다")):"이전 화면에서 가져온 질문 초안입니다. 보내기를 누르기 전에는 모델을 호출하지 않습니다."}
 function draftBlocked(msg){const box=$("dref");box.hidden=false;box.textContent=msg+" 입력한 질문과 연결 자료는 그대로 있습니다. ";
  const a=document.createElement("button");a.type="button";a.textContent="다시 확인해서 보내기";a.onclick=()=>send();
  const b=document.createElement("button");b.type="button";b.textContent="자료 없이 보내기";b.onclick=()=>{DRAFT=null;draftChip();send()};box.appendChild(a);box.appendChild(b)}

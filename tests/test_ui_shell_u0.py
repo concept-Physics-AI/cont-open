@@ -147,3 +147,28 @@ def test_legacy_entry_path_still_opens_studio_at_root(legacy):
             assert pg.locator("h1").count() == 0 or "무엇을 만들거나" not in pg.inner_text("body")
             _cap(pg, name, "0-legacy-root")
         b.close()
+
+
+def test_sent_draft_is_not_refilled_after_reload(u0):
+    """시작 화면 질문을 Studio에서 보낸 뒤 새로고침해도 같은 질문이 입력칸에 다시 채워지지 않는다(중복 실행 방지). 시험용 응답."""
+    base, prov = u0
+    with sync_api.sync_playwright() as p:
+        try:
+            b = p.chromium.launch(args=ARGS)
+        except Exception as e:
+            pytest.skip(str(e)[:80])
+        pg = b.new_page(viewport={"width": 1280, "height": 800})
+        pg.goto(base + "/"); pg.wait_for_selector("#q"); pg.fill("#q", Q); pg.click("#send")
+        pg.wait_for_url("**/studio?project=*draft=*", timeout=20000)
+        pg.wait_for_function("document.getElementById('t').value.length>0", timeout=20000)
+        assert "이전 화면에서 가져온" in pg.inner_text("#dref") and "FAB에서" not in pg.inner_text("#dref")
+        before = prov.calls
+        pg.click("#b")
+        pg.wait_for_function("!/draft=/.test(location.search)&&document.getElementById('t').value===''", timeout=30000)
+        pg.wait_for_function("document.getElementById('log').innerText.includes(%r)" % Q[:8], timeout=30000)
+        after_send = prov.calls
+        assert after_send > before
+        pg.reload(); pg.wait_for_selector("#t"); pg.wait_for_timeout(1500)
+        assert pg.input_value("#t") == "" and pg.is_hidden("#dref")                            # 보낸 질문이 다시 채워지지 않는다
+        assert prov.calls == after_send                                                         # 새로고침은 모델을 부르지 않는다
+        b.close()

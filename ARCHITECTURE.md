@@ -73,6 +73,10 @@
 
 첫 제품 완성은 여섯 핵심 생성형 기능의 연결과 저장·재개다. PINN 전 영역의 완성이나 학습을 기다리지 않는다. 이 결정은 이전의 PINN 학습 병행 표현 중 현재 착수 범위를 무학습 소프트웨어 구현으로 정정하며, 모듈 경계와 물리 결과의 근거 규칙은 유지한다.
 
+## 공통 화면 틀과 일반 진입 (2026-12-06 U0, 후보·미배포)
+
+Studio·Physics·FAB은 `cont.view.switcher`의 같은 상단 틀(토큰: 배경 #F6F7F9·면 #FFFFFF·본문 #182433·주 행동 #137C78, 헤더 56px)을 쓰고, 일반 진입 주소 `/`는 `cont.view.shell`의 시작 화면이다. 시작 화면은 새 서비스를 두지 않는다: 프로젝트 목록(`/api/projects`)과 질문 초안(`/api/draft`)은 Studio의 기존 기능이며 질문은 초안으로 저장한 뒤 Studio가 `?draft=`로 열어 입력칸에 채운다(전송·생성·계산 없음). Studio는 `/studio`, 옛 진입은 `CONT_START_UI=legacy`. 둘째 작업 큐·저장소·요청 ID 체계를 만들지 않는다. 경계(C1~C7) 변경 없음.
+
 ## 모형·함수 구조: 세 화면이 공유하는 입력 이해·대화·계획·생성·물리·검증·저장 (2026-11-29)
 
 **상태: 구조 확정. 역할별 구현·실행 상태의 정본 데이터는 [docs/model_readiness.yaml](docs/model_readiness.yaml), 표는 [docs/model_function_map.md](docs/model_function_map.md)(yaml에서 생성한 요약), 작업별 실행·증거의 단일 기록은 [docs/execution_ledger.yaml](docs/execution_ledger.yaml).** Studio·Physics·FAB는 같은 코어 위의 다른 작업 방식이다. Studio에서 요청해도 같은 조건·같은 계산 방법이면 Physics와 같은 결과를 받아야 하며, Physics를 거쳐야 결과가 고급화되는 구조를 만들지 않는다.
