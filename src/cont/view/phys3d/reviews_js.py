@@ -20,7 +20,11 @@ REVIEWS_JS = r"""
  const note=el('span',null,'font-size:12px;color:#51606b;margin-left:6px');note.id='revnote';note.setAttribute('role','status');note.setAttribute('aria-live','polite');
  const mk=(id,t)=>{const b=el('button',t);b.type='button';b.id=id;return b};
  const bNew=mk('revnew','＋ 새 검토(복제)'),bRen=mk('revren','이름 바꾸기'),bCmp=mk('revcmp','비교'),bRun=mk('revrun','실행'),bChk=mk('cadchk','입력 확인'),bHis=mk('revhist','이력'),bCan=mk('revcancel','실행 취소 요청');bCan.style.display='none';
- bar.append(tabs,bNew,bRen,bCmp,bRun,bChk,bHis,bCan,note);
+ const bMore=mk('revmore','더 보기');bMore.style.display='none';bMore.setAttribute('aria-expanded','false');bMore.setAttribute('aria-controls','revren');   // 390px에서만 보임: 이름 바꾸기·비교·입력 확인·물리 추가·화면 저장을 접는다
+ const setMore=on=>{document.body.classList.toggle('rmore',on);bMore.setAttribute('aria-expanded',on?'true':'false')};
+ bMore.onclick=()=>setMore(!document.body.classList.contains('rmore'));
+ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.body.classList.contains('rmore')&&getComputedStyle(bMore).display!=='none'){setMore(false);bMore.focus()}});
+ bar.append(tabs,bNew,bRun,bHis,bMore,bRen,bCmp,bChk,bCan,note);
  const panel=el('div',null,'display:none;padding:10px 12px;border-bottom:1px solid #d7dde2;background:#fafbfc');panel.id='revpanel';
  const main=$('mainGrid');if(!main||!main.parentNode)return;main.parentNode.insertBefore(panel,main);main.parentNode.insertBefore(bar,panel);
  const say=t=>{note.textContent=t||''};
@@ -29,7 +33,7 @@ REVIEWS_JS = r"""
  const label=r=>r.name+(r.validity==='stale'?' · 오래됨':'')+(r.has_result?'':' · 결과 없음')+(r.run&&RUNTXT[r.run.state]?' · '+RUNTXT[r.run.state]:'');
  const sel=el('select');sel.id='revsel';sel.setAttribute('aria-label','검토 선택');sel.style.cssText='display:none;min-height:44px;max-width:100%';
  bar.insertBefore(sel,bNew);sel.onchange=()=>{const r=list.find(x=>x.review_id===sel.value);if(r)go(r)};
- const css=el('style','@media (max-width:480px){#revsw{display:flex!important}#revtabs{display:none!important}#revsel{display:inline-block!important}#revbar{flex-wrap:wrap}#revbar button{min-height:44px}.revside{display:none}.revside.on{display:block}}');document.head.appendChild(css);
+ const css=el('style','@media (max-width:480px){body:not(.rmore) #revren,body:not(.rmore) #revcmp,body:not(.rmore) #cadchk,body:not(.rmore) #addchips,body:not(.rmore) #shot{display:none!important}#revmore{display:inline-block!important}#fabpin{left:auto!important;right:8px!important;bottom:8px!important;min-height:44px}#revsw{display:flex!important}#revtabs{display:none!important}#revsel{display:inline-block!important}#revbar{flex-wrap:wrap}#revbar button{min-height:44px}.revside{display:none}.revside.on{display:block}}');document.head.appendChild(css);
  function paintSel(){sel.textContent='';for(const r of list){const o=el('option',label(r));o.value=r.review_id;if(r.session_id===sid)o.selected=true;sel.appendChild(o)}}
  tabs.addEventListener('keydown',e=>{const t=[...tabs.querySelectorAll('[role=tab]')],i=t.indexOf(document.activeElement);if(i<0)return;let n=-1;
   if(e.key==='ArrowRight')n=(i+1)%t.length;else if(e.key==='ArrowLeft')n=(i-1+t.length)%t.length;else if(e.key==='Home')n=0;else if(e.key==='End')n=t.length-1;

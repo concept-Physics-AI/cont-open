@@ -198,6 +198,7 @@ def test_keyboard_tab_navigation_and_mobile_single_active_review(gateway):
         pg.wait_for_timeout(300)
         assert not pg.locator("#revtabs").is_visible() and pg.locator("#revsel").is_visible()
         assert pg.locator("#revsel option").count() == 2 and pg.evaluate("document.documentElement.scrollWidth<=window.innerWidth+1")
+        pg.click("#revmore")                                                                         # 390px에서는 비교가 '더 보기' 안에 있다(의도적 조정)
         pg.click("#revcmp"); pg.click("#revdo"); pg.wait_for_selector("#revdiff", timeout=15000)
         assert pg.locator("#revout section.on").count() == 1 and pg.locator("#revsw").is_visible()   # 비교는 A/B 전환으로 한 번에 하나
         pg.click("#revsw button:has-text('보기: B')")
