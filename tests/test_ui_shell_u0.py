@@ -23,23 +23,38 @@ OUT = os.environ.get("CONT_EVIDENCE_DIR")
 Q = "덜 처지는 선반을 만들고 싶어요"
 
 
-@pytest.fixture
-def u0(tmp_path, env, monkeypatch):  # noqa: F811
+def _build(tmp_path, monkeypatch, new_start):
     sk = socket.socket(); sk.bind(("127.0.0.1", 0)); port = sk.getsockname()[1]; sk.close()
-    monkeypatch.setenv("CONT_HOME_URL", "/"); monkeypatch.setenv("CONT_STUDIO_URL", "/studio")
+    monkeypatch.setenv("CONT_HOME_URL", "/" if new_start else ""); monkeypatch.setenv("CONT_STUDIO_URL", "/studio" if new_start else "/")
     monkeypatch.setenv("CONT_PHYSICS_URL", "/physics"); monkeypatch.setenv("CONT_FAB_URL", "/fab"); monkeypatch.setenv("CONT_PHYS3D_URL", f"http://127.0.0.1:{port}/physics")
     s, prov = studio(tmp_path, _create(length=500, load_n=1500))
     s.turn("길이 500 보에 1500N")
     st = studio_server(s, 0, "t"); ph = physics_server(0, "t", None)
-    nav = {"studio": "/studio", "physics": "/physics", "fab": "/fab", "home": "/"}
-    pages = {"/": with_switcher(start_html(), "studio", nav, "server").encode(), "/physics": with_switcher(page("/physics-api", "t"), "physics", nav, "server").encode(),
+    nav = {"studio": "/studio", "physics": "/physics", "fab": "/fab", "home": "/"} if new_start else {"studio": "/", "physics": "/physics", "fab": "/fab", "home": ""}
+    pages = {"/physics": with_switcher(page("/physics-api", "t"), "physics", nav, "server").encode(),
              "/fab": render_store(catalog(), make_url="/fab-api/make", analyze_url="/fab-api/analyze").encode()}
     pages["/physics/"] = pages["/physics"]
+    if new_start:
+        pages["/"] = with_switcher(start_html(), "studio", nav, "server").encode()
     gw = make_gateway(port, {"studio": st.server_port, "physics": ph.server_port, "fab": ph.server_port}, pages, f"http://127.0.0.1:{port}")
     for x in (st, ph, gw):
         threading.Thread(target=x.serve_forever, daemon=True).start()
-    yield f"http://127.0.0.1:{gw.server_port}", prov
-    for x in (gw, st, ph):
+    return f"http://127.0.0.1:{gw.server_port}", prov, (gw, st, ph)
+
+
+@pytest.fixture
+def u0(tmp_path, env, monkeypatch):  # noqa: F811
+    base, prov, xs = _build(tmp_path, monkeypatch, True)
+    yield base, prov
+    for x in xs:
+        x.shutdown(); x.server_close()
+
+
+@pytest.fixture
+def legacy(tmp_path, env, monkeypatch):  # noqa: F811
+    base, prov, xs = _build(tmp_path, monkeypatch, False)
+    yield base, prov
+    for x in xs:
         x.shutdown(); x.server_close()
 
 
@@ -114,4 +129,20 @@ def test_start_survives_project_list_failure_and_draft_failure_without_losing_th
         assert "넘기지 못했습니다" in pg.inner_text("#msg") and pg.input_value("#q") == Q and "/studio" not in pg.url   # 자동 이동·질문 소실 없음
         _cap(pg, "pc", "5-error")
         pg.click("#msg button"); pg.wait_for_url("**/studio*", timeout=15000)                   # 저장 없이 이동은 명시 선택일 때만
+        b.close()
+
+
+def test_legacy_entry_path_still_opens_studio_at_root(legacy):
+    """CONT_START_UI=legacy 구성: '/'가 Studio를 바로 연다(되돌아가는 경로). 이전 UI 비교 캡처."""
+    base, prov = legacy
+    with sync_api.sync_playwright() as p:
+        try:
+            b = p.chromium.launch(args=ARGS)
+        except Exception as e:
+            pytest.skip(str(e)[:80])
+        for name, w, h in (("pc", 1440, 900), ("m390", 390, 844)):
+            pg = b.new_page(viewport={"width": w, "height": h})
+            pg.goto(base + "/"); pg.wait_for_selector("#t", timeout=15000)
+            assert pg.locator("h1").count() == 0 or "무엇을 만들거나" not in pg.inner_text("body")
+            _cap(pg, name, "0-legacy-root")
         b.close()
