@@ -23,6 +23,21 @@ from pathlib import Path
 from typing import Any
 
 FORBIDDEN_PARTS = ("/opt/cont-gateway/state",)
+MARKER = "COMPAT_TEST_COPY"      # 시험 복사본 만들 때 복사 스크립트가 넣는 표식. 없으면 거절(경로 이름 검사만으로는 원본 보호를 입증하지 못한다)
+
+
+def tree_manifest(root: Path) -> dict[str, str]:
+    """폴더 전체의 상대경로 → SHA-256. 검사 전후 비교용(원본·백업 불변 확인)."""
+    import hashlib
+    out: dict[str, str] = {}
+    for f in sorted(root.rglob("*")):
+        if f.is_file() and not f.is_symlink():
+            h = hashlib.sha256()
+            with f.open("rb") as fh:
+                for b in iter(lambda: fh.read(1 << 20), b""):
+                    h.update(b)
+            out[str(f.relative_to(root))] = h.hexdigest()
+    return out
 
 
 def free_port() -> int:
@@ -130,7 +145,11 @@ def check_user(py: str, old: Path, new: Path, user_dir: Path, assets: Path) -> d
         c, st = call(g.base, "GET", "/api/state?project=" + pid)
         rep["old_state_http"] = c
         c2, dd = call(g.base, "GET", "/api/draft/" + str(dr.get("draft_id")) + "?project=" + pid) if dr.get("draft_id") else (0, {})
-        rep["old_reads_new_draft_http"] = c2          # 옛 코드는 kind=material 초안을 읽지 못할 수 있다(그 초안 하나만)
+        rep["old_reads_new_draft_http"] = c2          # 패치 없는 bf09c65는 kind=material 초안을 422로 거절한다. 복귀판(패치 적용)은 200이어야 한다
+        rep["old_draft_text_kept"] = bool(c2 == 200 and dd.get("text") == "호환 점검 질문")
+        rep["old_draft_refs"] = [r.get("status") for r in dd.get("refs", [])] if c2 == 200 else None   # 자료 본문을 못 읽으므로 missing(=보낼 수 없음, 질문 글은 보존)이어야 한다
+        dpath = list((root / "drafts").glob("*.json")) if (root / "drafts").is_dir() else []
+        rep["draft_file_untouched_by_old"] = bool(dpath) and all(json.loads(x.read_text(encoding="utf-8")).get("refs") for x in dpath)
     finally:
         g.stop()
     rep["steps"]["old_after_new"] = fps["old_after_new"]
@@ -156,15 +175,26 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--assets", required=True)
     ap.add_argument("--python", default=sys.executable)
     ap.add_argument("--users", type=int, default=0, help="앞에서 N명만(0=전부)")
+    ap.add_argument("--protect", action="append", default=[], help="검사 전후로 SHA-256 목록이 같아야 하는 폴더(운영 백업 등). 여러 번 지정 가능")
+    ap.add_argument("--require-draft-compat", action="store_true", help="옛 코드가 새 초안을 읽지 못하면(422) 실패로 본다(복귀판 검사용)")
     a = ap.parse_args(argv)
     data = Path(a.data).resolve()
     if any(str(data).startswith(x) for x in FORBIDDEN_PARTS):
         print(json.dumps({"error": "운영 데이터 원본 경로입니다. 읽기 전용 백업에서 만든 시험 복사본을 쓰세요"}, ensure_ascii=False))
         return 2
+    if not (data / MARKER).is_file():
+        print(json.dumps({"error": f"{MARKER} 표식이 없는 폴더입니다. 시험 복사본 생성 스크립트로 만든 복사본만 쓸 수 있습니다"}, ensure_ascii=False))
+        return 2
+    prot = {p: tree_manifest(Path(p)) for p in a.protect}
     users = sorted((data / "users").glob("u-*"))
     users = users[:a.users] if a.users else users
     reps = [check_user(a.python, Path(a.old_src).resolve(), Path(a.new_src).resolve(), u, Path(a.assets).resolve()) for u in users]
-    summary = {"users": len(reps), "ok": sum(1 for r in reps if r["ok"]), "failed": [r["user"] for r in reps if not r["ok"]],
+    after = {p: tree_manifest(Path(p)) for p in a.protect}
+    unchanged = {p: prot[p] == after[p] for p in a.protect}
+    if a.require_draft_compat:
+        for r in reps:
+            r["ok"] = bool(r["ok"] and r.get("old_reads_new_draft_http") == 200 and r.get("old_draft_text_kept") and r.get("draft_file_untouched_by_old"))
+    summary = {"protected_unchanged": unchanged, "protected_files": {p: len(v) for p, v in prot.items()}, "users": len(reps), "ok": sum(1 for r in reps if r["ok"]), "failed": [r["user"] for r in reps if not r["ok"]] + ([] if all(unchanged.values()) else ["보호 폴더 변경됨"]),
                "old_cannot_read_material_draft": sum(1 for r in reps if r.get("old_reads_new_draft_http") not in (200, 0))}
     print(json.dumps({"summary": summary, "users": reps}, ensure_ascii=False, indent=1))
     return 0 if not summary["failed"] else 1
