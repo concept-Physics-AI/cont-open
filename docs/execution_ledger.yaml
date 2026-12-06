@@ -2,6 +2,8 @@
 schema_version: 1
 kind: execution_ledger
 as_of_sha: cf438eadf9041e62b1810ce288d009338589dbad
+# 위 as_of_sha는 기존 실행 항목의 역사 기준. 최신 문서/후보 대조는 아래 current_documentation_snapshot 참조.
+current_documentation_snapshot: canonical_product_foundation_20261206
 runtime_release:
   record: docs/release_record.yaml
   current: rel-20261205-bf09c65-c3
@@ -3833,3 +3835,88 @@ integ_r_bundle2_candidate:   # 통합 책임자(2026-12-05 19:20 종합 지시·
     - "CAT01 자료·활용·수행 이력 통합 목록(2026-12-06 지시): 수동 관리 키트(문서 3건 등록)만 준비됨. 공통 등록기·자료함 조회·개정 재열기·자동 대조는 미착수. 내부 경로가 있어 공개 저장소에 키트를 올리지 않음"
     - "FAB 디지털 트윈 UI-F01~F06(제품 기준 v1.19) 미착수: 현재 고정 결과 왕복은 기반일 뿐 완료 아님"
   note: 후보 기능을 공개 실행본의 active_features에 올리지 않았다. 원장 변경은 문서 변경이며 b6ae334 전체 시험 결과를 후속 SHA의 전체 통과로 바꾸지 않는다
+
+
+# 문서 정본화는 기능 인수나 공개 배포를 올리지 않는다. 이전 항목/시험 SHA를 보존한다.
+canonical_product_foundation_20261206:
+  date: '2026-12-06'
+  baseline_sha: b03f72a1022463128dd77e13c0cf6873712cffdc
+  baseline_branch: review/integ-rt-s8
+  scope: public_documentation_only
+  source_versions:
+    product: v1.22
+    screen_guide: v1.18
+    foundation: v1.0
+    review_package: received_C1_plus_reported_C_corrections_checked_against_code
+  documents:
+    - ARCHITECTURE.md
+    - docs/product_foundation.md
+    - docs/command_contract.md
+    - docs/command_errors.csv
+    - docs/snapshot_restore_contract.md
+    - docs/screen_implementation_spec.md
+    - docs/requirements_crosswalk_20261206.csv
+    - docs/requirements_legacy_coverage.csv
+    - docs/screen_correspondence_20261206.csv
+    - docs/worklist_20261206.csv
+    - docs/canonical_update_20261206.md
+  inventory:
+    requirement_rows: 321
+    screen_rows: 59
+    original_work_rows: 84
+    added_subtasks: 6
+    total_work_rows: 90
+    meaning: 요구·화면·작업의 행 수이며 완료 수가 아님
+  code_review:
+    state: implemented_in_candidate_with_limits
+    basis:
+      - src/cont/view/phys3d/review_runs.py
+      - src/cont/view/phys3d/session.py
+      - src/cont/view/phys3d/reviews_js.py
+      - src/cont/view/phys3d/fem_store.py
+      - src/cont/service/runs.py
+      - src/cont/service/ledger.py
+    corrections:
+      - request_id 형식 오류는 HTTP 400; API는 error 문장이며 제안 코드 필드는 미구현
+      - 요청 색인은 최대 5000; 기록과 색인에서 사라진 ID의 영구 중복 방지를 보장하지 않음
+      - reconcile은 상태 참조를 비교하며 산출물 바이트를 검사하지 않음
+      - 새 결과 저장과 참조 채택은 읽기 검증이 있음; 기존 손상 참조 보존은 별도 규칙
+    next_contracts:
+      - command_fingerprint_and_expiry_policy
+      - common_selection_and_layout_revision
+      - snapshot_manifest_restore_and_catalog
+    next_contracts_state: proposed_not_implemented
+  result_reflection:
+    implementation_sha: b03f72a1022463128dd77e13c0cf6873712cffdc
+    basis: tests/test_review_result_reflect.py
+    fact: first_done_and_reordered_responses_have_code_and_regression_test_sources
+    verification: test_sources_reviewed_only_no_product_test_run_in_documentation_bundle
+    timeout_closure: not_verified
+  historical_full_suite:
+    tested_sha: b6ae334
+    collected: 1929
+    passed: 1926
+    failed: 2
+    skipped: 1
+    exit_code: 1
+    scope: developer_evidence_package_for_that_fixed_tree_only
+    failures:
+      - test_restart_marks_unfinished_run_interrupted_not_success
+      - test_shelf_full_browser_flow
+    carry_to_baseline: false
+  latest_candidate_full_suite: not_verified
+  latest_candidate_clean_ci: not_verified
+  public_runtime:
+    recorded_sha: bf09c6547d9ff8291b7a183bd7ed55180e3abb98
+    record: docs/release_record.yaml
+    server_sha_rechecked: false
+    deployed_by_this_bundle: false
+  acceptance:
+    screen_59: not_verified
+    real_model: not_run
+    refresh: not_verified_on_baseline
+    relogin: not_verified_on_baseline
+    server_restart: not_run
+    independent_backup_restore: not_run
+    main_merge: not_performed
+  note: Documentation review only; previous evidence remains on its own SHA. No product source, settings or runtime release changes.
