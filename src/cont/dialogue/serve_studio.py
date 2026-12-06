@@ -628,6 +628,11 @@ def make_handler(app: StudioApp, port: int, nav: dict[str, str] | None = None):
             extra: dict[str, Any] = {}
             if did is not None:
                 extra["draft"] = draft_pin
+            sel = d.get("selected")                               # 화면에서 사용자가 고른 결과. 후속 요청의 '방금 만든 것·이것'이 가리킬 대상(없으면 키 없음)
+            if sel is not None:
+                if not isinstance(sel, str) or not re.fullmatch(r"(?:img|scn|str)-\d{3,}-[0-9a-f]{12}", sel):
+                    return self._json(400, {"error": "선택한 결과 형식이 맞지 않습니다"})
+                extra["selected"] = sel
             seen, res = d.get("seen"), d.get("resolve")
             if seen is not None:                                  # 요청을 낸 화면이 보고 있던 구조 version(대상 ID → version). 저장 시점의 version과 다르면 조용히 적용하지 않는다
                 if not isinstance(seen, dict) or len(seen) > 100 or any(not isinstance(k, str) or len(k) > 80 or isinstance(v, bool) or not isinstance(v, int) for k, v in seen.items()):
@@ -720,7 +725,7 @@ PAGE_CSS = """
 .m.st button{font:inherit;padding:2px 10px;border:1px solid var(--line,#E2E7E7);border-radius:8px;background:#fff;cursor:pointer}
 .jl{margin-top:10px;font-size:.85em;color:var(--sub,#596674)}.jl div{overflow-wrap:anywhere}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,"Malgun Gothic","Apple SD Gothic Neo",sans-serif}
-.shell{display:flex;height:calc(100dvh - var(--psw,0px))}
+.shell{display:flex;height:calc(100dvh - var(--psw,0px))}.shell>main{min-width:360px}.rc[aria-pressed=true]{outline:2px solid var(--sig);outline-offset:1px}
 #side{width:272px;flex:none;border-right:1px solid var(--line);background:var(--panel);padding:12px;overflow:auto;display:flex;flex-direction:column;gap:8px}#side h2{font-size:13px;color:var(--sub);margin:12px 0 0;font-weight:600}#side select,#side button,#side input{width:100%;text-align:left;max-width:none}
 #side button{font:inherit;font-size:14px;min-height:40px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:#fff;cursor:pointer}.shell.closed #side{display:none}
 #hq{font:inherit;font-size:14px;min-height:40px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
@@ -768,7 +773,7 @@ PAGE = """<!doctype html><html lang="ko" data-ui-tokens="ui-tokens-2.0"><head><m
 <div id="ctx" role="status" hidden><span id="ctxt"></span><button type="button" id="ctxo">열기 ›</button></div>
 <div id="brn" class="m a st" hidden></div>
 <div id="log" role="log" aria-live="polite"></div>
-<div id="comp"><div class="chips"><span class="cur" id="cur">열린 프로젝트 없음</span><button type="button" class="chip" id="imgb" title="입력칸에 이미지 요청 문장을 채웁니다(보내기를 눌러야 실행)">이미지 만들기</button><button type="button" class="chip" id="gb">결과 모음 <span id="gn"></span></button>"""+S8_SIDE+"""<button type="button" class="chip" id="phb" aria-expanded="false" aria-controls="phl">Physics에서 열기</button></div><div id="phl" class="phl" hidden></div>
+<div id="comp"><div class="chips"><button type="button" class="chip" id="selc" hidden></button><span class="cur" id="cur">열린 프로젝트 없음</span><button type="button" class="chip" id="imgb" title="입력칸에 이미지 요청 문장을 채웁니다(보내기를 눌러야 실행)">이미지 만들기</button><button type="button" class="chip" id="gb">결과 모음 <span id="gn"></span></button>"""+S8_SIDE+"""<button type="button" class="chip" id="phb" aria-expanded="false" aria-controls="phl">Physics에서 열기</button></div><div id="phl" class="phl" hidden></div>
 <div id="ai" class="aistat" role="status" aria-live="polite" hidden></div>
 <div id="dref" class="note" role="status" hidden></div>
 <form id="f"><textarea id="t" rows="1" placeholder="무엇이든 말씀해 보세요" aria-label="말 입력" aria-describedby="tcount"></textarea><button id="b" class="pri" type="submit">보내기</button></form><div id="tcount" class="note" role="status" aria-live="polite" hidden></div></div>
@@ -799,7 +804,7 @@ function emptyState(){const d=document.createElement("div");d.className="empty";
  return d}
 function verState(r,list){if(!r.target_id)return"";const newer=list.some(x=>x.kind==="structure"&&x.target_id===r.target_id&&x.version>r.version);
  if(newer)return'<span class="vs old">이전 버전 · 더 새 version이 있음</span>';return r.version>1?'<span class="vs">최신 version</span>':""}
-function card(r,list){const sc=r.kind==="scene",st=r.kind==="structure",b=document.createElement("button");b.type="button";b.className="rc";b.setAttribute("aria-label",(st?"구조 단면 ":sc?"장면 ":"이미지 ")+num(r.id)+" 크게 보기");
+function card(r,list){const sc=r.kind==="scene",st=r.kind==="structure",b=document.createElement("button");b.type="button";b.className="rc";b.dataset.rid=r.id;b.setAttribute("aria-pressed","false");b.setAttribute("aria-label",(st?"구조 단면 ":sc?"장면 ":"이미지 ")+num(r.id)+" 크게 보기");
  const src=R.thumb(r);
  b.innerHTML='<img loading="lazy" decoding="async" alt="" src="'+src+'"><span class="cap">'+(st?R.stbadge(r):sc?sbadge(r):badge(r))+'<span>'+(st?esc(r.name)+(r.version>1?" · v"+r.version:""):sc?"장면 "+esc(num(r.id))+" · "+esc(r.name):"이미지 "+esc(num(r.id))+" · "+esc(r.model))+'</span>'+(st?verState(r,list):"")+'<span class="go">'+(st?"크게 보기":sc?"크게 보기 · 돌려보기·4D 재생":"크게 보기")+'</span></span>';
  b.onclick=()=>ConT.viewer.open(list.map(item),list.indexOf(r),b);return b}
@@ -868,6 +873,7 @@ function draftOtherProject(){if(!DRAFT||DRAFT.pj===PJ)return false;const box=$("
 async function send(over,extra){if(busy)return;const v=(over||$("t").value).trim();if(!v)return;if(clen(v)>MAXT){tcount();return}if(draftOtherProject())return;busy=true;
  if(DRAFT&&!(await draftRecheck())){busy=false;return}
  if(DRAFT){extra=Object.assign({draft_id:DRAFT.draft_id},extra||{})}
+ if(SEL&&/^str-/.test(SEL))extra=Object.assign({selected:SEL},extra||{});          // 화면에서 고른 결과: 후속 요청의 '방금 만든 것'이 가리킬 대상
  const id=rid();pending=true;
  try{const r=await post(Object.assign({text:v,request_id:id,seen:SEEN},extra||{}),3);                         // 응답을 잃으면 같은 요청 ID로 다시 보내므로 두 번 만들어지지 않는다
   if(!r){add("a refused","서버에 연결하지 못했습니다. 작업이 등록됐는지 상태를 다시 확인합니다.");await load()}
@@ -917,6 +923,21 @@ async function openWanted(){const w=new URLSearchParams(location.search).get("re
   if(PJ!==pj0)return;                                                                   // 읽는 동안 프로젝트를 바꿨으면 이 응답은 지금 프로젝트의 화면에 쓰지 않는다
   if(!r.ok){add("a refused","열려는 결과 "+w+"를 이 프로젝트에서 찾지 못했습니다");return}
   const x=await r.json();if(PJ!==pj0)return;if(x.latest===undefined)x.latest=true;ConT.viewer.open([item(x)],0,document.activeElement)}catch(e){add("a refused","결과를 열지 못했습니다")}}
+let SEL=null,SELNAME="",knownLast=null,pjSeen=null;
+function selChip(){const c=$("selc");document.querySelectorAll("#log button.rc").forEach(b=>b.setAttribute("aria-pressed",String(!!SEL&&b.dataset.rid===SEL)));
+ if(!SEL){c.hidden=true;return}c.hidden=false;c.textContent="선택한 결과: "+SELNAME+" ✕";c.title="후속 요청이 이 결과를 가리킵니다. 누르면 선택만 해제합니다(결과는 지워지지 않습니다)";c.setAttribute("aria-label",c.title)}
+function autoPick(){const rcs=[...document.querySelectorAll("#log button.rc")];if(PJ!==pjSeen){pjSeen=PJ;knownLast=null;SEL=null;if(ConT.viewer.docked)ConT.viewer.empty();selChip()}
+ if(!rcs.length)return;const last=rcs[rcs.length-1],id=last.dataset.rid;
+ if(knownLast===null){knownLast=id;if(ConT.viewer.docked&&!ConT.viewer.current())last.click();else selChip();return}
+ if(id!==knownLast){knownLast=id;if(ConT.viewer.docked)last.click()}selChip()}
+(function(){const mq=matchMedia("(min-width:1000px)"),v=$("vw"),sh=document.querySelector(".shell");
+ function apply(){const on=mq.matches;ConT.viewer.docked=on;v.classList.toggle("dock",on);
+  if(on){if(v.parentNode!==sh)sh.appendChild(v);if(!ConT.viewer.current())ConT.viewer.empty();else v.hidden=false}
+  else{if(v.parentNode!==document.body)document.body.appendChild(v);v.hidden=true;v.classList.remove("empty")}}
+ mq.addEventListener("change",apply);apply();
+ ConT.viewer.onselect=(it)=>{SEL=it&&it.rid?it.rid:null;SELNAME=it?(it.title||it.rid||""):"";selChip()};
+ $("selc").onclick=()=>{SEL=null;selChip()};
+ const p0=paint;paint=function(s){p0(s);autoPick()}})();
 draftLoad();openWanted();
 $("imgb").onclick=()=>{const i=$("t");if(!i.value)i.value="이미지를 만들어줘: ";i.focus()};
 const psl=document.getElementById("cont-pslot");if(psl)psl.appendChild($("pjw"));      // 초대 로그인 앞단 뒤(HTTPS 공개 주소)에서만 로그아웃을 보인다

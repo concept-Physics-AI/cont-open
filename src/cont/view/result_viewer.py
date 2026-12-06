@@ -36,6 +36,9 @@ button:hover:not(:disabled),.btn:hover{border-color:var(--sig)}
 .vinfo summary{cursor:pointer;min-height:32px;line-height:32px;color:var(--ink)}.vinfo dl{margin:4px 0;display:grid;grid-template-columns:max-content 1fr;gap:2px 12px}.vinfo dd{margin:0;overflow-wrap:anywhere}
 .vframe{width:100%;height:min(70dvh,640px);border:0;background:#fff;border-radius:8px}
 .vnone{margin:auto;color:var(--sub);text-align:center;padding:30px}
+.ov.dock{position:static;z-index:auto;background:none;padding:0;display:flex;flex:1 1 44%;min-width:340px;max-width:720px;border-left:1px solid var(--line)}
+.ov.dock .box{width:100%;max-height:none;height:100%;border:0;border-radius:0}.ov.dock .vstage.fit img{max-height:calc(100dvh - var(--psw,0px) - 300px)}
+.ov.dock.empty .vtabs,.ov.dock.empty .vtools,.ov.dock.empty .vinfo,.ov.dock.empty .vcalc{display:none}.ov.dock.empty .vstage{align-items:center;justify-content:center}
 @media(max-width:600px){.ov{padding:0}.box{width:100%;height:100%;border-radius:0;border:0;max-height:none}.vstage.fit img{max-height:calc(100dvh - 300px)}}
 """
 
@@ -136,9 +139,12 @@ window.ConT=window.ConT||{};
   const o=await post("/api/point",body);msg(o.ok?"검토 기록 "+o.j.point.id+"을 저장했습니다":(o.j.error||"저장하지 못했습니다"));if(o.ok)document.dispatchEvent(new CustomEvent("cont:results-changed"))}
  C.viewer={open(list,index,opener,restore){items=list;idx=Math.max(0,Math.min(index||0,list.length-1));show();
   if(restore){const f=stage().querySelector("iframe");if(f)f.addEventListener("load",()=>f.contentWindow.postMessage({cont:"set-view",state:restore},location.origin))}
-  C.modal.open($("vw"),opener||document.activeElement)},close(){C.modal.close($("vw"))}};
+  if(C.viewer.docked){const v=$("vw");v.hidden=false;v.classList.remove("empty");if(C.viewer.onselect)C.viewer.onselect(items[idx],idx);return}
+  C.modal.open($("vw"),opener||document.activeElement)},docked:false,onselect:null,current(){return items&&items[idx]||null},
+  empty(msg){const v=$("vw");v.hidden=false;v.classList.add("empty");items=[];idx=0;const st=stage();st.textContent="";const d=document.createElement("div");d.className="vnone";d.textContent=msg||"결과를 고르면 여기에 크게 표시됩니다";st.appendChild(d);$("vwt").textContent="큰 미리보기"},
+  close(){if(C.viewer.docked){const v=$("vw");C.viewer.empty();return}C.modal.close($("vw"))}};
  window.addEventListener("message",e=>{if(e.origin===location.origin&&e.data&&e.data.cont==="close-viewer"&&C.modal.top()===$("vw"))C.modal.close($("vw"))});
- document.addEventListener("DOMContentLoaded",()=>{$("vwx").onclick=()=>C.modal.close($("vw"));$("vwf").onclick=fit;$("vwm").onclick=()=>zoom(.8);$("vwa").onclick=()=>zoom(1.25);$("vwv").onclick=saveView;$("vwc").onclick=compare;$("vwk").onclick=savePoint;$("vwp").onclick=()=>go(-1);$("vwn").onclick=()=>go(1);
-  $("vw").addEventListener("mousedown",e=>{if(e.target===$("vw"))C.modal.close($("vw"))})});
+ document.addEventListener("DOMContentLoaded",()=>{$("vwx").onclick=()=>C.viewer.close();$("vwf").onclick=fit;$("vwm").onclick=()=>zoom(.8);$("vwa").onclick=()=>zoom(1.25);$("vwv").onclick=saveView;$("vwc").onclick=compare;$("vwk").onclick=savePoint;$("vwp").onclick=()=>go(-1);$("vwn").onclick=()=>go(1);
+  $("vw").addEventListener("mousedown",e=>{if(e.target===$("vw")&&!C.viewer.docked)C.modal.close($("vw"))})});
 })(window.ConT);
 """

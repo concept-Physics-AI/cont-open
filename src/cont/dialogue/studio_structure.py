@@ -343,3 +343,36 @@ def diff_params(a: Mapping[str, Any], b: Mapping[str, Any]) -> list[dict[str, An
         if a.get(k) != b.get(k):
             out.append({"name": k, "label": LABELS.get(k, k), "before": a.get(k), "after": b.get(k)})
     return out
+
+
+_CENTER = re.compile(r"(?:한\s*)?(?:가운데|중앙|정중앙|한가운데|중심)(?:에|에서|쯤|부근|지점)?")
+
+
+def ground_center(kind: str | None, params: Mapping[str, Any], kept: dict[str, Any], dropped: dict[str, Any], ev: list[dict[str, Any]], text: str):
+    """보를 만들 때 사용자가 하중을 '가운데·중앙'에 둔다고 말했으면 하중 위치(load_at)를 길이의 0.5배로 인정한다(출처 user_stated).
+    LLM이 load_at을 mm로 냈든 빠뜨렸든, 문장의 말이 근거다. 하중 위치를 따로 mm로 말한 경우는 ground_items 결과가 우선한다."""
+    if kind != "beam" or "load_at" in kept or "load_n" not in kept:
+        return kept, dropped, ev
+    m = _CENTER.search(text or "")
+    if not m or not re.search(r"하중|힘|누르|걸|가해|올리|\d\s*(?:N|kN|뉴턴)", text[max(0, m.start() - 20):m.end() + 20]):
+        return kept, dropped, ev
+    length = float(kept.get("length", 400.0))
+    kept = {**kept, "load_at": length / 2}
+    dropped = {k: v for k, v in dropped.items() if k != "load_at"}
+    return kept, dropped, ev + [{"item": "load_at", "label": LABELS["load_at"], "value": length / 2, "unit": "mm", "phrase": m.group(0), "link": "center_word"}]
+
+
+def stated_summary(spec: Any) -> str:
+    """사용자가 말해서 반영한 보 조건을 한 줄로(길이 mm, 하중 N·위치, 양단 지지). 말하지 않은 값은 넣지 않는다."""
+    if getattr(spec, "kind", "") != "beam":
+        return ""
+    src, ld = dict(spec.input_sources or {}), spec.loads[0]
+    parts = []
+    if src.get("length") == "user_stated":
+        parts.append(f"길이 {spec.length:g} mm")
+    if src.get("load_n") == "user_stated" and ld.magnitude is not None:
+        pos = "중앙(0.5L)" if src.get("load_at") == "user_stated" and abs(ld.at - spec.length / 2) < 1e-6 else (f"위치 {ld.at:g} mm" if src.get("load_at") == "user_stated" else "")
+        parts.append(f"하중 {ld.magnitude:g} N" + (f" {pos}" if pos else ""))
+    if parts:
+        parts.append("양단 지지(고정 형식)")
+    return ", ".join(parts)

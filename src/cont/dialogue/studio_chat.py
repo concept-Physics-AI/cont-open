@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Any, Callable, Mapping
 
 from cont.dialogue.drafts import MAX_TEXT as DRAFT_MAX_TEXT
+from cont_models.llm.base import Message  # noqa: E402
 from cont.dialogue.context import ContextLimits, build_messages, configured_limits
 from cont.dialogue.studio_jobs import Cancelled, NoJob
 from cont_models.generation import GenerationCancelled, GenerationError, ImageRequest, apply_style
@@ -71,11 +72,13 @@ SYSTEM_PROMPT = (
     "아래 '능력 표'에 '연결됨'이라고 적힌 일만 지금 할 수 있다고 말한다. '연결 전'인 일을 요청받으면 한 것처럼 꾸미지 말고, 지금 연결되지 않았다고 솔직히 말한 뒤 "
     "지금 가능한 설명이나 다음에 할 수 있는 말을 제안한다. "
     "특정 대상·조건의 온도·응력·변형·압력 같은 물리 수치를 계산한 것처럼 말하지 않는다. 일반 원리 설명에서 예로 드는 숫자는 '예시' 또는 '일반적으로'라고 밝힌다. "
+    "힘은 N(kN), 토크는 N·m로 구분해 쓴다. 토크와 체결력(클램프력)의 환산 숫자는 마찰·나사 조건이 주어지지 않으면 말하지 않고 필요한 조건을 안내한다. "
     "답은 일반 문장으로만 쓴다(JSON·코드 블록·표를 쓰지 않는다). 짧게 답하고, 필요할 때만 길게 설명한다."
 )
 
 # 물리 단위가 붙은 숫자(예: 100 °C, 250MPa, 3.5 mm). 계산·측정 결과가 아니라는 표시를 코드가 붙이는 기준이다.
 _PHYS_NUM = re.compile(r"\d[\d,]*(?:\.\d+)?\s*(?:°\s?[CF]|℃|K\b|MPa|GPa|kPa|Pa\b|N·m|Nm\b|kN|N\b|W/m|W\b|J\b|kJ|mm|µm|μm|um|nm|cm|kg|g/cm|m/s|℃/s|도\b|켈빈|메가파스칼|기가파스칼|뉴턴)")
+from cont.dialogue.unit_guard import CORRECTION as UNIT_CORRECTION, SAFE_REPLY as UNIT_SAFE_REPLY, unit_issues  # noqa: E402
 NUMERIC_NOTICE = "※ 위 숫자는 일반 설명용 예시이며 이 대화에서 계산·측정한 결과가 아닙니다."
 UNCONNECTED_REPLY = "대화를 만들 LLM 공급자가 연결되어 있지 않습니다. 지금은 답할 수 없습니다."
 
@@ -386,6 +389,7 @@ class StudioSession:
         self.last_timings = tm
         extra = getattr(job, "extra", None) or {}
         seen = extra.get("seen") if isinstance(extra.get("seen"), Mapping) else None
+        self._selected = extra.get("selected") if isinstance(extra.get("selected"), str) else None
         attach = ""
         self._ctx_meta = None
         if isinstance(extra.get("draft"), Mapping):                              # 충돌 해결·대기 재개를 포함한 모든 실행 분기보다 먼저 연결 자료를 검증한다
@@ -441,8 +445,21 @@ class StudioSession:
         reply = _clean_reply(raw)
         if not reply:
             return self._end(StudioTurn(text, "refused", "LLM이 빈 답을 보냈습니다. 다시 시도해 주세요."), job)
+        guard: dict[str, Any] = {}
+        issues = unit_issues(reply)
+        if issues:                                                                  # 힘·토크 단위 혼동이나 근거 없는 환산: 한 번 고쳐 쓰게 하고, 그래도 남으면 안전한 답으로 바꾼다(숫자를 지어내지 않는다)
+            guard = {"unit_guard": {"codes": [i["code"] for i in issues], "retried": True}}
+            try:
+                raw2 = self.provider.complete(list(msgs) + [Message("assistant", reply), Message("user", UNIT_CORRECTION.format(why="; ".join(i["detail"] for i in issues)))], **self.llm_opts).text
+                reply2 = _clean_reply(raw2)
+            except Exception:
+                reply2 = ""
+            if reply2 and not unit_issues(reply2):
+                reply = reply2
+            else:
+                reply, guard["unit_guard"]["replaced"] = UNIT_SAFE_REPLY, True
         reply, noted = mark_numbers(reply)
-        return self._end(StudioTurn(text, "chat", reply, {"numeric_notice": True} if noted else {}), job)
+        return self._end(StudioTurn(text, "chat", reply, ({"numeric_notice": True} if noted else {}) | guard), job)
 
     # --- 이미지 ---
     def _next_image_no(self) -> int:
@@ -547,10 +564,17 @@ class StudioSession:
         heads = self._chain_structure_heads()
         if not heads:
             return "\n현재 구조 대상: 없음"
+        picked = ""
+        sel = getattr(self, "_selected", None)
+        if sel:
+            rec = next((t.data["structure"] for t in self.turns if t.kind == "structure" and isinstance(t.data.get("structure"), Mapping) and t.data["structure"].get("id") == sel), None)
+            if rec is not None and rec.get("target_id") in heads:
+                picked = (f"\n사용자가 화면에서 선택해 둔 결과: {rec.get('name')}({rec['target_id']}, version {rec.get('version')}). "
+                          "사용자가 '방금 만든 것·이것·이 결과·선택한 것'이라고 하면 가장 최근 것이 아니라 이 대상을 가리킨다.")
         last = max(heads.values(), key=lambda r: r["turn"])["target_id"]
         lines = [f"- {tid} ({sst.KINDS[r['structure_kind']]}, 이름 {r['name']}, version {r['version']}{', 가장 최근' if tid == last else ''}): "
                  + ", ".join(f"{k}={v:g}" for k, v in (r.get('params') or {}).items() if v is not None) for tid, r in sorted(heads.items())]
-        return "\n현재 구조 대상(길이 mm):\n" + "\n".join(lines)
+        return "\n현재 구조 대상(길이 mm):\n" + "\n".join(lines) + picked
 
     def _next_structure_no(self) -> int:
         with self._lock:
@@ -817,6 +841,7 @@ class StudioSession:
                 sst.check_names(kind, req["params"], "만들 때 쓰는")
                 params = sst.fill_unique_load(kind, req["params"], text)                                      # LLM이 빠뜨린 하중을 문장에 힘 숫자가 하나뿐일 때만 문장에서 채운다
                 kept, dropped, evidence = sst.ground_items(params, text)                                      # 사용자가 그 항목을 말한 구절의 숫자만 쓴다
+                kept, dropped, evidence = sst.ground_center(kind, params, kept, dropped, evidence, text)      # '가운데·중앙'은 하중 위치 0.5L로 인정한다
                 spec = sst.build_spec(kind, kept, req.get("name") or None)
                 if kept:
                     src = {k: "user_stated" for k in kept}
@@ -829,6 +854,9 @@ class StudioSession:
                 render_structure(spec)                                                   # 그릴 수 있는지 먼저 확인(생성 모델은 쓰지 않는다)
                 tm["structure_s"] = round(time.perf_counter() - t0, 4)
                 note = "설명용 기본값으로" if spec.dimension_status == "illustrative" else "말씀하신 치수와 나머지는 설명용 기본값으로"
+                said = sst.stated_summary(spec)
+                if said:
+                    note = f"반영한 조건: {said}. 나머지는 설명용 기본값으로"
                 extra = (f" 말씀하지 않은 값 {', '.join(sst.LABELS[k] for k in dropped)}은(는) 쓰지 않고 기본값을 두었습니다." if dropped else "")
                 return self._store_structure(text, spec, world, None, None, tid, "처음 만듦",
                                              f"{spec.name}의 구조 단면을 만들었습니다({note}).{extra} " + STRUCTURE_NOTE, job, tm, evidence=evidence, shown=shown, branch=bool(force and force.get("mode") == "branch"))
