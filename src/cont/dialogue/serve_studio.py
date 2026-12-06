@@ -932,7 +932,7 @@ function autoPick(){const rcs=[...document.querySelectorAll("#log button.rc")];i
  if(id!==knownLast){knownLast=id;if(ConT.viewer.docked)last.click()}selChip()}
 (function(){const mq=matchMedia("(min-width:1000px)"),v=$("vw"),sh=document.querySelector(".shell");
  function apply(){const on=mq.matches;ConT.viewer.docked=on;v.classList.toggle("dock",on);
-  if(on){if(v.parentNode!==sh)sh.appendChild(v);if(!ConT.viewer.current())ConT.viewer.empty();else v.hidden=false}
+  if(on){if(v.parentNode!==sh){sh.appendChild(v);let pref=null;try{pref=localStorage.getItem("cont.side")}catch(e){}if(pref===null)sh.classList.add("closed")}if(!ConT.viewer.current())ConT.viewer.empty();else v.hidden=false}
   else{if(v.parentNode!==document.body)document.body.appendChild(v);v.hidden=true;v.classList.remove("empty")}}
  mq.addEventListener("change",apply);apply();
  ConT.viewer.onselect=(it)=>{SEL=it&&it.rid?it.rid:null;SELNAME=it?(it.title||it.rid||""):"";selChip()};
