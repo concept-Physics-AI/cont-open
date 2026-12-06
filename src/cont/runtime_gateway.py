@@ -80,7 +80,7 @@ def main():
     if u.scheme not in ('http','https') or not u.netloc or u.username or u.password or u.query or u.fragment or u.path:
         ap.error('--public-base must be an origin without path or credentials')
     if a.s8_url:os.environ['CONT_S8_URL']=a.s8_url
-    os.environ.update(CONT_STUDIO_ROOT=a.root,CONT_ASSETS_DIR=a.assets,CONT_PHYS3D_DATA=a.physics_data,CONT_STUDIO_URL='/',CONT_PHYSICS_URL='/physics',CONT_FAB_URL='/fab',CONT_STUDIO_SERVER_URL=base,CONT_PHYS3D_URL=base+'/physics')
+    os.environ.update(CONT_STUDIO_ROOT=a.root,CONT_ASSETS_DIR=a.assets,CONT_PHYS3D_DATA=a.physics_data,CONT_HOME_URL='/' if os.environ.get('CONT_START_UI','new')!='legacy' else '',CONT_STUDIO_URL='/studio' if os.environ.get('CONT_START_UI','new')!='legacy' else '/',CONT_PHYSICS_URL='/physics',CONT_FAB_URL='/fab',CONT_STUDIO_SERVER_URL=base,CONT_PHYS3D_URL=base+'/physics')
     from cont.assets import AssetRegistry
     from cont.dialogue.serve_studio import make_server as studio_server,StudioSession
     from cont.view.phys3d.server import make_server as physics_server
@@ -96,12 +96,16 @@ def main():
         from cont_models.llm.logged import LoggedProvider
         provider=LoggedProvider(provider,Path(a.root)/'llm_calls.jsonl')
     reg=AssetRegistry(Path(a.assets)/'registry.json',Path(a.assets)).load()
-    sha=git_sha();nav={'studio':'/','physics':'/physics','fab':'/fab'}
+    sha=git_sha();new_start=os.environ.get('CONT_START_UI','new')!='legacy'   # new: '/'는 새 시작 화면, Studio는 /studio. legacy: 옛 진입('/'이 Studio를 바로 연다)
+    nav={'studio':'/studio' if new_start else '/','physics':'/physics','fab':'/fab','home':'/' if new_start else ''}
     studio=studio_server(StudioSession(provider,root=a.root,generator=gen),0,sha,assets=reg,identity_config={'llm':getattr(provider,'name',None),'root':a.root,'scope':'integrated-runtime'})
     phys=physics_server(0,sha,provider);fab=fab_server(0)
     servers={'studio':studio,'physics':phys,'fab':fab}
     pages={'/physics':with_switcher(page('/physics-api',sha),'physics',nav,'server').encode(),'/fab':render_store(catalog(),make_url='/fab-api/make',analyze_url='/fab-api/analyze').encode()}
     pages['/fab']=pages['/fab'].replace(b'</body>', '<a href="/assets" style="display:block;margin:24px;color:#397f83">등록된 참조 이미지 전체 보기</a></body>'.encode())
+    if new_start:
+        from cont.view.shell import start_html
+        pages['/']=with_switcher(start_html(),'studio',nav,'server').encode()
     pages['/physics/']=pages['/physics'];pages['/physics.html']=pages['/physics'];pages['/fab.html']=pages['/fab']
     gate=make_gateway(a.port,{k:s.server_port for k,s in servers.items()},pages,base)
     for s in servers.values():threading.Thread(target=s.serve_forever,daemon=True).start()

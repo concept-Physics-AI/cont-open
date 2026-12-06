@@ -1,0 +1,117 @@
+"""U0: 새 공통 UI 틀과 일반 진입. 일반 시작 주소('/')가 새 시작 화면이고, 세 공간이 같은 상단 틀을 쓰며, 기존 기능(프로젝트 목록·질문 초안·Studio 열기)에
+연결된다. 합성 데이터·테스트용 응답. 캡처는 CONT_EVIDENCE_DIR/captures/u0/ (있을 때만)."""
+import json
+import os
+import pathlib
+import socket
+import threading
+
+import pytest
+
+from test_beam_link_contract import env, studio, _create, tree, NoGen, Counting  # noqa: F401
+from cont.dialogue.serve_studio import make_server as studio_server
+from cont.fab.store import render_store, catalog
+from cont.runtime_gateway import make_gateway
+from cont.view.phys3d.page import page
+from cont.view.phys3d.server import make_server as physics_server
+from cont.view.shell import start_html
+from cont.view.switcher import with_switcher
+
+sync_api = pytest.importorskip("playwright.sync_api")
+ARGS = ["--no-sandbox", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"]
+OUT = os.environ.get("CONT_EVIDENCE_DIR")
+Q = "덜 처지는 선반을 만들고 싶어요"
+
+
+@pytest.fixture
+def u0(tmp_path, env, monkeypatch):  # noqa: F811
+    sk = socket.socket(); sk.bind(("127.0.0.1", 0)); port = sk.getsockname()[1]; sk.close()
+    monkeypatch.setenv("CONT_HOME_URL", "/"); monkeypatch.setenv("CONT_STUDIO_URL", "/studio")
+    monkeypatch.setenv("CONT_PHYSICS_URL", "/physics"); monkeypatch.setenv("CONT_FAB_URL", "/fab"); monkeypatch.setenv("CONT_PHYS3D_URL", f"http://127.0.0.1:{port}/physics")
+    s, prov = studio(tmp_path, _create(length=500, load_n=1500))
+    s.turn("길이 500 보에 1500N")
+    st = studio_server(s, 0, "t"); ph = physics_server(0, "t", None)
+    nav = {"studio": "/studio", "physics": "/physics", "fab": "/fab", "home": "/"}
+    pages = {"/": with_switcher(start_html(), "studio", nav, "server").encode(), "/physics": with_switcher(page("/physics-api", "t"), "physics", nav, "server").encode(),
+             "/fab": render_store(catalog(), make_url="/fab-api/make", analyze_url="/fab-api/analyze").encode()}
+    pages["/physics/"] = pages["/physics"]
+    gw = make_gateway(port, {"studio": st.server_port, "physics": ph.server_port, "fab": ph.server_port}, pages, f"http://127.0.0.1:{port}")
+    for x in (st, ph, gw):
+        threading.Thread(target=x.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{gw.server_port}", prov
+    for x in (gw, st, ph):
+        x.shutdown(); x.server_close()
+
+
+def _cap(pg, name, step):
+    if OUT:
+        d = pathlib.Path(OUT) / "captures" / "u0"; d.mkdir(parents=True, exist_ok=True)
+        pg.screenshot(path=str(d / f"{name}-{step}.png"))
+
+
+@pytest.mark.parametrize("vp", [("pc", 1440, 900), ("m390", 390, 844)])
+def test_general_entry_is_new_start_and_three_spaces_share_the_frame(u0, vp):
+    name, w, h = vp
+    base, prov = u0
+    with sync_api.sync_playwright() as p:
+        try:
+            b = p.chromium.launch(args=ARGS)
+        except Exception as e:
+            pytest.skip(str(e)[:80])
+        pg = b.new_page(viewport={"width": w, "height": h}); errs = []
+        pg.on("pageerror", lambda e: errs.append(str(e)))
+        pg.goto(base + "/")                                                                   # 일반 진입 주소
+        pg.wait_for_selector("h1", timeout=15000)
+        assert "무엇을 만들거나 알아보고 싶으신가요" in pg.inner_text("h1")
+        assert pg.get_attribute(".psw nav a[aria-current=page]", "href").startswith("/studio") and pg.get_attribute("a.psn", "href") == "/"
+        pg.wait_for_function("document.querySelector('#recent li a')||/없습니다|읽지/.test(document.getElementById('recent').textContent)", timeout=15000)
+        assert pg.evaluate("document.documentElement.scrollWidth<=document.documentElement.clientWidth")
+        if name == "m390":                                                                     # 390px: 최근 작업은 접힌 목록(키보드·터치로 펼침)
+            assert pg.is_visible("#railtog") and not pg.is_visible("#recent"); pg.click("#railtog"); assert pg.is_visible("#recent")
+            pg.click("#railtog")
+        _cap(pg, name, "1-start")
+        # 질문 입력 → 새로고침해도 유지 → 보내기: 초안 저장 후 Studio가 입력칸에 채운다(전송·생성 없음)
+        pg.fill("#q", Q); pg.reload(); pg.wait_for_selector("#q")
+        assert pg.input_value("#q") == Q                                                       # 새로고침 보존
+        pg.click("#send")
+        pg.wait_for_url("**/studio?project=*draft=*", timeout=20000)
+        pg.wait_for_function("document.getElementById('t')&&document.getElementById('t').value.length>0", timeout=20000)
+        assert pg.input_value("#t") == Q and prov.calls == 1                                  # 보 만들기 준비 턴 1회 외 새 모델 호출 없음(시험용 응답)
+        assert pg.get_attribute(".psw nav a[aria-current=page]", "href").startswith("/studio")
+        _cap(pg, name, "2-studio-draft")
+        # 뒤로가기: 시작 화면과 쓰던 질문이 남는다
+        pg.go_back(); pg.wait_for_selector("h1")
+        assert pg.input_value("#q") == Q
+        # 세 공간 왕복(같은 상단 틀). Physics → 로고 → 시작 → FAB → 로고
+        pg.goto(base + "/studio?project=prj-001"); pg.wait_for_selector(".psw")
+        pg.click(".psw nav a:has-text('Physics')")
+        pg.wait_for_url("**/physics*", timeout=15000); pg.wait_for_selector(".psw a[aria-current=page]")
+        assert "project=" in pg.url and pg.inner_text(".psw a[aria-current=page]") == "Physics"
+        _cap(pg, name, "3-physics")
+        pg.click("a.psn"); pg.wait_for_selector("h1"); assert pg.url.rstrip("/") == base
+        pg.click(".psw nav a:has-text('FAB')"); pg.wait_for_url("**/fab*", timeout=15000)
+        assert pg.inner_text(".psw a[aria-current=page]") == "FAB"
+        _cap(pg, name, "4-fab")
+        pg.click("a.psn"); pg.wait_for_selector("h1")
+        pg.reload(); pg.wait_for_selector("h1")                                                # 새로고침 뒤에도 새 시작 화면
+        assert "무엇을 만들거나" in pg.inner_text("h1") and not errs
+        b.close()
+
+
+def test_start_survives_project_list_failure_and_draft_failure_without_losing_the_question(u0):
+    base, prov = u0
+    with sync_api.sync_playwright() as p:
+        try:
+            b = p.chromium.launch(args=ARGS)
+        except Exception as e:
+            pytest.skip(str(e)[:80])
+        pg = b.new_page(viewport={"width": 1440, "height": 900})
+        pg.route("**/api/projects", lambda r: r.abort())
+        pg.goto(base + "/"); pg.wait_for_selector("h1")
+        pg.wait_for_function("/읽지 못했습니다/.test(document.getElementById('recent').textContent)", timeout=15000)   # 자료 읽기 실패 표시
+        pg.fill("#q", Q); pg.click("#send")
+        pg.wait_for_selector("#msg button", timeout=10000)
+        assert "넘기지 못했습니다" in pg.inner_text("#msg") and pg.input_value("#q") == Q and "/studio" not in pg.url   # 자동 이동·질문 소실 없음
+        _cap(pg, "pc", "5-error")
+        pg.click("#msg button"); pg.wait_for_url("**/studio*", timeout=15000)                   # 저장 없이 이동은 명시 선택일 때만
+        b.close()

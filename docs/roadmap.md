@@ -51,6 +51,12 @@ P1~P6과 PINN 병행 범위를 실행하는 상세 명세는 [integration_contro
 
 PINN의 실제 파라미터 학습·성능 평가와 대규모 현장 데이터 학습은 후속 단계다. 기존 학습 연구 코드와 회귀 시험을 보존하되 무학습 SW 인수와 별도로 보고한다.
 
+### U0 공통 UI 틀과 일반 진입 (2026-12-06 rev2 지시) — 개발 순서 교체
+
+개발 순서: **U0(공통 틀·시작 화면·세 공간 일반 진입) → U1 Studio 자료·대화·미리보기 → U2 Physics 검토·실행·결과·이력·위치 상자 → U3 FAB 자료·배치·검토 왕복 → U4 접근성·저장 복원·CI·문서·운영 준비.**
+기존 Physics 결과 상태 표시·PC 위계 정리는 U2에 편입한다. 완료한 F0(결과 무결성 회귀)와 F1 모바일 개선은 기존 UI의 기반·개선으로 보존하며 새 UI 완료로 세지 않는다.
+U0 구현 범위(후보 616f27c 이후 커밋, `src/cont/view/shell.py`·`switcher.py`·`runtime_gateway.py`): 공통 토큰·상단 틀, 일반 진입 `/`의 새 시작 화면, Studio는 `/studio`, 옛 진입은 `CONT_START_UI=legacy`로 복귀. 상태는 `docs/execution_ledger.yaml`의 `integ_r_bundle5_u0_candidate` 참조(후보, 미배포).
+
 ## 1. 목표
 
 | 제품 | 쓰는 사람 | 목표 |

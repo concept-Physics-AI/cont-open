@@ -14,12 +14,12 @@ import yaml
 
 from cont.tolerance import CONFIG_DIR
 
-HEIGHT = 40
+HEIGHT = 56
 SWITCHER_CSS = f""":root{{--psw:{HEIGHT}px}}body{{padding-top:var(--psw)}}
-.psw{{position:fixed;left:0;right:0;top:0;z-index:40;height:var(--psw);display:flex;align-items:center;gap:6px;padding:0 14px;background:#fff;color:#182C40;border-bottom:1px solid #E2E7E7;font-family:inherit}}
-.psw .psn{{font-size:15px;font-weight:700;margin-right:10px;white-space:nowrap;color:#182C40}}.psw nav{{display:flex;gap:4px}}
-.psw a,.psw span.tab{{display:flex;align-items:center;height:30px;padding:0 14px;border-radius:15px;font-size:14px;color:#596674;text-decoration:none;white-space:nowrap}}
-.psw a:hover{{background:#E8F1F1}}.psw [aria-current=page]{{background:#E8F1F1;color:#2F6F73;font-weight:700}}.psw span.tab{{color:#7B8794;cursor:default}}
+.psw{{position:fixed;left:0;right:0;top:0;z-index:40;height:var(--psw);display:flex;align-items:center;gap:6px;padding:0 14px;background:#fff;color:#182433;border-bottom:1px solid #DCE2E8;font-family:'Noto Sans KR','Apple SD Gothic Neo','Malgun Gothic',system-ui,sans-serif}}
+.psw .psn{{font-size:20px;font-weight:800;margin-right:var(--s3,16px);white-space:nowrap;color:#182433;text-decoration:none;height:auto;padding:0;border:0}}.psw nav{{display:flex;gap:4px}}
+.psw a,.psw span.tab{{display:flex;align-items:center;height:44px;padding:0 14px;border-radius:0;font-size:16px;color:#536170;text-decoration:none;white-space:nowrap;border-bottom:3px solid transparent}}
+.psw a:hover{{background:#F1F5F5}}.psw [aria-current=page]{{border-bottom-color:#137C78;color:#137C78;font-weight:700}}.psw span.tab{{color:#7B8794;cursor:default}}
 .psw .psr{{margin-left:auto;display:flex;align-items:center;gap:6px;min-width:0;white-space:nowrap}}
 .psw .psp{{font-size:12.5px;color:#596674;border:1px solid #E2E7E7;border-radius:12px;padding:1px 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:22em}}
 .psw .psp[data-s=ok]{{border-color:#397F83;color:#2F6F73}}.psw .psp[data-s=bad]{{border-color:#B3261E;color:#B3261E}}
@@ -29,7 +29,7 @@ SWITCHER_CSS = f""":root{{--psw:{HEIGHT}px}}body{{padding-top:var(--psw)}}
 .psw details.psd>div{{position:absolute;right:0;top:34px;width:min(320px,86vw);background:#fff;border:1px solid #E2E7E7;border-radius:10px;box-shadow:0 8px 24px rgba(24,44,64,.14);padding:8px 12px;font-size:12.5px;color:#596674;white-space:normal}}
 .psw a:focus-visible,.psw summary:focus-visible{{outline:2px solid #397F83;outline-offset:1px}}
 .fab,.app.app{{height:calc(100dvh - var(--psw))}}.top{{top:var(--psw)!important}}
-@media(max-width:760px){{.psw{{padding:0 8px}}.psw .psn,.psw #cont-target{{display:none}}.psw details.psd>summary#cont-project{{max-width:7em}}.psw a,.psw span.tab{{padding:0 10px}}}}"""
+@media(max-width:760px){{.psw{{padding:0 8px}}.psw #cont-target{{display:none}}.psw .psn{{font-size:17px;margin-right:6px}}.psw details.psd>summary#cont-project{{max-width:7em}}.psw a,.psw span.tab{{padding:0 10px}}}}"""
 
 # 같은 프로젝트·대상·결과 문맥을 메뉴 이동에 실어 보낸다(화면 안 내용은 바꾸지 않는다). 주소의 project·session·result·target·revision만 옮기고, 비밀·대화 내용은 다루지 않는다.
 SWITCHER_JS = r"""<script>(function(){var bar=document.querySelector('.psw');if(!bar)return;
@@ -68,7 +68,9 @@ def _products() -> list[dict[str, Any]]:
 
 def product_urls() -> dict[str, str]:
     """제품 키 → 주소. 환경 변수가 있으면 그것을, 없으면 설정 파일의 기본값을 쓴다."""
-    return {p["key"]: os.environ.get(p.get("url_env", ""), p.get("default_url", "")) or "" for p in _products()}
+    u = {p["key"]: os.environ.get(p.get("url_env", ""), p.get("default_url", "")) or "" for p in _products()}
+    h = os.environ.get("CONT_HOME_URL", "")
+    return dict(u, home=h) if h else u               # home: ConT 로고가 여는 시작 화면(없으면 로고는 링크 없음)
 
 
 def switcher_html(current: str, urls: Mapping[str, str] | None = None, conn: str = "") -> str:
@@ -86,13 +88,15 @@ def switcher_html(current: str, urls: Mapping[str, str] | None = None, conn: str
             tabs.append(f'<a href="{e(urls[p["key"]])}" title="{e(p["role"])}">{e(p["name"])}</a>')
         else:
             tabs.append(f'<span class="tab" title="{e(p["name"])}의 주소가 정해지지 않았습니다">{e(p["name"])}</span>')
+    hu = urls.get("home")
+    home = f'<a class="psn" href="{e(hu)}" aria-label="ConT 시작 화면">ConT</a>' if hu else '<span class="psn">ConT</span>'
     cd = f' data-conn="{e(conn)}"' if conn else ""
     chips = ('<span class="psr" id="cont-ctx"><span class="psp" id="cont-target" hidden>대상: 없음</span>'
              '<span class="psp" id="cont-conn" role="status" hidden>서버 미연결(정적 화면)</span>'
              f'<details class="psd" id="cont-pm"><summary id="cont-project">프로젝트</summary><div><div id="cont-pslot"></div><span id="cont-pinfo"></span>'
              f'<details class="psx"><summary>개발 정보</summary>이 화면: {e(role)}<br>상단 메뉴는 Studio·Physics·FAB이 같은 모듈에서 만듭니다. 프로젝트·대상·결과 문맥은 주소의 project·session·result·target·revision으로 옮깁니다.</details></div></details>'
              '<details class="psd" id="cont-am" hidden><summary id="cont-am-s">계정</summary><div id="cont-aslot"></div></details></span>')
-    return f'<div class="psw" role="banner"{cd}><span class="psn">ConT</span><nav aria-label="제품 전환">{"".join(tabs)}</nav>{chips}</div>'
+    return f'<div class="psw" role="banner"{cd}>{home}<nav aria-label="제품 전환">{"".join(tabs)}</nav>{chips}</div>'
 
 
 def with_switcher(page: str, current: str, urls: Mapping[str, str] | None = None, conn: str = "") -> str:

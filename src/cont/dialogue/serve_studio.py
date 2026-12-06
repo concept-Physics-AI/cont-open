@@ -142,7 +142,15 @@ def _draft_exists(app: Any, sess: Any):
 
 
 CONNECTED_TOOLS = frozenset({"structure.pipe", "structure.cup", "structure.beam", "calc.beam_deflection"})      # 이 서버에서 실제로 연결된 도구(Studio 구조 단면·보 처짐 계산)
-NAV = {"studio": "/", "physics": "/physics", "fab": "/fab"}     # 세 작업 공간은 한 서버 안의 주소로 오간다
+def _nav() -> dict[str, str]:
+    """게이트웨이 뒤에서는 Studio가 /studio, 시작 화면이 /이다(환경 변수). 단독 실행은 예전처럼 /."""
+    n = {"studio": os.environ.get("CONT_STUDIO_URL") or "/", "physics": "/physics", "fab": "/fab"}
+    if os.environ.get("CONT_HOME_URL"):
+        n["home"] = os.environ["CONT_HOME_URL"]
+    return n
+
+
+NAV = _nav()     # 세 작업 공간은 한 서버 안의 주소로 오간다
 
 
 PHYSICS_CSS = ".sr{max-width:1100px;margin:16px auto;padding:0 16px}.sr .card{padding:16px}.srl{display:flex;flex-wrap:wrap;gap:12px;margin-top:10px}.srl button{width:200px;text-align:left;border:1px solid var(--line,#E2E7E7);border-radius:10px;background:#fff;padding:8px;cursor:pointer;font:inherit;color:inherit}.srl img{width:100%;display:block;border-radius:6px}.srl span{display:block;font-size:13px;margin-top:6px}"
@@ -176,9 +184,9 @@ def _with_results(page: str) -> str:
 
 
 def make_handler(app: StudioApp, port: int):
-    pages = {"/": with_switcher(PAGE, "studio", NAV, "server").encode("utf-8"),
-             "/physics": _with_results(with_switcher(physics_page(), "physics", NAV, "server")).encode("utf-8"),
-             "/fab": with_switcher(explore_page(), "fab", NAV, "server").encode("utf-8")}
+    pages = {"/": with_switcher(PAGE, "studio", _nav(), "server").encode("utf-8"),
+             "/physics": _with_results(with_switcher(physics_page(), "physics", _nav(), "server")).encode("utf-8"),
+             "/fab": with_switcher(explore_page(), "fab", _nav(), "server").encode("utf-8")}
 
     class Handler(BaseHTTPRequestHandler):
         def _send(self, code: int, body: bytes, ctype: str) -> None:
