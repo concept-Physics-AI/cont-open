@@ -62,6 +62,15 @@ def test_material_flow_in_browser(tmp_path, env, vp, request):  # noqa: F811
             pg.goto(base + "/?project=" + pb); pg.wait_for_selector("#mat"); pg.wait_for_timeout(1500)                       # 프로젝트 B 링크로 열기
             pg.evaluate("document.getElementById('mat').open=true")
             pg.wait_for_function("document.querySelectorAll('#matl li').length===0", timeout=10000)
+            # 앱 안에서 프로젝트를 바꾼 뒤 새로고침해도 열려 있던 프로젝트가 유지된다(주소가 따라 바뀐다). A로 돌아오면 A의 자료 2개가 그대로
+            pa = call(base, "GET", "/api/projects")[1]["projects"][0]["id"]
+            pg.goto(base + "/?project=" + pa); pg.wait_for_selector("#mat"); pg.wait_for_timeout(1200)
+            pg.evaluate("v=>{const s=document.getElementById('pj');s.value=v;s.onchange()}", pb); pg.wait_for_function("location.search.includes('%s')" % pb, timeout=10000)
+            pg.reload(); pg.wait_for_selector("#mat"); pg.wait_for_timeout(1500); pg.evaluate("document.getElementById('mat').open=true")
+            assert pb in pg.url and pg.eval_on_selector_all("#matl li", "e=>e.length") == 0
+            pg.evaluate("v=>{const s=document.getElementById('pj');s.value=v;s.onchange()}", pa); pg.wait_for_function("location.search.includes('%s')" % pa, timeout=10000)
+            pg.reload(); pg.wait_for_selector("#mat"); pg.wait_for_timeout(1500); pg.evaluate("document.getElementById('mat').open=true")
+            pg.wait_for_function("document.querySelectorAll('#matl li').length===2", timeout=10000)
             assert not errs, errs[:2]
             br.close()
     finally:

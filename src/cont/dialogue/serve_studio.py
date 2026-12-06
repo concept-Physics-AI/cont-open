@@ -876,7 +876,7 @@ function jobLine(j){const d=document.createElement("div");d.className="m a st";d
 function paint(s){const keep=near(),top=log.scrollTop;log.textContent="";total=s.results_total||s.images_total||0;$("gn").textContent=total?"("+total+")":"";
  const pid=s.project.id;PHYS=s.physics_url||"";
  $("h1").textContent=s.project.name;try{sessionStorage.setItem("cont.project_name",s.project.name)}catch(e){}
- const act=((s.jobs&&s.jobs.active)||[]).filter(j=>(j.project||s.projects[0].id)===pid);lastJobs=act;PJ=pid;try{sessionStorage.setItem("cont.project",pid)}catch(e){}
+ const act=((s.jobs&&s.jobs.active)||[]).filter(j=>(j.project||s.projects[0].id)===pid);lastJobs=act;PJ=pid;try{sessionStorage.setItem("cont.project",pid)}catch(e){}try{const u=new URL(location.href);if(u.searchParams.get("project")!==pid){u.searchParams.set("project",pid);history.replaceState(null,"",u.pathname+u.search+u.hash)}}catch(e){}   // 프로젝트를 바꾸면 주소도 바꿔, 새로고침이 열려 있던 프로젝트로 돌아오게 한다
  $("pn").textContent=s.points_total?"("+s.points_total+")":"";{const lt=s.turns[s.turns.length-1],bad=lt&&lt.data&&lt.data.save_failed,c=$("cur");c.classList.toggle("warn",!!bad);c.textContent=bad?"저장 실패(대화 기록) · 결과 파일은 저장됨 · "+s.project.name:"저장됨(서버 확인 "+new Date().toTimeString().slice(0,5)+") · "+s.project.name}
  if(CTX.pid!==pid){CTX.pid=pid;CTX.text="";}$("ctx").hidden=!CTX.text;$("ctxt").textContent=CTX.text;
  const hk=pid+":"+s.points_total;if(hk!==HK){HK=hk;hist()}const br=$("brn");br.hidden=!s.branched;br.textContent=s.branched?"이 대화 흐름 밖에 다른 갈래 "+s.other_turns+"턴이 저장되어 있습니다. '검토 기록'에서 이어서 검토로 오갈 수 있고, 어느 쪽도 지워지지 않습니다.":"";
