@@ -3861,3 +3861,15 @@ integ_r_bundle5_u0_candidate:   # 통합 책임자(2026-12-06 20:13 rev2 지시)
   not_done:
     - "U0 부분: 세 공간 본문은 기존 화면(틀만 새것), 좌측 아이콘 레일·창 제어·파일 드롭·가져오기 상태·예시 이미지 미구현, Studio 초안 안내 문구가 'FAB에서 넘어온'으로 표시됨, 저장 표시는 기존 칩 그대로"
     - "U1 Studio 자료·대화·미리보기, U2 Physics(F1 결과 상태 표시 편입·위치 상자), U3 FAB 배치·검토 왕복, U4 접근성·CI(ui-guide-evidence)·저장소 규칙 미착수. 깨끗한 CI·실제 휴대폰·공개 배포·main 병합·운영 재시작·실제 모델 호출 미수행"
+
+integ_r_bundle6_u1_candidate:   # 통합 책임자(2026-12-06 22:01·22:19·23:37 지시). 후보이며 공개 실행본(bf09c65)에는 반영하지 않았다
+  code_candidate_sha: "최종 후보 SHA 확정 전(91ce5b2 이후 자료 영역 변경이 작업 트리에 있음). 확정 뒤 이 줄과 test_scope를 채운다"
+  done_in_candidate:
+    - "U1 Studio 본문 일부(91ce5b2까지): 대화 옆 상시 큰 미리보기, 선택 처리 통일(카드·이전/다음·해제·새로고침, PC·390px), 선택한 결과를 코드가 후속 요청 대상으로 확정, 중앙 명시/부정/근사 구분, 단위 검사(조사·표기 변형), 기본 위치 도해 표기 구분"
+    - "U1 자료 영역(작업 트리): 자료 올리기(cont.dialogue.materials, 지원: txt·md·csv·json 내용 전달 / png·jpg·webp 보관·참조만, 미지원 형식 표시·거절), 기존 draft refs(kind=material)로 질문 참조·고정(해시 대조), 참조 기록 저장·재열기, 저장 상태 표시(서버 응답 확인), /api/draft 실패 시 질문·선택 자료 유지, 프로젝트 A/B 분리, 사용자 간 자료 접근 차단"
+  mode_adjustments:
+    - "tests/test_ui_studio_redesign.py의 모달 뷰어 시험을 1440→900px로 조정: 1000px 이상은 도킹 모드라 모달 Esc 복귀 시험이 맞지 않는다. 모드에 맞춘 조정이며 도킹 동작은 tests/test_ui_selection_u1.py와 후보 브라우저 흐름이 따로 확인한다"
+    - "tests/test_studio_start_points.py: 파일 입력 금지 단정을 '지원 형식만 받는 자료 올리기 하나'로 변경(미지원 형식 단추는 여전히 없음)"
+  not_done:
+    - "최종 후보 SHA 고정, 필수 검사·전체 시험·CI, 정식 주소(cont.conception-ai.com) 반영·실제 확인 미수행. 이미지 내용을 읽는 모델 미연결(이미지 자료는 보관·참조만). Physics(U2)·FAB(U3) 새 본문 미착수"
+

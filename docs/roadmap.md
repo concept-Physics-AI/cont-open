@@ -56,6 +56,7 @@ PINN의 실제 파라미터 학습·성능 평가와 대규모 현장 데이터 
 개발 순서: **U0(공통 틀·시작 화면·세 공간 일반 진입) → U1 Studio 자료·대화·미리보기 → U2 Physics 검토·실행·결과·이력·위치 상자 → U3 FAB 자료·배치·검토 왕복 → U4 접근성·저장 복원·CI·문서·운영 준비.**
 기존 Physics 결과 상태 표시·PC 위계 정리는 U2에 편입한다. 완료한 F0(결과 무결성 회귀)와 F1 모바일 개선은 기존 UI의 기반·개선으로 보존하며 새 UI 완료로 세지 않는다.
 U0 구현 범위(후보 616f27c 이후 커밋, `src/cont/view/shell.py`·`switcher.py`·`runtime_gateway.py`): 공통 토큰·상단 틀, 일반 진입 `/`의 새 시작 화면, Studio는 `/studio`, 옛 진입은 `CONT_START_UI=legacy`로 복귀. 상태는 `docs/execution_ledger.yaml`의 `integ_r_bundle5_u0_candidate` 참조(후보, 미배포).
+U1 구현 범위(2026-12-06, `integ_r_bundle6_u1_candidate`): 대화 옆 상시 큰 미리보기(PC 도킹·390px 모달), 선택한 결과 칩과 후속 요청 대상 확정(고른 결과 > 말로 지목한 대상 > 되물음), 중앙 표현 구분(명시·부정·근사), 단위 검사, 자료 영역(올리기→선택→질문 참조→결과→저장→재열기, 지원·미지원 형식 표시), 저장 상태 표시와 /api/draft 실패 시 질문·자료 유지, 프로젝트 A/B·사용자 간 자료 차단. 후보 상태이며 정식 주소 반영 전이다(`docs/public_release_plan_u1.md`).
 
 ## 1. 목표
 

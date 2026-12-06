@@ -21,7 +21,7 @@ DIR = "drafts"
 DRAFT_ID = re.compile(r"^drf-[0-9a-f]{16}$")
 TTL_S = 7 * 24 * 3600
 MAX_TEXT, MAX_REFS = 2000, 20
-KINDS = ("asset", "result", "image", "scene", "structure", "s8_run", "pin", "physics_pin")   # asset=자산 레지스트리, result=옛 FAB 참조(종류 없음), 그 밖은 공통 결과 목록(results_index.KINDS)과 같은 이름
+KINDS = ("asset", "material", "result", "image", "scene", "structure", "s8_run", "pin", "physics_pin")   # asset=자산 레지스트리, result=옛 FAB 참조(종류 없음), 그 밖은 공통 결과 목록(results_index.KINDS)과 같은 이름
 
 
 class DraftError(ValueError):
@@ -34,7 +34,7 @@ def _clean_refs(refs: Any) -> list[dict[str, Any]]:
     out = []
     for r in refs:
         if not isinstance(r, dict) or r.get("kind") not in KINDS or not isinstance(r.get("id"), str) or not r["id"] or len(r["id"]) > 80:
-            raise DraftError("자료 참조 형식이 맞지 않습니다(kind=asset|result|image|scene|structure|s8_run|pin|physics_pin, id)")
+            raise DraftError("자료 참조 형식이 맞지 않습니다(kind=asset|material|result|image|scene|structure|s8_run|pin|physics_pin, id)")
         rev = r.get("revision")
         if rev is not None and (isinstance(rev, bool) or not isinstance(rev, int)):
             raise DraftError("개정은 정수여야 합니다")

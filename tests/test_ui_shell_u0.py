@@ -172,3 +172,20 @@ def test_sent_draft_is_not_refilled_after_reload(u0):
         assert pg.input_value("#t") == "" and pg.is_hidden("#dref")                            # 보낸 질문이 다시 채워지지 않는다
         assert prov.calls == after_send                                                         # 새로고침은 모델을 부르지 않는다
         b.close()
+
+
+def test_old_project_links_open_studio_not_the_start_screen(u0, legacy):
+    """예전 주소 /?project=…(및 draft)는 새 시작 화면이 아니라 Studio에서 그 프로젝트를 연다. 옛 진입 모드에서는 그대로 둔다."""
+    import http.client
+    import urllib.parse
+
+    def get(base, path):
+        u = urllib.parse.urlsplit(base)
+        c = http.client.HTTPConnection(u.hostname, u.port, timeout=10)
+        c.request("GET", path)
+        r = c.getresponse(); r.read(); loc = r.getheader("Location"); c.close()
+        return r.status, loc
+    st, loc = get(u0[0], "/?project=proj-abc&draft=drf-0123456789abcdef")
+    assert st == 302 and loc == "/studio?project=proj-abc&draft=drf-0123456789abcdef"
+    assert get(u0[0], "/")[0] == 200                                              # 쿼리 없는 '/'는 새 시작 화면
+    assert get(legacy[0], "/?project=proj-abc")[0] == 200                         # 옛 진입에서는 '/'가 Studio라 그대로 연다

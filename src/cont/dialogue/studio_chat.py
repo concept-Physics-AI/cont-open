@@ -310,6 +310,23 @@ class StudioSession:
         for r in draft.get("refs") or []:
             if not isinstance(r, Mapping):
                 return "", "연결된 자료 정보가 올바르지 않아 실행하지 않았습니다."
+            if r.get("kind") == "material":
+                from cont.dialogue.materials import MaterialStore
+                ms = MaterialStore(self.root)
+                ident = ms.identity(str(r.get("id")))
+                if ident["status"] != "ok" or not r.get("digest") or ident["digest"] != r.get("digest"):
+                    return "", f"연결한 자료({r.get('id')})가 접수 때와 달라졌거나 없어져 실행하지 않았습니다. 최신 파일로 바꾸지 않았습니다. 자료를 다시 올리거나 골라 주세요."
+                c = ms.content(str(r.get("id")))
+                head = f"- 자료 {r.get('id')} · 이름 {ident.get('title')} · 파일 해시 {str(ident['digest'])[:12]}"
+                if c.get("read"):
+                    body = "\n".join("  | " + ln for ln in c["text"].splitlines())
+                    head += (f" · 텍스트 내용{' 일부만 제공(글자 ' + str(c['total_chars']) + '개 중 ' + str(len(c['text'])) + '개)' if c['truncated'] else ''}:\n" + body)
+                else:
+                    head += f" (파일 연결됨·본문 미제공: {c.get('reason')}. 내용을 읽은 것처럼 답하지 말고, 읽지 못했다고 밝히세요)"
+                lines.append(head)
+                meta.append({"kind": "material", "id": r.get("id"), "name": ident.get("title"), "digest": ident["digest"], "read": bool(c.get("read")),
+                             "truncated": bool(c.get("truncated")), "reason": c.get("reason")})
+                continue
             if r.get("kind") == "asset":
                 res = getattr(self, "asset_resolver", None)
                 now = res(r.get("id")) if callable(res) else {"status": "unverifiable"}

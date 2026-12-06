@@ -31,6 +31,7 @@ def route(path: str) -> tuple[str,str]:
 def make_gateway(port: int, backends: dict[str,int], pages: dict[str,bytes], public_base: str):
     limits={k:threading.BoundedSemaphore(4) for k in backends}
     allowed={urlsplit(public_base).netloc,f'127.0.0.1:{port}',f'localhost:{port}'}
+    route_targets={'/studio'} if '/' in pages and '/studio' not in pages else set()   # 새 시작 화면(U0)을 쓰는 실행일 때만 옛 링크를 /studio로 보낸다
     class Handler(BaseHTTPRequestHandler):
         def send(self,code,body,ctype='application/json; charset=utf-8'):
             self.send_response(code);self.send_header('Content-Type',ctype);self.send_header('Content-Length',str(len(body)))
@@ -48,6 +49,8 @@ def make_gateway(port: int, backends: dict[str,int], pages: dict[str,bytes], pub
                 name,target=route(self.path)
             except (ValueError,TypeError):return self.send(400,b'{"error":"invalid request"}')
             path=urlsplit(self.path).path
+            if self.command=='GET' and path=='/' and '/studio' in route_targets and 'project=' in urlsplit(self.path).query:   # 예전 Studio 링크(/?project=…, /?draft=…)는 새 시작 화면이 아니라 Studio에서 그 프로젝트를 연다
+                self.send_response(302);self.send_header('Location','/studio?'+urlsplit(self.path).query);self.send_header('Content-Length','0');self.send_header('Cache-Control','no-store');self.end_headers();return
             if self.command=='GET' and path in pages:return self.send(200,pages[path],'text/html; charset=utf-8')
             if self.command=='GET' and path=='/healthz':return self.send(200,b'{"gateway":"ready","authentication":"tailnet","scope":"UI routing; not full roundtrip acceptance"}')
             body=self.rfile.read(size) if size else None

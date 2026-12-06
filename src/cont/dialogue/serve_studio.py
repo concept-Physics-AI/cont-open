@@ -129,6 +129,11 @@ class StudioApp:
                 "projects": [{"id": p["id"], "name": p["name"]} for p in self.ws.projects], "physics_url": self.physics_base}
 
 
+def _material_identity(sess: Any, mid: str) -> dict[str, Any]:
+    from cont.dialogue.materials import MaterialStore
+    return MaterialStore(sess.root).identity(mid)
+
+
 def _draft_exists(app: Any, sess: Any):
     """초안 참조 검사: 이 사용자의 이 프로젝트에서 읽을 수 있는 자료인가(ok · missing · changed · ambiguous). 결과는 kind·id·개정으로 정확히 대조한다."""
     from cont.dialogue import results_index as ri
@@ -137,6 +142,9 @@ def _draft_exists(app: Any, sess: Any):
     def exists(r: dict[str, Any]) -> str:
         if r["kind"] == "asset":
             return "ok" if reg is not None and r["id"] in reg.assets else "missing"
+        if r["kind"] == "material":                       # 이 프로젝트 폴더의 자료만(다른 프로젝트·사용자의 ID는 missing)
+            from cont.dialogue.materials import MaterialStore
+            return MaterialStore(sess.root).identity(r["id"])["status"]
         return ri.resolve_ref(sess, r) if sess.root is not None else "missing"
     return exists
 
@@ -373,6 +381,23 @@ def make_handler(app: StudioApp, port: int, nav: dict[str, str] | None = None):
                 except ValueError:
                     return self._json(400, {"error": "offset·limit은 정수여야 합니다"})
                 return self._json(200, sess.images(off, lim))
+            if path == "/api/materials":                    # 이 프로젝트의 자료 목록과 지원·미지원 형식(읽기 전용)
+                from cont.dialogue import materials as mt
+                return self._json(200, {"materials": mt.MaterialStore(sess.root).list(), "formats": mt.FORMATS})
+            mm = re.fullmatch(r"/api/material/(mat-[0-9a-f]{16})/file", path)
+            if mm:                                          # 올린 자료 파일(이미지 미리보기). 다른 프로젝트·사용자의 ID는 404
+                from cont.dialogue import materials as mt
+                st = mt.MaterialStore(sess.root)
+                p, ident = st.path(mm.group(1)), st.identity(mm.group(1))
+                if p is None or ident["status"] != "ok":
+                    return self._json(404, {"error": "그 자료가 없습니다"})
+                kind = next((m["kind"] for m in st.list() if m["id"] == mm.group(1)), "")
+                ctype = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp"}.get(p.suffix.lower(), "text/plain; charset=utf-8")
+                body = p.read_bytes()
+                self.send_response(200); self.send_header("Content-Type", ctype); self.send_header("Content-Length", str(len(body)))
+                self.send_header("Cache-Control", "no-store"); self.send_header("X-Content-Type-Options", "nosniff")
+                self.send_header("Content-Disposition", "inline" if kind == "image" else "attachment"); self.end_headers(); self.wfile.write(body)
+                return
             md = re.fullmatch(r"/api/draft/(drf-[0-9a-f]{16})", path)
             if md:                                          # FAB가 넘긴 질문 초안 읽기(읽을 때마다 자료 존재·소속을 다시 검사, 모델 호출 없음)
                 from cont.dialogue import drafts as dr
@@ -542,6 +567,27 @@ def make_handler(app: StudioApp, port: int, nav: dict[str, str] | None = None):
                     return self._json(409, {"error": str(e), "current_revision": e.current})
                 except fb.BoardError as e:
                     return self._json(400, {"error": str(e)})
+            if path == "/api/material":                       # 자료 올리기: 본문은 파일 바이트 그대로(application/octet-stream), 이름은 ?name=
+                from cont.dialogue import materials as mt
+                q = parse_qs(urlsplit(self.path).query)
+                pid = q.get("project", [None])[0]
+                if not app.ws.has(pid):
+                    return self._json(404, {"error": "그 프로젝트가 없습니다"})
+                origin = self.headers.get("Origin")
+                if origin and urlsplit(origin).netloc != self.headers.get("Host"):
+                    return self._json(403, {"error": "같은 주소의 화면에서만 올릴 수 있습니다"})
+                try:
+                    n = int(self.headers.get("Content-Length", "0"))
+                except ValueError:
+                    n = -1
+                if not 0 < n <= mt.MAX_IMAGE_BYTES:
+                    return self._json(413, {"error": "파일 크기가 맞지 않습니다(최대 %dMB)" % (mt.MAX_IMAGE_BYTES // (1024 * 1024)), "code": "too_large"})
+                data = self.rfile.read(n)
+                try:
+                    rec, new = mt.MaterialStore(app.ws.get(pid).root).add(q.get("name", [""])[0], data)
+                except mt.MaterialError as e:
+                    return self._json(e.http, {"error": e.message, "code": e.code})
+                return self._json(201 if new else 200, {"material": rec, "created": new})
             if path == "/api/draft":                          # FAB → Studio 질문 초안 저장(자료는 이 프로젝트에서 확인된 것만)
                 from cont.dialogue import drafts as dr
                 d = self._body()
@@ -621,7 +667,7 @@ def make_handler(app: StudioApp, port: int, nav: dict[str, str] | None = None):
                 if code != 200 or not body.get("sendable"):
                     return self._json(409, {"code": "draft_invalid", "error": body.get("error") or "연결된 자료가 바뀌었거나 없어져 보내지 않았습니다. FAB에서 다시 골라 보내 주세요"})
                 from cont.dialogue import results_index as ri
-                pinned = [ri.asset_identity(app.assets, r["id"]) if r["kind"] == "asset" else ri.ref_identity(psess, r) for r in body["refs"]]        # 자산도 해시를 다시 대조해 고정한다(digest 없는 자산은 통과시키지 않는다)
+                pinned = [ri.asset_identity(app.assets, r["id"]) if r["kind"] == "asset" else _material_identity(psess, r["id"]) if r["kind"] == "material" else ri.ref_identity(psess, r) for r in body["refs"]]        # 자산도 해시를 다시 대조해 고정한다(digest 없는 자산은 통과시키지 않는다)
                 if any(r.get("status", "ok") != "ok" for r in pinned):
                     return self._json(409, {"code": "draft_invalid", "error": "연결된 자료가 바뀌었거나 없어져 보내지 않았습니다. FAB에서 다시 골라 보내 주세요"})
                 draft_pin = {"draft_id": did, "refs": [{k: r.get(k) for k in ("kind", "id", "revision", "digest")} for r in pinned]}     # 검증한 순간의 종류·ID·개정·내용 해시를 작업에 고정한다
@@ -762,6 +808,12 @@ form button{min-width:84px}form button#att{min-width:40px;width:40px;padding:0;f
 #pjw label{display:block;font-size:12px;color:var(--sub);margin-bottom:2px}#pjw select{width:100%}.mm>div{position:absolute;right:0;top:44px;z-index:20;min-width:220px;display:flex;flex-direction:column;gap:6px;padding:8px;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(24,44,64,.14)}
 .cur{font-size:13px;color:var(--sub);margin-right:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 main.is-empty #log{flex:0 0 auto;min-height:0;padding-top:12vh}.empty .qa{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:6px 0}.exm{font-size:13px;color:var(--sub)}.exm summary{cursor:pointer;display:inline-block;padding:6px 10px}.exm .ex{margin-top:6px}
+.mat{margin:0 0 8px;border:1px solid var(--line);border-radius:10px;background:#fff}.mat>summary{cursor:pointer;min-height:40px;display:flex;align-items:center;gap:8px;padding:0 12px;font-size:14px;color:var(--ink)}
+.matb{padding:4px 12px 12px;display:flex;flex-direction:column;gap:8px}.matup{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.matbtn{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border:1px solid var(--sig);border-radius:10px;color:var(--sig);font-weight:600;cursor:pointer;background:#fff}
+#matf{position:absolute;width:1px;height:1px;opacity:0}#matf:focus-visible+*,.matbtn:focus-within{outline:2px solid var(--sig)}#matst{font-size:13px;color:var(--sub)}#matst.bad{color:#9a3412}.matfmt{margin:0;font-size:12.5px;color:var(--sub);line-height:1.5}
+#matl{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;max-height:180px;overflow:auto}#matl li{display:flex;gap:8px;align-items:center;min-height:40px;padding:4px 8px;border:1px solid var(--line);border-radius:8px;font-size:14px}
+#matl label{display:flex;gap:8px;align-items:center;flex:1;min-width:0;cursor:pointer}#matl input{width:20px;height:20px;flex:none}#matl .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#matl .st{font-size:12px;color:var(--sub);flex:none}#matl img{width:32px;height:32px;object-fit:cover;border-radius:4px;flex:none}
+.comp-drop{outline:2px dashed var(--sig);outline-offset:-4px}.m.u.ref{font-size:12.5px;color:var(--sub);background:transparent;border:0;padding:0 4px;margin-top:-4px}#cur.warn{color:#9a3412;font-weight:600}
 @media(max-width:600px){main{padding:0 10px}.rc img{width:64px;height:64px}.m{max-width:94%}}
 """
 
@@ -774,6 +826,9 @@ PAGE = """<!doctype html><html lang="ko" data-ui-tokens="ui-tokens-2.0"><head><m
 <div id="brn" class="m a st" hidden></div>
 <div id="log" role="log" aria-live="polite"></div>
 <div id="comp"><div class="chips"><button type="button" class="chip" id="selc" hidden></button><span class="cur" id="cur">열린 프로젝트 없음</span><button type="button" class="chip" id="imgb" title="입력칸에 이미지 요청 문장을 채웁니다(보내기를 눌러야 실행)">이미지 만들기</button><button type="button" class="chip" id="gb">결과 모음 <span id="gn"></span></button>"""+S8_SIDE+"""<button type="button" class="chip" id="phb" aria-expanded="false" aria-controls="phl">Physics에서 열기</button></div><div id="phl" class="phl" hidden></div>
+<details id="mat" class="mat"><summary id="mats">자료 <span id="matn"></span></summary><div class="matb">
+ <div class="matup"><label class="matbtn" for="matf">파일 올리기</label><input type="file" id="matf" multiple accept=".txt,.md,.csv,.json,.png,.jpg,.jpeg,.webp"><span id="matst" role="status" aria-live="polite"></span></div>
+ <p class="matfmt" id="matfmt"></p><ul id="matl" aria-label="이 프로젝트의 자료"></ul></div></details>
 <div id="ai" class="aistat" role="status" aria-live="polite" hidden></div>
 <div id="dref" class="note" role="status" hidden></div>
 <form id="f"><textarea id="t" rows="1" placeholder="무엇이든 말씀해 보세요" aria-label="말 입력" aria-describedby="tcount"></textarea><button id="b" class="pri" type="submit">보내기</button></form><div id="tcount" class="note" role="status" aria-live="polite" hidden></div></div>
@@ -822,7 +877,7 @@ function paint(s){const keep=near(),top=log.scrollTop;log.textContent="";total=s
  const pid=s.project.id;PHYS=s.physics_url||"";
  $("h1").textContent=s.project.name;try{sessionStorage.setItem("cont.project_name",s.project.name)}catch(e){}
  const act=((s.jobs&&s.jobs.active)||[]).filter(j=>(j.project||s.projects[0].id)===pid);lastJobs=act;PJ=pid;try{sessionStorage.setItem("cont.project",pid)}catch(e){}
- $("pn").textContent=s.points_total?"("+s.points_total+")":"";$("cur").textContent="저장됨 · "+s.project.name;
+ $("pn").textContent=s.points_total?"("+s.points_total+")":"";{const lt=s.turns[s.turns.length-1],bad=lt&&lt.data&&lt.data.save_failed,c=$("cur");c.classList.toggle("warn",!!bad);c.textContent=bad?"저장 실패(대화 기록) · 결과 파일은 저장됨 · "+s.project.name:"저장됨(서버 확인 "+new Date().toTimeString().slice(0,5)+") · "+s.project.name}
  if(CTX.pid!==pid){CTX.pid=pid;CTX.text="";}$("ctx").hidden=!CTX.text;$("ctxt").textContent=CTX.text;
  const hk=pid+":"+s.points_total;if(hk!==HK){HK=hk;hist()}const br=$("brn");br.hidden=!s.branched;br.textContent=s.branched?"이 대화 흐름 밖에 다른 갈래 "+s.other_turns+"턴이 저장되어 있습니다. '검토 기록'에서 이어서 검토로 오갈 수 있고, 어느 쪽도 지워지지 않습니다.":"";
  const sel=$("pj");if(sel.dataset.n!==String(s.projects.length)||sel.value!==pid){sel.textContent="";for(const p of s.projects){const o=document.createElement("option");o.value=p.id;o.textContent=s.projects.filter(q=>q.name===p.name).length>1?p.name+" ("+p.id+")":p.name;sel.appendChild(o)}sel.value=pid;sel.dataset.n=String(s.projects.length)}
@@ -830,7 +885,7 @@ function paint(s){const keep=near(),top=log.scrollTop;log.textContent="";total=s
  const imgs=s.turns.filter(t=>t.kind==="image"||t.kind==="scene"||t.kind==="structure").map(t=>Object.assign({project:pid,version:1,parent:null},t.kind==="scene"?t.data.scene:t.kind==="structure"?t.data.structure:Object.assign({kind:"image"},t.data.image)));
  if(s.turns_more)add("a","(이전 대화 "+(s.turns_total-s.turns.length)+"턴은 저장되어 있으며 이 화면에는 최근 "+s.turns.length+"턴만 보입니다.)");
  SEEN={};for(const r of imgs)if(r.kind==="structure"&&r.target_id)SEEN[r.target_id]=r.version;const lastTurn=s.turns[s.turns.length-1];
- for(const t of s.turns){if(t.text)add("u",t.text);const d=add("a"+(t.kind==="refused"?" refused":""),t.reply);
+ for(const t of s.turns){if(t.text)add("u",t.text);{const dc=t.data&&t.data.draft_context;if(dc&&dc.length)add("u ref","참조한 자료: "+dc.map(c=>(c.name||c.id)+(c.kind==="material"?(c.read?" (내용 전달"+(c.truncated?", 일부":"")+")":" (본문 미전달)"):"")).join(" · "))}const d=add("a"+(t.kind==="refused"?" refused":""),t.reply);
   if(t===lastTurn&&t.data&&Array.isArray(t.data.choices)&&!act.length){const bx=document.createElement("div");bx.className="chs";for(const c of t.data.choices){const b=document.createElement("button");b.type="button";b.textContent=c.label;b.onclick=()=>send(c.text,c.resolve?{resolve:c.resolve}:null);bx.appendChild(b)}d.appendChild(bx)}if(t.kind==="image")d.appendChild(card(imgs.find(x=>x.id===t.data.image.id),imgs));else if(t.kind==="scene")d.appendChild(card(imgs.find(x=>x.id===t.data.scene.id),imgs));else if(t.kind==="structure")d.appendChild(card(imgs.find(x=>x.id===t.data.structure.id),imgs))}
  for(const j of act){add("u",j.text);log.appendChild(jobLine(j))}
  if(keep||pending){log.scrollTop=log.scrollHeight;pending=null}else log.scrollTop=top;
@@ -872,13 +927,14 @@ function draftOtherProject(){if(!DRAFT||DRAFT.pj===PJ)return false;const box=$("
  const a=document.createElement("button");a.type="button";a.textContent="원래 프로젝트로 돌아가기";a.onclick=()=>{$("pj").value=DRAFT.pj;$("pj").onchange()};
  const b=document.createElement("button");b.type="button";b.textContent="자료 없이 이 프로젝트에 보내기";b.onclick=()=>{DRAFT=null;draftChip();send()};box.appendChild(a);box.appendChild(b);return true}
 async function send(over,extra){if(busy)return;const v=(over||$("t").value).trim();if(!v)return;if(clen(v)>MAXT){tcount();return}if(draftOtherProject())return;busy=true;
+ if(!DRAFT&&MSEL.size&&!(await matDraft(v))){busy=false;return}
  if(DRAFT&&!(await draftRecheck())){busy=false;return}
  if(DRAFT){extra=Object.assign({draft_id:DRAFT.draft_id},extra||{})}
  if(SEL&&/^str-/.test(SEL))extra=Object.assign({selected:SEL},extra||{});          // 화면에서 고른 결과: 후속 요청의 '방금 만든 것'이 가리킬 대상
  const id=rid();pending=true;
  try{const r=await post(Object.assign({text:v,request_id:id,seen:SEEN},extra||{}),3);                         // 응답을 잃으면 같은 요청 ID로 다시 보내므로 두 번 만들어지지 않는다
   if(!r){add("a refused","서버에 연결하지 못했습니다. 작업이 등록됐는지 상태를 다시 확인합니다.");await load()}
-  else{const j=await r.json();if(!r.ok){add("a refused",j.error||"요청을 처리하지 못했습니다");if(j.code==="ai_unavailable")aiStat()}else{if(!over)$("t").value="";if(DRAFT){try{const u=new URL(location.href);u.searchParams.delete("draft");history.replaceState(null,"",u.pathname+u.search+u.hash)}catch(e){}}DRAFT=null;draftChip();paint(j)}}}
+  else{const j=await r.json();if(!r.ok){add("a refused",j.error||"요청을 처리하지 못했습니다");if(j.code==="ai_unavailable")aiStat()}else{if(!over)$("t").value="";if(DRAFT){try{const u=new URL(location.href);u.searchParams.delete("draft");history.replaceState(null,"",u.pathname+u.search+u.hash)}catch(e){}}if(DRAFT&&DRAFT.refs&&DRAFT.refs.some(r=>r.kind==="material")){MSEL.clear();matSaveSel();matCount();matPaint()}DRAFT=null;draftChip();paint(j)}}}
  catch(e){add("a refused","요청을 처리하지 못했습니다")}
  busy=false;$("t").focus()}
 async function galMore(reset){if(reset){galItems=[];galOff=0;$("galg").textContent=""}
@@ -911,7 +967,7 @@ async function draftLoad(){const qs=new URLSearchParams(location.search),di=qs.g
   j.pj=pj0;DRAFT=j;if($("t").value.trim()&&$("t").value!==j.text){box.hidden=false;box.textContent="작성 중인 질문이 있어 초안의 질문을 입력칸에 넣지 않았습니다. 초안의 연결 자료 "+j.refs.length+"건은 그대로 연결되어 있습니다.";return}
   $("t").value=j.text;tcount();$("t").focus();draftChip()}catch(e){box.hidden=false;box.textContent="초안을 열지 못했습니다. 질문 내용은 직접 입력해 주세요"}}
 function draftChip(){const box=$("dref");if(!DRAFT){box.hidden=true;return}const bad=DRAFT.refs.filter(r=>r.status!=="ok");
- box.hidden=false;box.textContent=DRAFT.refs.length?("연결된 자료 "+DRAFT.refs.length+"건: "+DRAFT.refs.map(r=>r.id+(r.status==="ok"?"":" ("+(r.status==="missing"?"없어짐":(r.status==="ambiguous"?"종류 불분명":"바뀜"))+")")).join(", ")+(bad.length?" · 확인되지 않는 자료가 있어 보내기 전에 FAB에서 다시 골라 주세요":" · 보내기를 누르기 전에는 모델을 호출하지 않습니다")):"이전 화면에서 가져온 질문 초안입니다. 보내기를 누르기 전에는 모델을 호출하지 않습니다."}
+ box.hidden=false;box.textContent=DRAFT.refs.length?("연결된 자료 "+DRAFT.refs.length+"건: "+DRAFT.refs.map(r=>((MATS.find(m=>m.id===r.id)||{}).name||r.id)+(r.status==="ok"?"":" ("+(r.status==="missing"?"없어짐":(r.status==="ambiguous"?"종류 불분명":"바뀜"))+")")).join(", ")+(bad.length?" · 확인되지 않는 자료가 있어 보내기 전에 FAB에서 다시 골라 주세요":" · 보내기를 누르기 전에는 모델을 호출하지 않습니다")):"이전 화면에서 가져온 질문 초안입니다. 보내기를 누르기 전에는 모델을 호출하지 않습니다."}
 function draftBlocked(msg){const box=$("dref");box.hidden=false;box.textContent=msg+" 입력한 질문과 연결 자료는 그대로 있습니다. ";
  const a=document.createElement("button");a.type="button";a.textContent="다시 확인해서 보내기";a.onclick=()=>send();
  const b=document.createElement("button");b.type="button";b.textContent="자료 없이 보내기";b.onclick=()=>{DRAFT=null;draftChip();send()};box.appendChild(a);box.appendChild(b)}
@@ -924,7 +980,7 @@ async function openWanted(){const w=new URLSearchParams(location.search).get("re
   if(PJ!==pj0)return;                                                                   // 읽는 동안 프로젝트를 바꿨으면 이 응답은 지금 프로젝트의 화면에 쓰지 않는다
   if(!r.ok){add("a refused","열려는 결과 "+w+"를 이 프로젝트에서 찾지 못했습니다");return}
   const x=await r.json();if(PJ!==pj0)return;if(x.latest===undefined)x.latest=true;ConT.viewer.open([item(x)],0,document.activeElement)}catch(e){add("a refused","결과를 열지 못했습니다")}}
-let SEL=null,SELNAME="",knownLast=null,pjSeen=null;
+let SEL=null,SELNAME="",knownLast=null,pjSeen=null,matPj=null;
 const selKey=()=>"cont.sel."+PJ;
 function selSave(v){try{if(v)sessionStorage.setItem(selKey(),JSON.stringify(v));else sessionStorage.setItem(selKey(),"")}catch(e){}}
 function selLoad(){try{const t=sessionStorage.getItem(selKey());if(t===null)return undefined;return t?JSON.parse(t):null}catch(e){return undefined}}
@@ -947,7 +1003,41 @@ function autoPick(){const rcs=[...document.querySelectorAll("#log button.rc")];i
  ConT.viewer.onselect=(it)=>{if(it&&it.rid&&/^str-/.test(it.rid))setSel(it.rid,it.title||it.rid);else if(it&&it.rid)setSel(null)};   // 구조 결과만 후속 요청의 대상이 된다
  ConT.viewer.onclear=()=>setSel(null);
  $("selc").onclick=()=>{setSel(null);if(ConT.viewer.docked)ConT.viewer.empty();else{const w=$("vw");if(!w.hidden)ConT.modal.close(w)}};
- const p0=paint;paint=function(s){p0(s);autoPick()}})();
+ const p0=paint;paint=function(s){p0(s);autoPick();if(matPj!==PJ){matPj=PJ;matLoad()}}})();
+
+let MATS=[],MSEL=new Set(),MFMT=null;
+const matKey=()=>"cont.msel."+PJ,matQ=()=>PJ?"?project="+encodeURIComponent(PJ):"";
+function matSaveSel(){try{sessionStorage.setItem(matKey(),JSON.stringify([...MSEL]))}catch(e){}}
+function matCount(){const k=[...MSEL].filter(i=>MATS.some(m=>m.id===i)).length;$("matn").textContent=MATS.length?"("+MATS.length+"건"+(k?" · 질문에 연결 "+k:"")+")":""}
+function matSt(t,bad){const e=$("matst");e.textContent=t;e.className=bad?"bad":""}
+function matFmtText(){if(!MFMT)return;const f=MFMT;$("matfmt").textContent="지원: 텍스트 "+f.text.ext.join("·")+"(내용을 질문에 전달, 최대 "+Math.round(f.text.max_bytes/1024)+"KB) · 이미지 "+f.image.ext.join("·")+"(보관·질문 연결만, 이미지 내용은 아직 모델에 전달되지 않음, 최대 "+Math.round(f.image.max_bytes/1048576)+"MB) · 미지원: "+f.unsupported.ext.join("·")}
+function matPaint(){const ul=$("matl");ul.textContent="";for(const m of MATS){const li=document.createElement("li"),lb=document.createElement("label"),cb=document.createElement("input");cb.type="checkbox";cb.checked=MSEL.has(m.id);cb.setAttribute("aria-label","질문에 연결: "+m.name);
+  cb.onchange=()=>{if(cb.checked)MSEL.add(m.id);else MSEL.delete(m.id);matSaveSel();matCount()};lb.appendChild(cb);
+  if(m.kind==="image"){const im=document.createElement("img");im.alt="";im.loading="lazy";im.src="/api/material/"+m.id+"/file"+matQ();lb.appendChild(im)}
+  const nm=document.createElement("span");nm.className="nm";nm.textContent=m.name;nm.title=m.name;lb.appendChild(nm);li.appendChild(lb);
+  const st=document.createElement("span");st.className="st";st.textContent=m.state;li.appendChild(st);ul.appendChild(li)}
+ matCount();matFmtText()}
+async function matLoad(){const pj0=PJ;try{const r=await fetch("/api/materials"+matQ());const j=await r.json();if(PJ!==pj0)return;if(!r.ok){matSt(j.error||"자료 목록을 읽지 못했습니다",true);return}
+  MATS=j.materials;MFMT=j.formats;let saved=[];try{saved=JSON.parse(sessionStorage.getItem(matKey())||"[]")}catch(e){}MSEL=new Set(saved.filter(i=>MATS.some(m=>m.id===i)));matPaint()}catch(e){if(PJ===pj0)matSt("자료 목록을 읽지 못했습니다. 잠시 뒤 다시 열어 주세요",true)}}
+async function matUpload(files){const pj0=PJ;for(const f of files){
+  if(f.size>5*1048576){matSt(f.name+": 5MB를 넘어 올리지 않았습니다",true);continue}
+  matSt("올리는 중: "+f.name);
+  try{const r=await fetch("/api/material?name="+encodeURIComponent(f.name)+(PJ?"&project="+encodeURIComponent(PJ):""),{method:"POST",headers:{"Content-Type":"application/octet-stream"},body:f});let j={};try{j=await r.json()}catch(e){}
+   if(PJ!==pj0)return;
+   if(!r.ok){matSt(f.name+": "+(j.error||"올리지 못했습니다")+" (다시 올려 보세요)",true);continue}      // 서버가 저장을 확인해 준 것만 목록에 올린다
+   MSEL.add(j.material.id);matSaveSel();await matLoad();matSt(j.created?"저장됨(서버 확인): "+f.name:"이미 올려 둔 자료입니다: "+f.name)}catch(e){matSt(f.name+": 서버에 연결하지 못해 올리지 못했습니다. 파일은 그대로 있으니 다시 올려 보세요",true)}}}
+$("matf").onchange=async e=>{const fs=[...e.target.files];e.target.value="";if(fs.length){$("mat").open=true;await matUpload(fs)}};
+for(const ev of ["dragover","dragenter"])$("comp").addEventListener(ev,e=>{if(e.dataTransfer&&[...e.dataTransfer.types].includes("Files")){e.preventDefault();$("comp").classList.add("comp-drop")}});
+for(const ev of ["dragleave","drop"])$("comp").addEventListener(ev,()=>$("comp").classList.remove("comp-drop"));
+$("comp").addEventListener("drop",async e=>{if(e.dataTransfer&&e.dataTransfer.files.length){e.preventDefault();$("mat").open=true;await matUpload([...e.dataTransfer.files])}});
+// 질문에 연결한 자료로 초안을 만든다(서버가 이 프로젝트의 자료인지 확인). 실패하면 보내지 않고 질문·선택한 자료를 그대로 둔다
+async function matDraft(v){const ids=[...MSEL].filter(i=>MATS.some(m=>m.id===i));if(!ids.length)return true;const pj0=PJ;
+ try{const r=await fetch("/api/draft",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({project:PJ,text:v,refs:ids.map(i=>({kind:"material",id:i}))})});const j=await r.json();
+  if(PJ!==pj0)return false;
+  if(!r.ok){matBlocked((j.error||"자료를 연결하지 못했습니다")+".");return false}
+  j.pj=pj0;DRAFT=j;return true}catch(e){if(PJ===pj0)matBlocked("서버에 연결하지 못해 자료를 연결하지 못했습니다.");return false}}
+function matBlocked(msg){const box=$("dref");box.hidden=false;box.textContent=msg+" 보내지 않았습니다. 입력한 질문과 선택한 자료는 그대로 있습니다. ";
+ const a=document.createElement("button");a.type="button";a.textContent="다시 보내기";a.onclick=()=>send();const b=document.createElement("button");b.type="button";b.textContent="자료 없이 보내기";b.onclick=()=>{MSEL.clear();matSaveSel();matCount();matPaint();box.hidden=true;send()};box.appendChild(a);box.appendChild(b);$("cur").textContent="저장 안 됨 · 질문은 입력칸에 있습니다";$("cur").classList.add("warn")}
 draftLoad();openWanted();
 $("imgb").onclick=()=>{const i=$("t");if(!i.value)i.value="이미지를 만들어줘: ";i.focus()};
 const psl=document.getElementById("cont-pslot");if(psl)psl.appendChild($("pjw"));      // 초대 로그인 앞단 뒤(HTTPS 공개 주소)에서만 로그아웃을 보인다

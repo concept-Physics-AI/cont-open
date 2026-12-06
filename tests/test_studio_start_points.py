@@ -147,7 +147,7 @@ def test_state_carries_physics_url_and_page_start_area_matches_supported_actions
     st, page = req("GET", "/")
     assert st == 200 and "이미지 만들기" in page and "열전도 계산" in page and 'class="start"' not in page      # 큰 시작 카드는 없고 작은 동작만 둔다
     assert "파일 올리기는 아직" not in page and 'id="att"' not in page          # 미지원 업로드 단추·상시 안내는 기본 화면에 두지 않는다
-    assert 'type="file"' not in page and "업로드" not in page            # 지원하지 않는 업로드 단추를 만들지 않는다
+    assert "업로드" not in page and page.count('type="file"') == 1 and 'accept=".txt,.md,.csv,.json,.png,.jpg,.jpeg,.webp"' in page   # 지원 형식만 받는 자료 올리기 하나(2026-12-06 U1 자료 영역). 미지원 형식을 받는 단추는 없다
     assert "내가 확인한 값만 Physics가 이어 받습니다" in page and "이어 받는 기능은 아직 연결되지 않았습니다" not in page          # 보는 확인한 값만 이어 받는 현재 동작을 안내한다(오래된 미연결 문구 제거)
 
 
