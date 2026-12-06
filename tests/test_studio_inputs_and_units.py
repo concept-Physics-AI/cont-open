@@ -51,3 +51,16 @@ def test_chat_accepts_corrected_retry(tmp_path, env):  # noqa: F811
     s, prov = studio(tmp_path, "1Nm 토크가 약 50-60Nm의 클램프력을 만듭니다.", good)
     t = s.turn("토크와 클램프력 관계를 알려 주세요")
     assert prov.calls == 2 and "N·m" in t.reply and t.data["unit_guard"]["retried"] and "replaced" not in t.data["unit_guard"]
+
+
+def test_beam_diagram_labels_only_user_stated_values():
+    import dataclasses
+    from cont.dialogue import studio_structure as sst
+    from cont.structure import render_scene
+    k = {"length": 600, "load_n": 2000, "load_at": 300.0}
+    spec = sst.build_spec("beam", k)
+    stated = dataclasses.replace(spec, input_sources={x: "user_stated" for x in k})
+    svg = render_scene(stated).svg
+    assert "L = 600 mm" in svg and "F = 2000 N (중앙, 0.5L)" in svg
+    hidden = render_scene(dataclasses.replace(spec, input_sources={})).svg
+    assert "L = 600" not in hidden and "F = 2000" not in hidden

@@ -176,4 +176,14 @@ def _beam(b: BeamSpec, calc: dict[str, Any] | None, expl: bool, view: View) -> t
     for ld in b.loads:
         x = x0 + ld.at * s
         parts.append(f'<g data-load="{html.escape(ld.id, quote=True)}" stroke="{TEAL}" stroke-width="3" fill="none" marker-end="url(#ar)"><path d="M{x:.1f} {cy - th / 2 - 70:.1f} L{x:.1f} {cy - th / 2 - 6:.1f}"/></g>')
+    src = dict(getattr(b, "input_sources", {}) or {})                  # 사용자가 말한 조건만 도해에 적는다(말하지 않은 값은 적지 않는다)
+    if src.get("length") == "user_stated":
+        ly = H - 44
+        parts.append(f'<g data-dimension="length" stroke="{GREY}" stroke-width="1.5" fill="none"><path d="M{x0:.1f} {ly} H{x0 + b.length * s:.1f} M{x0:.1f} {ly - 6} V{ly + 6} M{x0 + b.length * s:.1f} {ly - 6} V{ly + 6}"/></g>'
+                     f'<text data-dimension-label="length" x="{x0 + b.length * s / 2:.1f}" y="{ly - 8}" text-anchor="middle" font-size="14" fill="{GREY}">L = {b.length:g} mm</text>')
+    for ld in b.loads:
+        if src.get("load_n") == "user_stated" and ld.magnitude is not None:
+            lx = x0 + ld.at * s
+            where = " (중앙, 0.5L)" if abs(ld.at - b.length / 2) < 1e-6 else f" (위치 {ld.at:g} mm)" if src.get("load_at") == "user_stated" else ""
+            parts.append(f'<text data-load-label="{html.escape(ld.id, quote=True)}" x="{lx + 10:.1f}" y="{cy - th / 2 - 74:.1f}" font-size="14" fill="{TEAL}">F = {ld.magnitude:g} N{html.escape(where)}</text>')
     return "".join(parts), [r.id for r in b.regions()], {"supports": len(b.supports), "loads": len(b.loads), "deflection": mode if mode != "none" else "not_drawn"}, used
