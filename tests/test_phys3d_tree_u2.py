@@ -65,3 +65,39 @@ def test_tree_shows_parts_selects_in_scene_and_compares_before_after(base, vp):
         pg.wait_for_function("window.__phys.S.t01 < 1 || window.__phys.S.t01 === 1", timeout=3000)
         assert not errs, errs
         b.close()
+
+
+def test_condition_change_new_revision_compare_save_reopen_zero_compute(base):
+    """조건 수정 → 실제 계산(새 결과) → 이전/현재 비교 → 저장 → 다른 페이지로 다시 열기: 비교 표가 그대로 복원되고 계산 요청은 0."""
+    with sync_api.sync_playwright() as p:
+        try:
+            b = p.chromium.launch(args=ARGS)
+        except Exception as e:
+            pytest.skip(f"브라우저를 시작할 수 없다: {str(e)[:80]}")
+        a = b.new_page(viewport={"width": 1440, "height": 900})
+        a.goto(base + "/?project=prj-001")
+        try:
+            a.wait_for_function("window.__phys && window.__phys.ready === true", timeout=20000)
+        except Exception:
+            pytest.skip("WebGL 없음")
+        for load in (3500, 8000):
+            old = a.evaluate("window.__phys.S.dataAt")
+            a.evaluate("p => window.__phys.commitConditions(p, 'test')", {"load_n": load})
+            a.wait_for_function("old => window.__phys.S.dataAt !== old && window.__phys.RUN.state === 'done'", arg=old, timeout=30000)
+        show(a, "cond")
+        a.wait_for_function("() => { const t = document.querySelector('#ptree table'); return !!t && t.innerText.includes('8000') && t.innerText.includes('3500'); }", timeout=5000)
+        before = a.inner_text("#ptree table")
+        a.evaluate("window.__phys.saveSession()")
+        a.wait_for_function("document.getElementById('sessid').dataset.state === 'saved'", timeout=15000)
+        sid = a.evaluate("window.__phys.CH.sid")
+        r = b.new_page(viewport={"width": 1440, "height": 900})
+        reqs = []
+        r.on("request", lambda q: reqs.append(q.url))
+        r.goto(f"{base}/?session={sid}&project=prj-001")
+        r.wait_for_function("window.__phys && window.__phys.ready === true && document.getElementById('msgs').innerText.includes('복원했습니다')", timeout=30000)
+        show(r, "cond")
+        r.wait_for_function("() => { const t = document.querySelector('#ptree table'); return !!t && t.innerText.includes('8000'); }", timeout=5000)
+        assert r.inner_text("#ptree table") == before                       # 복원 뒤 같은 전후 비교
+        assert not [u for u in reqs if "/api/beam" in u or "/api/heat" in u]  # 계산 요청 0
+        assert r.get_attribute("#pt_back", "href") == "/studio?project=prj-001"
+        b.close()
