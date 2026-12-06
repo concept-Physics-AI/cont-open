@@ -807,6 +807,7 @@ function verState(r,list){if(!r.target_id)return"";const newer=list.some(x=>x.ki
 function card(r,list){const sc=r.kind==="scene",st=r.kind==="structure",b=document.createElement("button");b.type="button";b.className="rc";b.dataset.rid=r.id;b.setAttribute("aria-pressed","false");b.setAttribute("aria-label",(st?"구조 단면 ":sc?"장면 ":"이미지 ")+num(r.id)+" 크게 보기");
  const src=R.thumb(r);
  b.innerHTML='<img loading="lazy" decoding="async" alt="" src="'+src+'"><span class="cap">'+(st?R.stbadge(r):sc?sbadge(r):badge(r))+'<span>'+(st?esc(r.name)+(r.version>1?" · v"+r.version:""):sc?"장면 "+esc(num(r.id))+" · "+esc(r.name):"이미지 "+esc(num(r.id))+" · "+esc(r.model))+'</span>'+(st?verState(r,list):"")+'<span class="go">'+(st?"크게 보기":sc?"크게 보기 · 돌려보기·4D 재생":"크게 보기")+'</span></span>';
+ try{b.dataset.nm=item(r).title}catch(e){}   // 선택 칩에 쓸 이름(뷰어 제목과 같다)
  b.onclick=()=>ConT.viewer.open(list.map(item),list.indexOf(r),b);return b}
 const PH={llm:"답하는 중",model_prep:"모델 준비 중",generating:"이미지 생성 중",saving:"결과 저장 중"};
 let poll=null,lastJobs=[],pending=null;
@@ -924,19 +925,28 @@ async function openWanted(){const w=new URLSearchParams(location.search).get("re
   if(!r.ok){add("a refused","열려는 결과 "+w+"를 이 프로젝트에서 찾지 못했습니다");return}
   const x=await r.json();if(PJ!==pj0)return;if(x.latest===undefined)x.latest=true;ConT.viewer.open([item(x)],0,document.activeElement)}catch(e){add("a refused","결과를 열지 못했습니다")}}
 let SEL=null,SELNAME="",knownLast=null,pjSeen=null;
+const selKey=()=>"cont.sel."+PJ;
+function selSave(v){try{if(v)sessionStorage.setItem(selKey(),JSON.stringify(v));else sessionStorage.setItem(selKey(),"")}catch(e){}}
+function selLoad(){try{const t=sessionStorage.getItem(selKey());if(t===null)return undefined;return t?JSON.parse(t):null}catch(e){return undefined}}
 function selChip(){const c=$("selc");document.querySelectorAll("#log button.rc").forEach(b=>b.setAttribute("aria-pressed",String(!!SEL&&b.dataset.rid===SEL)));
- if(!SEL){c.hidden=true;return}c.hidden=false;c.textContent="선택한 결과: "+SELNAME+" ✕";c.title="후속 요청이 이 결과를 가리킵니다. 누르면 선택만 해제합니다(결과는 지워지지 않습니다)";c.setAttribute("aria-label",c.title)}
-function autoPick(){const rcs=[...document.querySelectorAll("#log button.rc")];if(PJ!==pjSeen){pjSeen=PJ;knownLast=null;SEL=null;if(ConT.viewer.docked)ConT.viewer.empty();selChip()}
+ if(!SEL){c.hidden=true;return}c.hidden=false;c.textContent="선택한 결과: "+SELNAME+" ✕";c.title="후속 요청이 이 결과를 가리킵니다. 누르면 선택을 해제합니다(결과는 지워지지 않습니다)";c.setAttribute("aria-label",c.title)}
+function setSel(rid,name){SEL=rid||null;SELNAME=rid?(name||rid):"";selSave(rid?{rid:SEL,name:SELNAME}:null);selChip()}
+function cardName(b){return b.dataset.nm||b.dataset.rid}
+function autoPick(){const rcs=[...document.querySelectorAll("#log button.rc")];if(PJ!==pjSeen){pjSeen=PJ;knownLast=null;SEL=null;SELNAME="";if(ConT.viewer.docked)ConT.viewer.empty();selChip()}
  if(!rcs.length)return;const last=rcs[rcs.length-1],id=last.dataset.rid;
- if(knownLast===null){knownLast=id;if(ConT.viewer.docked&&!ConT.viewer.current())last.click();else selChip();return}
- if(id!==knownLast){knownLast=id;if(ConT.viewer.docked)last.click()}selChip()}
+ if(knownLast===null){knownLast=id;const st=selLoad();                          // 새로고침: 마지막 결과가 아니라 마지막에 '선택한' 결과(또는 선택 없음)를 복원한다
+  if(st===null)return;                                                          // 사용자가 선택을 해제했었음 → 선택 없음 유지
+  const want=st&&rcs.find(b=>b.dataset.rid===st.rid)||(st?null:last);
+  if(want){if(ConT.viewer.docked)want.click();else setSel(want.dataset.rid,st&&st.name||cardName(want))}return}
+ if(id!==knownLast){knownLast=id;if(ConT.viewer.docked)last.click();else setSel(id,cardName(last))}selChip()}
 (function(){const mq=matchMedia("(min-width:1000px)"),v=$("vw"),sh=document.querySelector(".shell");
  function apply(){const on=mq.matches;ConT.viewer.docked=on;v.classList.toggle("dock",on);
   if(on){if(v.parentNode!==sh){sh.appendChild(v);let pref=null;try{pref=localStorage.getItem("cont.side")}catch(e){}if(pref===null)sh.classList.add("closed")}if(!ConT.viewer.current())ConT.viewer.empty();else v.hidden=false}
   else{if(v.parentNode!==document.body)document.body.appendChild(v);v.hidden=true;v.classList.remove("empty")}}
  mq.addEventListener("change",apply);apply();
- ConT.viewer.onselect=(it)=>{SEL=it&&it.rid?it.rid:null;SELNAME=it?(it.title||it.rid||""):"";selChip()};
- $("selc").onclick=()=>{SEL=null;selChip()};
+ ConT.viewer.onselect=(it)=>{if(it&&it.rid&&/^str-/.test(it.rid))setSel(it.rid,it.title||it.rid);else if(it&&it.rid)setSel(null)};   // 구조 결과만 후속 요청의 대상이 된다
+ ConT.viewer.onclear=()=>setSel(null);
+ $("selc").onclick=()=>{setSel(null);if(ConT.viewer.docked)ConT.viewer.empty();else{const w=$("vw");if(!w.hidden)ConT.modal.close(w)}};
  const p0=paint;paint=function(s){p0(s);autoPick()}})();
 draftLoad();openWanted();
 $("imgb").onclick=()=>{const i=$("t");if(!i.value)i.value="이미지를 만들어줘: ";i.focus()};

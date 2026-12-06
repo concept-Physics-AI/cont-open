@@ -446,7 +446,7 @@ class StudioSession:
         if not reply:
             return self._end(StudioTurn(text, "refused", "LLM이 빈 답을 보냈습니다. 다시 시도해 주세요."), job)
         guard: dict[str, Any] = {}
-        issues = unit_issues(reply)
+        issues = unit_issues(reply, text)
         if issues:                                                                  # 힘·토크 단위 혼동이나 근거 없는 환산: 한 번 고쳐 쓰게 하고, 그래도 남으면 안전한 답으로 바꾼다(숫자를 지어내지 않는다)
             guard = {"unit_guard": {"codes": [i["code"] for i in issues], "retried": True}}
             try:
@@ -454,7 +454,7 @@ class StudioSession:
                 reply2 = _clean_reply(raw2)
             except Exception:
                 reply2 = ""
-            if reply2 and not unit_issues(reply2):
+            if reply2 and not unit_issues(reply2, text):
                 reply = reply2
             else:
                 reply, guard["unit_guard"]["replaced"] = UNIT_SAFE_REPLY, True
@@ -661,6 +661,17 @@ class StudioSession:
         m = re.search(r"(\d+)$", str(rec.get("name", "")))
         return bool(m) and any(w.replace(" ", "") in flat for w in self._ORD.get(int(m.group(1)), (f"{m.group(1)}번",)))
 
+    _LATEST_WORDS = ("가장 최근", "제일 최근", "마지막으로 만든", "가장 나중")
+
+    def _selected_head(self, heads: Mapping[str, Any], kind: "str | None") -> "dict[str, Any] | None":
+        """화면에서 고른 결과(self._selected)가 속한 대상의 현재 기록. 없거나 이 흐름의 대상이 아니면 None."""
+        sel = getattr(self, "_selected", None)
+        if not sel:
+            return None
+        rec = next((t.data["structure"] for t in self.turns if t.kind == "structure" and isinstance(t.data.get("structure"), Mapping) and t.data["structure"].get("id") == sel), None)
+        head = heads.get(rec.get("target_id")) if rec else None
+        return head if head is not None and (kind is None or head["structure_kind"] == kind) else None
+
     def _resolve_target(self, req: Mapping[str, Any], text: str = "") -> tuple[dict[str, Any] | None, str]:
         """요청의 대상을 현재 흐름의 대상 하나로 정한다. (기록, "") 또는 (None, 되묻는/거절하는 문장)."""
         heads = self._chain_structure_heads()
@@ -668,6 +679,10 @@ class StudioSession:
         pool = {k: v for k, v in heads.items() if kind is None or v["structure_kind"] == kind}
         names = "과 ".join(r["name"] for _, r in sorted(pool.items(), key=lambda kv: kv[1]["name"]))
         ask_msg = f"{names} 중 어느 것을 바꿀까요?"
+        sel = self._selected_head(heads, kind)
+        if sel is not None and len(pool) > 1 and sel["target_id"] in pool and not any(self._user_named(r, t, text) for t, r in pool.items()) \
+                and not any(w in text for w in self._LATEST_WORDS):
+            return sel, ""                                              # 화면에서 고른 결과가 있고 사용자가 다른 대상을 말로 가리키지 않았으면, '방금 만든 것·이것'은 고른 결과다(코드가 정한다. 모델의 추측이 아니다)
         if tid == "latest":
             if not pool:
                 return None, "고칠 구조가 아직 없습니다. 먼저 만들어 달라고 해 주세요."
@@ -686,6 +701,9 @@ class StudioSession:
             return None, ("이 대화에는 만든 " + (sst.KINDS[kind] if kind else "구조") + "가 없습니다. 먼저 만들어 달라고 해 주세요.")
         if len(pool) == 1:
             return next(iter(pool.values())), ""
+        named = [r for t, r in pool.items() if self._user_named(r, t, text)]
+        if len(named) == 1:
+            return named[0], ""                                         # 모델이 대상을 비웠어도 사용자가 말로 하나를 가리켰으면 그것이다
         return None, ask_msg
 
     def _structure_body(self, iid: str) -> tuple[dict[str, Any], dict[str, Any]] | None:

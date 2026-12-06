@@ -101,7 +101,7 @@ def test_attach_disabled_with_reason_and_no_mic(browser, live):
 
 
 def test_viewer_tabs_escape_returns_focus_and_no_unsupported_active_tab(browser, live):
-    pg = browser.new_page(viewport={"width": 1440, "height": 900})
+    pg = browser.new_page(viewport={"width": 900, "height": 800})
     pg.goto(live["url"])
     pg.wait_for_selector(".rc")
     rc = pg.locator(".rc").first

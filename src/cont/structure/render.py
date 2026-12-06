@@ -184,6 +184,9 @@ def _beam(b: BeamSpec, calc: dict[str, Any] | None, expl: bool, view: View) -> t
     for ld in b.loads:
         if src.get("load_n") == "user_stated" and ld.magnitude is not None:
             lx = x0 + ld.at * s
-            where = " (중앙, 0.5L)" if abs(ld.at - b.length / 2) < 1e-6 else f" (위치 {ld.at:g} mm)" if src.get("load_at") == "user_stated" else ""
+            if src.get("load_at") == "user_stated":                       # 위치를 말한 경우만 말한 위치로 표기
+                where = " (중앙, 0.5L)" if abs(ld.at - b.length / 2) < 1e-6 else f" (위치 {ld.at:g} mm)"
+            else:                                                         # 말하지 않은 위치는 기본 가정이라고 밝힌다(중앙이어도 '중앙'으로 적지 않는다)
+                where = " (위치: 기본 가정)"
             parts.append(f'<text data-load-label="{html.escape(ld.id, quote=True)}" x="{lx + 10:.1f}" y="{cy - th / 2 - 74:.1f}" font-size="14" fill="{TEAL}">F = {ld.magnitude:g} N{html.escape(where)}</text>')
     return "".join(parts), [r.id for r in b.regions()], {"supports": len(b.supports), "loads": len(b.loads), "deflection": mode if mode != "none" else "not_drawn"}, used

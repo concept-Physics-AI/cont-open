@@ -125,7 +125,8 @@ window.ConT=window.ConT||{};
   w.appendChild(col(j.a,"이전 version "+j.a.version));w.appendChild(col(j.b,"이 version "+j.b.version));st.appendChild(w);
   const ch=document.createElement("div");ch.style.cssText="width:100%;margin-top:10px;font-size:14px";ch.textContent=j.changes.length?"바뀐 값: "+j.changes.map(c=>c.label+" "+pnum(c.before)+" → "+pnum(c.after)).join(" · "):"치수는 같고 계산 결과만 다릅니다";st.appendChild(ch);
   $("vwf").hidden=$("vwm").hidden=$("vwa").hidden=true;msg("두 version은 모두 보존되어 있습니다")}
- function go(d){const n=idx+d;if(n<0||n>=items.length)return;idx=n;show()}
+ function notify(){if(C.viewer.onselect)C.viewer.onselect(items[idx]||null,idx)}   // 카드 클릭·이전/다음·모달·도킹 어디서 열든 같은 선택 처리
+ function go(d){const n=idx+d;if(n<0||n>=items.length)return;idx=n;show();notify()}
  const msg=t=>{const m=$("vwmsg");m.textContent=t;m.hidden=!t};
  function askState(){return new Promise(res=>{const f=stage().querySelector("iframe");if(!f){res(null);return}const id=String(Math.random());
   const h=e=>{if(e.origin===location.origin&&e.data&&e.data.cont==="view-state"&&e.data.id===id){window.removeEventListener("message",h);res(e.data.state)}};
@@ -139,10 +140,11 @@ window.ConT=window.ConT||{};
   const o=await post("/api/point",body);msg(o.ok?"검토 기록 "+o.j.point.id+"을 저장했습니다":(o.j.error||"저장하지 못했습니다"));if(o.ok)document.dispatchEvent(new CustomEvent("cont:results-changed"))}
  C.viewer={open(list,index,opener,restore){items=list;idx=Math.max(0,Math.min(index||0,list.length-1));show();
   if(restore){const f=stage().querySelector("iframe");if(f)f.addEventListener("load",()=>f.contentWindow.postMessage({cont:"set-view",state:restore},location.origin))}
-  if(C.viewer.docked){const v=$("vw");v.hidden=false;v.classList.remove("empty");if(C.viewer.onselect)C.viewer.onselect(items[idx],idx);return}
-  C.modal.open($("vw"),opener||document.activeElement)},docked:false,onselect:null,current(){return items&&items[idx]||null},
+  notify();
+  if(C.viewer.docked){const v=$("vw");v.hidden=false;v.classList.remove("empty");return}
+  C.modal.open($("vw"),opener||document.activeElement)},docked:false,onselect:null,onclear:null,current(){return items&&items[idx]||null},
   empty(msg){const v=$("vw");v.hidden=false;v.classList.add("empty");items=[];idx=0;const st=stage();st.textContent="";const d=document.createElement("div");d.className="vnone";d.textContent=msg||"결과를 고르면 여기에 크게 표시됩니다";st.appendChild(d);$("vwt").textContent="큰 미리보기"},
-  close(){if(C.viewer.docked){const v=$("vw");C.viewer.empty();return}C.modal.close($("vw"))}};
+  close(){if(C.viewer.docked){C.viewer.empty();if(C.viewer.onclear)C.viewer.onclear();return}C.modal.close($("vw"))}};
  window.addEventListener("message",e=>{if(e.origin===location.origin&&e.data&&e.data.cont==="close-viewer"&&C.modal.top()===$("vw"))C.modal.close($("vw"))});
  document.addEventListener("DOMContentLoaded",()=>{$("vwx").onclick=()=>C.viewer.close();$("vwf").onclick=fit;$("vwm").onclick=()=>zoom(.8);$("vwa").onclick=()=>zoom(1.25);$("vwv").onclick=saveView;$("vwc").onclick=compare;$("vwk").onclick=savePoint;$("vwp").onclick=()=>go(-1);$("vwn").onclick=()=>go(1);
   $("vw").addEventListener("mousedown",e=>{if(e.target===$("vw")&&!C.viewer.docked)C.modal.close($("vw"))})});

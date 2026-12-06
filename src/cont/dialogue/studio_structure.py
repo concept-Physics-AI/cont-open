@@ -345,21 +345,50 @@ def diff_params(a: Mapping[str, Any], b: Mapping[str, Any]) -> list[dict[str, An
     return out
 
 
-_CENTER = re.compile(r"(?:한\s*)?(?:가운데|중앙|정중앙|한가운데|중심)(?:에|에서|쯤|부근|지점)?")
+_CENTER = re.compile(r"(?:정\s*)?(?:한\s*)?(?:가운데|중앙|한가운데|정중앙|중심)")
+_NEG_AFTER = re.compile(r"^\s*(?:에서)?\s*(?:이|가|은|는|을|를|에|로|으로)?\s*(?:아니|아닌|말고|이외|외에|밖|빼고|제외|벗어|피해|떨어)")
+_APPROX_AFTER = re.compile(r"^\s*(?:에서)?\s*(?:쯤|부근|근처|근방|주변|언저리|가까|인근|정도|비슷|대충|대략)")
+_APPROX_BEFORE = re.compile(r"(?:대략|약|거의|대충|얼추)\s*$")
+_LOAD_NEAR = re.compile(r"하중|힘|누르|걸|가해|올리|\d\s*(?:N|kN|뉴턴)")
+
+
+def center_mode(text: str) -> str:
+    """하중 문장의 '가운데' 표현을 셋으로 가른다: explicit(정확한 중앙, 0.5L로 기록) / negated(중앙이 아니라고 말함) / approx(중앙 부근 등 정확한 위치 아님).
+    하중 말이 가까이 없거나 중앙 말이 없으면 none. 명시·부정·근사 어느 쪽도 아닌 위치 미지정 기본값은 여기서 만들지 않는다."""
+    t = text or ""
+    modes = []
+    for m in _CENTER.finditer(t):
+        if not _LOAD_NEAR.search(t[max(0, m.start() - 20):m.end() + 24]):
+            continue
+        after, before = t[m.end():m.end() + 12], t[max(0, m.start() - 6):m.start()]
+        # 한국어 조사·접미: '가운데에/에서/쯤/부근/지점' — 부정과 근사를 먼저 가른다
+        if _NEG_AFTER.match(after) or re.match(r"^\s*(?:에서)?\s*(?:이|가)?\s*아니", after):
+            modes.append("negated")
+        elif _APPROX_AFTER.match(after) or _APPROX_BEFORE.search(before):
+            modes.append("approx")
+        else:
+            modes.append("explicit")
+    if not modes:
+        return "none"
+    for k in ("negated", "approx", "explicit"):          # 한 문장에 섞이면 더 조심스러운 쪽(부정>근사>명시)
+        if k in modes:
+            return k
+    return "none"
 
 
 def ground_center(kind: str | None, params: Mapping[str, Any], kept: dict[str, Any], dropped: dict[str, Any], ev: list[dict[str, Any]], text: str):
-    """보를 만들 때 사용자가 하중을 '가운데·중앙'에 둔다고 말했으면 하중 위치(load_at)를 길이의 0.5배로 인정한다(출처 user_stated).
-    LLM이 load_at을 mm로 냈든 빠뜨렸든, 문장의 말이 근거다. 하중 위치를 따로 mm로 말한 경우는 ground_items 결과가 우선한다."""
+    """보를 만들 때 사용자가 하중을 정확히 '가운데·중앙'에 둔다고 말했을 때만 하중 위치(load_at)를 길이의 0.5배로 인정한다(출처 user_stated).
+    '가운데가 아니라 오른쪽', '중앙 부근'처럼 부정·근사 표현은 0.5L로 확정하지 않고, 모델이 낸 load_at이 있으면 근거가 없으므로 버린다.
+    하중 위치를 따로 mm로 말한 경우는 ground_items 결과가 우선한다."""
     if kind != "beam" or "load_at" in kept or "load_n" not in kept:
         return kept, dropped, ev
-    m = _CENTER.search(text or "")
-    if not m or not re.search(r"하중|힘|누르|걸|가해|올리|\d\s*(?:N|kN|뉴턴)", text[max(0, m.start() - 20):m.end() + 20]):
+    if center_mode(text) != "explicit":
         return kept, dropped, ev
+    m = _CENTER.search(text)
     length = float(kept.get("length", 400.0))
     kept = {**kept, "load_at": length / 2}
     dropped = {k: v for k, v in dropped.items() if k != "load_at"}
-    return kept, dropped, ev + [{"item": "load_at", "label": LABELS["load_at"], "value": length / 2, "unit": "mm", "phrase": m.group(0), "link": "center_word"}]
+    return kept, dropped, ev + [{"item": "load_at", "label": LABELS["load_at"], "value": length / 2, "unit": "mm", "phrase": m.group(0) if m else "가운데", "link": "center_word"}]
 
 
 def stated_summary(spec: Any) -> str:
@@ -372,7 +401,7 @@ def stated_summary(spec: Any) -> str:
         parts.append(f"길이 {spec.length:g} mm")
     if src.get("load_n") == "user_stated" and ld.magnitude is not None:
         pos = "중앙(0.5L)" if src.get("load_at") == "user_stated" and abs(ld.at - spec.length / 2) < 1e-6 else (f"위치 {ld.at:g} mm" if src.get("load_at") == "user_stated" else "")
-        parts.append(f"하중 {ld.magnitude:g} N" + (f" {pos}" if pos else ""))
+        parts.append(f"하중 {ld.magnitude:g} N" + (f" {pos}" if pos else " (위치는 말씀하지 않아 기본 가정)"))
     if parts:
         parts.append("양단 지지(고정 형식)")
     return ", ".join(parts)
