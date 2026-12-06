@@ -55,6 +55,7 @@
 | [docs/cad_integration_map.md](cad_integration_map.md) | 보조 |
 | [docs/ui_overhaul_20261204.md](ui_overhaul_20261204.md) | 보조 |
 | [docs/public_release_plan_u1.md](public_release_plan_u1.md) | 보조 |
+| [docs/handoff_v20_registration.md](handoff_v20_registration.md) | 보조 |
 | [docs/ci_evidence_plan.md](ci_evidence_plan.md) | 보조 |
 | [docs/differentiation.md](differentiation.md) | 참고 |
 | [docs/integration_control_plan.md](integration_control_plan.md) | 정본 |
