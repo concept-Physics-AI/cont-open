@@ -98,7 +98,7 @@ def main():
     reg=AssetRegistry(Path(a.assets)/'registry.json',Path(a.assets)).load()
     sha=git_sha();new_start=os.environ.get('CONT_START_UI','new')!='legacy'   # new: '/'는 새 시작 화면, Studio는 /studio. legacy: 옛 진입('/'이 Studio를 바로 연다)
     nav={'studio':'/studio' if new_start else '/','physics':'/physics','fab':'/fab','home':'/' if new_start else ''}
-    studio=studio_server(StudioSession(provider,root=a.root,generator=gen),0,sha,assets=reg,identity_config={'llm':getattr(provider,'name',None),'root':a.root,'scope':'integrated-runtime'})
+    studio=studio_server(StudioSession(provider,root=a.root,generator=gen),0,sha,assets=reg,identity_config={'llm':getattr(provider,'name',None),'root':a.root,'scope':'integrated-runtime'},nav=nav)
     phys=physics_server(0,sha,provider);fab=fab_server(0)
     servers={'studio':studio,'physics':phys,'fab':fab}
     pages={'/physics':with_switcher(page('/physics-api',sha),'physics',nav,'server').encode(),'/fab':render_store(catalog(),make_url='/fab-api/make',analyze_url='/fab-api/analyze').encode()}

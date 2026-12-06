@@ -142,15 +142,7 @@ def _draft_exists(app: Any, sess: Any):
 
 
 CONNECTED_TOOLS = frozenset({"structure.pipe", "structure.cup", "structure.beam", "calc.beam_deflection"})      # 이 서버에서 실제로 연결된 도구(Studio 구조 단면·보 처짐 계산)
-def _nav() -> dict[str, str]:
-    """게이트웨이 뒤에서는 Studio가 /studio, 시작 화면이 /이다(환경 변수). 단독 실행은 예전처럼 /."""
-    n = {"studio": os.environ.get("CONT_STUDIO_URL") or "/", "physics": "/physics", "fab": "/fab"}
-    if os.environ.get("CONT_HOME_URL"):
-        n["home"] = os.environ["CONT_HOME_URL"]
-    return n
-
-
-NAV = _nav()     # 세 작업 공간은 한 서버 안의 주소로 오간다
+NAV = {"studio": "/", "physics": "/physics", "fab": "/fab"}     # 세 작업 공간은 한 서버 안의 주소로 오간다(단독 실행 기본값. 게이트웨이 뒤에서는 make_server(nav=...)로 /studio와 시작 화면 주소를 준다)     # 세 작업 공간은 한 서버 안의 주소로 오간다
 
 
 PHYSICS_CSS = ".sr{max-width:1100px;margin:16px auto;padding:0 16px}.sr .card{padding:16px}.srl{display:flex;flex-wrap:wrap;gap:12px;margin-top:10px}.srl button{width:200px;text-align:left;border:1px solid var(--line,#E2E7E7);border-radius:10px;background:#fff;padding:8px;cursor:pointer;font:inherit;color:inherit}.srl img{width:100%;display:block;border-radius:6px}.srl span{display:block;font-size:13px;margin-top:6px}"
@@ -183,10 +175,11 @@ def _with_results(page: str) -> str:
     return page.replace("</body>", PHYSICS_PANEL + VIEWER_HTML + "<script>" + VIEWER_JS + PHYSICS_JS + "</script></body>", 1)
 
 
-def make_handler(app: StudioApp, port: int):
-    pages = {"/": with_switcher(PAGE, "studio", _nav(), "server").encode("utf-8"),
-             "/physics": _with_results(with_switcher(physics_page(), "physics", _nav(), "server")).encode("utf-8"),
-             "/fab": with_switcher(explore_page(), "fab", _nav(), "server").encode("utf-8")}
+def make_handler(app: StudioApp, port: int, nav: dict[str, str] | None = None):
+    NV = dict(nav) if nav else dict(NAV)
+    pages = {"/": with_switcher(PAGE, "studio", NV, "server").encode("utf-8"),
+             "/physics": _with_results(with_switcher(physics_page(), "physics", NV, "server")).encode("utf-8"),
+             "/fab": with_switcher(explore_page(), "fab", NV, "server").encode("utf-8")}
 
     class Handler(BaseHTTPRequestHandler):
         def _send(self, code: int, body: bytes, ctype: str) -> None:
@@ -672,13 +665,13 @@ def ollama_unloader(provider: Any):
 
 
 def make_server(session: "StudioSession | Workspace", port: int = 8771, build: str = "", jobs: StudioJobs | None = None, assets: "AssetRegistry | None" = None,
-                identity_config: dict[str, Any] | None = None, s8_url: str | None = None) -> ThreadingHTTPServer:
+                identity_config: dict[str, Any] | None = None, s8_url: str | None = None, nav: dict[str, str] | None = None) -> ThreadingHTTPServer:
     app = StudioApp(session, build, jobs, assets)
     if s8_url is not None:
         app.s8_client.base = s8_url.rstrip("/")
     from cont.runtime_identity import capture
     app.identity = capture({"port": port, "build": build, **(identity_config or {})})
-    srv = ThreadingHTTPServer(("127.0.0.1", port), make_handler(app, port))
+    srv = ThreadingHTTPServer(("127.0.0.1", port), make_handler(app, port, nav))
     srv.studio_app = app  # type: ignore[attr-defined]
     return srv
 

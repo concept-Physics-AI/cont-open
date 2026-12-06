@@ -29,8 +29,9 @@ def _build(tmp_path, monkeypatch, new_start):
     monkeypatch.setenv("CONT_PHYSICS_URL", "/physics"); monkeypatch.setenv("CONT_FAB_URL", "/fab"); monkeypatch.setenv("CONT_PHYS3D_URL", f"http://127.0.0.1:{port}/physics")
     s, prov = studio(tmp_path, _create(length=500, load_n=1500))
     s.turn("길이 500 보에 1500N")
-    st = studio_server(s, 0, "t"); ph = physics_server(0, "t", None)
+    ph = physics_server(0, "t", None)
     nav = {"studio": "/studio", "physics": "/physics", "fab": "/fab", "home": "/"} if new_start else {"studio": "/", "physics": "/physics", "fab": "/fab", "home": ""}
+    st = studio_server(s, 0, "t", nav=nav)
     pages = {"/physics": with_switcher(page("/physics-api", "t"), "physics", nav, "server").encode(),
              "/fab": render_store(catalog(), make_url="/fab-api/make", analyze_url="/fab-api/analyze").encode()}
     pages["/physics/"] = pages["/physics"]
