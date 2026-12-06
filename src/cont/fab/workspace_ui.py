@@ -17,6 +17,7 @@ from typing import Any, Iterable
 
 from ..assets.files import asset_file
 from ..assets.registry import AssetError, AssetRegistry
+from .scene_js import SCENE_CSS, SCENE_HTML, SCENE_JS
 
 WORKSPACE_FORMAT = "cont-fab-workspace"
 WORKSPACE_VERSION = 1
@@ -145,7 +146,7 @@ def resolve_pin(block: dict[str, Any], current_fp: str) -> dict[str, Any]:
     return {"fp": saved, "stale": bool(saved and current_fp and saved != current_fp), "followed": False}
 
 
-WS_CSS = """
+WS_CSS = SCENE_CSS + """
 .wsn{position:sticky;top:40px;z-index:14;display:flex;align-items:center;gap:12px;min-height:56px;padding:6px 24px;background:#FAFAF7;border-bottom:1px solid #E2E7E7;flex-wrap:wrap}
 .wsn .nm{font-size:18px;font-weight:600;color:#182C40;margin-right:8px}.wsn .nm small{font-weight:400;color:#596674;margin-left:8px;font-size:13px}
 .wsn [role=tablist]{display:flex;gap:6px;flex-wrap:wrap}.wsn [role=tab]{height:44px;padding:0 18px;border-radius:22px;border:1px solid #E2E7E7;background:#fff;color:#182C40;font:inherit;font-size:15px;cursor:pointer}
@@ -224,7 +225,7 @@ WS_HTML = """<main class="ws" id="p-fx" aria-labelledby="fx-h"><h1 id="fx-h">기
 <main class="ws" id="p-work" aria-labelledby="wk-h" hidden><h1 id="wk-h">내 작업</h1>
 <section id="wk-pj" aria-labelledby="wkp-h"><h2 id="wkp-h">프로젝트에 저장된 결과 <small id="wkp-n"></small></h2><div id="wkp-l" class="sm" role="status"></div><p class="sm" id="wk-proj" role="note">배치는 이 브라우저에, 고정한 결과는 프로젝트에 저장됩니다. <a id="wk-board" href="/fab/board">전체 관리 ›</a></p>
 <details id="imp-d"><summary>이 브라우저 배치를 프로젝트로 가져오기</summary><div class="sm" id="imp"><button type="button" id="imp-go">이 브라우저 배치를 프로젝트 내 작업으로 가져오기</button><span id="imp-pv" role="status" aria-live="polite"></span></div></details></section>
-<div class="wk"><section aria-labelledby="mat-h"><h2 id="mat-h">내 자료</h2><div class="mat" id="mat"></div>
+"""+SCENE_HTML+"""<div class="wk"><section aria-labelledby="mat-h"><h2 id="mat-h">내 자료</h2><div class="mat" id="mat"></div>
 <h2>내 CSV<small>올림과 인식은 별개</small></h2><label class="sm" for="csv-f">CSV 파일 고르기</label><input type="file" id="csv-f" accept=".csv,.tsv,.txt,text/csv,text/plain">
 <dl class="stat" id="csv-st"></dl><p class="sm">파일은 이 브라우저 안에서 머리글만 읽고 서버로 보내지 않습니다. 구조·단위 인식은 아직 연결되지 않았습니다.</p></section>
 <section aria-labelledby="ctr-h"><h2 id="ctr-h">작업 화면</h2><div class="wtabs" role="tablist" aria-label="보기 방식"><button type="button" role="tab" data-vt="structure" aria-selected="true">구조</button><button type="button" role="tab" data-vt="change" aria-selected="false">변화</button><button type="button" role="tab" data-vt="compare" aria-selected="false">비교</button></div>
@@ -332,7 +333,7 @@ all('.wtabs [role=tab]').forEach(function(x){x.setAttribute('aria-selected',Stri
 $('#ai-ctx').innerHTML=S.blocks.length?S.blocks.map(function(b){return '<li>'+esc(b.title||b.ref)+(b.kind==='asset'?' (참조 이미지)':' (FAB 결과)')+'</li>';}).join(''):'<li>블록 없음 — 질문만 보냅니다</li>';
 $('#ai-q').value=S.ai;$('#ai-st').textContent=WD.studio_url?'질문과 선택한 자료가 서버에 초안으로 저장되고 Studio 입력칸에 채워집니다. 보내기는 Studio에서 직접 누릅니다(여기서는 모델을 호출하지 않습니다).':'Studio 주소가 설정되지 않아 보낼 수 없습니다. 질문 초안을 복사해 붙여 넣을 수 있습니다.';
 var st=$('#csv-st'),c=S.csv;st.innerHTML=c?'<dt>올림</dt><dd class="ok">완료 · '+esc(c.name)+' (머리글 '+c.columns.length+'개)</dd><dt>구조 인식</dt><dd class="no">미연결</dd><dt>단위 인식</dt><dd class="no">미확인</dd>':'<dt>올림</dt><dd>없음</dd><dt>구조·단위 인식</dt><dd class="no">미연결</dd>';
-$('#adv-mat').value=S.adv.material;$('#adv-th').value=S.adv.thickness;$('#adv-tool').value=S.adv.tool;$('#adv-note').value=S.adv.note;drawTray();}
+if(window.__wsDraw)try{window.__wsDraw()}catch(e){}$('#adv-mat').value=S.adv.material;$('#adv-th').value=S.adv.thickness;$('#adv-tool').value=S.adv.tool;$('#adv-note').value=S.adv.note;drawTray();}
 function move(id,d){var v=visible(),i=v.map(function(b){return b.id;}).indexOf(id),j=i+d;if(i<0||j<0||j>=v.length)return;var t=v[i].order;v[i].order=v[j].order;v[j].order=t;if(v[i].order===v[j].order){v[i].order=j;v[j].order=i;}persist();drawWork();}
 function setTab(t){var tabs=['fx','work','cat'];document.body.dataset.tab=t;tabs.forEach(function(x){var p=$(x==='cat'?'#p-cat':'#p-'+x);if(p)p.hidden=x!==t;var b=$('#t-'+x);if(b)b.setAttribute('aria-selected',String(x===t));});
 if(t==='work'){drawWork();}if(t==='fx')drawFx();drawTray();window.scrollTo(0,0);try{history.replaceState(null,'','#'+t);}catch(e){}}
@@ -368,7 +369,7 @@ document.addEventListener('dragover',function(e){if(S.drag&&e.target.closest&&e.
 document.addEventListener('drop',function(e){var b=e.target.closest&&e.target.closest('.blk');if(!S.drag||!b||b.dataset.id===S.drag)return;e.preventDefault();var a=S.blocks.filter(function(x){return x.id===S.drag;})[0],c=S.blocks.filter(function(x){return x.id===b.dataset.id;})[0];if(a&&c){var t=a.order;a.order=c.order;c.order=t;persist();drawWork();}});
 restore();$('#wst').textContent=(WD.state==='none'||WD.state==='metadata')?'참조 이미지 없음 · 카드 '+WD.assets.length+'장':(WD.assets.length+'장의 참조 이미지');probe();
 var h=(location.hash||'').replace('#','');setTab(h==='work'||h==='cat'?h:'fx');
-window.__ws={state:function(){return JSON.parse(JSON.stringify(S));},doc:doc,load:load,resolvePin:resolvePin};
+window.__ws={state:function(){return JSON.parse(JSON.stringify(S));},doc:doc,load:load,resolvePin:resolvePin,place:place,assets:function(){return WD.assets.slice();},mutate:function(fn){fn(S);persist();drawWork();},onDraw:function(f){window.__wsDraw=f;}};
 })();
 """
 
@@ -387,4 +388,4 @@ def wrap_page(body: str, assets: dict[str, Any] | None = None) -> str:
         raise ValueError("unexpected FAB page layout")
     body = body.replace('<header class="top">', WS_NAV + WS_HTML + '<div id="p-cat" hidden><header class="top">', 1)
     body = body.replace('</div>\n<dialog id="detail"', '</div></div>\n<dialog id="detail"', 1)
-    return body + f'\n<script type="application/json" id="ws-data">{workspace_blob(assets, studio)}</script><script>{WS_JS}</script>'
+    return body + f'\n<script type="application/json" id="ws-data">{workspace_blob(assets, studio)}</script><script>{WS_JS}</script><script>{SCENE_JS}</script>'

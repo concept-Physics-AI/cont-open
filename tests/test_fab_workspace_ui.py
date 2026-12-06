@@ -271,3 +271,44 @@ def test_narrow_screen_has_no_horizontal_overflow(browser, site):
             assert pg.evaluate("document.documentElement.scrollWidth") <= 392
     finally:
         ctx.close()
+
+
+def test_scene_pick_preview_cancel_apply_properties_save_reopen(browser, site):
+    """원본 자산 고르기 → 큰 장면 미리보기 → 취소(변화 없음) → 적용 → 속성(버튼) → 저장 → 다시 열기."""
+    ctx, pg = _open(browser, site + "?project=prj-fab-1", tab="")
+    try:
+        pg.click("#t-work")
+        n_src = pg.locator("#sc-src button").count()
+        assert n_src >= 1 and "원본 자산" in pg.inner_text("#fscene")
+        assert pg.is_disabled("#sc-apply") and pg.is_disabled("#sc-cancel")                 # 고르기 전에는 적용·취소가 꺼져 있다
+        pg.click("#sc-src button >> nth=0")
+        assert pg.get_attribute("#sc-stage", "data-mode") == "preview" and pg.is_enabled("#sc-apply")
+        assert pg.locator("#cv .blk").count() == 0                                           # 미리보기만으로는 놓이지 않는다
+        pg.click("#sc-cancel")
+        assert pg.get_attribute("#sc-stage", "data-mode") == "empty" and pg.locator("#cv .blk").count() == 0
+        pg.click("#sc-src button >> nth=0")
+        pg.click("#sc-apply")
+        assert pg.locator("#cv .blk").count() == 1
+        assert "배치된 참조 이미지" in pg.inner_text("#sc-prop") and "prj-fab-1" in pg.inner_text("#sc-prop")
+        assert pg.get_attribute("#sc-studio", "href") == "/studio?project=prj-fab-1"
+        pg.click("#sc-src button >> nth=0"); pg.click("#sc-apply")                          # 하나 더(같은 원본을 다시 놓을 수 있다)
+        assert pg.locator("#cv .blk").count() == 2
+        first = pg.locator("#cv .blk .bh b").nth(0).inner_text()
+        pg.click('[data-pp="size:L"]')
+        assert pg.inner_text('#sc-prop [data-k=size]') == "L"
+        pg.click('[data-pp="mv:-1"]')                                                        # 버튼으로 순서 바꾸기(드래그 아님)
+        assert pg.inner_text('#sc-prop [data-k=order]') == "1"
+        pg.click("#w-save")
+        before = pg.evaluate("window.__ws.doc().blocks.map(b=>[b.ref,b.size,b.order])")
+        pg.reload()
+        pg.wait_for_selector("#p-work", state="attached")
+        pg.click("#t-work")
+        assert pg.evaluate("window.__ws.doc().blocks.map(b=>[b.ref,b.size,b.order])") == before
+        assert pg.locator("#cv .blk").count() == 2
+        pg.click("#cv .blk >> nth=0")                                                        # 다시 열어도 속성이 나온다
+        assert "배치된" in pg.inner_text("#sc-prop")
+        pg.click('[data-pp="rm"]')
+        assert pg.locator("#cv .blk").count() == 1 and pg.locator("#sc-src button").count() == n_src   # 빼도 원본 자산은 남는다
+        assert pg.errs == []
+    finally:
+        ctx.close()
