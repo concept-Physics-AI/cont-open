@@ -3873,3 +3873,20 @@ integ_r_bundle6_u1_candidate:   # 통합 책임자(2026-12-06 22:01·22:19·23:3
   not_done:
     - "최종 후보 SHA 고정, 필수 검사·전체 시험·CI, 정식 주소(cont.conception-ai.com) 반영·실제 확인 미수행. 이미지 내용을 읽는 모델 미연결(이미지 자료는 보관·참조만). Physics(U2)·FAB(U3) 새 본문 미착수"
 
+
+integ_r_bundle7_ui_body_candidate:   # 통합 책임자(2026-12-07 지시: 새 UI 본문 구현). 후보이며 공개 실행본에는 반영하지 않았다
+  definition_ids: "UI 정렬 인수 14항목(ConT_UI_Acceptance_20261207.csv) 중 1~7·10·11 일부. 정본 ID 아님(검토행). 가이드 SC25·49·55·56·58·59"
+  code_candidate_sha: "0f7d5b3 (review/cand-u123b, 초안 PR #161). 이후 변경이 있으면 이 줄을 갱신한다"
+  base: "dfa63cd(Studio 후보+CI 안정화) + U2 1de49c3 + U3 8443300 병합"
+  done_in_candidate:
+    - "FAB: 원본 자산·미리보기·적용/취소·배치된 블록·속성·AI 질문을 한 중앙 장면 구성으로 합침(기존 div.wk 이중 배치 제거). 적용 뒤 장면이 비지 않는다. 자료·CSV·고급 설정은 왼쪽 서랍. 연결 상태(저장·계산·자산)를 분리 표시하고 계산 가정(길이·단면·재료·지지·단위)을 표시"
+    - "Physics: 비교 중 이전 결과 기준 같은 배율·범례(×162 유지, 0.1481→0.3704 mm), 계산값 불변. 390px 한 줄 도구줄·화면 아래 보조창 탭"
+    - "FAB→Physics→FAB 왕복: 같은 프로젝트·블록·기준 하중을 들고 가서 Physics가 실제로 두 번 계산하고 돌아올 때 계산 입력 지문·결과 참조를 전달. FAB이 같은 입력으로 다시 계산해 지문이 같을 때만 변경안으로 받는다. 늦은 응답·삭제된 블록·바뀐 기준 개정은 적용하지 않음"
+  test_scope:
+    - "파일별 실행(통합 후보 작업 트리, 소스 경로 지정): tests/test_fab_workspace_ui.py 17, tests/test_fab_physics_roundtrip.py 3, tests/test_phys3d_tree_u2.py 4, tests/test_phys3d_first_screen.py 포함 21. 통합 전체 실행·같은 SHA의 CI 5개 작업은 이 줄을 쓴 시점에 진행 중이며 결과를 옮겨 적지 않았다"
+  existing_function_preserved_not_new_body:
+    - "보 하중 변경 시험 통과는 기존 기능 보존 증거이며 새 Physics 범용 본문 완료 증거가 아니다"
+  not_done:
+    - "Physics 범용 작업 공간(새 작업·CAD 가져오기·기존 작업·예제 선택 진입, 대상 트리·큰 장면·대화·선택 위치 조건/근거·실행 이력 공통 본문, 보 이외 CAD 부위 선택): 미착수. 기본 진입은 아직 보를 엽니다. 현재 CAD는 판+구멍 매개변수 형상이며 임의 STEP의 부위 선택은 없음"
+    - "Studio로 돌아가기는 프로젝트 단위 이동(Studio가 Physics 결과·개정 ID를 받지 않음). 개정 이름 저장은 /api/reviews 재사용 연결 미구현"
+    - "PC 후보 서버 갱신·접속 주소 없음(노트북 오프라인). 정식 배포·main 병합 미수행"
