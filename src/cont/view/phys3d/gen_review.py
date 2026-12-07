@@ -36,6 +36,14 @@ _CALC_SLOTS = threading.Semaphore(2)
 _STARTED: dict[str, float] = {}                 # 이 프로세스가 시작한 실행(서버를 다시 켜면 비어 있어 남은 running을 interrupted로 바꾼다)
 
 
+class DraftConflict(gt.TargetError):
+    """다른 창·탭·기기가 먼저 초안을 바꿨다. 조용히 덮어쓰지 않고 서버의 현재 초안을 돌려준다."""
+
+    def __init__(self, current: dict[str, Any]) -> None:
+        super().__init__("다른 곳에서 먼저 초안을 바꿨습니다. 어느 쪽을 쓸지 고르세요")
+        self.current = current
+
+
 class ReviewError(gt.TargetError):
     pass
 
@@ -112,9 +120,42 @@ def listing(tid: str) -> dict[str, Any]:
     return {"target_id": tid, "reviews": [_view(rec, r) for r in rec.get("reviews", [])], "layout": rec.get("layout") or {"rev": 0, "panels": {}, "active": None}, "revision": rec["revision"]}
 
 
+# ------------------------------------------------------------------ 초안(보내기·저장 전 입력)
+DRAFT_KINDS = ("chat", "cond")
+DRAFT_MAX = 2000
+
+
+def draft_set(tid: str, review_id: Any, kind: str, value: Any, base: Any = None) -> dict[str, Any]:
+    """작성 중인 질문(chat) 또는 미저장 조건(cond)을 서버에 둔다. 검토 입력 개정(r.rev)은 올리지 않고 계산·모델 호출도 없다.
+    base는 클라이언트가 마지막으로 본 초안 개정이다. 서버 초안이 그보다 새로우면 DraftConflict(덮어쓰지 않음). value가 비면 초안을 지운다."""
+    if kind not in DRAFT_KINDS:
+        raise ReviewError("알 수 없는 초안 종류입니다")
+    if kind == "chat":
+        if value is not None and not isinstance(value, str):
+            raise ReviewError("질문 초안은 글이어야 합니다")
+        if value and len(value) > DRAFT_MAX:
+            raise ReviewError("질문 초안이 너무 깁니다")
+    elif value is not None and not isinstance(value, dict):
+        raise ReviewError("조건 초안 형식이 올바르지 않습니다")
+
+    def f(rec: dict[str, Any]) -> None:
+        r = _find(rec, review_id)
+        ds = r.setdefault("drafts", {})
+        cur = ds.get(kind) or {"rev": 0, "value": None}
+        if base is not None and int(base) != int(cur["rev"]):
+            raise DraftConflict(cur)
+        if value in (None, "", {}):
+            ds.pop(kind, None)
+            ds[kind] = {"rev": int(cur["rev"]) + 1, "value": None, "at": gt._now()}      # 지워도 개정은 올라가 늦은 쓰기가 덮어쓰지 못한다
+        else:
+            ds[kind] = {"rev": int(cur["rev"]) + 1, "value": value, "at": gt._now()}
+    rec, _ = gt._mutate(tid, f)
+    return {"review_id": review_id, "kind": kind, "draft": _find(rec, review_id)["drafts"][kind]}
+
+
 # ------------------------------------------------------------------ 만들기·분기
 def create(tid: str, part_id: Any, name: str = "", point: Any = None, parent_id: Any = None, purpose: str = "") -> dict[str, Any]:
-    """이 위치에서 새 검토. 계산·모델 호출 없음. parent_id가 있으면 같은 위치에서 다른 가설로 분기한다(대화·조건은 부모 것을 복사해 시작하고 결과는 가져오지 않는다)."""
+    """이 위치에서 새 검토. 계산·모델 호출 없음. parent_id가 있으면 같은 위치·같은 조건에서 대안 검토를 시작한다(위치 참조와 조건을 부모에서 복사하고, 대화·가설은 비워 시작하며, 결과는 가져오지 않는다)."""
     holder: dict[str, Any] = {}
 
     def f(rec: dict[str, Any]) -> None:
@@ -142,6 +183,29 @@ def create(tid: str, part_id: Any, name: str = "", point: Any = None, parent_id:
 
 
 # ------------------------------------------------------------------ 대화
+EVIDENCE_PER_HYPOTHESIS = 6
+EVIDENCE_TEXT_MAX = 160
+
+
+def _evidence_for_context(rec: dict[str, Any], r: dict[str, Any], h: dict[str, Any]) -> list[dict[str, Any]]:
+    """가설별 근거 요약(이 검토의 것만, 크기 제한). 반대 근거도 함께 넣고, 계산 근거는 지금 조건과 다른지 표시한다."""
+    out: list[dict[str, Any]] = []
+    c = r.get("conditions")
+    for e in h["evidence"][-EVIDENCE_PER_HYPOTHESIS:]:
+        item: dict[str, Any] = {"id": f"{h['id']}/{e['id']}", "역할": e["role"], "종류": e["kind"], "설명": str(e.get("text", ""))[:EVIDENCE_TEXT_MAX]}
+        if e.get("source"):
+            item["출처"] = str(e["source"])[:60]
+        if e.get("result_id"):
+            item["계산 결과"] = e["result_id"]
+            run = next((x for x in rec.get("runs", []) if x.get("result_id") == e["result_id"]), None)
+            if run and c and run.get("inputs"):
+                i = run["inputs"]
+                diff = [n for n, a, b in (("재료", i["material"]["name"], c["material"]["name"]), ("하중", i["load_n"], c["load_n"]), ("하중 면", i["load_face"], c["load_face"])) if a != b]
+                item["현재 조건과 다른 항목"] = diff
+        out.append(item)
+    return out
+
+
 def _context(rec: dict[str, Any], r: dict[str, Any], refs: list[dict[str, Any]]) -> str:
     sel = r["selection"]
     ctx: dict[str, Any] = {"검토": f"{r['badge']} · {r['name']}", "대상": rec["name"], "위치": {"종류": sel["kind"], "부위": sel["part_name"], "면 이름": gt.FACE_LABEL.get(sel["face"], sel["face"])}}
@@ -160,7 +224,7 @@ def _context(rec: dict[str, Any], r: dict[str, Any], refs: list[dict[str, Any]])
         ctx["이 검토의 마지막 계산 결과(계산기 출력)"] = {"result_id": last["result_id"], "현재 조건과 같은 입력": last["fingerprint"] == cur, **last["summary"]}
     if r.get("hypotheses"):
         ctx["이 검토의 가설"] = [{"id": h["id"], "주장": h["claim"], "판정": h["status"], "지지": sum(e["role"] == "support" for e in h["evidence"]), "반대": sum(e["role"] == "oppose" for e in h["evidence"]),
-                              "부족": sum(e["role"] == "insufficient" for e in h["evidence"])} for h in r["hypotheses"]]
+                              "부족": sum(e["role"] == "insufficient" for e in h["evidence"]), "근거": _evidence_for_context(rec, r, h)} for h in r["hypotheses"]]
     sv = rec.get("solver") or {}
     ctx["계산 지원"] = {"지원": bool(sv.get("supported")), "범위": gt.SUPPORT_RANGE}
     if refs:
@@ -186,6 +250,7 @@ def chat(tid: str, review_id: Any, text: str, provider: Any, request_id: str = "
         others = [x for x in rec["reviews"] if x["review_id"] in (refs or []) and x["review_id"] != review_id]
         snap["history"] = [(m["role"], m["text"]) for m in r["thread"]][-12:]
         snap["ctx"] = _context(rec, r, others)
+        snap["used_evidence"] = [e["id"] for h in json.loads(snap["ctx"]).get("이 검토의 가설", []) for e in h["근거"]]
         snap["input_rev"] = r["rev"]
         r["thread"].append({"role": "user", "text": text, "at": gt._now(), "request_id": request_id, "input_rev": r["rev"], "target_revision": int(rec["revision"]) + 1})
     rec, _ = gt._mutate(tid, add_user)
@@ -198,7 +263,7 @@ def chat(tid: str, review_id: Any, text: str, provider: Any, request_id: str = "
         from cont_models.llm import Message
         sysmsg = ("당신은 CAD 검토 보조입니다. 지금은 하나의 검토 창(독립 문맥)에 답합니다. 아래 '사실 묶음'만 사실로 쓰세요. 단위가 '미확정'이면 치수를 실제 길이로 말하지 마세요. "
                   "응력·변위 같은 물리 수치는 '마지막 계산 결과(계산기 출력)'에 있는 값만 인용하고 없으면 지어내지 말고 계산이 필요하다고 답하세요. 계산이 지원되지 않으면 '계산 미지원'이라고 답하세요. "
-                  "'현재 조건과 같은 입력'이 false인 결과는 이전 조건의 결과라고 밝히세요. 원인을 단정하지 말고 가설과 구분할 관측을 제안하세요. 사실 묶음: " + snap["ctx"])
+                  "'현재 조건과 같은 입력'이 false인 결과는 이전 조건의 결과라고 밝히세요. 원인을 단정하지 말고 가설의 지지 근거와 반대 근거를 함께 비교하며 가설과 구분할 관측을 제안하세요. 사실 묶음: " + snap["ctx"])
         msgs = [Message("system", sysmsg)] + [Message("assistant" if ro == "assistant" else "user", t) for ro, t in snap["history"]] + [Message("user", text)]
         try:
             resp = provider.complete(msgs)
@@ -209,7 +274,7 @@ def chat(tid: str, review_id: Any, text: str, provider: Any, request_id: str = "
     def add_reply(rec: dict[str, Any]) -> None:
         r = _find(rec, review_id)                                                   # 지금 활성인 창이 아니라 원래 검토 ID에 덧붙인다
         r["thread"].append({"role": "assistant", "text": reply, "at": gt._now(), "mode": mode, "request_id": request_id, "input_rev": snap["input_rev"],
-                            "answered_after_rev": r["rev"], "stale_input": r["rev"] != snap["input_rev"]})
+                            "answered_after_rev": r["rev"], "stale_input": r["rev"] != snap["input_rev"], "used_evidence": snap.get("used_evidence", [])})
     rec, _ = gt._mutate(tid, add_reply)
     return {"reply": reply, "mode": mode, "review_id": review_id, "input_rev": snap["input_rev"], "revision": rec["revision"]}
 

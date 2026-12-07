@@ -95,7 +95,7 @@ details.obs{padding:8px 12px}details.obs>summary{min-height:40px;display:flex;al
 
 HTML = """<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ConT Physics</title><style>""" + CSS + MOBILE_CSS + GEN_CSS + """</style></head><body>
-<header><h1>물리를 보다</h1>
+<header><h1>물리 검토</h1>
 <span id="cases" role="group" aria-label="사례"><button data-kind="beam" aria-pressed="true">보 3D</button> <button data-kind="heat" aria-pressed="false">열전달 4D</button></span>
 <span id="addchips" role="group" aria-label="물리 작업"><button id="addphysb" type="button" aria-expanded="false" aria-controls="addphys">＋ 물리</button><button id="obsbtn" type="button" aria-expanded="false" aria-controls="obsPanel">관측 연결</button><button id="cmpbtn" type="button" aria-expanded="false" aria-controls="obsPanel">비교</button></span>
 <div id="addphys" class="pop" hidden role="group" aria-label="물리 추가"><b>보려는 물리</b><button type="button" data-kind="beam">보 처짐 — 정적 해석 (지원)</button><button type="button" data-kind="heat">구멍 있는 판 열전달 — 4D (지원)</button><button type="button" disabled aria-describedby="addphyswhy">냉각 구조 · 그 외 물리 (연결 전)</button><div class="note" id="addphyswhy">연결 전: 냉각 구조(K0–K4)와 다른 물리는 아직 화면에 연결되지 않았습니다.</div></div>
