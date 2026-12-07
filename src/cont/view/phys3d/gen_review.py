@@ -102,7 +102,7 @@ def _selection(rec: dict[str, Any], part_id: Any, point: Any) -> dict[str, Any]:
     kind = "point" if point else ("face" if p["kind"] == "face" else "part")
     sel = {"ref_id": "sel-" + secrets.token_hex(6), "kind": kind, "part_id": p["id"], "part_key": p.get("key", ""), "part_name": p["name"],
            "face": (rec.get("solver") or {}).get("refs", {}).get(str(p["id"]), ""), "geometry_sha256": (rec.get("source") or {}).get("sha256", ""),
-           "unit_status": ((rec.get("source") or {}).get("unit") or {}).get("status", ""), "created_at": gt._now()}
+           "unit_status": gt._unit_rec(rec).get("status", ""), "created_at": gt._now()}
     if point:
         try:
             pt = [float(v) for v in point][:3]
@@ -189,7 +189,7 @@ def create(tid: str, part_id: Any, name: str = "", point: Any = None, parent_id:
         r = {"review_id": _rid(), "badge": badge, "name": (name or "").strip()[:60] or f"검토 {badge}", "parent_id": parent["review_id"] if parent else None,
              "parent_conditions_rev": (parent.get("conditions") or {}).get("rev") if parent else None, "purpose": (purpose or "").strip()[:200],
              "selection": sel, "thread": [], "conditions": json.loads(json.dumps(parent["conditions"])) if parent and parent.get("conditions") else None,
-             "hypotheses": [], "rev": 1, "created_at": gt._now(), "from_runs": ([x["run_id"] for x in rec["runs"] if x.get("review_id") == parent["review_id"] and x.get("state") == "done"] if parent else [])}
+             "hypotheses": [], "rev": 1, "created_at": gt._now(), "from_runs": ([x["run_id"] for x in rec["runs"] if x.get("run_id") and x.get("review_id") == parent["review_id"] and x.get("state") == "done"] if parent else [])}
         if parent:
             r["note"] = "같은 위치에서 분기한 검토입니다. 부모의 조건을 복사해 시작했고 결과는 가져오지 않았습니다(새 계산 전에는 결과가 없습니다)"
         rs.append(r)
@@ -530,10 +530,10 @@ def _execute_inner(tid: str, run_id: str, prep: dict[str, Any]) -> None:
     with _CALC_SLOTS:
         try:
             cur = gt._read(tid)
-            st = next((x for x in cur["runs"] if x["run_id"] == run_id), {}).get("state")
+            st = next((x for x in cur["runs"] if x.get("run_id") == run_id), {}).get("state")
             if st != "running":
                 def g(rec: dict[str, Any]) -> None:
-                    run = next((x for x in rec["runs"] if x["run_id"] == run_id), None)
+                    run = next((x for x in rec["runs"] if x.get("run_id") == run_id), None)
                     if run and run["state"] == "cancel_requested":
                         run.update(state="cancelled", engine_stopped=True, finished_at=gt._now())
                 _finalize(tid, key, g)
@@ -562,7 +562,7 @@ def _execute_inner(tid: str, run_id: str, prep: dict[str, Any]) -> None:
             out = {"ok": False, "error": "결과 파일을 저장하지 못했습니다(" + type(e).__name__ + ")"}
 
     def f(rec: dict[str, Any]) -> None:
-        run = next((x for x in rec["runs"] if x["run_id"] == run_id), None)
+        run = next((x for x in rec["runs"] if x.get("run_id") == run_id), None)
         if run is None:
             return
         if run["state"] in ("cancel_requested", "cancelled"):                       # 취소 뒤에 도착한 결과: 이력에 '늦은 결과'로만 남기고 결과로 쓰지 않는다
@@ -611,7 +611,7 @@ def cancel(tid: str, run_id: Any) -> dict[str, Any]:
     holder: dict[str, Any] = {}
 
     def f(rec: dict[str, Any]) -> None:
-        run = next((x for x in rec["runs"] if x["run_id"] == run_id), None)
+        run = next((x for x in rec["runs"] if x.get("run_id") == run_id), None)
         if run is None:
             raise ReviewError("그 실행이 없습니다")
         if run["state"] != "running":
@@ -625,7 +625,7 @@ def cancel(tid: str, run_id: Any) -> dict[str, Any]:
         p = _PROCS.get(f"{tid}/{run_id}")
         if p and p.poll() is None:
             p.kill()
-    run = next(x for x in gt._read(tid)["runs"] if x["run_id"] == run_id)
+    run = next(x for x in gt._read(tid)["runs"] if x.get("run_id") == run_id)
     return {"run": run, "cancel_requested": bool(holder.get("ok")), "already": holder.get("already")}
 
 
@@ -635,6 +635,8 @@ def reconcile(tid: str) -> None:
         rec = gt._read(tid)
         ch = False
         for x in rec.get("runs", []):
+            if not x.get("run_id"):
+                continue                                    # 실행 번호가 생기기 전의 옛 기록(실패·미지원 표시뿐): 진행 중 실행이 아니므로 건드리지 않는다
             k = f"{tid}/{x['run_id']}"
             if x.get("state") in ("running", "cancel_requested") and k not in _STARTED:
                 was_cancel = x["state"] == "cancel_requested"
