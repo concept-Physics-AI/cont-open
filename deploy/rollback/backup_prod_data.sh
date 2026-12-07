@@ -58,6 +58,7 @@ echo "백업 완료(읽기 전용): $BK  시도=$ok  파일=$(wc -l < "$BK/MANIF
 # 복원 확인: 백업을 새 폴더로 복원해 목록과 파일 수가 같은지 본다(백업 파일 자체가 읽히고 목록과 맞는지의 독립 확인).
 RS="$(mktemp -d -- "$STAGING/.restore-check.XXXXXX")"
 cp -a -- "$BK/data/." "$RS/"
+chmod -R u+w -- "$RS"                                  # 백업은 읽기 전용이라 복사본도 그렇다: 지울 수 있게 쓰기 권한을 준다(root가 아니면 지우기가 실패한다)
 manifest "$RS" > "$RS.sha" 
 cmp -s "$RS.sha" "$BK/MANIFEST.sha256" || { rm -rf -- "$RS" "$RS.sha"; die "백업을 복원해 보니 목록과 다릅니다. 이 백업을 쓰지 마세요: $BK" 4; }
 rm -rf -- "$RS" "$RS.sha"

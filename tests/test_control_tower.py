@@ -10,7 +10,7 @@ from pathlib import Path
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
-SKIP = {".git", "__pycache__", ".venv", "venv", ".pytest_cache", ".ruff_cache", ".mypy_cache", "build", "dist"}
+SKIP = {".git", "__pycache__", ".venv", "venv", ".pytest_cache", ".ruff_cache", ".mypy_cache", "build", "dist", "evidence"}   # evidence: CI가 만드는 시험 출력 폴더(커밋하지 않음)
 TEXT = {".py", ".md", ".yaml", ".yml", ".toml", ".txt", ".json", ".html", ".example", ".cmd"}
 SELF = Path(__file__).resolve()
 

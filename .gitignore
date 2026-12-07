@@ -29,3 +29,4 @@ runs/
 # site settings and site data stay out of git
 config/diagnosis/sites/
 config/diagnosis/profiles/*.local.yaml
+evidence/
