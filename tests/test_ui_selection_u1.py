@@ -70,7 +70,11 @@ def test_selection_is_one_state_across_card_prev_next_clear_and_reload(two, vp):
         sent = json.loads(bodies[-1])
         assert (sent.get("extra") or sent).get("selected") == a["id"] or sent.get("selected") == a["id"]      # 요청 대상 = 화면에서 고른 보 1
         assert prov.calls == n0 + 1
-        heads = s._chain_structure_heads()
+        for _ in range(60):                                                              # 답이 보인 직후 저장이 끝나기 전에 읽는 경합을 막는다(CI 부하 시 관측됨)
+            heads = s._chain_structure_heads()
+            if heads[a["target_id"]]["version"] == 2:
+                break
+            pg.wait_for_timeout(250)
         assert heads[a["target_id"]]["version"] == 2 and heads[b["target_id"]]["version"] == 1   # 실제 바뀐 것은 보 1뿐
         pg.wait_for_function("document.querySelectorAll('#log button.rc').length===3", timeout=30000)   # 새 version 카드가 나올 때까지
         pg.wait_for_timeout(600)

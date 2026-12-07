@@ -198,7 +198,8 @@ def test_open_non_beam_cad_select_part_and_everything_points_at_it(srv, step_fil
         pg.click("#gnote")
         pg.wait_for_function("window.__gen.W.T.notes.length===1", timeout=10000)
         # 저장 → 다시 열기: 같은 대상·대화·메모·이력·재료가 그대로 돌아온다
-        pg.goto(base + "/?target=" + tid)
+        # 프로젝트에 속한 대상은 그 프로젝트 문맥으로만 열린다(다른 프로젝트·문맥 없음은 403)
+        pg.goto(base + "/?target=" + tid + "&project=prj-001")
         pg.wait_for_function("window.__gen && window.__gen.W.T", timeout=20000)
         T = pg.evaluate("window.__gen.W.T")
         assert T["target_id"] == tid and len(T["chat"]) == 2 and len(T["notes"]) == 1 and T["materials"][pid]["material"] == "steel"
