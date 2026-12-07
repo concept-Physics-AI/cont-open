@@ -30,7 +30,27 @@ REVIEW_ID = re.compile(r"^rvw-[0-9a-f]{16}$")
 MAX_REVIEWS = 12
 HYP_STATUS = ("unverified", "reviewing", "supported", "rejected", "held")
 EV_ROLES = ("support", "oppose", "insufficient", "reference")
-EV_KINDS = ("observation", "ai", "calc", "measurement")
+EV_KINDS = ("observation", "ai", "calc", "measurement", "synthetic")
+# 자료의 출처(만들어진 방식)와 확인 수준. 지지·반대·부족·참고(EV_ROLES)는 가설과의 관계이며 출처와 독립이다.
+EV_ORIGIN = {"calc": "computed", "measurement": "user_measurement", "synthetic": "synthetic", "ai": "ai_generated", "observation": "user_input"}
+EV_ORIGIN_LABEL = {"computed": "계산 결과", "user_measurement": "사용자 제공 측정(확인 전)", "synthetic": "시험용 합성 자료(실제 관측 아님)", "ai_generated": "AI가 만든 설명(자료 아님)",
+                   "user_input": "사용자 입력 관찰", "unknown": "출처 확인 필요"}
+EV_VERIFY_LABEL = {"engine_run": "계산기 실행 기록 있음(수치 타당성 별도)", "unverified": "확인 전", "n/a": "해당 없음"}
+
+
+def ev_origin(e: dict[str, Any]) -> str:
+    """근거의 출처 종류. 저장된 origin_kind를 우선하고, 없는 옛 기록은 종류(kind)로만 읽는다. 문장에 '측정'이 있다는 이유로 측정으로 올리지 않는다(종류도 없으면 unknown)."""
+    o = e.get("origin_kind")
+    if o in EV_ORIGIN_LABEL:
+        return o
+    return EV_ORIGIN.get(e.get("kind"), "unknown")
+
+
+def ev_verification(e: dict[str, Any]) -> str:
+    v = e.get("verification_state")
+    if v in EV_VERIFY_LABEL:
+        return v
+    return "engine_run" if ev_origin(e) == "computed" and e.get("result_id") else "unverified"
 _PROCS: dict[str, subprocess.Popen] = {}
 _CALC_SLOTS = threading.Semaphore(2)
 _FINAL_ERR: dict[str, str] = {}                  # 최종 상태 저장에 실패한 실행(키: 대상/실행 ID, 값: 예외 종류). 결과를 지어내지 않고 재처리 필요 근거만 남긴다
@@ -82,7 +102,7 @@ def _selection(rec: dict[str, Any], part_id: Any, point: Any) -> dict[str, Any]:
     kind = "point" if point else ("face" if p["kind"] == "face" else "part")
     sel = {"ref_id": "sel-" + secrets.token_hex(6), "kind": kind, "part_id": p["id"], "part_key": p.get("key", ""), "part_name": p["name"],
            "face": (rec.get("solver") or {}).get("refs", {}).get(str(p["id"]), ""), "geometry_sha256": (rec.get("source") or {}).get("sha256", ""),
-           "unit_status": ((rec.get("source") or {}).get("unit") or {}).get("status", ""), "created_at": gt._now()}
+           "unit_status": gt._unit_rec(rec).get("status", ""), "created_at": gt._now()}
     if point:
         try:
             pt = [float(v) for v in point][:3]
@@ -169,7 +189,7 @@ def create(tid: str, part_id: Any, name: str = "", point: Any = None, parent_id:
         r = {"review_id": _rid(), "badge": badge, "name": (name or "").strip()[:60] or f"검토 {badge}", "parent_id": parent["review_id"] if parent else None,
              "parent_conditions_rev": (parent.get("conditions") or {}).get("rev") if parent else None, "purpose": (purpose or "").strip()[:200],
              "selection": sel, "thread": [], "conditions": json.loads(json.dumps(parent["conditions"])) if parent and parent.get("conditions") else None,
-             "hypotheses": [], "rev": 1, "created_at": gt._now(), "from_runs": ([x["run_id"] for x in rec["runs"] if x.get("review_id") == parent["review_id"] and x.get("state") == "done"] if parent else [])}
+             "hypotheses": [], "rev": 1, "created_at": gt._now(), "from_runs": ([x["run_id"] for x in rec["runs"] if x.get("run_id") and x.get("review_id") == parent["review_id"] and x.get("state") == "done"] if parent else [])}
         if parent:
             r["note"] = "같은 위치에서 분기한 검토입니다. 부모의 조건을 복사해 시작했고 결과는 가져오지 않았습니다(새 계산 전에는 결과가 없습니다)"
         rs.append(r)
@@ -193,7 +213,11 @@ def _evidence_for_context(rec: dict[str, Any], r: dict[str, Any], h: dict[str, A
     out: list[dict[str, Any]] = []
     c = r.get("conditions")
     for e in h["evidence"][-EVIDENCE_PER_HYPOTHESIS:]:
-        item: dict[str, Any] = {"id": f"{h['id']}/{e['id']}", "역할": e["role"], "종류": e["kind"], "설명": str(e.get("text", ""))[:EVIDENCE_TEXT_MAX]}
+        item: dict[str, Any] = {"id": f"{h['id']}/{e['id']}", "역할": e["role"], "종류": e["kind"], "자료 출처": EV_ORIGIN_LABEL[ev_origin(e)], "확인 수준": EV_VERIFY_LABEL[ev_verification(e)], "설명": str(e.get("text", ""))[:EVIDENCE_TEXT_MAX]}
+        if e.get("unit"):
+            item["단위"] = str(e["unit"])[:20]
+        if e.get("observed_at"):
+            item["관측 시각"] = str(e["observed_at"])[:40]
         if e.get("source"):
             item["출처"] = str(e["source"])[:60]
         if e.get("result_id"):
@@ -233,6 +257,57 @@ def _context(rec: dict[str, Any], r: dict[str, Any], refs: list[dict[str, Any]])
     return json.dumps(ctx, ensure_ascii=False)
 
 
+_EV_REF = re.compile(r"(?<![A-Za-z0-9_])(?:h\d+/)?e\d+(?![A-Za-z0-9_])")      # 한글 조사가 붙어도(h1/e1은) 찾도록 ASCII 경계만 쓴다
+_NEG = ("아닙니다", "아니", "않", "없", "아닌", "대신", "구분")
+
+
+def _evidence_index(ctx_json: str) -> dict[str, dict[str, Any]]:
+    """모델에 실제로 보낸 근거 목록에서 전체 ID(h1/e1)와 유일한 짧은 ID(e1)를 찾는 표."""
+    idx: dict[str, dict[str, Any]] = {}
+    short: dict[str, list[dict[str, Any]]] = {}
+    for h in json.loads(ctx_json).get("이 검토의 가설", []):
+        for e in h.get("근거", []):
+            idx[e["id"]] = e
+            short.setdefault(e["id"].split("/")[-1], []).append(e)
+    for k, v in short.items():
+        if len(v) == 1:
+            idx.setdefault(k, v[0])
+    return idx
+
+
+def validate_reply(reply: str, ctx_json: str) -> list[dict[str, str]]:
+    """답변이 근거 ID와 출처 종류를 지키는지 본다. 없는 ID 인용과, 계산·합성·AI·출처 미상 근거를 '측정'이라 부르는 문장을 찾는다. 수치의 타당성은 이 검사의 범위가 아니다."""
+    idx = _evidence_index(ctx_json)
+    full_short = {k.split("/")[-1] for k in idx}
+    issues: list[dict[str, str]] = []
+    for sent in re.split(r"(?<=[.!?。])\s+|\n+", reply):
+        refs = _EV_REF.findall(sent)
+        for ref in refs:
+            if ref not in idx and ref not in full_short:
+                issues.append({"kind": "unknown_evidence_id", "id": ref})
+        if "측정" in sent and not any(n in sent for n in _NEG):
+            for ref in refs:
+                e = idx.get(ref)
+                if e and e.get("자료 출처") != EV_ORIGIN_LABEL["user_measurement"]:
+                    issues.append({"kind": "origin_mislabeled_as_measurement", "id": ref, "actual": str(e.get("자료 출처"))})
+    seen, out = set(), []
+    for i in issues:
+        k = (i["kind"], i["id"])
+        if k not in seen:
+            seen.add(k)
+            out.append(i)
+    return out
+
+
+def _fallback_reply(ctx_json: str, issues: list[dict[str, str]]) -> str:
+    """검증을 통과하지 못한 답변 대신, 저장된 근거 정보만으로 만든 확인 가능한 요약."""
+    lines = ["근거 출처 표기를 확인하지 못해 AI의 자유 답변 대신 저장된 근거 정보를 그대로 보여 드립니다(" + ", ".join(sorted({i["kind"] for i in issues})) + ")."]
+    for h in json.loads(ctx_json).get("이 검토의 가설", []):
+        for e in h.get("근거", []):
+            lines.append(f"· {e['id']} [{e['역할']}] {e['자료 출처']} · {e['확인 수준']}: {e['설명']}")
+    return "\n".join(lines)[:1200]
+
+
 def chat(tid: str, review_id: Any, text: str, provider: Any, request_id: str = "", refs: Any = None) -> dict[str, Any]:
     """이 검토의 후속 질문. 이 검토의 이전 대화·조건·근거만 보낸다(다른 검토는 refs로 명시했을 때 요약만). 응답은 입력 개정과 함께 이 검토 스레드에만 기록한다."""
     text = (text or "").strip()[:500]
@@ -264,18 +339,31 @@ def chat(tid: str, review_id: Any, text: str, provider: Any, request_id: str = "
         from cont_models.llm import Message
         sysmsg = ("당신은 CAD 검토 보조입니다. 지금은 하나의 검토 창(독립 문맥)에 답합니다. 아래 '사실 묶음'만 사실로 쓰세요. 단위가 '미확정'이면 치수를 실제 길이로 말하지 마세요. "
                   "응력·변위 같은 물리 수치는 '마지막 계산 결과(계산기 출력)'에 있는 값만 인용하고 없으면 지어내지 말고 계산이 필요하다고 답하세요. 계산이 지원되지 않으면 '계산 미지원'이라고 답하세요. "
-                  "'현재 조건과 같은 입력'이 false인 결과는 이전 조건의 결과라고 밝히세요. 원인을 단정하지 말고 가설의 지지 근거와 반대 근거를 함께 비교하며 가설과 구분할 관측을 제안하세요. 사실 묶음: " + snap["ctx"])
+                  "'현재 조건과 같은 입력'이 false인 결과는 이전 조건의 결과라고 밝히세요. 근거마다 '자료 출처'가 있습니다. 출처가 '계산 결과'·'시험용 합성 자료'·'AI가 만든 설명'인 근거를 '측정'이라고 부르지 말고, '사용자 제공 측정(확인 전)'도 검증된 실측이라고 하지 마세요. 근거를 인용할 때는 사실 묶음에 있는 ID만 쓰세요. 원인을 단정하지 말고 가설의 지지 근거와 반대 근거를 함께 비교하며 가설과 구분할 관측을 제안하세요. 사실 묶음: " + snap["ctx"])
         msgs = [Message("system", sysmsg)] + [Message("assistant" if ro == "assistant" else "user", t) for ro, t in snap["history"]] + [Message("user", text)]
         try:
             resp = provider.complete(msgs)
             reply, mode = (getattr(resp, "text", None) or str(resp))[:1200], "provider"
+            issues = validate_reply(reply, snap["ctx"])
+            if issues:                                                              # 한 번만 고쳐 쓰게 하고, 그래도 어긋나면 저장된 근거 정보로 대체한다
+                fix = Message("system", "직전 답변이 근거 규칙을 어겼습니다: " + json.dumps(issues, ensure_ascii=False) + ". 사실 묶음에 있는 근거 ID만 쓰고 근거의 '자료 출처'를 그대로 표기해 다시 답하세요.")
+                resp2 = provider.complete(msgs + [Message("assistant", reply), fix])
+                reply2 = (getattr(resp2, "text", None) or str(resp2))[:1200]
+                issues2 = validate_reply(reply2, snap["ctx"])
+                snap["validation"] = {"first": issues, "retry": issues2, "retried": True}
+                if issues2:
+                    reply, mode = _fallback_reply(snap["ctx"], issues2), "evidence_fallback"
+                else:
+                    reply, mode = reply2, "provider_retry"
+            else:
+                snap["validation"] = {"first": [], "retried": False}
         except Exception as e:
             reply, mode = f"AI 호출에 실패했습니다: {type(e).__name__}", "provider_error"
 
     def add_reply(rec: dict[str, Any]) -> None:
         r = _find(rec, review_id)                                                   # 지금 활성인 창이 아니라 원래 검토 ID에 덧붙인다
         r["thread"].append({"role": "assistant", "text": reply, "at": gt._now(), "mode": mode, "request_id": request_id, "input_rev": snap["input_rev"],
-                            "answered_after_rev": r["rev"], "stale_input": r["rev"] != snap["input_rev"], "used_evidence": snap.get("used_evidence", [])})
+                            "answered_after_rev": r["rev"], "stale_input": r["rev"] != snap["input_rev"], "used_evidence": snap.get("used_evidence", []), "validation": snap.get("validation")})
     rec, _ = gt._mutate(tid, add_reply)
     return {"reply": reply, "mode": mode, "review_id": review_id, "input_rev": snap["input_rev"], "revision": rec["revision"]}
 
@@ -315,11 +403,17 @@ def hypothesis(tid: str, review_id: Any, op: str, body: dict[str, Any]) -> dict[
         if op == "evidence":
             role, kind = body.get("role"), body.get("kind") or "observation"
             if role not in EV_ROLES or kind not in EV_KINDS:
-                raise ReviewError("근거 역할은 지지·반대·부족·참고, 종류는 관찰·AI·계산·측정 중에서 고르세요")
+                raise ReviewError("근거 역할은 지지·반대·부족·참고, 종류는 관찰·AI·계산·측정·시험용 합성 중에서 고르세요")
             t = str(body.get("text") or "").strip()[:400]
             if not t:
                 raise ReviewError("근거 내용이 비었습니다")
             ev = {"id": "e%d" % (len(h["evidence"]) + 1), "role": role, "kind": kind, "text": t, "at": gt._now(), "source": str(body.get("source") or "")[:120]}
+            ev["origin_kind"] = EV_ORIGIN[kind]
+            ev["verification_state"] = "engine_run" if kind == "calc" else "unverified"
+            if body.get("unit"):
+                ev["unit"] = str(body["unit"]).strip()[:20]
+            if body.get("observed_at"):
+                ev["observed_at"] = str(body["observed_at"]).strip()[:40]
             if kind == "calc":
                 rid = str(body.get("result_id") or "")
                 run = next((x for x in rec["runs"] if x.get("result_id") == rid and x.get("state") == "done"), None)
@@ -436,10 +530,10 @@ def _execute_inner(tid: str, run_id: str, prep: dict[str, Any]) -> None:
     with _CALC_SLOTS:
         try:
             cur = gt._read(tid)
-            st = next((x for x in cur["runs"] if x["run_id"] == run_id), {}).get("state")
+            st = next((x for x in cur["runs"] if x.get("run_id") == run_id), {}).get("state")
             if st != "running":
                 def g(rec: dict[str, Any]) -> None:
-                    run = next((x for x in rec["runs"] if x["run_id"] == run_id), None)
+                    run = next((x for x in rec["runs"] if x.get("run_id") == run_id), None)
                     if run and run["state"] == "cancel_requested":
                         run.update(state="cancelled", engine_stopped=True, finished_at=gt._now())
                 _finalize(tid, key, g)
@@ -468,7 +562,7 @@ def _execute_inner(tid: str, run_id: str, prep: dict[str, Any]) -> None:
             out = {"ok": False, "error": "결과 파일을 저장하지 못했습니다(" + type(e).__name__ + ")"}
 
     def f(rec: dict[str, Any]) -> None:
-        run = next((x for x in rec["runs"] if x["run_id"] == run_id), None)
+        run = next((x for x in rec["runs"] if x.get("run_id") == run_id), None)
         if run is None:
             return
         if run["state"] in ("cancel_requested", "cancelled"):                       # 취소 뒤에 도착한 결과: 이력에 '늦은 결과'로만 남기고 결과로 쓰지 않는다
@@ -517,7 +611,7 @@ def cancel(tid: str, run_id: Any) -> dict[str, Any]:
     holder: dict[str, Any] = {}
 
     def f(rec: dict[str, Any]) -> None:
-        run = next((x for x in rec["runs"] if x["run_id"] == run_id), None)
+        run = next((x for x in rec["runs"] if x.get("run_id") == run_id), None)
         if run is None:
             raise ReviewError("그 실행이 없습니다")
         if run["state"] != "running":
@@ -531,7 +625,7 @@ def cancel(tid: str, run_id: Any) -> dict[str, Any]:
         p = _PROCS.get(f"{tid}/{run_id}")
         if p and p.poll() is None:
             p.kill()
-    run = next(x for x in gt._read(tid)["runs"] if x["run_id"] == run_id)
+    run = next(x for x in gt._read(tid)["runs"] if x.get("run_id") == run_id)
     return {"run": run, "cancel_requested": bool(holder.get("ok")), "already": holder.get("already")}
 
 
@@ -541,6 +635,8 @@ def reconcile(tid: str) -> None:
         rec = gt._read(tid)
         ch = False
         for x in rec.get("runs", []):
+            if not x.get("run_id"):
+                continue                                    # 실행 번호가 생기기 전의 옛 기록(실패·미지원 표시뿐): 진행 중 실행이 아니므로 건드리지 않는다
             k = f"{tid}/{x['run_id']}"
             if x.get("state") in ("running", "cancel_requested") and k not in _STARTED:
                 was_cancel = x["state"] == "cancel_requested"

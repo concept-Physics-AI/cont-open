@@ -175,8 +175,14 @@ def _unit_state(out: dict[str, Any], fmt: str) -> dict[str, Any]:
     return {"status": "unconfirmed", "value": None, "declared": None, "scale_to_mm": None, "basis": why + ". 사용자가 단위를 확인하기 전에는 치수를 실제 길이로 쓰지 않습니다"}
 
 
+def _unit_rec(rec: dict[str, Any]) -> dict[str, Any]:
+    """저장된 단위 상태. 옛 기록은 문자열(예: 'mm(...)')이라 단위 확정 근거가 없다: 빈 상태로 보고 치수를 실제 길이로 쓰지 않는다."""
+    u = (rec.get("source") or {}).get("unit")
+    return u if isinstance(u, dict) else {}
+
+
 def _scale(rec: dict[str, Any]) -> float | None:
-    s = ((rec.get("source") or {}).get("unit") or {}).get("scale_to_mm")
+    s = _unit_rec(rec).get("scale_to_mm")
     return float(s) if s else None
 
 
@@ -318,7 +324,9 @@ def set_unit(tid: str, unit: str, base: Any = None) -> dict[str, Any]:
         u = (rec.get("source") or {}).get("unit")
         if rec.get("kind") != "cad" or not u:
             raise TargetError("CAD가 연결된 작업에서만 단위를 정합니다")
-        if u["status"] == "declared":
+        if not isinstance(u, dict):
+            u = {}                                          # 옛 형식(문자열) 기록: 확정된 단위가 아니므로 사용자가 새로 정할 수 있다
+        if u.get("status") == "declared":
             raise TargetError(f"이 파일에는 단위({u['declared']})가 선언되어 있어 바꾸지 않습니다")
         _check_field(u, base, int(rec["revision"]))
         rec["source"]["unit"] = {"status": "confirmed", "value": unit, "declared": None, "scale_to_mm": UNIT_TO_MM[unit], "rev": int(rec["revision"]) + 1, "at": _now(),
@@ -623,7 +631,7 @@ def _context(rec: dict[str, Any], part_id: Any) -> str:
     """AI에 넘기는 사실 묶음: 선택 부위의 측정값(단위 확정일 때만), 연결 재료, 저장된 조건, 마지막 계산 결과, 계산 범위."""
     ctx: dict[str, Any] = {"대상": rec["name"], "종류": "CAD" if rec["kind"] == "cad" else "빈 작업"}
     if rec["kind"] == "cad":
-        ctx["길이 단위"] = ((rec.get("source") or {}).get("unit") or {}).get("basis")
+        ctx["길이 단위"] = _unit_rec(rec).get("basis")
     if part_id not in (None, ""):
         try:
             ctx["선택 부위 측정값"] = facts(rec, part_id)
