@@ -194,3 +194,100 @@ def test_390px_chip_switches_the_review_on_screen_without_waiting_for_the_layout
     assert pg.evaluate("document.querySelector('#grevdetail').dataset.review") == a and text == "A에 쓰는 질문(390px)", (text, keys)
     assert any(k.endswith(a) for k in keys) and not any(k.endswith(c) for k in keys), (keys, a, c)
     assert not errs, errs
+
+
+def _until_server_draft(pg, rid, want, tries=40):
+    for _ in range(tries):
+        if _server_draft(pg, rid) == want:
+            return
+        pg.wait_for_timeout(250)
+    raise AssertionError(("서버 초안이 기대한 값이 되지 않았다", want, _server_draft(pg, rid)))
+
+
+def _conflict_flow(gw, br, plate_file, vp, mobile):
+    """같은 초안 개정을 읽은 두 컨텍스트: Y가 먼저 저장하고 X가 오래된 기준으로 저장하다 충돌을 본다. 선택 중 Y(제3 저장)가 또 바꾸면 조용히 덮어쓰지 않고 다시 비교한다."""
+    pg, prov, by, errs = _open(gw, br, plate_file, vp)
+    a = _new(pg, by["hole.1"], mobile)
+    root = "#grevdetail" if mobile else f".grw[data-review='{a}']"
+    if mobile:
+        pg.click(f".grchip[data-review='{a}']")
+    tid = pg.evaluate("window.__gen.W.T.target_id")
+    pg.fill(f"{root} textarea.grin", "기준 글")
+    pg.wait_for_function("(w)=>document.querySelector(w+' .grdraftnote').dataset.dstate==='server'", arg=root, timeout=15000)
+    ctx2 = br.new_context(viewport={"width": vp[0], "height": vp[1]})
+    p2 = ctx2.new_page()
+    p2.goto(gw[0] + f"/physics?target={tid}&project=prj-rv")
+    p2.wait_for_function("window.__gen && window.__gen.W.T && window.__gen.W.T.reviews.length===1", timeout=30000)
+    r2 = f".grw[data-review='{a}']"
+    if mobile:
+        p2.evaluate("()=>{const b=document.querySelector('#gseg button[data-aux=rev]');if(b&&b.getAttribute('aria-pressed')!=='true')b.click()}")
+        p2.wait_for_selector(f".grchip[data-review='{a}']", timeout=20000)
+        p2.click(f".grchip[data-review='{a}']")
+        r2 = "#grevdetail"
+    p2.wait_for_selector(r2 + " textarea.grin", timeout=20000)
+    assert p2.input_value(r2 + " textarea.grin") == "기준 글"                       # 두 컨텍스트가 같은 초안 개정을 읽었다
+    p2.fill(r2 + " textarea.grin", "Y가 먼저 저장한 글")
+    _until_server_draft(pg, a, "Y가 먼저 저장한 글")                                     # 저장 상태 표시가 이미 '서버'여서 표시만으로는 순서를 고정할 수 없다: 서버 값으로 기다린다
+    pg.fill(f"{root} textarea.grin", "X가 나중에 쓴 글")                                   # X는 오래된 개정을 기준으로 저장한다
+    pg.wait_for_selector(f"{root} .grdconf", timeout=15000)
+    box = pg.inner_text(f"{root} .grdconf")
+    assert "Y가 먼저 저장한 글" in box and "X가 나중에 쓴 글" in box, box               # 서버 내용과 이 기기 내용을 모두 보여 준다
+    for sel in ("[data-act=draftlocal]", "[data-act=draftserver]"):
+        assert pg.is_visible(f"{root} .grdconf {sel}"), sel                           # 고를 버튼이 화면에 보인다
+    bb = pg.evaluate("(r)=>{const b=document.querySelector(r+' .grdconf [data-act=draftlocal]').getBoundingClientRect();return [b.top,b.bottom,innerHeight,innerWidth,b.right]}", root)
+    assert bb[0] >= 0 and bb[1] <= bb[2] and bb[4] <= bb[3], bb
+    assert _server_draft(pg, a) == "Y가 먼저 저장한 글"                                   # 선택 전에는 서버 내용이 그대로다
+    assert pg.is_visible(f"{root} .grdconf [data-act=draftcmp]")
+    pg.click(f"{root} [data-act=draftcmp]")                                         # 두 내용 비교: 서로 다른 부분만 따로 보여 준다
+    cmp = pg.inner_text(f"{root} .grcmp")
+    assert "X가 나중에 쓴" in cmp and "Y가 먼저 저장한" in cmp and "같은 끝부분: 글" in cmp and _server_draft(pg, a) == "Y가 먼저 저장한 글", cmp
+    # 선택하는 동안 제3 저장이 끼어든다
+    p2.fill(r2 + " textarea.grin", "제3 저장이 끼어든 글")
+    _until_server_draft(pg, a, "제3 저장이 끼어든 글")
+    pg.click(f"{root} [data-act=draftlocal]")
+    pg.wait_for_selector(f"{root} .grdconf", timeout=15000)
+    assert "제3 저장이 끼어든 글" in pg.inner_text(f"{root} .grdconf")                 # 다시 비교한다
+    assert _server_draft(pg, a) == "제3 저장이 끼어든 글"                                 # 조용히 덮어쓰지 않았다
+    pg.click(f"{root} [data-act=draftlocal]")                                       # 최신 개정을 보고 다시 고른다
+    pg.wait_for_function("(w)=>!document.querySelector(w+' .grdconf')", arg=root, timeout=15000)
+    assert _server_draft(pg, a) == "X가 나중에 쓴 글"
+    assert prov.seen == [] and not errs, (prov.seen, errs)
+    ctx2.close()
+
+
+def test_draft_conflict_is_compared_chosen_and_rechecked_on_pc(gw, br, plate_file):
+    _conflict_flow(gw, br, plate_file, (1440, 900), False)
+
+
+def test_draft_conflict_is_compared_chosen_and_rechecked_on_390px(gw, br, plate_file):
+    _conflict_flow(gw, br, plate_file, (390, 844), True)
+
+
+@pytest.mark.parametrize("mobile", [False, True])
+def test_hangul_composition_then_switching_review_keeps_the_text_on_the_original_review(gw, br, plate_file, mobile):
+    """한글 조합 중(IME) 바로 다른 검토를 눌러도 쓰던 글은 원래 검토의 초안에만 저장된다."""
+    pg, prov, by, errs = _open(gw, br, plate_file, (390, 844) if mobile else (1440, 900))
+    a = _new(pg, by["hole.1"], mobile)
+    others = [_new(pg, p, mobile) for p in [p for k, p in by.items() if k != "hole.1"][:2]]
+    if mobile:
+        pg.click(f".grchip[data-review='{a}']")
+        root = lambda r: "#grevdetail"
+    else:
+        root = lambda r: f".grw[data-review='{r}']"
+    _tab(pg, root(a), "chat")
+    pg.click(f"{root(a)} textarea.grin")
+    cdp = pg.context.new_cdp_session(pg)
+    cdp.send("Input.insertText", {"text": "압력 "})
+    cdp.send("Input.imeSetComposition", {"text": "한", "selectionStart": 1, "selectionEnd": 1})   # 조합이 끝나기 전에
+    if mobile:
+        pg.click(f".grchip[data-review='{others[0]}']")
+    else:
+        pg.click(f".grw[data-review='{others[0]}'] textarea.grin")
+    pg.wait_for_timeout(1800)                                                                # 초안 저장 지연이 지나도록
+    keys = pg.evaluate("Object.keys(localStorage).filter(k=>k.includes('.draft.')).map(k=>[k,localStorage.getItem(k)])")
+    on_a = [v for k, v in keys if k.endswith(a)]
+    assert on_a and "압력" in on_a[0], keys
+    assert not [1 for k, v in keys if not k.endswith(a) and "압력" in (v or "")], keys          # 다른 검토에는 들어가지 않는다
+    srv = pg.evaluate("""async ([t])=>{const j=await (await fetch('/physics-api/api/target?id='+t+'&project=prj-rv')).json();return j.reviews.map(r=>[r.review_id,(r.drafts&&r.drafts.chat&&r.drafts.chat.value)||''])}""", [pg.evaluate("window.__gen.W.T.target_id")])
+    assert not [1 for rid, v in srv if rid != a and "압력" in v], srv
+    assert not errs, errs
