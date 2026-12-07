@@ -4016,6 +4016,8 @@ integ_r_bundle9_language_drafts:   # 통합 책임자(2026-12-07 15:41 지시 v2
   implemented: "검토 창 네 메뉴(대화/조건/가설·근거/결과), 상세 정보 분리, 문구표 UXW 20행 적용·4행 부분(docs/ui_copy_deck_20261207.csv), 질문·조건 서버 초안(review_draft, 충돌 시 선택), 가설별 근거 문맥 전달·used_evidence 기록, A2 PC·390px"
   local_tests_on_51f8106: "tests/test_physics_review_language.py 6, test_physics_review.py 8, test_physics_review_flow.py 2, test_physics_plate_flow.py·test_physics_workspace.py·test_phys3d_redesign_ui.py·test_ui_selection_u1.py 포함 51건(직전 SHA 2134fee 기준 실행), 이후 review 시험 10건 재실행. 전체 스위트 아님"
   ci: "51f8106의 CI는 기록 시점 확인 전. 8b765b8 browser 실패 2건은 시험 갱신 누락·저장 경합으로 0129ba5에서 정리(같은 SHA 증거 아님)"
+  ci_correction_20261207_v21: "eddd614(PR #161 head) CI 5/5 성공: run 47773004596 attempt 1, 시험 대상은 PR 병합 참조 3811a78(head eddd614를 base b30c92c에 병합). 원인 두 가지: ① 취소·완료 최종 상태 저장 전에 실행 표시를 먼저 지워 상태 조회가 살아 있는 실행을 중단으로 오인(8ad5c1a pytest 3.13 실패, 가짜 작업자 시험으로 수정 전 8건 중 4건 실패 재현) ② 브라우저 시험 10건(language 6 + static_to_server_state 4)이 자동 분류에서 빠져 일반 작업에서 건너뜀·브라우저 작업에서 미수집. 수정 뒤 브라우저 수집 399→409, 통과 406·건너뜀 3(torch)·실패 0. 51f8106·8ad5c1a의 해당 시험 CI 통과는 분류 누락 때문에 근거로 쓰지 않는다. 8ad5c1a 브라우저 1건 실패는 test_phys3d_final_restore 카메라 복원(원인 미규명 간헐 시험, eddd614에서는 통과) — 해결로 쓰지 않는다"
+  candidate_run_after_eddd614: "후보 서버는 8b765b8 그대로(교체 승인 전). 후보 화면 갱신·PC/390px 캡처·서버 초안 복원·실제 모델 근거 답변은 승인 뒤 단계로 미실시"
   candidate_run: "노트북 후보 서버는 여전히 8b765b8(무단 교체하지 않음). 51f8106은 아직 실행하지 않았다"
   real_provider: "근거 문맥을 실제 로컬 모델이 활용한 응답은 51f8106에서 확인하지 않음(payload는 테스트 공급자로 시험)"
   not_done: ["Studio·FAB 왕복 검토 ID(MP-30·31)", "공유 변경 영향 목록(MP-22)", "CAD 면 재연결 화면(MP-25)", "결과 비교(MP-29)·관측 정합(MP-27)", "사용자 식별 기반 초안 소유 검증", "여러 서버 프로세스용 프로세스 간 잠금", "카메라 복원 불안정 시험 원인(실패 로그 보존 필요)", "공식 주소 전환 준비 기록", "Studio·FAB 문구 적용"]
