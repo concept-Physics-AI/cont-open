@@ -64,3 +64,15 @@ def test_condition_save_failure_keeps_input_and_unsaved_note_and_save_does_not_c
     runs = pg.evaluate("(a)=>window.__gen.W.T.runs.filter(r=>r.review_id===a).length", a)
     assert runs == 0
     assert not errs, errs
+
+
+def test_face_selection_shows_area_first_and_zero_extent_is_not_called_thickness(gw, br, plate_file):
+    pg, prov, by, errs = _open(gw, br, plate_file, (1440, 900))
+    pg.evaluate("id=>window.__gen.select(id)", by["top"])
+    txt = pg.inner_text("#gcondbody")
+    assert "선택한 면의 면적" in txt and "전체 크기" not in txt
+    assert "면적" in pg.inner_text("#gbox") and "×" not in pg.inner_text("#gbox")           # 0 치수가 든 가로×세로×높이를 면에 쓰지 않는다
+    pg.click("#gcondbody .grdet summary")
+    assert "부품 두께가 아닙니다" in pg.inner_text("#gcondbody")
+    # 부품 전체(부피가 있는 선택)의 문구 경로는 이 STEP이 면 단위로만 읽혀 브라우저 시험이 없다(미검증)
+    assert not errs, errs
