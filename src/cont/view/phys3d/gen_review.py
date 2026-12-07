@@ -33,6 +33,7 @@ EV_ROLES = ("support", "oppose", "insufficient", "reference")
 EV_KINDS = ("observation", "ai", "calc", "measurement")
 _PROCS: dict[str, subprocess.Popen] = {}
 _CALC_SLOTS = threading.Semaphore(2)
+_FINAL_ERR: dict[str, str] = {}                  # 최종 상태 저장에 실패한 실행(키: 대상/실행 ID, 값: 예외 종류). 결과를 지어내지 않고 재처리 필요 근거만 남긴다
 _STARTED: dict[str, float] = {}                 # 이 프로세스가 시작한 실행(서버를 다시 켜면 비어 있어 남은 running을 interrupted로 바꾼다)
 
 
@@ -441,7 +442,7 @@ def _execute_inner(tid: str, run_id: str, prep: dict[str, Any]) -> None:
                     run = next((x for x in rec["runs"] if x["run_id"] == run_id), None)
                     if run and run["state"] == "cancel_requested":
                         run.update(state="cancelled", engine_stopped=True, finished_at=gt._now())
-                gt._mutate(tid, g)
+                _finalize(tid, key, g)
                 return
             with tempfile.TemporaryDirectory() as td:
                 p = subprocess.Popen([sys.executable, "-m", "cont.view.phys3d.gen_calc"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, cwd=td, env=gt._env())
@@ -458,8 +459,7 @@ def _execute_inner(tid: str, run_id: str, prep: dict[str, Any]) -> None:
         except Exception as e:
             out = {"ok": False, "error": f"{type(e).__name__}: {str(e)[:160]}"}
         finally:
-            _PROCS.pop(key, None)
-            _STARTED.pop(key, None)
+            _PROCS.pop(key, None)                           # 실행 표시(_STARTED)는 여기서 지우지 않는다: 최종 상태를 저장하는 같은 잠금 안에서 지운다(_finalize)
     secs = round(time.time() - t0, 2)
     if out.get("ok"):
         gt.save_result_file(tid, prep, out)
@@ -485,10 +485,27 @@ def _execute_inner(tid: str, run_id: str, prep: dict[str, Any]) -> None:
         r = next((x for x in rec["reviews"] if x["review_id"] == run["review_id"]), None)
         cur = gt.current_fingerprint({**rec, "conditions": r.get("conditions")}) if r and r.get("conditions") else None
         run["current_when_finished"] = cur == run["fingerprint"]
-    try:
-        gt._mutate(tid, f)
-    except Exception:
-        pass
+    _finalize(tid, key, f)
+
+
+def _finalize(tid: str, key: str, fn: Any) -> None:
+    """최종 상태 저장과 실행 표시 해제를 같은 대상 잠금 안에서 한다. 이 사이에 상태 조회(reconcile)가 끼어들어도 살아 있는 실행을 중단으로 오인하지 않는다.
+    저장이 실패하면 한 번 다시 시도하고, 그래도 실패하면 예외 종류만 남긴다(완료 결과를 만들어 내지 않는다. reconcile이 근거와 함께 interrupted로 바꾼다)."""
+    def wrapped(rec: dict[str, Any]) -> None:
+        try:
+            fn(rec)
+        finally:
+            _STARTED.pop(key, None)
+    last = ""
+    for _ in range(2):
+        try:
+            gt._mutate(key.split("/", 1)[0], wrapped)
+            _FINAL_ERR.pop(key, None)
+            return
+        except Exception as e:                                                    # 잠금 해제 뒤에도 표시가 남지 않게 한 번 더 정리한다
+            last = type(e).__name__
+    _STARTED.pop(key, None)
+    _FINAL_ERR[key] = last
 
 
 def cancel(tid: str, run_id: Any) -> dict[str, Any]:
@@ -520,9 +537,13 @@ def reconcile(tid: str) -> None:
         rec = gt._read(tid)
         ch = False
         for x in rec.get("runs", []):
-            if x.get("state") in ("running", "cancel_requested") and f"{tid}/{x['run_id']}" not in _STARTED:
+            k = f"{tid}/{x['run_id']}"
+            if x.get("state") in ("running", "cancel_requested") and k not in _STARTED:
+                was_cancel = x["state"] == "cancel_requested"
                 x["state"] = "interrupted"
-                x["reason"] = "서버가 다시 시작되어 계산이 중단되었습니다(결과 없음)"
+                x["reason"] = ("최종 상태를 저장하지 못해 계산이 마무리되지 않았습니다(" + _FINAL_ERR[k] + ", 결과 없음)") if k in _FINAL_ERR else "서버가 다시 시작되어 계산이 중단되었습니다(결과 없음)"
+                if was_cancel:
+                    x["reason"] += " · 취소를 요청한 뒤였습니다"
                 ch = True
         if ch:
             gt._write(rec)
