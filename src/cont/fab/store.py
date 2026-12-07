@@ -17,7 +17,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Mapping, Sequence
 
 from cont.view.switcher import with_switcher
-from cont.fab.catalog import catalog, load, make, meshes, own_sample, set_condition, types_data
+from cont.fab.catalog import calc_counts, catalog, load, make, meshes, own_sample, set_condition, types_data
 from cont.view.diagnosis_html import CSS
 from cont.view.fastening_html import EXTRA_CSS
 from cont.fab.build_ui import BUILD_CSS, BUILD_HTML, BUILD_JS
@@ -113,16 +113,17 @@ function vars(it,si){if(it.samples.length<2)return '';var n=Math.min(it.samples.
 function head(s){var f=s.facts[0];return f?esc(f[0])+' <b>'+esc(f[1])+'</b>':'';}
 function thumb(h){return h.replace(/viewBox="[^"]*"( data-card="([^"]*)")/,function(m,a,b){return 'viewBox="'+b+'"'+a;});}
 function card(it,si){var s=it.samples[si];return '<article class="item" data-k="'+esc(it.key)+'" data-s="'+si+'"><button type="button" class="pv'+pad(it)+'" data-open aria-label="'+esc(it.name)+' 자세히 보기">'+thumb(s.html)+'</button><div class="bd">'
-+'<div class="tags"><span>'+esc(it.form_label)+'</span></div><h3>'+esc(it.name)+'</h3><p class="sm">'+esc(it.short)+'</p>'+vars(it,si)
++'<div class="tags"><span>'+esc(it.form_label)+'</span>'+(it.basis==='synthetic'?'<span class="syn">합성 데이터</span>':'')+'</div><h3>'+esc(it.name)+'</h3><p class="sm">'+esc(it.short)+'</p>'+vars(it,si)
 +'<div class="facts">'+head(s)+'</div>'
 +'<div class="ft"><label><input type="checkbox" data-cmp="'+esc(it.key+'#'+si)+'">견주기</label><button type="button" class="add" data-add>담기</button></div></div></article>';}
 function swap(el,si){var it=item(el.dataset.k),s=it.samples[si],old=el.dataset.k+'#'+el.dataset.s,i=cmp.indexOf(old);el.dataset.s=si;$('.pv',el).innerHTML=thumb(s.html);$('.facts',el).innerHTML=head(s);
 all('[data-var]',el).forEach(function(b){b.setAttribute('aria-pressed',Number(b.dataset.var)===si?'true':'false');});var c=$('input[data-cmp]',el);c.dataset.cmp=it.key+'#'+si;if(i>=0)cmp[i]=c.dataset.cmp;bar();}
 function tcard(t){return '<article class="type" data-t="'+esc(t.key)+'"><button type="button" class="pv" data-topen aria-label="'+esc(t.name)+' 자세히 보기">'+t.sketch_svg+'</button><div class="bd"><div class="tags"><span>'+esc(t.form_label)+'</span><span class="soon">준비 중 · 엔진 없음</span></div><h3>'+esc(t.name)+'</h3><p class="sm">'+esc(t.shows)+'</p><div class="chips">'+t.controls.map(function(c){return '<span>'+esc(c)+'</span>';}).join('')+'</div><div class="eng">필요한 엔진 <b>'+esc(t.engine_name)+'</b></div><div class="ft"><span></span><button type="button" class="add req" data-req aria-pressed="false">필요해요</button></div></div></article>';}
+function calcN(its){var c={};its.forEach(function(x){c[x.calculator]=1;});return Object.keys(c).length;}
 function build(){var h='',groups=grp==='form'?D.forms:D.quantities.map(function(x){return [x,x];}),open=D.types.filter(function(t){return !t.covered_by.length;});
 h+='<section class="shelf" data-shelf="set"><header><h2>세트</h2><span>지금 한 번에 담을 수 있는 묶음</span></header><p id="setnote" class="sm" role="status" hidden></p><div class="rail">'+D.sets.map(function(s,i){return '<article class="set"><h3>'+esc(s.name)+'</h3><p>'+esc(s.summary)+'</p><ul>'+s.items.map(function(k){return '<li>'+esc(item(k).name)+'</li>';}).join('')+'</ul>'+(s.condition&&s.condition.note?'<p class="sm setcond">'+esc(s.condition.note)+'</p>':'')+'<button type="button" class="add" style="margin:auto 0 0" data-set="'+i+'">세트 담기</button></article>';}).join('')+'</div></section>';
 groups.forEach(function(f){var its=D.items.filter(function(x){return x[grp]===f[0];});if(!its.length)return;var n=its.reduce(function(a,x){return a+x.samples.length;},0);
-h+='<section class="shelf" data-shelf="'+esc(f[0])+'"><header><h2>'+esc(f[1])+'</h2><span><b data-n></b> · 지금 쓸 수 있는 상품 '+its.length+'가지, 조건 '+n+'개</span><div class="nav"><button type="button" data-go="-1" aria-label="앞으로">‹</button><button type="button" data-go="1" aria-label="뒤로">›</button></div></header><div class="rail">'
+h+='<section class="shelf" data-shelf="'+esc(f[0])+'"><header><h2>'+esc(f[1])+'</h2><span><b data-n></b> · 카드 '+its.length+'장 · 계산기 '+calcN(its)+'개 · 조건별 결과 '+n+'개</span><div class="nav"><button type="button" data-go="-1" aria-label="앞으로">‹</button><button type="button" data-go="1" aria-label="뒤로">›</button></div></header><div class="rail">'
 +its.map(function(it){return card(it,0);}).join('')+'</div></section>';});
 h+='<details class="old" id="soon"><summary>확장 예정 (엔진이 없는 것)<small>준비 중 '+open.length+'가지 · 아직 계산하지 못하고 실행 단추도 없습니다</small></summary>';
 groups.forEach(function(f){var ts=open.filter(function(x){return x[grp]===f[0];});if(!ts.length)return;
@@ -144,7 +145,7 @@ $('#d-with').innerHTML=it.together.map(function(t){return '<button type="button"
 ownForm();sample();if(!$('#detail').open){$('#detail').showModal();flip(src,$('#detail'),false);}}
 function sample(){var it=cur,s=it.samples[curS];$('#d-pv').className='pv'+pad(it);$('#d-pv').innerHTML=s.html;$('#d-facts').innerHTML='<div class="lb">'+esc(s.label)+'</div><ul>'+s.facts.map(function(f){return '<li><span>'+esc(f[0])+'</span><b>'+esc(f[1])+'</b></li>';}).join('')+'</ul>';
 $('#d-picks').innerHTML=it.samples.map(function(x,i){return '<button type="button" data-pick="'+i+'" aria-pressed="'+(i===curS)+'">'+esc(x.label)+'</button>';}).join('');
-var inb=isIn(it.key,curS),a=$('#d-add');a.textContent=inb?'담김 (빼기)':'이 조건으로 내 FAB에 담기';a.classList.toggle('in',inb);a.disabled=!!s.own;if(s.own)a.textContent='내 신호는 아직 담을 수 없습니다';if(s.params&&s.params.size){$('#mk-size').value=s.params.size;$('#mk-torque').value=s.params.torque;}richDetail();}
+var inb=isIn(it.key,curS),a=$('#d-add');a.textContent=inb?'담김 (빼기)':'이 조건으로 내 FAB에 담기';a.classList.toggle('in',inb);a.disabled=!!s.own;if(s.own)a.textContent='내 신호는 아직 담을 수 없습니다';if(s.params&&s.params.size){$('#mk-size').value=s.params.size;$('#mk-torque').value=s.params.torque;}provPanel(it,s);richDetail();}
 function compare(){$('#c-cols').innerHTML=cmp.map(function(id){var p=id.split('#'),it=item(p[0]),s=it.samples[Number(p[1])];return '<div class="col"><div class="pv'+pad(it)+'">'+s.html+'</div><div class="bd"><h3>'+esc(it.name)+'</h3><div>'+esc(s.label)+'</div><div class="facts">'+s.facts.map(function(f){return esc(f[0])+' <b>'+esc(f[1])+'</b>';}).join('<br>')+'</div></div></div>';}).join('');$('#cmp').showModal();}
 function tdetail(k){var t=typ(k);if(!t)return;$('#t-pv').innerHTML=t.sketch_svg;$('#t-tags').innerHTML='<span>'+esc(t.form_label)+'</span><span class="soon">준비 중 · 엔진 없음</span><span>'+esc(t.quantity)+'</span>';$('#t-name').textContent=t.name;$('#t-sum').textContent=t.shows;
 $('#t-meta').innerHTML='<dt>바꿀 수 있는 것</dt><dd>'+esc(t.controls.join(', '))+'</dd><dt>필요한 엔진</dt><dd>'+esc(t.engine_name)+' — '+esc(D.engines[t.engine].summary)+'</dd><dt>넣는 것</dt><dd>'+esc(t.needs)+'</dd><dt>엔진이 생기면 보이는 것</dt><dd>'+esc(t.ready)+'</dd><dt>이럴 때</dt><dd>'+esc(t.uses.join(', '))+'</dd>'+(t.note?'<dt>알아둘 점</dt><dd>'+esc(t.note)+'</dd>':'');
@@ -179,10 +180,10 @@ $('#own-time').addEventListener('change',ownFs);
 $('#own-form').addEventListener('submit',function(e){e.preventDefault();if(!ownText||!cur||!cur.own)return;var m=$('#own-msg'),f=$('#own-file').files[0],asked=cur;m.textContent='엔진이 계산하는 중입니다.';
 var body={key:cur.key,csv:ownText,column:Number($('#own-col').value),time_column:Number($('#own-time').value),time_unit:$('#own-time-unit').value,fs:$('#own-fs').value,fmax:$('#own-fmax').value,unit:$('#own-unit').value,filename:f?f.name:''};
 fetch(D.analyze_url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}).then(function(r){return r.json();}).then(function(s){if(s.error){m.textContent=s.error;return;}
-var tg=asked,i=tg.samples.map(function(x){return x.label;}).indexOf(s.label);if(i<0){tg.samples.push(s);i=tg.samples.length-1;}else tg.samples[i]=s;if(cur===tg){curS=i;sample();m.textContent='계산했습니다: '+tg.name+' · '+s.label;}else m.textContent='「'+tg.name+'」에 계산 결과를 더했습니다. 지금 보는 상품에는 반영하지 않았습니다.';}).catch(function(){m.textContent='서버에 닿지 못했습니다.';});});
+s.made=true;var tg=asked,i=tg.samples.map(function(x){return x.label;}).indexOf(s.label);if(i<0){tg.samples.push(s);i=tg.samples.length-1;}else tg.samples[i]=s;if(cur===tg){curS=i;sample();m.textContent='계산했습니다: '+tg.name+' · '+s.label;}else m.textContent='「'+tg.name+'」에 계산 결과를 더했습니다. 지금 보는 상품에는 반영하지 않았습니다.';}).catch(function(){m.textContent='서버에 닿지 못했습니다.';});});
 $('#mk').addEventListener('submit',function(e){e.preventDefault();var body={key:cur.key,size:$('#mk-size').value,torque:$('#mk-torque').value},asked=cur;$('#mk-msg').textContent='엔진이 계산하는 중입니다.';
 fetch(D.make_url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}).then(function(r){return r.json();}).then(function(s){if(s.error){$('#mk-msg').textContent=s.error;return;}
-var tg=asked,i=tg.samples.map(function(x){return x.label;}).indexOf(s.label);if(i<0){tg.samples.push(s);i=tg.samples.length-1;}else tg.samples[i]=s;if(cur===tg){curS=i;sample();$('#mk-msg').textContent='다시 만들었습니다: '+tg.name+' · '+s.label;}else $('#mk-msg').textContent='「'+tg.name+'」에 결과를 더했습니다. 지금 보는 상품에는 반영하지 않았습니다.';}).catch(function(){$('#mk-msg').textContent='답을 받지 못했습니다. 서버가 켜져 있는지 확인해 주세요.';});});
+s.made=true;var tg=asked,i=tg.samples.map(function(x){return x.label;}).indexOf(s.label);if(i<0){tg.samples.push(s);i=tg.samples.length-1;}else tg.samples[i]=s;if(cur===tg){curS=i;sample();$('#mk-msg').textContent='다시 만들었습니다: '+tg.name+' · '+s.label;}else $('#mk-msg').textContent='「'+tg.name+'」에 결과를 더했습니다. 지금 보는 상품에는 반영하지 않았습니다.';}).catch(function(){$('#mk-msg').textContent='답을 받지 못했습니다. 서버가 켜져 있는지 확인해 주세요.';});});
 /* 맨 위의 살아 있는 한 장: 조이는 과정의 장면을 차례로 */
 (function(){var fr=all('#live svg'),cap=$('#livecap'),i=0;if(!fr.length)return;function show(){fr.forEach(function(x,k){x.classList.toggle('on',k===i);});cap.innerHTML=D.hero.caps[i];}
 show();if(!(window.matchMedia&&matchMedia('(prefers-reduced-motion:reduce)').matches))setInterval(function(){i=(i+1)%fr.length;show();},1100);})();
@@ -198,6 +199,9 @@ build();apply();document.body.dataset.ready='1';
 """
 
 
+from .workspace_ui import WS_CSS, wrap_page
+
+
 def render_store(items: Sequence[Mapping[str, Any]], data: Mapping[str, Any] | None = None, make_url: str | None = None, analyze_url: str | None = None, title: str = "ConT FAB · 고르기") -> str:
     if not items:
         raise ValueError("the catalog is empty")
@@ -205,7 +209,7 @@ def render_store(items: Sequence[Mapping[str, Any]], data: Mapping[str, Any] | N
     e = html.escape
     forms, uses, sets = data["forms"], data["uses"], data["sets"]
     areas = list(dict.fromkeys(i["area"] for i in items))
-    n_samples = sum(len(i["samples"]) for i in items)
+    cn = calc_counts(items, types_data()["types"])
     fchips = '<button type="button" data-form="all" aria-pressed="true">전체</button>' + "".join(
         f'<button type="button" data-form="{e(k)}" aria-pressed="false">{e(v)}</button>' for k, v in forms.items() if any(i["form"] == k for i in items))
     uchips = '<button type="button" data-use="all" aria-pressed="true">전체</button>' + "".join(f'<button type="button" data-use="{e(u)}" aria-pressed="false">{e(u)}</button>' for u in uses)
@@ -224,7 +228,7 @@ def render_store(items: Sequence[Mapping[str, Any]], data: Mapping[str, Any] | N
     from cont.packs.fastening.standards import thread_sizes
     T = types_data()
     blob = json.dumps({"types": T["types"], "engines": T["engines"], "items": list(items), "forms": [[k, v] for k, v in forms.items()], "sets": [{**x, "condition": set_condition(items, x)} for x in sets], "make_url": make_url, "analyze_url": analyze_url, "compare_max": COMPARE_MAX, "card_variants": CARD_VARIANTS, "quantities": list(data["quantities"]), "meshes": meshes(items),
-                       "hero": {"caps": caps}}, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+                       "calculators": load()["calculators"], "counts": cn, "hero": {"caps": caps}}, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
     body = f"""<header class="top"><span class="name">ConT FAB<small>고르기</small></span>
 <p class="mode" id="mode" role="status">{"실시간 작업 가능: 규격·조건을 바꾸면 엔진이 다시 계산합니다." if (make_url or analyze_url) else "공개 시연: 미리 계산한 샘플만 보입니다. 직접 계산은 서버로 띄운 화면에서 됩니다."}</p>
 <label class="find"><svg viewBox="0 0 18 18" aria-hidden="true"><circle cx="8" cy="8" r="5.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12.2 12.2L16 16" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
@@ -236,13 +240,14 @@ def render_store(items: Sequence[Mapping[str, Any]], data: Mapping[str, Any] | N
 <details class="dd"><summary><span>물리 영역</span><b>전체</b></summary><div class="menu" role="group" aria-label="물리 영역">{achecks}</div></details></nav></header>
 <div class="page">
 <section class="hero"><div><h1>물리 정보를 골라<br>내 Fab을 꾸리세요</h1><p>이미지, 그래프, 3D, 4D, 신호, 계산값이 진열대에 놓여 있습니다. 카드에서 조건을 눌러 바꿔 보세요. 점선 카드는 엔진이 아직 없는 표현 유형이며 예시 그림만 보입니다. 맨 아래 "지금 되는 것"은 엔진을 실제로 돌린 결과이고, 값은 계산값이며 실측과 대조하기 전입니다.</p>
-<div class="cnt"><div><b>{len(items)}</b><span>상품 (엔진)</span></div><div><b>{n_samples}</b><span>조건별 결과</span></div><div><b>{len(sets)}</b><span>세트</span></div></div></div>
+<div class="cnt"><div><b>{cn["cards"]}</b><span>카드</span></div><div><b>{cn["calculators"]}</b><span>계산기</span></div><div><b>{cn["results"]}</b><span>조건별 결과</span></div><div><b>{len(sets)}</b><span>세트</span></div></div>
+<p class="cntnote">카드는 보여 주는 방식(이미지·그래프·3D 등) 하나, 계산기는 결과를 실제로 만드는 계산 코드 하나, 조건별 결과는 카드마다 조건(규격·토크 등)을 달리해 만든 결과입니다. 같은 계산기의 다른 표현은 카드만 늘립니다. 엔진이 없는 표현 {cn["types_open"]}가지는 결과가 아닌 예시 그림이며 위 숫자에 들어 있지 않습니다.</p></div>
 <div class="live" id="live" aria-label="조이는 과정의 장면">{"".join(frames)}<div class="cap" id="livecap"></div></div></section>
 <div id="shelves"></div><p class="none" id="none" hidden>맞는 것이 없습니다. 찾는 말이나 거르기를 바꿔 보세요.</p>
 </div>
 <dialog id="detail" aria-labelledby="d-name"><div class="dl"><div class="big"><div class="pv" id="d-pv"></div><div class="ctl" id="d-ctl"></div><div class="picks" id="d-picks" role="group" aria-label="샘플 고르기"></div></div>
-<div class="info"><div class="tags" id="d-tags"></div><h2 id="d-name"></h2><p class="sm" id="d-sum"></p><div class="facts" id="d-facts" style="font-size:14px"></div><span class="st">계산값 · 검증 전</span>
-<dl class="meta" id="d-meta"></dl><div id="d-more" hidden></div><div><div class="sm" style="margin-bottom:6px">함께 담으면 좋은 것</div><div class="with" id="d-with"></div></div>
+<div class="info"><div class="tags" id="d-tags"></div><h2 id="d-name"></h2><p class="sm" id="d-sum"></p><div class="facts" id="d-facts" style="font-size:14px"></div><span class="st" id="d-st"></span>
+<dl class="meta prov" id="d-prov"></dl><dl class="meta" id="d-meta"></dl><div id="d-more" hidden></div><div><div class="sm" style="margin-bottom:6px">함께 담으면 좋은 것</div><div class="with" id="d-with"></div></div>
 <form class="mk" id="mk" hidden><label>규격<select id="mk-size">{"".join(f"<option>{e(z)}</option>" for z in thread_sizes())}</select></label>
 <label>조임 토크 (N·m)<input type="number" id="mk-torque" min="0" step="0.5" inputmode="decimal"></label><button type="submit">이 조건으로 다시 만들기</button><div class="msg" id="mk-msg" aria-live="polite"></div></form>
 <div id="own" hidden><div class="sm" style="margin-bottom:6px">내 신호로 보기</div>
@@ -270,7 +275,7 @@ def render_store(items: Sequence[Mapping[str, Any]], data: Mapping[str, Any] | N
     fonts = ('<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
              '<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@300;400;500;600&display=swap" rel="stylesheet">')
     page = (f'<!DOCTYPE html>\n<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">\n'
-            f"<title>{e(title)}</title>{fonts}<style>{CSS}{EXTRA_CSS}{FIELD_CSS}{STORE_CSS}{BUILD_CSS}{SKETCH_CSS}</style></head><body>\n{body}\n</body></html>")
+            f"<title>{e(title)}</title>{fonts}<style>{CSS}{EXTRA_CSS}{FIELD_CSS}{STORE_CSS}{BUILD_CSS}{SKETCH_CSS}{WS_CSS}</style></head><body>\n{wrap_page(body)}\n</body></html>")
     return with_switcher(page, "fab")
 
 
@@ -365,7 +370,7 @@ def main(argv: list[str] | None = None) -> None:
     srv = make_server(a.port)
     from cont.buildinfo import banner
     print(banner())
-    print(f"http://127.0.0.1:{a.port}  (끝내기: Ctrl+C)")
+    print(f"http://127.0.0.1:{a.port}  (끝내기: Ctrl+C)", flush=True)
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

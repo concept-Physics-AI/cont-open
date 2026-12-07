@@ -12,7 +12,7 @@ ConT의 독자성은 기반모형 하나를 처음부터 학습하는 데 두지
 
 | 능력 슬롯 | 우선 구현 | 재사용할 기반 | 첫 인수 증거 |
 |---|---|---|---|
-| LLM_CHAT | 프로젝트 문맥 조립·후속 지시·확인 질문 | `cont.llm`, `dialogue.context` | 실제 10턴 대화와 상태 개정 |
+| LLM_CHAT | 프로젝트 문맥 조립·후속 지시·확인 질문 | `cont_models.llm`, `dialogue.context` | 실제 10턴 대화와 상태 개정 |
 | LLM_PLAN | 허용 도구 기반 구조화 계획·재계획 | `dialogue.plan`, `plan_tools` | 실제 LLM 계획에서 실행된 도구 목록 |
 | VLM_INPUT | 원본 위치가 있는 이미지·도면·표 추출 | LLM 어댑터·CSV/형상 파서 | 원본-추출-사용자 정정-계산 입력의 연결 |
 | IMAGE_CREATE | 명세 기반 실제 이미지 생성 | `generation`, `objspec.image` | 실제 이미지·모델·해시·대상 버전 |

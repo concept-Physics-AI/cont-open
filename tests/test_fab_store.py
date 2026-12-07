@@ -98,7 +98,7 @@ def test_store_page_is_a_shop_with_shelves_details_compare_and_my_fab_bar(items,
     assert page.startswith("<!DOCTYPE html>") and all(x in page for x in (
         "ConT FAB", "고르기", "내 Fab을 꾸리세요", 'id="q"', 'id="shelves"', 'id="detail"', 'id="cmp"', "견주기", "함께 담으면 좋은 것", "내 Fab", "구성 화면 열기", "내려받기",
         "세트 담기", "prefers-reduced-motion", 'data-grp="form"', 'data-grp="quantity"', "물리 특성별", "data-var"))
-    assert "계산값 · 검증 전" in page and "실측과 대조하기 전" in page
+    assert "기본 조건 계산 결과" in page and "합성 데이터 위 계산 결과 · 실측 아님" in page and "실측과 대조하기 전" in page
     text = re.sub(r"<script.*?</script>|<style.*?</style>|<svg.*?</svg>", "", page, flags=re.S)
     assert not re.search(r"\d\s*(만\s*)?원|USD|\$\d|€", text)                              # 가격이 없다
     data = json.loads(re.search(r'id="store-data">(.*?)</script>', page, re.S).group(1))

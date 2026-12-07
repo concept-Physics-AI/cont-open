@@ -9,8 +9,8 @@ import pytest
 
 from cont.dialogue.scene_chat import SceneSession
 from cont.dialogue.serve_scene import make_server, open_or_new
-from cont.generation import get_generator
-from cont.llm import LLMResponse
+from cont_models.generation import get_generator
+from cont_models.llm import LLMResponse
 from cont.objspec import ViewState, hybrid_bonding_stack
 from cont.service.project import open_project
 
@@ -249,6 +249,30 @@ def test_question_answer_clarify_and_unsupported_are_served_and_clarification_is
     st, j = call(srv, "POST", "/api/turn", {"text": "위쪽"})
     assert j["turn"]["kind"] == "done" and j["state"]["clarification"] is None and ss.spec.part("die.dielectric").part.z1 == 1.5
     assert [t["kind"] for t in call(srv, "GET", "/api/state")[1]["turns"]] == ["answered", "unsupported", "clarify", "done"]
+
+
+def test_read_responses_are_sent_after_the_lock_is_released(tmp_path, stop):
+    """GET(/api/state, /scene)도 POST처럼 잠금을 푼 뒤에 응답을 쓴다. 응답을 쓰는 동안 잠금이 잡혀 있으면, 응답을 받은 클라이언트의
+    다음 쓰기가 아직 잠겨 있다고 409로 거절되는 경합(전체 시험에서 간헐 KeyError: 'turn')이 생기고 느린 클라이언트가 쓰기를 막는다."""
+    ss, srv = serve(tmp_path, None)
+    stop(srv)
+    app = srv.scene_app
+    handler = srv.RequestHandlerClass
+    seen = []
+    orig = handler._send
+
+    def spy(self, code, body, ctype):
+        if self.path.split("?")[0] in ("/scene", "/api/state"):
+            seen.append(app.lock.locked())
+        return orig(self, code, body, ctype)
+
+    handler._send = spy
+    try:
+        assert call(srv, "GET", "/api/state")[0] == 200
+        assert call(srv, "GET", "/scene")[0] == 200
+    finally:
+        handler._send = orig
+    assert seen == [False, False]
 
 
 def test_back_to_back_requests_are_never_refused_as_busy(tmp_path, stop):

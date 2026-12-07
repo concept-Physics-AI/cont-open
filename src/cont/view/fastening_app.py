@@ -13,6 +13,8 @@ from __future__ import annotations
 
 import html
 import json
+import os
+import re
 from typing import Any, Mapping
 
 from cont.view.switcher import with_switcher
@@ -67,7 +69,7 @@ main.conv{max-width:none;margin:0}
 .conv{display:flex;flex-direction:column;min-height:0;min-width:0;padding:0 0 22px 32px}
 .app[data-mode=empty] .conv{align-items:center;justify-content:center;padding:0 40px 40px}
 .app[data-mode=empty] .conv>*{width:min(760px,100%)}.app[data-mode=empty] .thread,.app[data-mode=empty] .sugg,.app[data-mode=empty] #latest{display:none}
-.app[data-mode=talk] .hello,.app[data-mode=talk] .ideas{display:none}
+.app[data-mode=talk] .hello,.app[data-mode=talk] .ideas,.app[data-mode=talk] .start,.app[data-mode=talk] .startnote{display:none}
 .hello{text-align:center;margin-bottom:28px}.hello h1{font-size:48px;font-weight:500;letter-spacing:-.035em;line-height:1.2;margin:0}.hello p{font-size:17px;color:var(--sub);margin:12px 0 0;line-height:1.6}
 .thread{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:28px 18px 8px 0;display:flex;flex-direction:column;gap:22px;scrollbar-width:thin;scrollbar-color:#C3C9D0 transparent;
 -webkit-mask-image:linear-gradient(transparent,#000 48px);mask-image:linear-gradient(transparent,#000 48px)}
@@ -93,6 +95,11 @@ main.conv{max-width:none;margin:0}
 #say.say:focus-within{border-color:var(--ink)}#say.say input{flex:1;min-width:0;height:44px;border:0;outline:none;background:transparent;font-size:16px;color:var(--ink);padding:0;border-radius:0}
 #say.say input::placeholder{color:#8A929B}#say.say button{flex:none;width:44px;height:44px;padding:0;border:0;border-radius:22px;background:var(--ink);display:flex;align-items:center;justify-content:center}
 #say.say button:hover{background:#000}#say.say button[disabled]{opacity:.4}
+.start{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:0 0 6px}
+.start button,.start a,.start .off{display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:18px 20px;border-radius:20px;border:0;background:#fff;box-shadow:0 0 0 1px var(--line),0 1px 2px rgba(16,19,23,.04);text-align:left;color:inherit;text-decoration:none;font:inherit}
+.start button:hover,.start a:hover{box-shadow:0 0 0 1px var(--ink)}.start b{font-size:15px;font-weight:500}.start span{font-size:13px;color:var(--sub);line-height:1.5}
+.start .off{background:#F6F7F8;color:var(--sub);box-shadow:0 0 0 1px var(--line)}.start .off b{color:var(--sub)}.start .off i{font-style:normal;font-size:12px;color:#8A5A2B}
+.startnote{font-size:12.5px;color:var(--sub);margin:8px 2px 0;line-height:1.5}
 .ideas{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:24px}
 .ideas button{display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:20px 22px;border-radius:20px;border:0;background:#fff;box-shadow:0 0 0 1px var(--line),0 1px 2px rgba(16,19,23,.04);text-align:left}
 .ideas button:hover{box-shadow:0 0 0 1px var(--ink)}.ideas b{font-size:15px;font-weight:500}.ideas span{font-size:13px;color:var(--sub);line-height:1.5}
@@ -137,7 +144,7 @@ main.conv{max-width:none;margin:0}
 body{overflow:auto}.app.app,.app[data-mode=talk]{display:block;height:auto;min-height:100dvh;padding:56px 0 150px}
 .side{display:none}.top{display:flex;position:fixed;left:0;right:0;top:0;z-index:20;height:56px;align-items:center;justify-content:space-between;padding:0 16px;background:rgba(247,247,248,.94);backdrop-filter:blur(8px)}
 .top .brand{padding:0;font-size:18px}.top button{height:40px;padding:0 14px;border-radius:20px;border:1px solid var(--line);background:#fff;font-size:13px}
-.conv{padding:0 16px}.app[data-mode=empty] .conv{padding:8vh 16px 0;display:block}.hello h1{font-size:34px}.hello p{font-size:15px}.ideas{grid-template-columns:1fr}
+.conv{padding:0 16px}.app[data-mode=empty] .conv{padding:8vh 16px 0;display:block}.hello h1{font-size:34px}.hello p{font-size:15px}.ideas,.start{grid-template-columns:1fr}
 .thread{overflow:visible;padding:16px 0 4px;-webkit-mask-image:none;mask-image:none}.me{font-size:15px}.bot .b{font-size:15px}
 .dock{position:fixed;left:0;right:0;bottom:0;z-index:20;padding:10px 16px calc(14px + env(safe-area-inset-bottom));background:linear-gradient(rgba(247,247,248,0),var(--paper) 22%)}
 .app[data-mode=empty] .dock{position:static;padding:0;background:none}
@@ -271,6 +278,7 @@ $('#say').addEventListener('submit',function(e){e.preventDefault();send(input.va
 document.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('[data-say]');if(b&&!b.disabled)send(b.dataset.say);});
 function fresh(){if(D.ask_url){fetch(D.reset_url,{method:'POST'}).then(function(){location.reload();},function(){location.reload();});}else location.reload();}
 document.querySelectorAll('[data-new]').forEach(function(b){b.addEventListener('click',fresh);});
+document.querySelectorAll('[data-startnew]').forEach(function(b){b.addEventListener('click',function(){var a=document.getElementById('app');if(a&&a.getAttribute('data-mode')==='empty'){input.focus();}else fresh();});});
 show(D.states[node.sid],false);suggest(D.ask_url?node.suggest:Object.keys(node.next));
 if(!D.ask_url)input.placeholder='추천 문구를 눌러 보세요';
 document.body.dataset.ready='1';
@@ -283,8 +291,44 @@ PLUS = '<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path
 DOWN = '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v9M4 8.5L8 12.5l4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>'
 
 
+_STUDIO_BASE = re.compile(r"^https?://[A-Za-z0-9.-]+(:\d+)?(/[A-Za-z0-9._~/-]*)?$")
+
+
+def clean_studio_base(v: str | None) -> str:
+    """Studio 서버 주소. 형식이 맞지 않으면(계정·질의·조각 포함) 빈 값 = 지정 안 함."""
+    v = (v if v is not None else os.environ.get("CONT_STUDIO_SERVER_URL", "")).strip().rstrip("/")
+    return v if _STUDIO_BASE.match(v) else ""
+
+
+def start_area(studio_base: str | None = None) -> tuple[str, str]:
+    """시작 영역: 지금 이 화면에서 실제로 되는 일만 누를 수 있게 하고, 서버가 있어야 하는 일은 그렇다고 적는다.
+
+    서버 주소가 있어도 연결 여부를 이 화면이 확인하지 않는다(링크로 열 뿐). 파일 올리기는 어느 화면에도 없으므로 만들지 않는다.
+    """
+    base = clean_studio_base(studio_base)
+    e = html.escape
+
+    def need(title: str, sub: str) -> str:
+        return f'<div class="off" role="group" aria-label="{e(title)} (서버 연결 필요)"><b>{e(title)}</b><span>{e(sub)}</span><i>Studio 서버 연결 필요 · 이 화면은 서버 없이 열렸습니다</i></div>'
+
+    def go(title: str, sub: str, path: str) -> str:
+        return f'<a href="{e(base + path)}" target="_blank" rel="noopener"><b>{e(title)}</b><span>{e(sub)}</span></a>'
+
+    if base:
+        project = go("기존 프로젝트 이어 열기", "Studio 서버의 프로젝트 목록에서 고릅니다. 서버가 켜져 있는지는 열어 봐야 알 수 있습니다.", "/")
+        material = go("저장된 결과 열기", "Studio 서버에 저장된 결과 모음을 엽니다.", "/")
+    else:
+        project = need("기존 프로젝트 이어 열기", "저장된 프로젝트는 Studio 서버가 보관합니다.")
+        material = need("저장된 결과 열기", "저장된 결과 모음은 Studio 서버가 보관합니다.")
+    new = '<button type="button" data-startnew><b>새 작업 시작</b><span>볼트 체결 설계를 처음 상태에서 시작합니다. 입력칸에 말하면 바로 계산합니다.</span></button>'
+    phys = ('<div class="off" role="group" aria-label="현재 대상을 Physics에서 열기 (지원하지 않음)"><b>현재 대상을 Physics에서 열기</b>'
+            '<span>M10 볼트 조인트는 Physics 작업 화면의 대상이 아닙니다. Physics 작업 화면은 Studio 서버에서 만든 보 구조만 열 수 있습니다.</span></div>')
+    note = "파일 올리기·새 종류의 대상 만들기는 아직 지원하지 않습니다."
+    return f'<div class="start" role="group" aria-label="시작하기">{new}{project}{material}{phys}</div>', note
+
+
 def render_app(data: Mapping[str, Any], ask_url: str | None = None, title: str = "ConT · 볼트 조인트",
-               links: Mapping[str, str] | None = None, downloads: tuple[tuple[str, str], ...] = ()) -> str:
+               links: Mapping[str, str] | None = None, downloads: tuple[tuple[str, str], ...] = (), studio_base: str | None = None) -> str:
     """data: {"states": {sid: state}, "nodes": {nid: {sid, talk, brief, ui, detail, suggest, next}}, "start": nid}.
 
     ask_url이 있으면 말을 서버에 보내 그 답으로 바뀐다. 없으면 nodes의 next를 따라가며 미리 만든 대화를 보여 준다.
@@ -309,13 +353,15 @@ def render_app(data: Mapping[str, Any], ask_url: str | None = None, title: str =
     nav = "".join(f'<a href="{e(u)}" target="_blank" rel="noopener">{e(n)}</a>' for n, u in links.items())
     ideas = "".join(f'<button type="button" data-say="{e(t)}"><b>{e(t)}</b><span>{e(s)}</span></button>' for t, s in IDEAS)
     payload = dict(data, ask_url=ask_url, reset_url="/reset" if ask_url else None)
+    start, startnote = start_area(studio_base)
     blob = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
     body = f"""<div class="top"><div class="brand">{MARK}ConT</div><button type="button" data-new>새 설계</button></div>
 <div class="app" id="app" data-mode="empty">
 <aside class="side"><div class="brand">{MARK}ConT</div><button type="button" class="new" data-new>{PLUS}새 설계</button>
 <div class="cur">지금 설계</div><div class="now" id="now"></div><nav aria-label="바로가기">{nav}</nav></aside>
 <main class="conv">
-<div class="hello"><h1>무엇을 설계할까요?</h1><p>말로 설명하면 물리로 계산하고, 3D와 물리 이미지로 보여 드립니다.</p></div>
+<div class="hello"><h1>작업을 시작하세요</h1><p>이 화면에서 바로 만들 수 있는 작업은 볼트 체결(M10 볼트 조인트) 설계입니다. 말로 설명하면 물리로 계산하고, 3D와 물리 이미지로 보여 드립니다.</p></div>
+{start}<p class="startnote">{startnote}</p>
 <div class="thread" id="thread" tabindex="0" role="log" aria-live="polite" aria-label="대화"></div>
 <button type="button" id="latest" hidden>{DOWN}최신 답으로</button>
 <div class="dock"><div class="sugg" id="sugg" aria-label="이렇게 말해 보세요"></div>

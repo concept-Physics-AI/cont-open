@@ -1,0 +1,314 @@
+"""검토 창의 네 메뉴(대화·조건·가설·근거·결과)와 쉬운 문구를 실제 브라우저로 확인한다(UXW 문구표 적용분).
+
+- 메뉴 전환은 서버 호출(AI·계산·저장)을 일으키지 않고 입력 초안·커서를 지우지 않는다.
+- 내부 ID·해시는 기본 화면이 아니라 '상세 정보' 안에 있다.
+- 조건 저장 실패 때 입력값이 화면에 남아 있고, 그때에만 그 사실을 알린다.
+- 저장하지 않은 조건 변경을 표시하고, 조건 저장은 계산을 시작하지 않는다.
+"""
+from __future__ import annotations
+
+import pytest
+
+from test_physics_review_flow import _new, _open, _tab, br, gw, plate_file  # noqa: F401  (fixtures)
+
+
+pytestmark = pytest.mark.browser          # gw·br fixture로 브라우저를 부르며 소스에 playwright가 없어 자동 분류에서 빠졌었다(CI 분류 누락). 필수 브라우저 작업에서 돈다
+
+
+def _posts(pg):
+    return pg.evaluate("window.__posts||[]")
+
+
+def test_four_tabs_do_not_call_server_keep_draft_and_hide_internal_ids(gw, br, plate_file):
+    pg, prov, by, errs = _open(gw, br, plate_file, (1440, 900))
+    a = _new(pg, by["hole.1"], False)
+    wa = f".grw[data-review='{a}']"
+    pg.evaluate("()=>{window.__posts=[];const f=window.fetch;window.fetch=function(u,o){if(o&&o.method==='POST')window.__posts.push(String(u)+' '+(o.body||'').slice(0,80));return f.apply(this,arguments)}}")
+    names = pg.evaluate("(w)=>[...document.querySelectorAll(w+' [data-act=tab]')].map(b=>b.textContent)", wa)
+    assert names == ["대화", "조건", "가설·근거", "결과"]
+    pg.fill(f"{wa} textarea.grin", "작성 중인 질문")
+    pg.focus(f"{wa} textarea.grin")
+    pg.evaluate("(w)=>{const t=document.querySelector(w+' textarea.grin');t.setSelectionRange(2,4)}", wa)
+    for t in ("cond", "hyp", "res", "chat"):
+        _tab(pg, wa, t)
+    assert pg.input_value(f"{wa} textarea.grin") == "작성 중인 질문"
+    assert pg.evaluate("(w)=>{const t=document.querySelector(w+' textarea.grin');return [t.selectionStart,t.selectionEnd]}", wa) == [2, 4]
+    assert [u for u in _posts(pg) if "/api/" in u] == [], _posts(pg)             # 탭 전환은 AI·계산·저장 호출 0
+    assert pg.evaluate("window.__gen.W.T.reviews[0].runs?.length||0") == 0
+    # 기본 화면에 내부 ID·해시가 없고 상세 정보 안에 있다
+    visible = pg.inner_text(f"{wa} .grloc")
+    assert a not in visible and "tgt-" not in visible and "sha" not in visible.lower()
+    pg.click(f"{wa} .grdet summary")
+    assert a in pg.inner_text(f"{wa} .grdet")
+    # 새 문구
+    assert "이 부위 검토하기" in pg.inner_text("#grevnew") and pg.inner_text("header h1") == "물리 검토"
+    _tab(pg, wa, "cond")
+    assert pg.is_visible(f"{wa} [data-act=savecond]") and pg.inner_text(f"{wa} [data-act=savecond]") == "조건 저장" and pg.inner_text(f"{wa} [data-act=calc]") == "계산 시작"
+    assert not errs, errs
+
+
+def test_condition_save_failure_keeps_input_and_unsaved_note_and_save_does_not_calculate(gw, br, plate_file):
+    pg, prov, by, errs = _open(gw, br, plate_file, (1440, 900))
+    a = _new(pg, by["hole.1"], False)
+    wa = f".grw[data-review='{a}']"
+    _tab(pg, wa, "cond")
+    pg.select_option(f"{wa} [data-k=mat]", "steel")
+    pg.fill(f"{wa} [data-k=load]", "4321")
+    assert "저장하지 않은 변경이 있습니다" in pg.inner_text(f"{wa} .grdirty")
+    # 저장 요청을 실패시킨다
+    pg.route("**/api/target", lambda r: r.fulfill(status=500, content_type="application/json", body='{"error":"저장 실패(시험)"}') if r.request.method == "POST" and "review_conditions" in (r.request.post_data or "") else r.continue_())
+    pg.click(f"{wa} [data-act=savecond]")
+    pg.wait_for_function("(w)=>document.querySelector(w+' .grmsg')", arg=wa, timeout=10000)
+    _tab(pg, wa, "cond")
+    assert pg.input_value(f"{wa} [data-k=load]") == "4321"                              # 입력은 남아 있다
+    assert "입력한 값은 화면에 그대로 남아 있습니다" in pg.inner_text(f"{wa} .grmsg") or "저장 실패" in pg.inner_text(f"{wa} .grmsg")
+    # 실패 해제 후 저장 → 저장 안내, 계산 0건
+    pg.unroute("**/api/target")
+    pg.click(f"{wa} [data-act=savecond]")
+    pg.wait_for_function("(w)=>/조건을 저장했습니다. 계산은 시작하지 않았습니다/.test(document.querySelector(w).innerText)", arg=wa, timeout=10000)
+    runs = pg.evaluate("(a)=>window.__gen.W.T.runs.filter(r=>r.review_id===a).length", a)
+    assert runs == 0
+    assert not errs, errs
+
+
+def test_face_selection_shows_area_first_and_zero_extent_is_not_called_thickness(gw, br, plate_file):
+    pg, prov, by, errs = _open(gw, br, plate_file, (1440, 900))
+    pg.evaluate("id=>window.__gen.select(id)", by["top"])
+    txt = pg.inner_text("#gcondbody")
+    assert "선택한 면의 면적" in txt and "전체 크기" not in txt
+    assert "면적" in pg.inner_text("#gbox") and "×" not in pg.inner_text("#gbox")           # 0 치수가 든 가로×세로×높이를 면에 쓰지 않는다
+    pg.click("#gcondbody .grdet summary")
+    assert "부품 두께가 아닙니다" in pg.inner_text("#gcondbody")
+    # 부품 전체(부피가 있는 선택)의 문구 경로는 이 STEP이 면 단위로만 읽혀 브라우저 시험이 없다(미검증)
+    assert not errs, errs
+
+
+def _server_draft(pg, rid, kind="chat"):
+    return pg.evaluate("""async ([t,r,k])=>{const j=await (await fetch('/physics-api/api/target?id='+t+'&project=prj-rv')).json();const x=j.reviews.find(v=>v.review_id===r);return x&&x.drafts&&x.drafts[k]?x.drafts[k].value:null}""", [pg.evaluate("window.__gen.W.T.target_id"), rid, kind])
+
+
+def test_question_draft_follows_to_a_fresh_browser_context_and_conflict_is_never_silent(gw, br, plate_file):
+    pg, prov, by, errs = _open(gw, br, plate_file, (1440, 900))
+    a = _new(pg, by["hole.1"], False)
+    wa = f".grw[data-review='{a}']"
+    tid = pg.evaluate("window.__gen.W.T.target_id")
+    pg.fill(f"{wa} textarea.grin", "서버 초안 글")
+    pg.wait_for_function("(w)=>document.querySelector(w+' .grdraftnote').dataset.dstate==='server'", arg=wa, timeout=15000)
+    assert "서버에 임시 저장" in pg.inner_text(f"{wa} .grdraftnote")
+    # 저장소가 없는 새 컨텍스트(다른 기기와 같음)에서 이어 쓴다
+    ctx2 = br.new_context(viewport={"width": 1440, "height": 900})
+    p2 = ctx2.new_page()
+    p2.goto(gw[0] + f"/physics?target={tid}&project=prj-rv")
+    p2.wait_for_function("window.__gen && window.__gen.W.T && window.__gen.W.T.reviews.length===1", timeout=30000)
+    w2 = f".grw[data-review='{a}']"
+    p2.wait_for_selector(w2 + " textarea.grin", timeout=20000)
+    assert p2.input_value(w2 + " textarea.grin") == "서버 초안 글" and prov.seen == []                    # 질문은 보내지 않았고 모델 호출도 없다
+    p2.fill(w2 + " textarea.grin", "다른 기기에서 고친 글")
+    p2.wait_for_function("(w)=>document.querySelector(w+' .grdraftnote').dataset.dstate==='server'", arg=w2, timeout=15000)
+    # 첫 화면은 오래된 기준으로 쓰려다 충돌을 본다: 서버 글을 조용히 덮어쓰지 않는다
+    pg.fill(f"{wa} textarea.grin", "서버 초안 글에 이어 쓴 내용")
+    pg.wait_for_selector(f"{wa} .grdconf", timeout=15000)
+    assert _server_draft(pg, a) == "다른 기기에서 고친 글"
+    assert "다른 기기에서 고친 글" in pg.inner_text(f"{wa} .grdconf") and "서버 초안 글에 이어 쓴 내용" in pg.inner_text(f"{wa} .grdconf")
+    pg.click(f"{wa} [data-act=draftserver]")
+    assert pg.input_value(f"{wa} textarea.grin") == "다른 기기에서 고친 글"
+    assert pg.evaluate("window.__gen.W.T.reviews[0].thread.length") == 0
+    ctx2.close()
+
+
+def _alt_flow(gw, br, plate_file, vp, mobile):
+    pg, prov, by, errs = _open(gw, br, plate_file, vp)
+    a = _new(pg, by["hole.1"], mobile)
+    root = lambda rid: "#grevdetail" if mobile else f".grw[data-review='{rid}']"
+    if mobile:
+        pg.click(f".grchip[data-review='{a}']")
+    _tab(pg, root(a), "cond")
+    pg.select_option(f"{root(a)} [data-k=mat]", "steel"); pg.fill(f"{root(a)} [data-k=load]", "4500")
+    pg.click(f"{root(a)} [data-act=savecond]")
+    pg.wait_for_function("(a)=>window.__gen.W.T.reviews.find(r=>r.review_id===a).conditions", arg=a, timeout=15000)
+    _tab(pg, root(a), "chat")
+    pg.fill(f"{root(a)} textarea.grin", "A의 질문"); pg.click(f"{root(a)} [data-act=send]")
+    pg.wait_for_function("(a)=>window.__gen.W.T.reviews.find(r=>r.review_id===a).thread.length===2", arg=a, timeout=30000)
+    n_runs = pg.evaluate("window.__gen.W.T.runs.length")
+    pg.click(f".grfork[data-review='{a}']")                                   # 대안 검토 만들기
+    pg.wait_for_function("window.__gen.W.T.reviews.length===2", timeout=20000)
+    a2 = pg.evaluate("window.__gen.W.T.reviews.find(r=>r.parent_id)?.review_id")
+    R = pg.evaluate("(x)=>{const r=window.__gen.W.T.reviews.find(v=>v.review_id===x);return {badge:r.badge,part:r.selection.part_id,load:r.conditions.load_n,thread:r.thread.length,hyp:r.hypotheses.length,runs:window.__gen.W.T.runs.filter(q=>q.review_id===x).length}}", a2)
+    assert R["badge"] == "A2" and R["part"] == by["hole.1"] and R["load"] == 4500 and R["thread"] == 0 and R["hyp"] == 0 and R["runs"] == 0
+    assert pg.evaluate("window.__gen.W.T.runs.length") == n_runs                       # 분기는 계산하지 않는다
+    if mobile:
+        pg.click(f".grchip[data-review='{a2}']")
+    assert "대안 검토" in pg.inner_text(root(a2))
+    _tab(pg, root(a2), "chat")
+    pg.fill(f"{root(a2)} textarea.grin", "A2의 질문"); pg.click(f"{root(a2)} [data-act=send]")
+    pg.wait_for_function("(x)=>window.__gen.W.T.reviews.find(r=>r.review_id===x).thread.length===2", arg=a2, timeout=30000)
+    assert pg.evaluate("(a)=>window.__gen.W.T.reviews.find(r=>r.review_id===a).thread.map(m=>m.text).join('|')", a).count("A2의 질문") == 0   # A와 섞이지 않는다
+    pg.reload(); pg.wait_for_function("window.__gen && window.__gen.W.T && window.__gen.W.T.reviews.length===2", timeout=30000)
+    assert pg.evaluate("(x)=>window.__gen.W.T.reviews.find(r=>r.review_id===x).thread.length", a2) == 2
+    assert not errs, errs
+
+
+def test_alternative_review_branches_with_same_place_and_conditions_pc(gw, br, plate_file):
+    _alt_flow(gw, br, plate_file, (1440, 900), False)
+
+
+def test_alternative_review_branches_with_same_place_and_conditions_390(gw, br, plate_file):
+    _alt_flow(gw, br, plate_file, (390, 844), True)
+
+
+def test_four_tabs_keep_draft_and_do_not_call_server_on_390px_detail_pane(gw, br, plate_file):
+    """390px에서는 검토 창 하나가 #grevdetail에 보인다. 메뉴를 오가도 작성 중인 질문이 지워지지 않고 서버 호출이 없다."""
+    pg, prov, by, errs = _open(gw, br, plate_file, (390, 844))
+    a = _new(pg, by["hole.1"], True)
+    others = [p for k, p in by.items() if k != "hole.1"][:2]
+    for p in others:                                                                       # 같은 CAD에 A·B·C를 만든 뒤 A로 돌아온다
+        _new(pg, p, True)
+    pg.click(f".grchip[data-review='{a}']")
+    root = "#grevdetail"
+    pg.evaluate("()=>{window.__posts=[];const f=window.fetch;window.fetch=function(u,o){if(o&&o.method==='POST')window.__posts.push(String(u)+' '+(o.body||'').slice(0,80));return f.apply(this,arguments)}}")
+    _tab(pg, root, "chat")
+    pg.fill(f"{root} textarea.grin", "작성 중인 질문(390px)")
+    pg.evaluate("(w)=>{const t=document.querySelector(w+' textarea.grin');t.focus();t.setSelectionRange(2,4)}", root)
+    for t in ("cond", "hyp", "res", "chat"):
+        _tab(pg, root, t)
+    assert pg.input_value(f"{root} textarea.grin") == "작성 중인 질문(390px)"
+    assert [u for u in _posts(pg) if "/api/target" in u and "review_draft" not in u] == [], _posts(pg)       # 임시저장 예약(review_draft)은 탭 전환과 별개
+    assert not errs, errs
+
+
+def test_390px_chip_switches_the_review_on_screen_without_waiting_for_the_layout_reply(gw, br, plate_file):
+    """검토 칩을 누르면 서버 응답을 기다리지 않고 그 검토가 보이고, 바로 입력해도 그 검토의 초안으로 저장된다(느린 응답 동안 마지막에 만든 검토에 입력되던 결함, 라이브 후보에서 재현)."""
+    pg, prov, by, errs = _open(gw, br, plate_file, (390, 844))
+    a = _new(pg, by["hole.1"], True)
+    ids = [_new(pg, p, True) for p in [p for k, p in by.items() if k != "hole.1"][:2]]
+    c = ids[-1]
+    pg.evaluate("()=>{const f=window.fetch;window.fetch=function(u,o){const b=o&&o.body?String(o.body):'';if(o&&o.method==='POST'&&b.includes('review_layout'))return new Promise(r=>setTimeout(()=>r(f.apply(this,arguments)),1500));return f.apply(this,arguments)}}")
+    pg.evaluate("(a)=>document.querySelector(\".grchip[data-review='\"+a+\"']\").click()", a)         # 사람이 누르는 것과 같은 한 번의 클릭
+    shown = pg.evaluate("document.querySelector('#grevdetail').dataset.review")
+    assert shown == a, ("응답을 기다리는 동안 다른 검토가 보인다", shown, a, c)
+    _tab(pg, "#grevdetail", "chat")
+    pg.fill("#grevdetail textarea.grin", "A에 쓰는 질문(390px)")
+    pg.wait_for_timeout(2500)                                                              # 늦은 배치 응답이 도착한 뒤에도
+    text = pg.evaluate("(()=>{const t=document.querySelector('#grevdetail textarea.grin');return t?t.value:null})()")
+    keys = pg.evaluate("Object.keys(localStorage).filter(k=>k.includes('.draft.'))")
+    assert pg.evaluate("document.querySelector('#grevdetail').dataset.review") == a and text == "A에 쓰는 질문(390px)", (text, keys)
+    assert any(k.endswith(a) for k in keys) and not any(k.endswith(c) for k in keys), (keys, a, c)
+    assert not errs, errs
+
+
+def _until_server_draft(pg, rid, want, tries=40):
+    for _ in range(tries):
+        if _server_draft(pg, rid) == want:
+            return
+        pg.wait_for_timeout(250)
+    raise AssertionError(("서버 초안이 기대한 값이 되지 않았다", want, _server_draft(pg, rid)))
+
+
+def _conflict_flow(gw, br, plate_file, vp, mobile):
+    """같은 초안 개정을 읽은 두 컨텍스트: Y가 먼저 저장하고 X가 오래된 기준으로 저장하다 충돌을 본다. 선택 중 Y(제3 저장)가 또 바꾸면 조용히 덮어쓰지 않고 다시 비교한다."""
+    pg, prov, by, errs = _open(gw, br, plate_file, vp)
+    a = _new(pg, by["hole.1"], mobile)
+    root = "#grevdetail" if mobile else f".grw[data-review='{a}']"
+    if mobile:
+        pg.click(f".grchip[data-review='{a}']")
+    tid = pg.evaluate("window.__gen.W.T.target_id")
+    pg.fill(f"{root} textarea.grin", "기준 글")
+    pg.wait_for_function("(w)=>document.querySelector(w+' .grdraftnote').dataset.dstate==='server'", arg=root, timeout=15000)
+    ctx2 = br.new_context(viewport={"width": vp[0], "height": vp[1]})
+    p2 = ctx2.new_page()
+    p2.goto(gw[0] + f"/physics?target={tid}&project=prj-rv")
+    p2.wait_for_function("window.__gen && window.__gen.W.T && window.__gen.W.T.reviews.length===1", timeout=30000)
+    r2 = f".grw[data-review='{a}']"
+    if mobile:
+        p2.evaluate("()=>{const b=document.querySelector('#gseg button[data-aux=rev]');if(b&&b.getAttribute('aria-pressed')!=='true')b.click()}")
+        p2.wait_for_selector(f".grchip[data-review='{a}']", timeout=20000)
+        p2.click(f".grchip[data-review='{a}']")
+        r2 = "#grevdetail"
+    p2.wait_for_selector(r2 + " textarea.grin", timeout=20000)
+    assert p2.input_value(r2 + " textarea.grin") == "기준 글"                       # 두 컨텍스트가 같은 초안 개정을 읽었다
+    p2.fill(r2 + " textarea.grin", "Y가 먼저 저장한 글")
+    _until_server_draft(pg, a, "Y가 먼저 저장한 글")                                     # 저장 상태 표시가 이미 '서버'여서 표시만으로는 순서를 고정할 수 없다: 서버 값으로 기다린다
+    pg.fill(f"{root} textarea.grin", "X가 나중에 쓴 글")                                   # X는 오래된 개정을 기준으로 저장한다
+    pg.wait_for_selector(f"{root} .grdconf", timeout=15000)
+    box = pg.inner_text(f"{root} .grdconf")
+    assert "Y가 먼저 저장한 글" in box and "X가 나중에 쓴 글" in box, box               # 서버 내용과 이 기기 내용을 모두 보여 준다
+    for sel in ("[data-act=draftlocal]", "[data-act=draftserver]"):
+        assert pg.is_visible(f"{root} .grdconf {sel}"), sel                           # 고를 버튼이 화면에 보인다
+    bb = pg.evaluate("(r)=>{const b=document.querySelector(r+' .grdconf [data-act=draftlocal]').getBoundingClientRect();return [b.top,b.bottom,innerHeight,innerWidth,b.right]}", root)
+    assert bb[0] >= 0 and bb[1] <= bb[2] and bb[4] <= bb[3], bb
+    assert _server_draft(pg, a) == "Y가 먼저 저장한 글"                                   # 선택 전에는 서버 내용이 그대로다
+    assert pg.is_visible(f"{root} .grdconf [data-act=draftcmp]")
+    pg.click(f"{root} [data-act=draftcmp]")                                         # 두 내용 비교: 서로 다른 부분만 따로 보여 준다
+    cmp = pg.inner_text(f"{root} .grcmp")
+    assert "X가 나중에 쓴" in cmp and "Y가 먼저 저장한" in cmp and "같은 끝부분: 글" in cmp and _server_draft(pg, a) == "Y가 먼저 저장한 글", cmp
+    # 선택하는 동안 제3 저장이 끼어든다
+    p2.fill(r2 + " textarea.grin", "제3 저장이 끼어든 글")
+    _until_server_draft(pg, a, "제3 저장이 끼어든 글")
+    pg.click(f"{root} [data-act=draftlocal]")
+    pg.wait_for_selector(f"{root} .grdconf", timeout=15000)
+    assert "제3 저장이 끼어든 글" in pg.inner_text(f"{root} .grdconf")                 # 다시 비교한다
+    assert _server_draft(pg, a) == "제3 저장이 끼어든 글"                                 # 조용히 덮어쓰지 않았다
+    pg.click(f"{root} [data-act=draftlocal]")                                       # 최신 개정을 보고 다시 고른다
+    pg.wait_for_function("(w)=>!document.querySelector(w+' .grdconf')", arg=root, timeout=15000)
+    assert _server_draft(pg, a) == "X가 나중에 쓴 글"
+    assert prov.seen == [] and not errs, (prov.seen, errs)
+    ctx2.close()
+
+
+def test_draft_conflict_is_compared_chosen_and_rechecked_on_pc(gw, br, plate_file):
+    _conflict_flow(gw, br, plate_file, (1440, 900), False)
+
+
+def test_draft_conflict_is_compared_chosen_and_rechecked_on_390px(gw, br, plate_file):
+    _conflict_flow(gw, br, plate_file, (390, 844), True)
+
+
+@pytest.mark.parametrize("mobile", [False, True])
+def test_hangul_composition_then_switching_review_keeps_the_text_on_the_original_review(gw, br, plate_file, mobile):
+    """한글 조합 중(IME) 바로 다른 검토를 눌러도 쓰던 글은 원래 검토의 초안에만 저장된다."""
+    pg, prov, by, errs = _open(gw, br, plate_file, (390, 844) if mobile else (1440, 900))
+    a = _new(pg, by["hole.1"], mobile)
+    others = [_new(pg, p, mobile) for p in [p for k, p in by.items() if k != "hole.1"][:2]]
+    if mobile:
+        pg.click(f".grchip[data-review='{a}']")
+        root = lambda r: "#grevdetail"
+    else:
+        root = lambda r: f".grw[data-review='{r}']"
+    _tab(pg, root(a), "chat")
+    pg.click(f"{root(a)} textarea.grin")
+    cdp = pg.context.new_cdp_session(pg)
+    cdp.send("Input.insertText", {"text": "압력 "})
+    cdp.send("Input.imeSetComposition", {"text": "한", "selectionStart": 1, "selectionEnd": 1})   # 조합이 끝나기 전에
+    if mobile:
+        pg.click(f".grchip[data-review='{others[0]}']")
+    else:
+        pg.click(f".grw[data-review='{others[0]}'] textarea.grin")
+    pg.wait_for_timeout(1800)                                                                # 초안 저장 지연이 지나도록
+    keys = pg.evaluate("Object.keys(localStorage).filter(k=>k.includes('.draft.')).map(k=>[k,localStorage.getItem(k)])")
+    on_a = [v for k, v in keys if k.endswith(a)]
+    assert on_a and "압력" in on_a[0], keys
+    assert not [1 for k, v in keys if not k.endswith(a) and "압력" in (v or "")], keys          # 다른 검토에는 들어가지 않는다
+    srv = pg.evaluate("""async ([t])=>{const j=await (await fetch('/physics-api/api/target?id='+t+'&project=prj-rv')).json();return j.reviews.map(r=>[r.review_id,(r.drafts&&r.drafts.chat&&r.drafts.chat.value)||''])}""", [pg.evaluate("window.__gen.W.T.target_id")])
+    assert not [1 for rid, v in srv if rid != a and "압력" in v], srv
+    assert not errs, errs
+
+
+def test_390px_typing_across_the_late_layout_repaint_keeps_focus_caret_and_text(gw, br, plate_file):
+    """칩을 누른 뒤 늦게 도착하는 배치 응답이 상세 창을 다시 그려도, 그 사이 한 글자씩 입력하는 글·초점·커서가 끊기지 않는다."""
+    pg, prov, by, errs = _open(gw, br, plate_file, (390, 844))
+    a = _new(pg, by["hole.1"], True)
+    b = _new(pg, by["edge.x1"], True)
+    pg.click(f".grchip[data-review='{a}']")
+    pg.wait_for_function("a=>document.getElementById('grevdetail').dataset.review===a", arg=a)
+    pg.evaluate("()=>{const f=window.fetch;window.fetch=function(u,o){const b=o&&o.body?String(o.body):'';if(o&&o.method==='POST'&&b.includes('review_layout'))return new Promise(r=>setTimeout(()=>r(f.apply(this,arguments)),900));return f.apply(this,arguments)}}")
+    pg.click(f".grchip[data-review='{b}']")
+    pg.wait_for_function("b=>document.getElementById('grevdetail').dataset.review===b", arg=b)
+    _tab(pg, "#grevdetail", "chat")
+    pg.click("#grevdetail textarea.grin")
+    text = "가나다라마바사아자차카타파하"
+    for i, ch in enumerate(text, 1):
+        pg.keyboard.type(ch)
+        pg.wait_for_timeout(120)
+        st = pg.evaluate("(()=>{const t=document.querySelector('#grevdetail textarea.grin');return [t.value.length,document.activeElement===t,t.selectionStart]})()")
+        assert st == [i, True, i], (i, st)                                   # 글자 수·초점·커서 위치가 매번 이어진다(1초 안팎의 늦은 다시 그리기 구간 포함)
+    assert pg.input_value("#grevdetail textarea.grin") == text and not errs, errs

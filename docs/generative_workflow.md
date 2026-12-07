@@ -41,9 +41,9 @@
 
 | 작업 | 재사용할 곳 | 추가할 것 |
 |---|---|---|
-| 실제 대화에서 계획 생성 | `cont.llm`, `dialogue.context`, `dialogue.plan` | 선택 결과를 포함한 문맥, 실제 공급자 계획 출력, 도구 인자 검증 |
+| 실제 대화에서 계획 생성 | `cont_models.llm`, `dialogue.context`, `dialogue.plan` | 선택 결과를 포함한 문맥, 실제 공급자 계획 출력, 도구 인자 검증 |
 | 순차 결과 표시 | `dialogue.plan`, `plan_store`, 서비스·화면 | 작업 ID/단계 이벤트 전달, 대기·실행·완료·실패·취소 표시 |
-| 이미지 생성·편집 | `cont.generation` | diffusers 어댑터의 실제 생성 인수, 참조 이미지·영역 선택·편집, 부모 산출물 연결 |
+| 이미지 생성·편집 | `cont_models.generation` | diffusers 어댑터의 실제 생성 인수, 참조 이미지·영역 선택·편집, 부모 산출물 연결 |
 | 그래프·3D·4D | `cont.view`, `cont.shape` | 검증 가능한 그래프·장면 사양, 본딩 층별 템플릿, 단계와 카메라 트랙 |
 | 입력 이해 | `cont.signal`, `cont.shape`, `service.ledger` | 업로드 원본 등록, 표·도면 추출, 원본 위치와 추출값 확인·수정 |
 | 선택 수정·일관성 | 실행 기록과 형상·결과 ID | 의존 관계와 변경 영향, 변경 결과의 새 버전, 이전 결과의 오래됨 표시 |

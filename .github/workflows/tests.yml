@@ -4,11 +4,16 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:           # 후보 SHA를 직접 골라 같은 시험을 돌릴 수 있다(증거 묶음 evidence-<sha>를 남긴다)
 permissions:
   contents: read
+defaults:
+  run:
+    shell: bash                # GitHub 문서상 명시한 bash는 -eo pipefail로 돈다: pytest | tee 에서 pytest 실패가 tee의 성공에 가려지지 않는다
 jobs:
   pytest:
     runs-on: ubuntu-latest
+    timeout-minutes: 90          # 멈춘 시험이 6시간 제한까지 매달리지 않게 한다(PR #155 실행이 그렇게 취소됐다)
     strategy:
       fail-fast: false
       matrix:
@@ -18,8 +23,62 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
-      - run: pip install -e .[dev]
-      - run: pytest -q
+      - run: sudo apt-get update && sudo apt-get install -y libglu1-mesa libxrender1 libxcursor1 libxft2 libxinerama1 libgl1
+      - run: pip install -e .[dev,cad] playwright gmsh scikit-fem scipy   # gmsh·scikit-fem: 판 구멍 형상·열해석 시험(3개 시험이 이 패키지 없이 실패). cad: 판 편집·부품 계약 시험이 쓰는 CAD 엔진. playwright 패키지: 브라우저 시험 파일을 수집해 표지 정책을 검사하는 데 필요(브라우저 실행은 browser 작업이 한다)
+      - name: 시험 실행(수집·통과·실패·건너뜀을 JUnit과 로그로 남긴다)
+        run: |
+          mkdir -p evidence
+          { echo "sha=${{ github.sha }}"; python --version; pip freeze; } > evidence/env-py${{ matrix.python-version }}.txt
+          pytest --collect-only -q | tee evidence/collected-py${{ matrix.python-version }}.txt | tail -3
+          set +e
+          # 브라우저 표지 시험은 browser 작업이 실행한다(여기는 Chromium이 없다). 멈춘 시험은 600초 뒤 스택을 남긴다(faulthandler_timeout)
+          PYTHONFAULTHANDLER=1 pytest -v -rfEs -m "not browser" -o faulthandler_timeout=600 --junitxml=evidence/junit-py${{ matrix.python-version }}.xml > evidence/pytest-py${{ matrix.python-version }}.log 2>&1
+          rc=$?
+          echo "pytest 종료코드=$rc"; grep -n "passed\|failed" evidence/pytest-py${{ matrix.python-version }}.log | tail -3; grep -n "^FAILED\|^ERROR \| FAILED\| ERROR" evidence/pytest-py${{ matrix.python-version }}.log | head -60; sed -n "/short test summary info/,\$p" evidence/pytest-py${{ matrix.python-version }}.log | cut -c1-240 | head -150
+          exit $rc
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: evidence-pytest-py${{ matrix.python-version }}-${{ github.sha }}
+          path: evidence/
+  # 브라우저 전용 작업: Playwright·Chromium이 필요한 화면 시험만 따로 돈다. 없어서 건너뛰면 실패(CONT_REQUIRE_BROWSER). 위 pytest 작업에는 브라우저가 없어 이 시험들이 건너뛰어진다.
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      CONT_REQUIRE_BROWSER: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: sudo apt-get update && sudo apt-get install -y libglu1-mesa libxrender1 libxcursor1 libxft2 libxinerama1 libgl1   # gmsh 실행 라이브러리(physics-gmsh 작업과 같음)
+      - run: pip install -e .[dev,cad] playwright pillow gmsh scikit-fem scipy   # gmsh·scikit-fem = 판 구멍 열해석 화면 시험(7개 오류·4개 실패의 원인이던 누락 패키지)   # pillow = tests/test_scene4d.py(화면 픽셀 확인)이 필요로 한다. cad = cad = cadquery-ocp. 구멍·STEP 편집 화면 시험이 실제 CAD 엔진을 쓴다(없으면 시험 전체가 연쇄 실패)
+      - name: CAD 엔진 사전 확인(없으면 여기서 원인이 보이게 실패)
+        run: python -c "import OCP, gmsh, skfem; print('OCP', OCP.__file__, 'gmsh', gmsh.__version__, 'scikit-fem', skfem.__version__)"
+      - run: python -m playwright install --with-deps chromium
+      - name: 브라우저 사전 확인(없으면 여기서 실패)
+        run: python -c "from playwright.sync_api import sync_playwright as s; p=s().start(); b=p.chromium.launch(args=['--no-sandbox']); print('chromium', b.version); b.close(); p.stop()"
+      - name: 수집 목록 기록(브라우저 표시가 붙은 시험 전부)
+        run: |
+          mkdir -p evidence
+          { echo "sha=${{ github.sha }}"; python --version; pip freeze; python -c "from playwright.sync_api import sync_playwright as s; p=s().start(); b=p.chromium.launch(args=['--no-sandbox']); print('chromium', b.version); b.close(); p.stop()"; } > evidence/env-browser.txt
+          pytest --collect-only -q -m browser | tee evidence/collected_browser.txt | tail -3
+      - name: 브라우저 시험 본 실행(로그는 파일로 받고 끝에 출력한다. 파이프가 끊겨 종료코드 141로 끝난 실행의 진짜 종료 원인을 남기기 위함)
+        run: |
+          set +e
+          PYTHONFAULTHANDLER=1 pytest -v -rfEs -m browser --ignore=tests/test_physics_flow_capture.py --junitxml=evidence/junit-browser.xml > evidence/pytest-browser.log 2>&1
+          rc=$?
+          echo "pytest 종료코드=$rc"; grep -n "passed\|failed" evidence/pytest-browser.log | tail -3; tail -40 evidence/pytest-browser.log
+          exit $rc
+      - name: 화면 캡처 시험(증거 폴더를 지정해야 실행되는 시험이라 따로 돌린다. 증거 폴더 계측이 켜지므로 본 실행과 섞지 않는다)
+        run: CONT_EVIDENCE_DIR=${{ github.workspace }}/evidence CONT_CAPTURE_LABEL=ci pytest -q -rs tests/test_physics_flow_capture.py --junitxml=evidence/junit-capture.xml 2>&1 | tee evidence/pytest-capture.log
+      - run: pytest -q -rs tests/test_conftest_policy.py 2>&1 | tee evidence/pytest-policy.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: evidence-browser-${{ github.sha }}
+          path: evidence/
   # 학습 전용 작업: PyTorch(CPU)가 필요한 시험만 따로 돈다. 위 작업은 torch 없이 돌아 학습 시험을 건너뛴다.
   learn:
     runs-on: ubuntu-latest
@@ -44,7 +103,7 @@ jobs:
         with:
           python-version: "3.11"
       - run: sudo apt-get update && sudo apt-get install -y libglu1-mesa libxrender1 libxcursor1 libxft2 libxinerama1 libgl1
-      - run: pip install -e .[dev] gmsh
-      - run: python -c "import gmsh; print('gmsh', gmsh.__version__)"
-      - run: pytest -q -rs tests/test_phys3d_gmsh.py tests/test_phys3d_session.py tests/test_phys3d_server_http.py tests/test_phys3d_server_boot.py
+      - run: pip install -e .[dev] gmsh scikit-fem scipy
+      - run: python -c "import gmsh, skfem; print('gmsh', gmsh.__version__, 'scikit-fem', skfem.__version__)"
+      - run: pytest -q -rs tests/test_phys3d_gmsh.py tests/test_phys3d_femplate.py tests/test_phys3d_session.py tests/test_phys3d_server_http.py tests/test_phys3d_server_boot.py
       - run: CONT_PHYS3D_CAD_ENGINE=gmsh python -m cont.view.phys3d.accept_cad --out accept_out && python -c "import json,sys; r=json.load(open('accept_out/accept_cad_result.json',encoding='utf-8')); print(len(r['steps']),'steps all_ok=',r.get('all_ok')); sys.exit(0 if r.get('all_ok') else 1)"

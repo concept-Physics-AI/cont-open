@@ -17,7 +17,7 @@
 
 | 곳 | 내용 |
 |---|---|
-| 처음 | "무엇을 설계할까요?", 입력창, 시작할 말 네 가지. 말을 하면 대화와 결과가 열린다 |
+| 처음 | "작업을 시작하세요"와 시작 영역(새 작업 시작·이어 열기·저장된 결과 열기·Physics에서 열기, 서버가 필요한 것은 "서버 연결 필요"로 표시), 입력창, 시작할 말 네 가지. 말을 하면 대화와 결과가 열린다 |
 | 왼쪽 목록 | 새 설계, 지금 설계, 모형 설명·코드 바로가기 (주소는 `config/fastening/default.yaml`의 `app`) |
 | 대화 | 내 말은 오른쪽 말풍선, 답은 풀어 쓴 문장. 바뀐 값은 최대 셋(이전 → 지금), 추천은 누르는 단추 |
 | 추천 문구 | 입력창 위에 다음에 할 만한 말. 맨 앞이 가장 권하는 말이다 |
@@ -94,7 +94,7 @@
 
 ```
 python -m cont.dialogue.serve_fastening                  # 브라우저에서 http://127.0.0.1:8766
-python -m cont.dialogue.serve_fastening --llm            # 말 읽기에 LLM을 쓴다 (config/llm의 기본 공급자)
+python -m cont.dialogue.serve_fastening --llm            # 말 읽기에 LLM을 쓴다 (config/models/llm의 기본 공급자)
 python -m cont.dialogue.serve_fastening --out demo.html  # 추천 문구를 따라갈 수 있는 시연을 파일 하나로
 ```
 

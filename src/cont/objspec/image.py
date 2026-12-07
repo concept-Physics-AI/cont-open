@@ -13,7 +13,7 @@ from typing import Any
 
 import yaml
 
-from cont.generation import Generator, ImageRequest, ImageResult
+from cont_models.generation import Generator, ImageRequest, ImageResult
 
 from .check import Representation
 from .scene import CONFIG_DIR

@@ -3,7 +3,7 @@ import pytest
 
 from cont.dialogue import scene_talk
 from cont.dialogue.scene_chat import SceneSession
-from cont.generation import get_generator
+from cont_models.generation import get_generator
 from cont.objspec import hybrid_bonding_stack
 from cont.service.project import open_project
 

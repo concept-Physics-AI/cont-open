@@ -1,0 +1,2 @@
+# 소스에 playwright라는 글자가 없어도 필수 브라우저 시험으로 취급할 파일(이름만, 한 줄에 하나).
+# 공통 fixture·도우미로 브라우저를 부르도록 옮긴 시험은 여기에 적거나 gateway fixture를 쓴다. 누락은 tests/test_conftest_policy.py가 잡는다.
