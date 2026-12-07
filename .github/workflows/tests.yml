@@ -67,7 +67,8 @@ jobs:
       - name: 브라우저 시험 본 실행(로그는 파일로 받고 끝에 출력한다. 파이프가 끊겨 종료코드 141로 끝난 실행의 진짜 종료 원인을 남기기 위함)
         run: |
           set +e
-          PYTHONFAULTHANDLER=1 pytest -v -rfEs -m browser --ignore=tests/test_physics_flow_capture.py --junitxml=evidence/junit-browser.xml > evidence/pytest-browser.log 2>&1
+          mkdir -p evidence/traces
+          CONT_TRACE_DIR=$PWD/evidence/traces PYTHONFAULTHANDLER=1 pytest -v -rfEs -m browser --ignore=tests/test_physics_flow_capture.py --junitxml=evidence/junit-browser.xml > evidence/pytest-browser.log 2>&1
           rc=$?
           echo "pytest 종료코드=$rc"; grep -n "passed\|failed" evidence/pytest-browser.log | tail -3; tail -40 evidence/pytest-browser.log
           exit $rc
