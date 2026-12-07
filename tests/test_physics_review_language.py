@@ -109,3 +109,43 @@ def test_question_draft_follows_to_a_fresh_browser_context_and_conflict_is_never
     assert pg.input_value(f"{wa} textarea.grin") == "다른 기기에서 고친 글"
     assert pg.evaluate("window.__gen.W.T.reviews[0].thread.length") == 0
     ctx2.close()
+
+
+def _alt_flow(gw, br, plate_file, vp, mobile):
+    pg, prov, by, errs = _open(gw, br, plate_file, vp)
+    a = _new(pg, by["hole.1"], mobile)
+    root = lambda rid: "#grevdetail" if mobile else f".grw[data-review='{rid}']"
+    if mobile:
+        pg.click(f".grchip[data-review='{a}']")
+    _tab(pg, root(a), "cond")
+    pg.select_option(f"{root(a)} [data-k=mat]", "steel"); pg.fill(f"{root(a)} [data-k=load]", "4500")
+    pg.click(f"{root(a)} [data-act=savecond]")
+    pg.wait_for_function("(a)=>window.__gen.W.T.reviews.find(r=>r.review_id===a).conditions", arg=a, timeout=15000)
+    _tab(pg, root(a), "chat")
+    pg.fill(f"{root(a)} textarea.grin", "A의 질문"); pg.click(f"{root(a)} [data-act=send]")
+    pg.wait_for_function("(a)=>window.__gen.W.T.reviews.find(r=>r.review_id===a).thread.length===2", arg=a, timeout=30000)
+    n_runs = pg.evaluate("window.__gen.W.T.runs.length")
+    pg.click(f".grfork[data-review='{a}']")                                   # 대안 검토 만들기
+    pg.wait_for_function("window.__gen.W.T.reviews.length===2", timeout=20000)
+    a2 = pg.evaluate("window.__gen.W.T.reviews.find(r=>r.parent_id)?.review_id")
+    R = pg.evaluate("(x)=>{const r=window.__gen.W.T.reviews.find(v=>v.review_id===x);return {badge:r.badge,part:r.selection.part_id,load:r.conditions.load_n,thread:r.thread.length,hyp:r.hypotheses.length,runs:window.__gen.W.T.runs.filter(q=>q.review_id===x).length}}", a2)
+    assert R["badge"] == "A2" and R["part"] == by["hole.1"] and R["load"] == 4500 and R["thread"] == 0 and R["hyp"] == 0 and R["runs"] == 0
+    assert pg.evaluate("window.__gen.W.T.runs.length") == n_runs                       # 분기는 계산하지 않는다
+    if mobile:
+        pg.click(f".grchip[data-review='{a2}']")
+    assert "대안 검토" in pg.inner_text(root(a2))
+    _tab(pg, root(a2), "chat")
+    pg.fill(f"{root(a2)} textarea.grin", "A2의 질문"); pg.click(f"{root(a2)} [data-act=send]")
+    pg.wait_for_function("(x)=>window.__gen.W.T.reviews.find(r=>r.review_id===x).thread.length===2", arg=a2, timeout=30000)
+    assert pg.evaluate("(a)=>window.__gen.W.T.reviews.find(r=>r.review_id===a).thread.map(m=>m.text).join('|')", a).count("A2의 질문") == 0   # A와 섞이지 않는다
+    pg.reload(); pg.wait_for_function("window.__gen && window.__gen.W.T && window.__gen.W.T.reviews.length===2", timeout=30000)
+    assert pg.evaluate("(x)=>window.__gen.W.T.reviews.find(r=>r.review_id===x).thread.length", a2) == 2
+    assert not errs, errs
+
+
+def test_alternative_review_branches_with_same_place_and_conditions_pc(gw, br, plate_file):
+    _alt_flow(gw, br, plate_file, (1440, 900), False)
+
+
+def test_alternative_review_branches_with_same_place_and_conditions_390(gw, br, plate_file):
+    _alt_flow(gw, br, plate_file, (390, 844), True)

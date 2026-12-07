@@ -339,3 +339,29 @@ def test_review_drafts_are_server_side_conflict_safe_scoped_and_survive_restart(
     assert st == 200 and cl["draft"]["value"] is None
     assert put("chat", "늦게 도착한 옛 글", cur["rev"])[0] == 409
     assert put("bad", "x")[0] == 400
+
+
+def test_context_carries_evidence_bodies_sources_condition_diffs_without_mixing_reviews(env):
+    base, prov, f = env
+    t = _target(base, f, "proj-a")
+    tid, by = t["target_id"], _faces(t)
+    a, b = _mk(base, tid, by["hole.1"], "A"), _mk(base, tid, by["top"], "B")
+    ra, rb = a["review_id"], b["review_id"]
+
+    def hyp(rid, claim):
+        st, r = post(base, {"action": "review_hyp", "id": tid, "project": "proj-a", "review_id": rid, "op": "add", "claim": claim})
+        assert st == 200, r
+        return r["review"]["hypotheses"][-1]["id"] if "review" in r else r["hypotheses"][-1]["id"]
+    ha, hb = hyp(ra, "A 가설: 구멍 가장자리 집중"), hyp(rb, "B 가설: 윗면은 영향 적음")
+    for rid, hid, role, text, src in ((ra, ha, "support", "A 지지 근거: 구멍 주변 변형 관찰", "현장 사진 12"), (ra, ha, "oppose", "A 반대 근거: 하중면 쪽이 더 크게 휨", "측정 3회"),
+                                      (rb, hb, "support", "B 전용 근거: 윗면 변형 거의 없음", "")):
+        st, r = post(base, {"action": "review_hyp", "id": tid, "project": "proj-a", "review_id": rid, "op": "evidence", "hyp_id": hid, "role": role, "kind": "observation", "text": text, "source": src})
+        assert st == 200, r
+    st, r = post(base, {"action": "review_chat", "id": tid, "project": "proj-a", "review_id": ra, "text": "근거를 종합하면?", "request_id": "ctx-1"})
+    assert st == 200
+    sys_a = [m for m in prov.seen[-1] if m[0] == "system"][0][1]
+    assert "A 지지 근거" in sys_a and "A 반대 근거" in sys_a and "현장 사진 12" in sys_a                 # 근거 본문·출처·반대 근거가 전달된다
+    assert "B 전용 근거" not in sys_a and "B 가설" not in sys_a                                        # 다른 검토 내용은 참조 지정 전에는 섞이지 않는다
+    msg = get(base, f"/api/target?id={tid}&project=proj-a")[1]["reviews"][0]["thread"][-1]
+    assert msg["role"] == "assistant" and len(msg["used_evidence"]) == 2                             # 사용한 근거 ID가 응답에 기록된다
+    assert len(sys_a) < 20000
