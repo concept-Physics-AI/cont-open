@@ -13,6 +13,17 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const P=()=>window.__phys;
 const q=new URLSearchParams(location.search),PJ=q.get('project'),SES=q.get('session');
+const FAB={on:q.get('from')==='fab'&&!!q.get('fab_block'),block:q.get('fab_block')||'',base:Number(q.get('fab_base')),load:Number(q.get('fab_load')),ret:(function(){const r=q.get('ret')||'/fab/';return /^\/[A-Za-z0-9_\-\/.]*$/.test(r)&&r.indexOf('//')<0?r:'/fab/'})()};
+function loadNow(){const d=P()&&P().S&&P().S.data;return loadOf(d)}
+function condSha(){const d=P()&&P().S&&P().S.data;return d&&d.results&&d.results.deflection&&d.results.deflection.fingerprint||''}   // 계산 입력 지문(FAB이 같은 입력으로 다시 계산해 대조한다)
+function fabHref(){const u=new URLSearchParams();if(PJ)u.set('project',PJ);u.set('block',FAB.block);u.set('from','physics');u.set('base',String(FAB.base));u.set('load',String(loadNow()));u.set('fp',condSha());const rid=P()&&P().S&&P().S.data&&P().S.data.result_ref&&P().S.data.result_ref.result_id;if(rid)u.set('result',rid);return FAB.ret+'?'+u.toString()}
+let fabStarted=false;
+async function fabStart(){if(fabStarted||!FAB.on||SES)return;const A=P();if(!A||!A.S||!A.S.data||A.S.kind!=='beam')return;fabStarted=true;{const t=$('railtoggle');if(t&&t.getAttribute('aria-pressed')!=='true')t.click()}   // FAB에서 왔으면 돌아가는 길이 있는 조건 창을 연다
+ const setLoad=v=>{const e=$('c_load_n');if(!e)return false;e.value=String(v);e.dispatchEvent(new Event('change'));return true};
+ const wait=async(fn)=>{for(let i=0;i<300;i++){if(fn())return true;await new Promise(r=>setTimeout(r,100))}return false};
+ if(FAB.base>0&&loadOf(A.S.data)!==FAB.base){setLoad(FAB.base);await wait(()=>loadOf(A.S.data)===FAB.base)}
+ if(FAB.load>0&&loadOf(A.S.data)!==FAB.load){setLoad(FAB.load);await wait(()=>loadOf(A.S.data)===FAB.load)}
+ last='';paint()}
 const KIND={beam:'보 3D 해석',heat:'열판 해석'};
 const PARTK={beam:'보',support:'지지',load:'하중',plate:'판'};
 function box(){let b=$('ptree');if(b)return b;const rb=$('railbody');if(!rb)return null;
@@ -23,7 +34,7 @@ function loadOf(d){const p=d&&d.geometry&&d.geometry.parts?d.geometry.parts.find
 function maxOf(d){return d&&d.results&&d.results.deflection?d.results.deflection.max_mm:null}
 function sig(){const S=P()&&P().S;if(!S||!S.data)return'none';return[S.kind,S.sel,maxOf(S.data),loadOf(S.data),S.prev?maxOf(S.prev)+'/'+loadOf(S.prev):'-',S.data.geometry&&S.data.geometry.parts?S.data.geometry.parts.length:0,S.fromSaved?1:0].join('|')}
 function pick(i){const A=P();if(!A||!A.S||!A.S.data)return;const g=A.S.data.geometry,L=g&&g.size_mm?g.size_mm.length:0;A.onPick({part:i,p:[L/2,0,0]})}
-function paint(){const b=box(),A=P();if(!b||!A||!A.S)return;const S=A.S,d=S.data;
+function paint(){const b=box(),A=P();if(!b||!A||!A.S)return;const S=A.S,d=S.data;if(d)fabStart();
  let h='<h2>대상 트리 <span class="note">'+(PJ?'프로젝트 '+esc(PJ):'프로젝트 연결 없음')+'</span></h2>';
  if(!d){h+='<p class="note">열린 대상이 없습니다. 위의 사례에서 고르거나 Studio에서 보를 열어 주세요.</p>';b.innerHTML=h;return}
  const parts=(d.geometry&&d.geometry.parts)||[];
@@ -42,6 +53,7 @@ function paint(){const b=box(),A=P();if(!b||!A||!A.S)return;const S=A.S,d=S.data
    +'<tr><td>차이</td><td>'+(typeof cur.n==='number'&&typeof prv.n==='number'?fmt(cur.n-prv.n,1):'—')+'</td><td>'+(dm==null?'—':(dm>=0?'+':'')+fmt(dm,4))+'</td></tr></table>'
    +'<div class="row" style="margin-top:6px"><button type="button" id="ptplay">이전→현재 전환 재생</button></div>'}
  h+='<p class="note" style="margin-top:8px">3D 변형은 <b>계산 기반 결과</b>이며 실제 CAD 파일이 아닙니다. 부품 도해는 설명용 시각화입니다.</p>';
+ if(FAB.on){const ch=(typeof FAB.base==='number'&&FAB.base>0&&loadOf(d)!==FAB.base);h+='<div id="pt_fabbox" style="margin:10px 0 0;padding:8px;border:1px solid #397F83;border-radius:10px"><b>FAB에서 가져온 대상</b> <span class="note">블록 '+esc(FAB.block)+' · 시작 하중 '+fmt(FAB.base,1)+' N</span><div class="note">조건을 바꿔 계산한 뒤 돌아가면 FAB이 같은 블록에 변경안으로 받습니다. 적용·거절은 FAB에서 합니다.</div><a id="pt_fab" href="'+fabHref()+'">FAB으로 돌아가기 ('+(ch?'하중 '+fmt(loadOf(d),1)+' N 결과 참조 전달':'아직 바뀐 조건 없음')+')</a></div>'}
  if(PJ)h+='<p style="margin:8px 0 0"><a id="pt_back" href="/studio?project='+encodeURIComponent(PJ)+'">Studio로 돌아가기</a> <span class="note">같은 프로젝트의 대화로 이동합니다</span></p>';
  b.innerHTML=h;
  for(const bt of b.querySelectorAll('button[data-part]'))bt.onclick=()=>pick(Number(bt.dataset.part));

@@ -14,6 +14,7 @@ SCENE_CSS = """
 .sx-l{grid-area:l}.sx-c{grid-area:c}.sx-p{grid-area:p}.sx-t{grid-area:t}.sxtabs{display:none}
 .sc .drw{margin-top:12px;border-top:1px solid #E2E7E7;padding-top:8px}.sc .drw>summary{cursor:pointer;min-height:40px;display:flex;align-items:center;font-weight:600}
 .sc .sx-l .adv{margin-top:8px}
+.sc .sst{list-style:none;margin:0 0 10px;padding:0;display:flex;gap:6px;flex-wrap:wrap}.sc .sst li{font-size:12.5px;border:1px solid #E2E7E7;border-radius:999px;padding:4px 10px;background:#FAFAF7;color:#182C40}.sc .sst li[data-s=ok]{border-color:#397F83}.sc .sst li[data-s=fail]{border-color:#A96F4F;background:#FFF6F0}.sc .sst button{margin-left:6px;height:28px;border-radius:8px;border:1px solid #182C40;background:#fff;font-size:12px}
 .sc .src{display:flex;flex-direction:column;gap:6px;max-height:420px;overflow:auto}
 .sc .src button{display:flex;gap:8px;align-items:center;text-align:left;border:1px solid #E2E7E7;border-radius:12px;background:#fff;padding:6px 8px;min-height:48px}
 .sc .src button[aria-pressed=true]{border-color:#397F83;background:#E4F0F0}.sc .src img{width:40px;height:40px;border-radius:8px;object-fit:cover;flex:none;background:#EEF2F2}
@@ -44,6 +45,7 @@ SCENE_HTML = """<div class="wk sc" id="fscene" data-pane="mat" aria-label="배�
 <label>도구 메모<input type="text" id="adv-note" maxlength="120" autocomplete="off"></label>
 <p class="fn">이 칸의 값은 작업 파일에 저장되지만 아직 계산에 연결되지 않았습니다. 재료 물성이나 도구 설정을 바꿔도 결과 값이 달라지지 않습니다.</p></div></details></aside>
 <section class="sx-c" id="px-scene" aria-labelledby="ctr-h"><h2 id="ctr-h">배치 장면</h2>
+<ul class="sst" id="sc-state" aria-label="연결 상태"><li data-k="save"></li><li data-k="calc"></li><li data-k="asset"></li></ul>
 <div class="stage" id="sc-stage" data-mode="empty" role="img" aria-label="배치 미리보기"></div>
 <div class="acts" id="sc-acts"><button type="button" id="sc-apply" class="pri" disabled>적용</button><button type="button" id="sc-cancel" disabled>취소</button><span class="sm" id="sc-msg" role="status"></span></div>
 <h2 id="ctr-h">작업 화면</h2><div class="wtabs" role="tablist" aria-label="보기 방식"><button type="button" role="tab" data-vt="structure" aria-selected="true">구조</button><button type="button" role="tab" data-vt="change" aria-selected="false">변화</button><button type="button" role="tab" data-vt="compare" aria-selected="false">비교</button></div>
@@ -62,7 +64,8 @@ SCENE_JS = r"""
 var W=window.__ws;if(!W)return;try{W.physicsApi=String(JSON.parse(document.getElementById('ws-data').textContent).physics_api||'')}catch(e){}
 var $=function(s){return document.querySelector(s)};
 function esc(t){return String(t==null?'':t).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
-var pick='',sel='';
+var pick='',sel='',CALC={s:'idle'},SEQ=0;
+var PUI=(function(){try{return String(JSON.parse(document.getElementById('ws-data').textContent).physics_ui||'/physics')}catch(e){return '/physics'}})();
 function pj(){try{return new URLSearchParams(location.search).get('project')||sessionStorage.getItem('cont.project')||''}catch(e){return ''}}
 function assets(){return W.assets().filter(function(a){return a.kind==='phenomenon'||a.kind==='explore_field'})}
 function placedCount(id){return W.state().blocks.filter(function(b){return b.kind==='asset'&&b.ref===id}).length}
@@ -83,32 +86,49 @@ function drawProp(){var b=W.state().blocks.filter(function(x){return x.id===sel}
  +(p?'<p class="sm"><a id="sc-studio" href="/studio?project='+encodeURIComponent(p)+'">Studio로 돌아가기</a></p>':'')
  +'<p class="sm">원본 자산은 그대로 남고, 장면에서 빼도 원본은 지워지지 않습니다.</p>'}
 var REQ={};
+function physHref(b,cur){var p=pj(),q=new URLSearchParams();if(p)q.set('project',p);q.set('from','fab');q.set('fab_block',b.id);q.set('fab_base',String(cur));q.set('fab_load',String(Number(cur)*2));q.set('ret',location.pathname);return PUI+'/?'+q.toString()}
 function reviewHtml(b){var r=b.review||{},cur=(b.params&&b.params.load_n)||1000,q=REQ[b.id]||null,h='<h3 class="sm" style="margin:12px 0 4px">물리 검토 — 보 처짐</h3>';
- h+='<p class="sm">이 블록을 하중이 걸리는 보로 보고 처짐을 확인합니다. 이미지는 실제 부품 모델이 아니며, 포트·방향·단위 연결은 아직 없습니다(단위는 N·mm 고정).</p>';
+ h+='<p class="sm">이 블록을 하중이 걸리는 보로 보고 처짐을 확인합니다. <b>이미지의 실제 부품을 계산하는 것이 아닙니다.</b> 이 화면이 넘기는 것은 하중 하나뿐이고, 나머지는 Physics 기본 보의 가정입니다: 길이 400 mm · 단면 20×30 mm · 강재(E 200000 MPa) · 양 끝 단순지지 · 중앙 하중 · 단위 N·mm. 포트·방향·시간 연결은 없습니다.</p>';
  h+='<label class="sm" for="rv-cur">현재 하중 (N)</label><input id="rv-cur" type="number" min="1" step="any" value="'+esc(cur)+'" disabled style="width:100%;height:40px">';
  h+='<label class="sm" for="rv-new">변경안 하중 (N)</label><input id="rv-new" type="number" min="1" step="any" value="'+esc(q?q.to:(Number(cur)*2))+'" style="width:100%;height:40px">';
- h+='<div class="pbtn"><button type="button" id="rv-ask">물리 검토 요청</button></div><p class="sm" id="rv-msg" role="status">'+esc(REQ.msg||'')+'</p>';
+ h+='<div class="pbtn"><button type="button" id="rv-ask">물리 검토 요청</button></div><p class="sm"><a id="rv-phys" href="'+physHref(b,cur)+'">Physics에서 열어 조건 바꾸기</a> (같은 블록·하중을 들고 가고, 돌아올 때 결과 참조를 가져옵니다)</p><p class="sm" id="rv-msg" role="status">'+esc(REQ.msg||'')+'</p>';
  if(q&&q.ok){h+='<table class="sm" id="rv-res" style="width:100%"><tr><th></th><th>하중 (N)</th><th>최대 처짐 (mm)</th></tr><tr><td>현재</td><td>'+esc(q.from)+'</td><td>'+esc(q.fromMax)+'</td></tr><tr><td>변경안</td><td>'+esc(q.to)+'</td><td>'+esc(q.toMax)+'</td></tr></table>'
   +'<p class="sm">결과 참조: 계산 지문 '+esc(q.fp0)+' → '+esc(q.fp1)+' (Physics 보 계산, 이 화면에서 만든 값이 아님)</p>'
   +'<ul class="ctxl" id="rv-cs"><li>하중 '+esc(q.from)+' N → '+esc(q.to)+' N</li></ul><div class="pbtn"><button type="button" id="rv-apply" class="pri">변경안 적용</button><button type="button" id="rv-reject">거절</button></div>'}
- if(r.state)h+='<p class="sm" id="rv-state" data-state="'+esc(r.state)+'">지난 검토: '+(r.state==='applied'?'적용함':'거절함')+' · 하중 '+esc(r.from)+' → '+esc(r.to)+' N · 지문 '+esc(r.fp1)+'</p>';
+ if(r.state)h+='<p class="sm" id="rv-state" data-state="'+esc(r.state)+'">지난 검토: '+(r.state==='applied'?'적용함':'거절함')+' · 하중 '+esc(r.from)+' → '+esc(r.to)+' N · 지문 '+esc(r.fp1)+(r.rid1?' · 결과 '+esc(r.rid1):'')+(r.via==='physics'?' · Physics에서 가져옴'+(r.prid?'(Physics 결과 '+esc(r.prid)+')':''):'')+'</p>';
  return h}
 function beam(n){var base=(window.__ws.physicsApi||'/physics-api');return fetch(base+'/api/beam?load_n='+encodeURIComponent(n),{cache:'no-store'}).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||'계산하지 못했습니다');return j})})}
-function ask(){var b=W.state().blocks.filter(function(x){return x.id===sel})[0];if(!b)return;var cur=Number((b.params&&b.params.load_n)||1000),to=Number($('#rv-new').value);
+function ask(toArg,bid,csExpect){var b=W.state().blocks.filter(function(x){return x.id===(bid||sel)})[0];if(!b)return;var cur=Number((b.params&&b.params.load_n)||1000),to=toArg!=null?Number(toArg):Number($('#rv-new').value),my=++SEQ,bid0=b.id;
  if(!(to>0)){REQ.msg='변경안 하중은 0보다 커야 합니다.';drawProp();return}
  REQ.msg='Physics 보 계산을 요청하는 중…';drawProp();
- Promise.all([beam(cur),beam(to)]).then(function(a){REQ[b.id]={ok:true,from:cur,to:to,fromMax:Number(a[0].results.deflection.max_mm.toFixed(4)),toMax:Number(a[1].results.deflection.max_mm.toFixed(4)),fp0:a[0].results.deflection.fingerprint,fp1:a[1].results.deflection.fingerprint};REQ.msg='검토 결과가 왔습니다. 변경안을 적용하거나 거절하세요.';drawProp()})
- .catch(function(e){REQ[b.id]=null;REQ.msg='검토하지 못했습니다: '+e.message+' (적용하지 않았습니다)';drawProp()})}
-function decide(ok){var q=REQ[sel];if(!q||!q.ok)return;W.mutate(function(S){S.blocks.forEach(function(b){if(b.id!==sel)return;b.review={state:ok?'applied':'rejected',from:q.from,to:q.to,fp0:q.fp0,fp1:q.fp1};if(ok){b.params=Object.assign({},b.params,{load_n:q.to})}})});REQ[sel]=null;REQ.msg=ok?'변경안을 이 블록에만 적용했습니다. [저장]을 눌러야 남습니다.':'변경안을 거절했습니다. 블록은 바뀌지 않았습니다.';drawAll()}
+ Promise.all([beam(cur),beam(to)]).then(function(a){var nb=W.state().blocks.filter(function(x){return x.id===bid0})[0];
+  if(my!==SEQ){return}
+  if(!nb){REQ[bid0]=null;REQ.msg='검토하는 사이 블록이 삭제되어 결과를 적용하지 않았습니다.';drawProp();return}
+  if(Number((nb.params&&nb.params.load_n)||1000)!==cur){REQ[bid0]=null;REQ.msg='검토하는 사이 블록의 하중이 바뀌어(기준 개정이 달라져) 결과를 적용하지 않았습니다. 다시 요청하세요.';drawProp();return}
+  var cs1=((a[1].results||{}).deflection||{}).fingerprint||'';if(csExpect&&cs1!==csExpect){REQ[bid0]=null;REQ.msg='Physics에서 가져온 결과와 지금 계산한 결과의 계산 입력 지문이 달라 적용하지 않았습니다.';drawProp();return}
+  REQ[b.id]={ok:true,rid0:(a[0].result_ref||{}).result_id||'',rid1:(a[1].result_ref||{}).result_id||'',cs1:cs1,from:cur,to:to,fromMax:Number(a[0].results.deflection.max_mm.toFixed(4)),toMax:Number(a[1].results.deflection.max_mm.toFixed(4)),fp0:a[0].results.deflection.fingerprint,fp1:a[1].results.deflection.fingerprint};REQ.msg='검토 결과가 왔습니다. 변경안을 적용하거나 거절하세요.';CALC.s='ok';drawState();drawProp()})
+ .catch(function(e){REQ[b.id]=null;CALC.s='fail';drawState();REQ.msg='검토하지 못했습니다: '+e.message+' (적용하지 않았습니다)';drawProp()})}
+function decide(ok){var q=REQ[sel];if(!q||!q.ok)return;var tb=W.state().blocks.filter(function(x){return x.id===sel})[0];
+ if(!tb){REQ[sel]=null;REQ.msg='블록이 없어 적용하지 않았습니다.';drawAll();return}
+ if(ok&&Number((tb.params&&tb.params.load_n)||1000)!==q.from){REQ[sel]=null;REQ.msg='기준 개정이 바뀌어(블록 하중이 검토 때와 다름) 적용하지 않았습니다. 다시 검토하세요.';drawAll();return}
+ W.mutate(function(S){S.blocks.forEach(function(b){if(b.id!==sel)return;b.review={state:ok?'applied':'rejected',from:q.from,to:q.to,fp0:q.fp0,fp1:q.fp1,rid1:q.rid1||'',prid:q.prid||'',cs1:q.cs1||'',via:q.via||'fab'};if(ok){b.params=Object.assign({},b.params,{load_n:q.to})}})});REQ[sel]=null;REQ.msg=ok?'변경안을 이 블록에만 적용했습니다. [저장]을 눌러야 남습니다.':'변경안을 거절했습니다. 블록은 바뀌지 않았습니다.';drawAll()}
 function pane(n){var f=$('#fscene');if(!f)return;f.dataset.pane=n;document.querySelectorAll('#sxtabs button').forEach(function(b){b.setAttribute('aria-selected',String(b.dataset.pane===n))})}
 function mark(){document.querySelectorAll('#cv .blk').forEach(function(e){e.classList.toggle('sel',e.dataset.id===sel)})}
-function drawAll(){drawSrc();drawStage();drawProp();mark()}
+function drawState(){var L=$('#sc-state');if(!L)return;var p=pj(),n=assets().length;
+ var li=function(k,s,t,btn){var e=L.querySelector('[data-k='+k+']');e.dataset.s=s;e.innerHTML=t+(btn||'')};
+ li('save','ok','저장: 이 브라우저의 작업 파일'+(p?' · 프로젝트 '+esc(p)+' 연결':' · 프로젝트 없음'));
+ li('calc',CALC.s==='ok'?'ok':CALC.s==='fail'?'fail':'',CALC.s==='ok'?'계산: Physics 연결됨 (물리 검토 가능)':CALC.s==='fail'?'계산: Physics 응답 없음 — 물리 검토만 멈춤, 배치·저장은 그대로':CALC.s==='check'?'계산: 확인 중':'계산: 아직 확인 안 함 (물리 검토를 요청할 때 확인)',CALC.s==='fail'?'<button type="button" id="sc-recheck">다시 확인</button>':CALC.s==='idle'?'<button type="button" id="sc-recheck">지금 확인</button>':'');
+ li('asset','ok','자산: 설명·배치용 이미지 '+n+'개 (실제 부품 모델 아님)')}
+function probe(){CALC.s='check';drawState();beam(1000).then(function(){CALC.s='ok';drawState()}).catch(function(){CALC.s='fail';drawState()})}
+function drawAll(){drawSrc();drawStage();drawProp();drawState();mark()}
 W.onDraw(drawAll);
 document.addEventListener('click',function(e){var t=e.target.closest('button');
  if(t&&t.dataset.scPick){pick=pick===t.dataset.scPick?'':t.dataset.scPick;$('#sc-msg').textContent='';drawSrc();drawStage();return}
  if(t&&t.id==='sc-cancel'){pick='';$('#sc-msg').textContent='취소했습니다. 작업 화면은 바뀌지 않았습니다.';drawSrc();drawStage();return}
  if(t&&t.id==='sc-apply'){if(!pick)return;var id=pick;pick='';W.place('asset:'+id);var bl=W.state().blocks;sel=bl[bl.length-1].id;$('#sc-msg').textContent='장면에 놓았습니다. 같은 장면에 남아 있습니다. [저장]을 눌러야 다시 열 때 남습니다.';drawAll();pane('prop');var nb=document.querySelector('#cv .blk[data-id="'+sel+'"]');if(nb&&nb.scrollIntoView)nb.scrollIntoView({block:'nearest'});return}
  if(t&&t.dataset.pane&&t.closest('#sxtabs')){pane(t.dataset.pane);return}
+ var lk=e.target.closest&&e.target.closest('#rv-phys');if(lk){var sv=$('#w-save');if(sv)sv.click()}   /* Physics로 가기 전에 지금 배치를 저장한다 */
+ if(t&&t.id==='sc-recheck'){probe();return}
  if(t&&t.id==='rv-ask'){ask();return}
  if(t&&t.id==='rv-apply'){decide(true);return}
  if(t&&t.id==='rv-reject'){decide(false);return}
@@ -119,5 +139,16 @@ document.addEventListener('click',function(e){var t=e.target.closest('button');
   drawAll();return}
  var blk=e.target.closest&&e.target.closest('#cv .blk');if(blk&&!(t&&t.closest('.bh'))){sel=blk.dataset.id;drawProp();mark();pane('prop')}});
 drawAll();
+function arrival(){var q;try{q=new URLSearchParams(location.search)}catch(e){return}
+ var bid=q.get('block');if(!bid||q.get('from')!=='physics')return;var tw=document.getElementById('t-work');if(tw)tw.click();   /* 돌아오면 내 작업 화면으로 */
+ var base=Number(q.get('base')),to=Number(q.get('load')),cs=q.get('fp')||'',prid=q.get('result')||'';
+ try{var u=new URL(location.href);['block','from','base','load','fp','result'].forEach(function(k){u.searchParams.delete(k)});history.replaceState(null,'',u.pathname+(u.search||'')+location.hash)}catch(e){}
+ var b=W.state().blocks.filter(function(x){return x.id===bid})[0];
+ if(!b){REQ.msg='Physics에서 돌아왔지만 그 블록이 이 작업에 없어(삭제됨) 적용하지 않았습니다.';$('#sc-msg').textContent=REQ.msg;drawProp();return}
+ sel=bid;
+ if(Number((b.params&&b.params.load_n)||1000)!==base){REQ.msg='Physics에서 돌아왔지만 기준 개정이 달라졌습니다(지금 하중 '+((b.params&&b.params.load_n)||1000)+' N, 검토를 시작할 때 '+base+' N). 적용하지 않았습니다.';$('#sc-msg').textContent=REQ.msg;drawAll();pane('prop');return}
+ if(!(to>0)){return}
+ REQ.via='physics';ask(to,bid,cs);var t0=setInterval(function(){if(REQ[bid]&&REQ[bid].ok){REQ[bid].via='physics';REQ[bid].prid=prid;clearInterval(t0)}},50);setTimeout(function(){clearInterval(t0)},15000);drawAll();pane('prop')}
+(function go(n){var q=new URLSearchParams(location.search);if(!q.get('block')||q.get('from')!=='physics')return;if(W.state().blocks.length||n>40)arrival();else setTimeout(function(){go(n+1)},150)})(0);
 })();
 """

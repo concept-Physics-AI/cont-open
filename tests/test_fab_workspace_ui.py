@@ -367,7 +367,7 @@ def test_part_review_result_reference_partial_apply_and_reject(browser, served):
             pg.click("#sc-src button >> nth=0"); pg.click("#sc-apply")
         assert pg.locator("#cv .blk").count() == 2
         pg.click("#cv .blk >> nth=0 >> .bb")                                                  # 첫 블록(부품)을 고른다
-        assert "물리 검토" in pg.inner_text("#sc-prop") and "실제 부품 모델이 아니며" in pg.inner_text("#sc-prop")
+        assert "물리 검토" in pg.inner_text("#sc-prop") and "실제 부품을 계산하는 것이 아닙니다" in pg.inner_text("#sc-prop") and "길이 400 mm" in pg.inner_text("#sc-prop")
         pg.fill("#rv-new", "3000")
         pg.click("#rv-ask")
         pg.wait_for_selector("#rv-res", timeout=30000)
