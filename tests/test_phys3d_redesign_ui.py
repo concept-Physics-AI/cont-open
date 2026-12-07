@@ -80,7 +80,7 @@ def test_three_column_layout_with_big_center_stage(pg):
 
 
 def test_header_has_title_and_three_chips(pg):
-    assert pg.inner_text("header h1") == "물리를 보다"
+    assert pg.inner_text("header h1") == "물리 검토"
     assert pg.eval_on_selector_all("#addchips button", "e=>e.map(b=>b.textContent)") == ["＋ 물리", "관측 연결", "비교"]
     assert pg.eval_on_selector_all("#cases button", "e=>e.map(b=>b.textContent)") == ["보 3D", "열전달 4D"]
 

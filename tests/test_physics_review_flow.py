@@ -132,6 +132,11 @@ def _new(pg, part, mobile):
     return pg.evaluate("window.__gen.W.T.reviews.at(-1).review_id")
 
 
+def _tab(pg, root, name):
+    """검토 창의 네 메뉴(대화·조건·가설·근거·결과) 중 하나를 연다. 화면만 바뀌며 서버 호출은 없다."""
+    pg.click(f"{root} [data-act=tab][data-tab={name}]")
+
+
 def _runs(pg):
     return pg.evaluate("fetch('/physics-api/api/target?id='+window.__gen.W.T.target_id+'&project=prj-rv').then(r=>r.json()).then(j=>j.runs.length)")
 
@@ -151,37 +156,63 @@ def test_pc_three_independent_windows_pin_late_reply_camera_layout_close_reload(
     wb = f".grw[data-review='{b}']"
     wc = f".grw[data-review='{c}']"
     # A: 조건 입력 + 저장, 입력 중인 글(보내기 전)
+    _tab(pg, wa, 'cond')
     pg.select_option(f"{wa} [data-k=mat]", "steel")
+    _tab(pg, wa, 'cond')
     pg.fill(f"{wa} [data-k=load]", "5000")
+    _tab(pg, wa, 'cond')
     pg.select_option(f"{wa} [data-k=face]", "edge.x1")
+    _tab(pg, wa, 'cond')
     pg.click(f"{wa} [data-act=savecond]")
     pg.wait_for_function("r=>window.__gen.W.T.reviews.find(x=>x.review_id===r).conditions!==null", arg=a)
+    _tab(pg, wc, 'chat')
     pg.fill(f"{wc} textarea.grin", "C에 쓰던 글(보내지 않음)")
     # A 고정 상태에서 3D의 다른 부위를 눌러도(활성 선택 변경) A·B·C는 그대로
     pg.evaluate("id=>window.__gen.select(id)", by["bottom"])
     assert pg.evaluate("window.__gen.W.sel") == by["bottom"]
     assert pg.evaluate("r=>window.__gen.W.T.reviews.find(x=>x.review_id===r).selection.part_id", a) == by["hole.1"]
+    _tab(pg, wa, 'cond')
+    _tab(pg, wc, 'cond')
+    _tab(pg, wa, 'chat')
+    _tab(pg, wc, 'chat')
     assert pg.input_value(f"{wa} [data-k=load]") == "5000" and pg.input_value(f"{wc} textarea.grin") == "C에 쓰던 글(보내지 않음)"
     # A에 질문(응답 보류) → 응답 대기 중 B에 질문 → B 응답이 먼저 → A 응답이 나중에 와도 A 창으로
+    _tab(pg, wa, 'chat')
     pg.fill(f"{wa} textarea.grin", "HOLD 구멍 둘레는?")
+    _tab(pg, wa, 'chat')
     pg.click(f"{wa} [data-act=send]")
     assert prov.entered.wait(30)
+    _tab(pg, wb, 'chat')
     pg.fill(f"{wb} textarea.grin", "하중면 경계는?")
+    _tab(pg, wb, 'chat')
     pg.click(f"{wb} [data-act=send]")
+    _tab(pg, wb, 'chat')
     pg.wait_for_selector(f"{wb} .grthread .a", timeout=30000)
+    _tab(pg, wb, 'chat')
     assert "하중면 경계는?" in pg.inner_text(f"{wb} .grthread") and "구멍 둘레는?" not in pg.inner_text(f"{wb} .grthread")
+    _tab(pg, wa, 'chat')
     assert pg.is_visible(f"{wa} .grwait")                                                  # A는 아직 답을 기다린다
     prov.rel.set()
+    _tab(pg, wa, 'chat')
     pg.wait_for_selector(f"{wa} .grthread .a", timeout=30000)
+    _tab(pg, wa, 'chat')
     assert "구멍 둘레는?" in pg.inner_text(f"{wa} .grthread") and "하중면 경계는?" not in pg.inner_text(f"{wa} .grthread")
+    _tab(pg, wc, 'chat')
     assert pg.inner_text(f"{wc} .grthread").count("테스트용 응답") == 0                     # C에는 아무것도 섞이지 않았다
     # A 가설 + 근거
+    _tab(pg, wa, 'hyp')
     pg.fill(f"{wa} [data-k=hclaim]", "구멍 가장자리에서 응력이 집중된다")
+    _tab(pg, wa, 'hyp')
     pg.click(f"{wa} [data-act=addhyp]")
+    _tab(pg, wa, 'hyp')
     pg.wait_for_selector(f"{wa} .grhyp")
+    _tab(pg, wa, 'hyp')
     pg.fill(f"{wa} .grhyp [data-k=etext]", "계산 전 관찰: 구멍 주변 변형 집중")
+    _tab(pg, wa, 'hyp')
     pg.click(f"{wa} .grhyp [data-act=addev]")
+    _tab(pg, wa, 'hyp')
     pg.wait_for_selector(f"{wa} .grhyp .grev li")
+    _tab(pg, wa, 'hyp')
     assert "검토 중" in pg.inner_text(f"{wa} .grhyp") and pg.evaluate("r=>window.__gen.W.T.reviews.find(x=>x.review_id===r).hypotheses.length", b) == 0
     # 키보드 대안: 창 머리글에서 화살표 키로 옮긴다(끌기 없이), 계산 호출 없음
     pg.focus(f"{wa} .grwh")
@@ -212,11 +243,15 @@ def test_pc_three_independent_windows_pin_late_reply_camera_layout_close_reload(
     pg.wait_for_selector(wb)
     assert "하중면 경계는?" in pg.inner_text(f"{wb} .grthread")
     # A 계산(명시 요청) → 같은 창에서 상태·결과
+    _tab(pg, wa, 'cond')
     pg.click(f"{wa} [data-act=calc]")
+    _tab(pg, wa, 'res')
     pg.wait_for_selector(f"{wa} .grrun[data-state=done]", timeout=120000)
+    _tab(pg, wa, 'res')
     assert "현재 조건과 같은 입력" in pg.inner_text(f"{wa} .grrun") and _runs(pg) == 1
     pg.evaluate("window.__gen.W.V.cam.el = 0.35; window.__gen.W.V.dirty = true")
     pg.wait_for_timeout(900)
+    _tab(pg, wc, 'chat')
     draft_c = pg.input_value(f"{wc} textarea.grin")
     # 새로고침: 대상·대화·배치·선택·카메라·글이 복원되고 계산 호출은 늘지 않는다
     pg.reload()
@@ -225,7 +260,10 @@ def test_pc_three_independent_windows_pin_late_reply_camera_layout_close_reload(
     assert _runs(pg) == 1
     assert pg.evaluate("window.__gen.W.sel") == by["bottom"]
     assert pg.evaluate("window.__gen.W.V.cam.el") == pytest.approx(0.35, abs=1e-6)
+    _tab(pg, wc, 'chat')
     assert pg.input_value(f"{wc} textarea.grin") == draft_c == "C에 쓰던 글(보내지 않음)"
+    _tab(pg, wa, 'chat')
+    _tab(pg, wa, 'hyp')
     assert "구멍 둘레는?" in pg.inner_text(f"{wa} .grthread") and "구멍 가장자리에서 응력이 집중된다" in pg.inner_text(f"{wa} .grhyp")
     pos_c2 = pg.evaluate("(s)=>{const e=document.querySelector(s);return [e.offsetLeft,e.offsetTop]}", wc)
     assert abs(pos_c2[0] - pos_c[0]) <= 3 and abs(pos_c2[1] - pos_c[1]) <= 3
@@ -243,14 +281,20 @@ def test_mobile_390_one_detail_at_a_time_with_chips_and_preserved_others(gw, br,
     assert chips == [a, b]
     pg.click(f".grchip[data-review='{a}']")
     pg.wait_for_function("a=>document.getElementById('grevdetail').dataset.review===a", arg=a)
+    _tab(pg, '#grevdetail', 'chat')
     pg.fill("#grevdetail textarea.grin", "A 위치 질문(모바일)")
+    _tab(pg, '#grevdetail', 'chat')
     pg.click("#grevdetail [data-act=send]")
+    _tab(pg, '#grevdetail', 'chat')
     pg.wait_for_selector("#grevdetail .grthread .a", timeout=30000)
     pg.click(f".grchip[data-review='{b}']")
     pg.wait_for_function("b=>document.getElementById('grevdetail').dataset.review===b", arg=b)
     assert "A 위치 질문" not in pg.inner_text("#grevdetail")                                   # 한 번에 하나만, B는 A의 대화가 없다
+    _tab(pg, '#grevdetail', 'chat')
     pg.fill("#grevdetail textarea.grin", "B에 쓰는 중")
+    _tab(pg, '#grevdetail', 'chat')
     pg.locator("#grevdetail textarea.grin").scroll_into_view_if_needed()
+    _tab(pg, '#grevdetail', 'chat')
     ta = pg.locator("#grevdetail textarea.grin").bounding_box()
     assert ta["y"] >= 0 and ta["y"] + ta["height"] <= 844 - 40                                  # 입력 칸이 화면 안(아래 탭 줄 위)에 있다
     pg.click(f".grchip[data-review='{a}']")
@@ -258,6 +302,7 @@ def test_mobile_390_one_detail_at_a_time_with_chips_and_preserved_others(gw, br,
     assert "A 위치 질문" in pg.inner_text("#grevdetail")
     pg.click(f".grchip[data-review='{b}']")
     pg.wait_for_function("b=>document.getElementById('grevdetail').dataset.review===b", arg=b)
+    _tab(pg, '#grevdetail', 'chat')
     assert pg.input_value("#grevdetail textarea.grin") == "B에 쓰는 중"                         # 다른 검토로 갔다 와도 입력 중인 글이 보존
     _shot(pg, "review_390.png")
     pg.reload()

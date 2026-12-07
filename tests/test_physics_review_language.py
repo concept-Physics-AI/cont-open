@@ -1,0 +1,66 @@
+"""검토 창의 네 메뉴(대화·조건·가설·근거·결과)와 쉬운 문구를 실제 브라우저로 확인한다(UXW 문구표 적용분).
+
+- 메뉴 전환은 서버 호출(AI·계산·저장)을 일으키지 않고 입력 초안·커서를 지우지 않는다.
+- 내부 ID·해시는 기본 화면이 아니라 '상세 정보' 안에 있다.
+- 조건 저장 실패 때 입력값이 화면에 남아 있고, 그때에만 그 사실을 알린다.
+- 저장하지 않은 조건 변경을 표시하고, 조건 저장은 계산을 시작하지 않는다.
+"""
+from __future__ import annotations
+
+from test_physics_review_flow import _new, _open, _tab, br, gw, plate_file  # noqa: F401  (fixtures)
+
+
+def _posts(pg):
+    return pg.evaluate("window.__posts||[]")
+
+
+def test_four_tabs_do_not_call_server_keep_draft_and_hide_internal_ids(gw, br, plate_file):
+    pg, prov, by, errs = _open(gw, br, plate_file, (1440, 900))
+    a = _new(pg, by["hole.1"], False)
+    wa = f".grw[data-review='{a}']"
+    pg.evaluate("()=>{window.__posts=[];const f=window.fetch;window.fetch=function(u,o){if(o&&o.method==='POST')window.__posts.push(String(u)+' '+(o.body||'').slice(0,80));return f.apply(this,arguments)}}")
+    names = pg.evaluate("(w)=>[...document.querySelectorAll(w+' [data-act=tab]')].map(b=>b.textContent)", wa)
+    assert names == ["대화", "조건", "가설·근거", "결과"]
+    pg.fill(f"{wa} textarea.grin", "작성 중인 질문")
+    pg.focus(f"{wa} textarea.grin")
+    pg.evaluate("(w)=>{const t=document.querySelector(w+' textarea.grin');t.setSelectionRange(2,4)}", wa)
+    for t in ("cond", "hyp", "res", "chat"):
+        _tab(pg, wa, t)
+    assert pg.input_value(f"{wa} textarea.grin") == "작성 중인 질문"
+    assert pg.evaluate("(w)=>{const t=document.querySelector(w+' textarea.grin');return [t.selectionStart,t.selectionEnd]}", wa) == [2, 4]
+    assert [u for u in _posts(pg) if "/api/" in u] == [], _posts(pg)             # 탭 전환은 AI·계산·저장 호출 0
+    assert pg.evaluate("window.__gen.W.T.reviews[0].runs?.length||0") == 0
+    # 기본 화면에 내부 ID·해시가 없고 상세 정보 안에 있다
+    visible = pg.inner_text(f"{wa} .grloc")
+    assert a not in visible and "tgt-" not in visible and "sha" not in visible.lower()
+    pg.click(f"{wa} .grdet summary")
+    assert a in pg.inner_text(f"{wa} .grdet")
+    # 새 문구
+    assert "이 부위 검토하기" in pg.inner_text("#grevnew") and pg.inner_text("header h1") == "물리 검토"
+    _tab(pg, wa, "cond")
+    assert pg.is_visible(f"{wa} [data-act=savecond]") and pg.inner_text(f"{wa} [data-act=savecond]") == "조건 저장" and pg.inner_text(f"{wa} [data-act=calc]") == "계산 시작"
+    assert not errs, errs
+
+
+def test_condition_save_failure_keeps_input_and_unsaved_note_and_save_does_not_calculate(gw, br, plate_file):
+    pg, prov, by, errs = _open(gw, br, plate_file, (1440, 900))
+    a = _new(pg, by["hole.1"], False)
+    wa = f".grw[data-review='{a}']"
+    _tab(pg, wa, "cond")
+    pg.select_option(f"{wa} [data-k=mat]", "steel")
+    pg.fill(f"{wa} [data-k=load]", "4321")
+    assert "저장하지 않은 변경이 있습니다" in pg.inner_text(f"{wa} .grdirty")
+    # 저장 요청을 실패시킨다
+    pg.route("**/api/target", lambda r: r.fulfill(status=500, content_type="application/json", body='{"error":"저장 실패(시험)"}') if r.request.method == "POST" and "review_conditions" in (r.request.post_data or "") else r.continue_())
+    pg.click(f"{wa} [data-act=savecond]")
+    pg.wait_for_function("(w)=>document.querySelector(w+' .grmsg')", arg=wa, timeout=10000)
+    _tab(pg, wa, "cond")
+    assert pg.input_value(f"{wa} [data-k=load]") == "4321"                              # 입력은 남아 있다
+    assert "입력한 값은 화면에 그대로 남아 있습니다" in pg.inner_text(f"{wa} .grmsg") or "저장 실패" in pg.inner_text(f"{wa} .grmsg")
+    # 실패 해제 후 저장 → 저장 안내, 계산 0건
+    pg.unroute("**/api/target")
+    pg.click(f"{wa} [data-act=savecond]")
+    pg.wait_for_function("(w)=>/조건을 저장했습니다. 계산은 시작하지 않았습니다/.test(document.querySelector(w).innerText)", arg=wa, timeout=10000)
+    runs = pg.evaluate("(a)=>window.__gen.W.T.runs.filter(r=>r.review_id===a).length", a)
+    assert runs == 0
+    assert not errs, errs
