@@ -539,7 +539,7 @@ releases:
     original_preserved: "원본 데이터와 이전 실행본(C:\\AI_Lab\\cont-release-8b765b8)은 변경하지 않았다. 전환 시점에 실행 중인 계산·변경 중인 파일 없음(마지막 데이터 변경 15:17 KST)"
     rollback: "새 프로세스를 멈추고 이전 폴더·원본 데이터로 같은 명령(--root/--assets/--physics-data는 u123b-data, PYTHONPATH는 cont-release-8b765b8\\src)을 8811에서 다시 시작. 새 버전에서 쓴 자료는 72f703a-data에 남겨 두며 옛 코드에서 읽히는지는 확인하지 않았다"
   access:
-    scope: "대표 노트북에서 접속 확인. 다른 기기(휴대폰) 접속은 미확인이며 Tailscale 구성상 다른 승인 기기에서 열릴 수 있는지는 단정하지 않는다"
+    scope: "대표 노트북에서 접속 확인(2026-12-07 21:09 KST /api/identity). 다른 기기 접속 가능 여부는 확인하지 않았다(가능·불가 어느 쪽도 단정하지 않음)"
     address: "https://desktop-q7et4un.tailed3aaa.ts.net:8447"
     entry: ["/physics", "/fab", "/studio"]
   ci:
@@ -563,7 +563,7 @@ releases:
     cad_engine_setting: "CONT_PHYS3D_CAD_ENGINE=gmsh (이 노트북에서 OCP DLL이 응용 프로그램 제어 정책으로 막혀 gmsh 경로를 쓴다)"
     process_note: "숨김 백그라운드 프로세스로 실행. 이전 f7268d4 서버는 종료했고 그 작업 폴더(C:\\AI_Lab\\cont-release-u123b)는 되돌림용으로 보존"
   access:
-    scope: "대표 노트북에서만 접속 가능한 후보 주소(접근 통제된 원격 주소 아님)"
+    scope: "[이력, 8b765b8 시점 기록] 대표 노트북에서 확인한 후보 주소. 다른 기기 접속 가능 여부는 확인하지 않았다"
     address: "https://desktop-q7et4un.tailed3aaa.ts.net:8447"
     entry: ["/physics", "/fab", "/studio"]
   operation_evidence:

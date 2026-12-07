@@ -6,8 +6,8 @@
 
 | 구분 | 값 | 비고 |
 |---|---|---|
-| 코드 후보 | `review/cand-u123b` 초안 PR #161. f7268d4(CI 5개 성공: [실행 47747101414](https://github.com/concept-Physics-AI/cont-open/actions/runs/47747101414)) 이후 8b765b89e4c7027f7d1b265d06424a2f1762c206(세 위치 독립 검토 창) | 후보. main·공개 반영 없음 |
-| 후보 실행(대표 노트북) | 8b765b8을 같은 노트북 후보 서버(8811, 대표 노트북에서만 접속 가능한 후보 주소)에서 실행. 실행 identity·시각·조작 증거는 [원장](execution_ledger.yaml) `integ_r_bundle8_multi_review`와 [실행 기록](release_record.yaml) 참조 | 공개 current와 분리 |
+| 코드 후보 | `review/cand-u123b` 초안 PR #161. head 72f703ab0bbb6dc3ad0ddeb222cd25dce7b6431e(세 위치 독립 검토 창 + 저장 오류·390px 보완). CI [실행 47808867824](https://github.com/concept-Physics-AI/cont-open/actions/runs/47808867824) 5/5(병합 참조 45dacb4). 이력: f7268d4, 8b765b8 | 후보. main·공개 반영 없음 |
+| 후보 실행(대표 노트북) | 72f703a를 노트북 후보 서버(8811, HTTPS 8447)에서 실행(2026-12-07 21:09 KST 노트북에서 확인, 다른 기기 미확인). 이전 8b765b8은 되돌림용. 실행 identity·시각·조작 증거는 [원장](execution_ledger.yaml) `integ_r_bundle8_multi_review`와 [실행 기록](release_record.yaml) 참조 | 공개 current와 분리 |
 | 공개 current | `rel-20261205-bf09c65-c3`(과거 운영 관측 기록, 이번에 재조회하지 않음) | 후보 코드와 무관 |
 | 다음 인수 목표 | “같은 CAD의 A·B·C 세 지점에 독립 검토 창을 열고, 각각 대화·가설·조건·근거를 유지하며 저장 후 다시 이어 쓴다.” 첫 구현·인수 항목은 [MP 인수표](mp_acceptance_20261207.csv) 32행 | 단일 선택 상자·보 계산 시험은 다지점 완료 증거가 아니다 |
 | 현재 지원 계산 | 범용 작업 공간의 직사각형 판 + 관통 원형 구멍(STEP) 한 경로. 그 밖 형상은 계산 미지원이며 대화·가설·근거는 가능 | 보 예제는 기존 기능 보존 |

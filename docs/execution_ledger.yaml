@@ -4026,7 +4026,7 @@ integ_r_bundle9_language_drafts:   # 통합 책임자(2026-12-07 15:41 지시 v2
 candidate_update_72f703a_20261207:
   code: "72f703ab0bbb6dc3ad0ddeb222cd25dce7b6431e — 저장 오류 두 경로(결과 파일 저장 실패, 최종 상태 저장 2회 구간의 잠금·표지 유지) 보완, 390px 검토 칩 전환 시 입력이 다른 검토로 저장되던 결함 수정, 시험 4건 추가"
   ci: "run 47808867824 attempt 1, 필수 5개 성공, 병합 참조 45dacb4. 브라우저 411 수집·408 통과·3 건너뜀(torch). 개별 JUnit은 읽지 못함"
-  candidate_run: "https://desktop-q7et4un.tailed3aaa.ts.net:8447 → 8811, 실행 SHA 72f703ab…, 시작 2026-12-07T11:44:06Z, dirty false, python 3.11.15, ollama_local. 대표 노트북에서만 확인(다른 기기 미확인)"
+  candidate_run: "https://desktop-q7et4un.tailed3aaa.ts.net:8447 → 8811, 실행 SHA 72f703ab…, 시작 2026-12-07T11:44:06Z, dirty false, python 3.11.15, ollama_local. 21:09 KST 노트북에서 재확인. 다른 기기는 미확인"
   candidate_acceptance_run: "후보 HTTPS 주소에서 PC(1440×900)·390px 각 1회: A·B·C 생성(계산 0·AI 호출 0), 네 탭 초안 유지, 실제 모델(ollama_local)이 e1 지지·e2 반대 근거를 모두 인용해 응답, A2는 같은 위치·조건 복사에 새 계산 없음, 지원 계산 완료(vm_max 39.47 MPa, 공칭 12.5 MPa), 취소→cancelled·늦은 결과 폐기, 새 컨텍스트 서버 초안 복원, 저장 오류 주입 시 입력 유지, 다른 프로젝트 403"
   not_confirmed: ["390px 흐름에서 서로 다른 기기 충돌 안내 표시(PC에서만 표시 확인)", "다른 기기 접속", "모델 답변 문장과 근거 원문의 전수 대조(인용 e1·e2 확인, 합성 계산 관측을 '측정'이라 부른 사례 1건)", "카메라 복원 간헐 실패(8ad5c1a) 원인"]
   ceo_acceptance: "미인수"
