@@ -14,6 +14,7 @@ import urllib.request
 from pathlib import Path
 
 import pytest
+from srvstart import start_line
 
 LAUNCH = r'''
 import os, pathlib, time
@@ -45,7 +46,7 @@ def _start(data: Path, hold: str | None = None, sig: Path | None = None):
     cmd = [sys.executable, "-c", LAUNCH] if hold else [sys.executable, "-m", "cont.view.phys3d.server", "--port", "0"]
     env = _env(data, **({"CONT_TEST_HOLD": hold, "CONT_TEST_SIGNAL": str(sig)} if hold else {}))
     p = subprocess.Popen(cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-    line = p.stdout.readline()
+    line = start_line(p)
     assert line.startswith("http://"), line
     return p, line.split()[0]
 

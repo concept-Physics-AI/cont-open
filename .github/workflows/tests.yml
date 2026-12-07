@@ -23,13 +23,18 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
-      - run: pip install -e .[dev]
+      - run: pip install -e .[dev,cad] playwright   # cad: 판 편집·부품 계약 시험이 쓰는 CAD 엔진. playwright 패키지: 브라우저 시험 파일을 수집해 표지 정책을 검사하는 데 필요(브라우저 실행은 browser 작업이 한다)
       - name: 시험 실행(수집·통과·실패·건너뜀을 JUnit과 로그로 남긴다)
         run: |
           mkdir -p evidence
           { echo "sha=${{ github.sha }}"; python --version; pip freeze; } > evidence/env-py${{ matrix.python-version }}.txt
           pytest --collect-only -q | tee evidence/collected-py${{ matrix.python-version }}.txt | tail -3
-          pytest -q -rs --junitxml=evidence/junit-py${{ matrix.python-version }}.xml 2>&1 | tee evidence/pytest-py${{ matrix.python-version }}.log
+          set +e
+          # 브라우저 표지 시험은 browser 작업이 실행한다(여기는 Chromium이 없다). 멈춘 시험은 600초 뒤 스택을 남긴다(faulthandler_timeout)
+          PYTHONFAULTHANDLER=1 pytest -v -rs -m "not browser" -o faulthandler_timeout=600 --junitxml=evidence/junit-py${{ matrix.python-version }}.xml > evidence/pytest-py${{ matrix.python-version }}.log 2>&1
+          rc=$?
+          echo "pytest 종료코드=$rc"; grep -n "passed\|failed" evidence/pytest-py${{ matrix.python-version }}.log | tail -3; grep -n "^FAILED\|^ERROR " evidence/pytest-py${{ matrix.python-version }}.log | head -40
+          exit $rc
       - uses: actions/upload-artifact@v4
         if: always()
         with:

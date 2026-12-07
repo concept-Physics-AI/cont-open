@@ -14,6 +14,7 @@ import urllib.request
 from pathlib import Path
 
 import pytest
+from srvstart import start_line
 
 from cont.view.phys3d import cadjob, cadgmsh, chat, fem_store, femplate as fp, session
 
@@ -159,7 +160,7 @@ def test_recompute_endpoint_and_restart_restore(first, tmp_path):
 
     def start():
         p = subprocess.Popen([sys.executable, "-m", "cont.view.phys3d.server", "--port", "0", "--cad-engine", "gmsh"], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-        line = p.stdout.readline()
+        line = start_line(p)
         assert line.startswith("http://"), line
         return p, line.split()[0]
 
@@ -194,7 +195,7 @@ def test_graceful_shutdown_exit_code_zero_then_restart_restore(first, tmp_path):
 
     def start():
         p = subprocess.Popen([sys.executable, "-m", "cont.view.phys3d.server", "--port", "0", "--cad-engine", "gmsh"], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-        line = p.stdout.readline()
+        line = start_line(p)
         assert line.startswith("http://"), line
         return p, line.split()[0]
 

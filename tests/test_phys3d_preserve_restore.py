@@ -12,6 +12,7 @@ import urllib.request
 from pathlib import Path
 
 import pytest
+from srvstart import start_line
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 
@@ -19,7 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 def _start(data: Path):
     p = subprocess.Popen([sys.executable, "-m", "cont.view.phys3d.server", "--port", "0"], env=dict(os.environ, CONT_PHYS3D_DATA=str(data), PYTHONPATH=os.pathsep.join(sys.path)),
                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-    line = p.stdout.readline()
+    line = start_line(p)
     assert line.startswith("http://"), line
     return p, line.split()[0]
 

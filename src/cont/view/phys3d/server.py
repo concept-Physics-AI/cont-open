@@ -363,7 +363,7 @@ def main(argv: list[str] | None = None) -> None:
     global _ARMED
     _ARMED = True
     arm_signals()
-    print(f"http://127.0.0.1:{srv.server_address[1]}  (끝내기: Ctrl+C)")
+    print(f"http://127.0.0.1:{srv.server_address[1]}  (끝내기: Ctrl+C)", flush=True)   # 파이프로 읽는 쪽(시험·실행기)이 주소를 받으려면 비우기가 필요하다
     try:
         srv.serve_forever(poll_interval=0.1)
     except KeyboardInterrupt:
