@@ -293,9 +293,10 @@ def test_mobile_390_one_detail_at_a_time_with_chips_and_preserved_others(gw, br,
     _tab(pg, '#grevdetail', 'chat')
     pg.fill("#grevdetail textarea.grin", "B에 쓰는 중")
     _tab(pg, '#grevdetail', 'chat')
-    pg.locator("#grevdetail textarea.grin").scroll_into_view_if_needed()
+    # 칩을 누른 직후 늦게 도착하는 배치 응답이 상세 창을 한 번 다시 그린다(입력 글·초점은 유지됨, 별도 시험으로 확인). Playwright의 '안정될 때까지 기다리기' 동작은
+    # 그 사이 요소가 바뀌면 실패하므로(CI 1회·로컬 10회 중 3회) 화면 안 위치는 한 번의 페이지 내 계산으로 얻는다.
     _tab(pg, '#grevdetail', 'chat')
-    ta = pg.locator("#grevdetail textarea.grin").bounding_box()
+    ta = pg.evaluate("(()=>{const t=document.querySelector('#grevdetail textarea.grin');t.scrollIntoView({block:'nearest'});const r=t.getBoundingClientRect();return {y:r.top,height:r.height}})()")
     assert ta["y"] >= 0 and ta["y"] + ta["height"] <= 844 - 40                                  # 입력 칸이 화면 안(아래 탭 줄 위)에 있다
     pg.click(f".grchip[data-review='{a}']")
     pg.wait_for_function("a=>document.getElementById('grevdetail').dataset.review===a", arg=a)

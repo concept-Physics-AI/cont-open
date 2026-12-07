@@ -291,3 +291,24 @@ def test_hangul_composition_then_switching_review_keeps_the_text_on_the_original
     srv = pg.evaluate("""async ([t])=>{const j=await (await fetch('/physics-api/api/target?id='+t+'&project=prj-rv')).json();return j.reviews.map(r=>[r.review_id,(r.drafts&&r.drafts.chat&&r.drafts.chat.value)||''])}""", [pg.evaluate("window.__gen.W.T.target_id")])
     assert not [1 for rid, v in srv if rid != a and "압력" in v], srv
     assert not errs, errs
+
+
+def test_390px_typing_across_the_late_layout_repaint_keeps_focus_caret_and_text(gw, br, plate_file):
+    """칩을 누른 뒤 늦게 도착하는 배치 응답이 상세 창을 다시 그려도, 그 사이 한 글자씩 입력하는 글·초점·커서가 끊기지 않는다."""
+    pg, prov, by, errs = _open(gw, br, plate_file, (390, 844))
+    a = _new(pg, by["hole.1"], True)
+    b = _new(pg, by["edge.x1"], True)
+    pg.click(f".grchip[data-review='{a}']")
+    pg.wait_for_function("a=>document.getElementById('grevdetail').dataset.review===a", arg=a)
+    pg.evaluate("()=>{const f=window.fetch;window.fetch=function(u,o){const b=o&&o.body?String(o.body):'';if(o&&o.method==='POST'&&b.includes('review_layout'))return new Promise(r=>setTimeout(()=>r(f.apply(this,arguments)),900));return f.apply(this,arguments)}}")
+    pg.click(f".grchip[data-review='{b}']")
+    pg.wait_for_function("b=>document.getElementById('grevdetail').dataset.review===b", arg=b)
+    _tab(pg, "#grevdetail", "chat")
+    pg.click("#grevdetail textarea.grin")
+    text = "가나다라마바사아자차카타파하"
+    for i, ch in enumerate(text, 1):
+        pg.keyboard.type(ch)
+        pg.wait_for_timeout(120)
+        st = pg.evaluate("(()=>{const t=document.querySelector('#grevdetail textarea.grin');return [t.value.length,document.activeElement===t,t.selectionStart]})()")
+        assert st == [i, True, i], (i, st)                                   # 글자 수·초점·커서 위치가 매번 이어진다(1초 안팎의 늦은 다시 그리기 구간 포함)
+    assert pg.input_value("#grevdetail textarea.grin") == text and not errs, errs
