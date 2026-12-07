@@ -33,7 +33,7 @@ SWITCHER_CSS = f""":root{{--psw:{HEIGHT}px}}body{{padding-top:var(--psw)}}
 
 # 같은 프로젝트·대상·결과 문맥을 메뉴 이동에 실어 보낸다(화면 안 내용은 바꾸지 않는다). 주소의 project·session·result·target·revision만 옮기고, 비밀·대화 내용은 다루지 않는다.
 SWITCHER_JS = r"""<script>(function(){var bar=document.querySelector('.psw');if(!bar)return;
-var K=['project','session','result','target','revision'],OV={};
+var K=['project','session','result','target','revision','trev','tres','tfp'],OV={};
 function ss(k){try{return sessionStorage.getItem(k)||''}catch(e){return ''}}
 function ctx(){var q=new URLSearchParams(location.search),st={},u={},pj=ss('cont.project');try{st=JSON.parse(sessionStorage.getItem('cont.ctx')||'{}')||{}}catch(e){st={}}
  K.forEach(function(k){var v=q.get(k);if(v)u[k]=v});var base=u.project||pj;if(st.project&&base&&st.project!==base)st={};   // 다른 프로젝트로 바뀌면 이전 문맥을 버린다

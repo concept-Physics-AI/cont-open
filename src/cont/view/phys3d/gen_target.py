@@ -169,6 +169,8 @@ def _public(rec: dict[str, Any], mesh: bool = False) -> dict[str, Any]:
                 q.update(bbox=[v * s for v in p["bbox"]], area_mm2=p["area_mm2"] * s * s, volume_mm3=None if p["volume_mm3"] is None else p["volume_mm3"] * s ** 3, dims_confirmed=True)
         parts.append(q)
     out["parts"] = parts
+    out["material_props"] = {k: list(v) for k, v in MATERIAL_PROPS.items()}
+    out["current_fingerprint"] = current_fingerprint(rec) if rec.get("kind") == "cad" else None
     if rec.get("kind") == "cad":
         out["bbox_raw"] = rec.get("bbox")
         out["bbox"] = None if s is None else [v * s for v in rec["bbox"]]
