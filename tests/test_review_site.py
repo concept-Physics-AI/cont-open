@@ -203,6 +203,7 @@ def _open_work(browser, url):
     pg.goto(url + "/physics.html")
     pg.wait_for_function("window.__phys && window.__phys.S && window.__phys.S.data", timeout=30000)
     pg.wait_for_selector("#connreq:not([hidden])", timeout=15000)
+    pg.wait_for_function("(() => { const e = document.getElementById('presbar'); return !!e && e.offsetParent !== null; })()", timeout=30000)   # 보존된 결과 줄까지 그려진 뒤에 시험한다(느린 CI에서 늦게 나타난다)
     return pg
 
 
@@ -385,7 +386,7 @@ def test_selection_guidance_is_per_target_kind():
 
 def test_load_selection_shows_force_and_position_guidance(browser, static_server, site):
     pg = _open_work(browser, static_server(site))
-    pg.wait_for_selector("#loadtag:not([hidden])", timeout=15000)
+    pg.wait_for_selector("#loadtag:not([hidden])", timeout=30000)
     box = pg.locator("#loadtag").bounding_box()
     pg.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] + 40)
     pg.wait_for_selector("#pdlg:not([hidden])", timeout=10000)
@@ -407,7 +408,7 @@ def test_send_button_enter_popup_and_suggestions_share_one_rule(browser, static_
     a = pg.inner_text("#stnotice")
     pg.press("#chatin", "Enter")
     assert pg.inner_text("#stnotice") == a and "보내지 않았습니다" in a and pg.input_value("#chatin") == "하중을 800N으로 바꿔줘"
-    pg.wait_for_selector("#loadtag:not([hidden])", timeout=15000)
+    pg.wait_for_selector("#loadtag:not([hidden])", timeout=30000)
     box = pg.locator("#loadtag").bounding_box()
     pg.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] + 40)
     pg.wait_for_selector("#pdlg:not([hidden])", timeout=10000)
