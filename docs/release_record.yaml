@@ -521,8 +521,36 @@ releases:
   status: 이력(대체됨)
   code_sha: 02f59c0(전체 SHA는 미확인 기록)
   note: "자체 모델 실제 대화 최초 확인 때의 실행본(config: echo→ollama_local 전환은 이 코드 위에서 수행)"
+- release_id: cand-20261207-ui-body-u123b-72f703a
+  status: "후보(검토용, 대표 노트북 실행 중, 공개 아님). 공개 current(rel-20261205-bf09c65-c3)와 별개. 이전 후보 8b765b8은 되돌림용으로 보존"
+  code_sha: 72f703ab0bbb6dc3ad0ddeb222cd25dce7b6431e   # PR #161 branch review/cand-u123b. 문서 SHA는 이 기록을 담은 docs 커밋이며 코드와 다를 수 있다
+  runtime_sha: 72f703ab0bbb6dc3ad0ddeb222cd25dce7b6431e
+  started_at: "2026-12-07T11:44:06+00:00"
+  runtime_identity:
+    source: "후보 서버 /api/identity 읽기(8811 내부 응답과 8447 HTTPS, 2026-12-07 20:44 KST 전후)"
+    tree_dirty_at_start: false
+    python: "3.11.15"
+    module_path: "C:\\AI_Lab\\cont-release-72f703a\\src\\cont (새 릴리스 폴더, 다른 작업 트리 import 아님)"
+    llm_provider: ollama_local
+    cad_engine_setting: "CONT_PHYS3D_CAD_ENGINE=gmsh (OCP DLL이 응용 프로그램 제어 정책으로 막혀 gmsh 경로). 기존 프로세스의 나머지 환경 변수는 읽지 못해 같다고 단정하지 않는다"
+    process_note: "venv 파이썬 런처 → 기본 파이썬 자식 프로세스(기존과 같은 구조). 8811은 내부, 8447은 tailscaled 프록시"
+  data:
+    candidate_data_copy: "C:\\AI_Lab\\cont-release-72f703a-data (원본 …\\cont-release-u123b-data를 복사, studio 117·physics 22·assets 0 파일, 파일별 SHA-256 목록 해시 일치 확인)"
+    original_preserved: "원본 데이터와 이전 실행본(C:\\AI_Lab\\cont-release-8b765b8)은 변경하지 않았다. 전환 시점에 실행 중인 계산·변경 중인 파일 없음(마지막 데이터 변경 15:17 KST)"
+    rollback: "새 프로세스를 멈추고 이전 폴더·원본 데이터로 같은 명령(--root/--assets/--physics-data는 u123b-data, PYTHONPATH는 cont-release-8b765b8\\src)을 8811에서 다시 시작. 새 버전에서 쓴 자료는 72f703a-data에 남겨 두며 옛 코드에서 읽히는지는 확인하지 않았다"
+  access:
+    scope: "대표 노트북에서 접속 확인. 다른 기기(휴대폰) 접속은 미확인이며 Tailscale 구성상 다른 승인 기기에서 열릴 수 있는지는 단정하지 않는다"
+    address: "https://desktop-q7et4un.tailed3aaa.ts.net:8447"
+    entry: ["/physics", "/fab", "/studio"]
+  ci:
+    run: https://github.com/concept-Physics-AI/cont-open/actions/runs/47808867824
+    state_at_record: "필수 5개 성공(attempt 1). 시험 대상은 PR 병합 참조 45dacb4(head 72f703a). 브라우저 작업 수집 411·통과 408·건너뜀 3(torch)·실패 0. 개별 node ID의 JUnit은 이 실행에서 직접 읽지 못했다(아티팩트 접근 제한), 통과 수 증가만으로 개별 시험을 확인했다고 쓰지 않는다"
+  operation_evidence:
+    script: "accept_4476ab7.py(Edge Playwright, 합성 구멍 판 STEP, 실제 로컬 모델 ollama_local). 임시 포트 8821의 72f703a에서 PC·390px 통과, 이어 후보 HTTPS 주소에서 재실행(결과는 execution_ledger integ_r_bundle10)"
+    defect_found_and_fixed: "4476ab7 임시 서버의 390px 실행에서 검토 칩을 누른 직후 입력이 마지막 검토에 저장되고 지워지는 결함을 재현·수정(72f703a). 4476ab7은 CI 5/5였으나 이 결함 때문에 후보로 쓰지 않았다"
+  acceptance_state: "대표 확인 전(미인수). 공개 반영 없음. 공개 전환은 호환·되돌림 시험을 포함한 별도 계획과 승인 필요"
 - release_id: cand-20261207-ui-body-u123b
-  status: "후보(검토용, 대표 노트북 실행 중, 공개 아님). 코드 후보와 공개 current(rel-20261205-bf09c65-c3)는 별개"
+  status: "이력(후보 실행, 72f703a로 교체됨, 되돌림용으로 보존). 공개 current와 별개"
   code_sha: 8b765b89e4c7027f7d1b265d06424a2f1762c206   # 세 위치 독립 검토 창(PR #161 branch review/cand-u123b). 문서 SHA는 이 기록을 담은 docs 커밋이며 코드와 다를 수 있다
   runtime_sha: 8b765b89e4c7027f7d1b265d06424a2f1762c206
   started_at: "2026-12-07T06:13:27+00:00"
