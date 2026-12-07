@@ -202,6 +202,8 @@ def test_plate_step_flow_open_select_condition_calc_change_compare_restore_round
     assert "tres=" not in pg.url                                                                            # 확인한 뒤 주소에 남기지 않는다
     # 다른 탭에서 조건이 바뀐 뒤 옛 결과로 돌아오면 새 조건에 적용하지 않는다
     r = _api(gw, "/api/target", {"action": "conditions", "id": tid, "part_id": end_x1, "params": {"material": "steel", "load_n": 777, "load_face": "edge.x1"}})
+    assert r.get("_status") == 403 and r.get("project_mismatch")                                            # 프로젝트 없이 다른 프로젝트의 대상을 바꿀 수 없다
+    r = _api(gw, "/api/target", {"action": "conditions", "id": tid, "part_id": end_x1, "project": "prj-flow", "params": {"material": "steel", "load_n": 777, "load_face": "edge.x1"}})
     assert r.get("conditions", {}).get("load_n") == 777
     pg.goto(f"{gw}/physics?target={tid}&project=prj-flow&tres={b_id}&tfp={fp_b}&trev=1")
     pg.wait_for_selector("#garrive[data-state=stale]", timeout=30000)

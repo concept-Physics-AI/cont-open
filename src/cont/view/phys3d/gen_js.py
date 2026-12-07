@@ -29,9 +29,19 @@ label.btn{display:inline-flex;align-items:center;justify-content:center;border:1
 #gstale{position:absolute;left:10px;bottom:10px;z-index:3;background:#fff3f1;border:1px solid #b3261e;color:#7a1a14;border-radius:8px;padding:6px 8px;font-size:12px;max-width:min(60%,420px)}
 .gcmp{width:100%;border-collapse:collapse;font-size:12px}.gcmp th,.gcmp td{border-bottom:1px solid var(--line);padding:3px 4px;text-align:right}.gcmp th:first-child,.gcmp th[scope=row]{text-align:left;font-weight:600}
 .grunshow{min-height:32px;margin-left:4px}
+.grw{position:absolute;z-index:4;width:clamp(230px,31%,340px);max-height:58%;overflow:auto;background:#fff;border:2px solid var(--teal);border-radius:10px;box-shadow:0 6px 18px rgba(24,44,64,.22);font-size:12.5px;pointer-events:auto}
+.grw[data-active=true]{z-index:5;box-shadow:0 0 0 3px rgba(224,138,0,.55),0 6px 18px rgba(24,44,64,.22)}.grw[data-collapsed=true] .grbody{display:none}
+.grwh{display:flex;align-items:center;gap:6px;padding:4px 6px;cursor:grab;background:#f4f7fa;position:sticky;top:0;z-index:1;touch-action:none}.grwh button{min-height:28px;min-width:28px}
+.grb{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px;border-radius:11px;color:#fff;font-weight:700;font-size:12px}.grname{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.grstate{font-size:11px;color:#7a5a00}
+.grbody{padding:6px 8px;display:grid;gap:8px}.grsec{display:grid;gap:4px;border-top:1px solid var(--line);padding-top:6px}.grsec:first-of-type{border-top:0}
+.grthread{display:grid;gap:4px;max-height:150px;overflow:auto}.grthread .u{justify-self:end;background:#e4f1f2;border-radius:10px;padding:3px 7px}.grthread .a{background:#f3f5f8;border-radius:10px;padding:3px 7px}
+.grin{width:100%;box-sizing:border-box}.grhyp{border:1px solid var(--line);border-radius:8px;padding:5px;display:grid;gap:4px}.grev{margin:0;padding-left:16px}
+#grevlayer{position:absolute;inset:0;pointer-events:none;z-index:4}#grevlines{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:3}
+#grevbody{display:grid;gap:6px}.grlist{list-style:none;margin:0;padding:0;display:grid;gap:4px}.grlist li{display:flex;gap:4px;flex-wrap:wrap;align-items:center}.grchip{flex:1;text-align:left;min-height:36px;border:2px solid var(--line);background:#fff;color:#1a2a3a;border-radius:8px}.grchip[aria-pressed=true]{background:#fff6e6;color:#1a2a3a}
+#grevdetail{display:none}
 #gseg{display:none}
-@media(max-width:1000px){#gws{grid-template-columns:1fr;height:auto}#gscene{order:-1;height:clamp(260px,44vh,420px)}body[data-mode=gen] #gseg{display:inline-flex;position:fixed;left:0;right:0;bottom:0;z-index:30;background:#fff;border-top:1px solid var(--line);padding:6px;gap:6px;justify-content:center}#gseg button{min-height:44px;flex:1}
- #gws[data-aux=none] .gcol{display:none}#gws[data-aux=tree] #gcolR,#gws[data-aux=cond] #gcolL,#gws[data-aux=chat] #gcolL,#gws[data-aux=evid] #gcolL{display:none}
+@media(max-width:1000px){#grevdetail{display:block}#grevlayer,#grevlines{display:none}#gws{grid-template-columns:1fr;height:auto}#gscene{order:-1;height:clamp(260px,44vh,420px)}body[data-mode=gen] #gseg{display:inline-flex;position:fixed;left:0;right:0;bottom:0;z-index:30;background:#fff;border-top:1px solid var(--line);padding:6px;gap:6px;justify-content:center}#gseg button{min-height:44px;flex:1}
+ #gws[data-aux=none] .gcol{display:none}#gws[data-aux=rev] #gcolL{display:none}#gws[data-aux=rev] .gcond,#gws[data-aux=rev] .gchat,#gws[data-aux=rev] .gevid,#gws[data-aux=cond] #grev,#gws[data-aux=chat] #grev,#gws[data-aux=evid] #grev{display:none}#gws[data-aux=tree] #gcolR,#gws[data-aux=cond] #gcolL,#gws[data-aux=chat] #gcolL,#gws[data-aux=evid] #gcolL{display:none}
  #gws[data-aux=cond] .gchat,#gws[data-aux=cond] .gevid,#gws[data-aux=chat] .gcond,#gws[data-aux=chat] .gevid,#gws[data-aux=evid] .gcond,#gws[data-aux=evid] .gchat{display:none}#gws{padding-bottom:70px}}
 """
 
@@ -49,14 +59,15 @@ GEN_HTML = r"""
 <div id="garrive" hidden role="status" aria-live="polite"></div>
 <section id="gws" hidden aria-label="범용 작업 공간">
  <div class="gcol" id="gcolL"><div class="gcard" id="gtree"><h3>대상 트리</h3><div id="gtreebody"></div></div><div class="gcard gruns"><h3>실행 이력</h3><ol id="gruns" style="margin:0;padding-left:18px"></ol><div class="note" id="grunsnote"></div></div></div>
- <div id="gscene"><canvas id="gcv" aria-label="3D 보기: 끌어서 회전, 휠로 확대, 클릭으로 부위 선택" tabindex="0"></canvas><div id="gbox" hidden role="group" aria-label="선택한 부위 상자(끌어서 위치만 옮길 수 있음)"></div><div id="glegend" hidden aria-live="polite"></div><div id="gstale" hidden role="status"></div></div>
+ <div id="gscene"><canvas id="gcv" aria-label="3D 보기: 끌어서 회전, 휠로 확대, 클릭으로 부위 선택" tabindex="0"></canvas><div id="gbox" hidden role="group" aria-label="선택한 부위 상자(끌어서 위치만 옮길 수 있음)"></div><div id="glegend" hidden aria-live="polite"></div><div id="gstale" hidden role="status"></div><svg id="grevlines" aria-hidden="true"></svg><div id="grevlayer"></div></div>
  <div class="gcol" id="gcolR"><div class="gcard" id="gwho" aria-live="polite"></div>
+  <div class="gcard grevcard" id="grev" data-panel="rev"><h3>검토 창 <span class="note">(위치마다 독립)</span></h3><div id="grevbody"></div><div id="grevdetail" data-review=""><div class="grbody"></div></div></div>
   <div class="gcard gcond" id="gcond" data-panel="cond"><h3>조건</h3><div id="gcondbody"></div></div>
   <div class="gcard gchat" id="gchat" data-panel="chat"><h3>대화 <span class="note" id="gchatfor"></span></h3><div id="gmsgs" role="log" aria-live="polite"></div><form id="gform" style="display:grid;gap:6px"><textarea id="gin" rows="2" maxlength="500" aria-label="선택한 부위에 대해 말하기"></textarea><button id="gsend" type="submit">보내기</button></form><div class="row"><button id="gnote" type="button">메모로 저장</button></div></div>
   <div class="gcard gevid" id="gevid" data-panel="evid"><h3>근거</h3><div id="gevidbody"></div></div>
  </div>
 </section>
-<div id="gseg" role="group" aria-label="보조 패널"><button type="button" data-aux="tree" aria-pressed="false">대상</button><button type="button" data-aux="cond" aria-pressed="false">조건</button><button type="button" data-aux="chat" aria-pressed="false">대화</button><button type="button" data-aux="evid" aria-pressed="false">근거</button></div>
+<div id="gseg" role="group" aria-label="보조 패널"><button type="button" data-aux="tree" aria-pressed="false">대상</button><button type="button" data-aux="cond" aria-pressed="false">조건</button><button type="button" data-aux="rev" aria-pressed="false">검토</button><button type="button" data-aux="chat" aria-pressed="false">대화</button><button type="button" data-aux="evid" aria-pressed="false">근거</button></div>
 """
 
 GEN_JS = r"""
@@ -69,7 +80,7 @@ const api=p=>AB+p;
 const ENTRY=document.body.dataset.entry!=='example'&&!(Q.get('session')||Q.get('example')||TID||Q.get('from')||Q.get('kind')||(Q.get('project')&&Q.get('result')));
 const keep=()=>PJ?'&project='+encodeURIComponent(PJ):'';
 const go=q=>{location.href=location.pathname+'?'+q+keep()};
-async function jpost(b){const r=await fetch(api('/api/target'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});const j=await r.json().catch(()=>({error:'응답을 읽지 못했습니다'}));return{ok:r.ok,status:r.status,j}}
+async function jpost(b){if(PJ&&b.project==null)b=Object.assign({project:PJ},b);const r=await fetch(api('/api/target'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});const j=await r.json().catch(()=>({error:'응답을 읽지 못했습니다'}));return{ok:r.ok,status:r.status,j}}
 function fmt(v,n){return typeof v==='number'&&isFinite(v)?String(Math.round(v*Math.pow(10,n))/Math.pow(10,n)):'—'}
 /* ---------- 진입 선택 ---------- */
 async function entry(){document.body.dataset.mode='entry';$('gentry').hidden=false;
@@ -79,7 +90,7 @@ async function entry(){document.body.dataset.mode='entry';$('gentry').hidden=fal
   const buf=new Uint8Array(await f.arrayBuffer());let s='';for(let i=0;i<buf.length;i+=0x8000)s+=String.fromCharCode.apply(null,buf.subarray(i,i+0x8000));
   const r=await jpost({action:'import',filename:f.name,b64:btoa(s)});
   if(r.ok){m.textContent='읽었습니다: 부위 '+r.j.parts.length+'개';go('target='+r.j.target_id)}else{m.textContent='읽지 못했습니다: '+(r.j.error||r.status)}};
- try{const [a,b]=await Promise.all([fetch(api('/api/targets')).then(r=>r.json()),fetch(api('/api/sessions')).then(r=>r.json()).catch(()=>({sessions:[]}))]);
+ try{const [a,b]=await Promise.all([fetch(api('/api/targets?x=1'+keep())).then(r=>r.json()),fetch(api('/api/sessions')).then(r=>r.json()).catch(()=>({sessions:[]}))]);
   const ul=$('oldlist');ul.innerHTML='';
   for(const t of a.targets||[]){const li=document.createElement('li'),bt=document.createElement('button');bt.type='button';bt.dataset.target=t.target_id;bt.textContent=t.name+' · '+(t.kind==='cad'?'CAD '+t.parts+'부위':'빈 작업')+' · 개정 '+t.revision+' · 계산 '+t.calc;bt.onclick=()=>go('target='+t.target_id);li.appendChild(bt);ul.appendChild(li)}
   for(const s of (b.sessions||[]).slice(0,8)){const li=document.createElement('li'),bt=document.createElement('button');bt.type='button';bt.dataset.session=s.id;bt.textContent='해석 세션 '+(s.title||s.id)+' · '+(s.kind||'')+' · 계산 지원';bt.onclick=()=>go('session='+encodeURIComponent(s.id));li.appendChild(bt);ul.appendChild(li)}
@@ -99,7 +110,7 @@ const SV=()=>(W.T&&W.T.solver)||{};
 const faceOf=id=>(SV().refs||{})[String(id)]||'';
 const doneRuns=()=>(W.T.runs||[]).filter(r=>r.state==='done');
 const runById=rid=>doneRuns().find(r=>r.result_id===rid)||null;
-function pick(hit){const id=hit&&hit.part>0?hit.part:null;select(id)}
+function pick(hit){const id=hit&&hit.part>0?hit.part:null;RV.lastHit=id&&hit.p&&hit.p.length>=3?{part:id,cad:[hit.p[0],-hit.p[2],hit.p[1]]}:null;select(id)}
 function select(id){W.sel=id==null?null:Number(id);if(W.V){W.V.selPart=W.sel==null?-1:W.sel;W.V.dirty=true}paint();saveView()}
 /* 폼 상태: 저장된 조건에서 시작하고, 고치면 서버에 조건만 저장한다(계산은 '계산' 버튼) */
 function matKeyOf(c){if(!c)return 'steel';const E=c.material&&c.material.E_MPa,nu=c.material&&c.material.nu,P=W.T.material_props||{};for(const k of Object.keys(P))if(P[k][1]===E&&P[k][2]===nu&&P[k][0]===c.material.name)return k;return 'custom'}
@@ -125,7 +136,7 @@ function paint(){const T=W.T;if(!T)return;const p=W.sel==null?null:part(W.sel),t
  if(!T.parts.length)h+='<p class="note">부위가 없습니다. 이 작업에는 아직 CAD가 연결되지 않았습니다. 아래 조건 칸에서 CAD를 붙일 수 있고, 메모와 대화는 지금도 쓸 수 있습니다.</p>';
  h+='<ul class="tree" role="tree">'+T.parts.map(q=>'<li role="none"><button type="button" role="treeitem" data-part="'+q.id+'" aria-selected="'+(String(W.sel)===String(q.id))+'">'+esc(q.name)+' <span class="note">'+esc(faceOf(q.id)?(FACES[faceOf(q.id)]||faceOf(q.id)):(q.kind==='body'?'부품':'면'))+'</span></button></li>').join('')+'</ul>';
  $('gtreebody').innerHTML=h;for(const b of $('gtreebody').querySelectorAll('button[data-part]'))b.onclick=()=>select(b.dataset.part);
- paintCond(p);paintChat(p);paintEvid(p);paintRuns();paintResult();
+ paintCond(p);paintChat(p);paintEvid(p);paintRuns();paintResult();paintRev();
  const bx=$('gbox');bx.hidden=!p;if(p){const raw=p.bbox==null,bb=raw?p.raw.bbox:p.bbox;bx.innerHTML='<b>'+esc(p.name)+'</b>'+fmt(bb[3]-bb[0],1)+' × '+fmt(bb[4]-bb[1],1)+' × '+fmt(bb[5]-bb[2],1)+(raw?' (단위 확인 전·파일 단위)':' mm')+'<br><span class="note">끌어서 위치만 옮깁니다(값·선택은 그대로)</span>'}
  const seg=$('gws').dataset.aux;for(const b of $('gseg').querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.aux===seg));syncCtx()}
 function paintCond(p){const T=W.T,sv=SV(),u=T.source&&T.source.unit;let c='';
@@ -179,7 +190,7 @@ function paintRuns(){const R=W.T.runs||[];$('gruns').innerHTML=R.map(r=>{const d
  $('grunsnote').textContent='대화 '+((W.T.chat||[]).length)+'건 · 메모 '+((W.T.notes||[]).length)+'건 저장됨'}
 /* 결과: 같은 중앙 장면에 색으로 입히고, 요약·조건·비교는 근거 칸에 둔다 */
 async function showResult(rid){const run=runById(rid);if(!run)return;W.show=rid;
- const j=await fetch(api('/api/target/result?id='+encodeURIComponent(W.T.target_id)+'&result='+encodeURIComponent(rid))).then(r=>r.json()).catch(()=>null);
+ const j=await fetch(api('/api/target/result?id='+encodeURIComponent(W.T.target_id)+'&result='+encodeURIComponent(rid)+keep())).then(r=>r.json()).catch(()=>null);
  if(!j||!j.field){W.field=null;paintResult();return}W.field={rid,f:j.field};applyField();paintResult();saveView()}
 function applyField(){const V=W.V,T=W.T;if(!V||!V.ok||!T.parts.length)return;
  const fl=W.field&&W.field.f,run=W.show&&runById(W.show);
@@ -218,7 +229,7 @@ function paintCompare(){const el=$('gcompare');if(!el)return;const R=doneRuns();
  $('gshowab').onclick=()=>{W.cmpHi=Math.max(sa.vm_max_MPa,sb.vm_max_MPa);showResult(W.show===A?B:A)}}
 /* Studio·FAB에서 돌아왔을 때: 넘겨 받은 ID로 같은 결과인지 확인한다 */
 async function arrival(){const tres=Q.get('tres'),tfp=Q.get('tfp'),trev=Q.get('trev');if(!tres&&!tfp)return;
- const v=await fetch(api('/api/target/verify?id='+encodeURIComponent(TID)+'&result='+encodeURIComponent(tres||'')+'&fp='+encodeURIComponent(tfp||'')+'&rev='+encodeURIComponent(trev||''))).then(r=>r.json()).catch(()=>null);
+ const v=await fetch(api('/api/target/verify?id='+encodeURIComponent(TID)+'&result='+encodeURIComponent(tres||'')+'&fp='+encodeURIComponent(tfp||'')+'&rev='+encodeURIComponent(trev||'')+keep())).then(r=>r.json()).catch(()=>null);
  const b=$('garrive');b.hidden=false;
  if(!v||!v.found){b.dataset.state='missing';b.innerHTML='<b>돌아왔지만 결과를 찾지 못했습니다</b> — 넘겨 받은 결과 '+esc(tres||'(없음)')+'이(가) 이 대상에 없습니다. 아무 결과도 적용하지 않았습니다.'}
  else if(v.same&&v.current){b.dataset.state='same';b.innerHTML='<b>같은 결과입니다</b> — 결과 '+esc(v.result_id)+' · 입력 지문 '+esc((v.fingerprint||'').slice(0,12))+' · 넘길 때 개정 '+esc(trev||'?')+' → 지금 개정 '+v.revision_now;W.show=v.result_id;W.arrived=v.result_id}
@@ -227,9 +238,124 @@ async function arrival(){const tres=Q.get('tres'),tfp=Q.get('tfp'),trev=Q.get('t
  try{let o=JSON.parse(sessionStorage.getItem('cont.ctx')||'{}')||{};delete o.tres;delete o.tfp;delete o.trev;sessionStorage.setItem('cont.ctx',JSON.stringify(o))}catch(e){}
  return v}
 async function after(r){if(r.status===409&&r.j.current_revision!=null){const m=$('gcalcmsg');if(m)m.textContent='다른 곳에서 먼저 바꿨습니다. 최신 내용을 불러왔습니다.';W.calcMsg='다른 곳에서 먼저 바꿨습니다. 최신 내용을 불러왔습니다.'}await reload()}
-async function reload(){const seq=++W.seq;const j=await fetch(api('/api/target?id='+encodeURIComponent(TID))).then(r=>r.json());if(seq!==W.seq)return;const keepMesh=W.T&&W.T.mesh;W.T=j;if(!W.form||!document.getElementById('gform2'))initForm();paint();if(W.show&&W.field&&W.field.rid!==W.show)W.field=null;applyField()}
+async function reload(){const seq=++W.seq;const j=await fetch(api('/api/target?id='+encodeURIComponent(TID)+keep())).then(r=>r.json());if(seq!==W.seq)return;const keepMesh=W.T&&W.T.mesh;W.T=j;if(!W.form||!document.getElementById('gform2'))initForm();paint();if(W.show&&W.field&&W.field.rid!==W.show)W.field=null;applyField()}
+/* ---------- 독립 검토 창: 같은 CAD의 위치마다 대화·조건·가설·근거·실행을 따로 가진다(창 배치는 데이터와 별개) ---------- */
+const RV={hold:{},cdraft:{},sig:{},lastHit:null,seq:0,timer:0,err:{},lines:''};
+const RVCOL=['#397F83','#c46a00','#6a4fb3','#a33a5b','#2f6fb0','#5b7f2a'];
+const HYPL={unverified:'미검증',reviewing:'검토 중',supported:'지지',rejected:'기각',held:'유보'};
+const ROLEL={support:'지지',oppose:'반대',insufficient:'부족',reference:'참고'};
+const KINDL={observation:'관찰',measurement:'측정',ai:'AI',calc:'계산'};
+const RUNL={running:'계산 중…',cancel_requested:'취소 요청됨(엔진 중단 확인 중)',cancelled:'취소됨',failed:'실패',interrupted:'서버 재시작으로 중단됨',done:'완료',unsupported:'계산 미지원'};
+const rvList=()=>(W.T&&W.T.reviews)||[];
+const rvLay=()=>(W.T&&W.T.layout)||{panels:{},active:null,rev:0};
+const rvById=id=>rvList().find(r=>r.review_id===id)||null;
+const rvNarrow=()=>matchMedia('(max-width:1000px)').matches;
+const rvCol=r=>RVCOL[(String(r.badge||'A').charCodeAt(0)-65+RVCOL.length*4)%RVCOL.length];
+const rvRuns=r=>(W.T.runs||[]).filter(x=>x.review_id===r.review_id);
+const dKey=id=>'cont.gen.draft.'+TID+'.'+id;
+function getDraft(id){try{return localStorage.getItem(dKey(id))||''}catch(e){return ''}}
+function setDraft(id,v){try{if(v)localStorage.setItem(dKey(id),v);else localStorage.removeItem(dKey(id))}catch(e){}}
+async function rpost(b){return jpost(Object.assign({id:TID},b))}
+function rvDiff(run,r){const c=r.conditions;if(!c||!run.inputs)return[];const i=run.inputs,d=[];if(i.material.name!==c.material.name||i.material.E_MPa!==c.material.E_MPa||i.material.nu!==c.material.nu)d.push('재료');if(i.load_n!==c.load_n)d.push('하중');if(i.load_face!==c.load_face)d.push('하중 면');return d}
+function rvCondVals(r){const d=RV.cdraft[r.review_id];if(d)return d;const c=r.conditions&&r.conditions.params;if(!c)return{mat:'',E:'',nu:'',load:'',face:'edge.x1'};const P=W.T.material_props||{};let mat=c.E_MPa!=null&&c.E_MPa!==''?'custom':(c.material||'');return{mat,E:c.E_MPa==null?'':c.E_MPa,nu:c.nu==null?'':c.nu,load:c.load_n,face:c.load_face||'edge.x1'}}
+function rvBody(r){const sel=r.selection,sv=SV(),runs=rvRuns(r),last=runs[runs.length-1],cv=rvCondVals(r),hold=RV.hold[r.review_id]||0,inFlight=runs.some(x=>x.state==='running'||x.state==='cancel_requested');
+ const kindL=sel.kind==='point'?'면 위의 점':(sel.kind==='face'?'면':'부품');
+ let h='<div class="note grloc">위치 <b>'+esc(sel.part_name)+'</b> · '+kindL+(sel.face?' · '+esc(FACES[sel.face]||sel.face):'')+' <span class="tag">고정</span><br>위치 참조 '+esc(sel.ref_id)+' · 원본 지문 '+esc((sel.geometry_sha256||'').slice(0,12))+' · 단위 '+esc(sel.unit_status||'?')+(sel.anchor?'<br>점 좌표(파일 좌표) '+sel.anchor.cad_xyz.map(v=>fmt(v,2)).join(', '):'')+'</div>';
+ if(!r.valid)h+='<div class="gunsup grinvalid" role="alert"><b>재연결 필요</b> — '+esc(r.valid_note)+'</div>';
+ if(r.parent_id){const pr=rvById(r.parent_id);h+='<div class="note grparent">같은 위치의 다른 가설 — 원 검토 '+esc(pr?pr.badge+' '+pr.name:r.parent_id)+'. 조건은 복사했고 결과는 가져오지 않았습니다.</div>'}
+ h+='<div class="grsec"><b>조건</b>';
+ if(!sv.supported)h+='<div class="note grunsup">계산 미지원 — '+esc(sv.detail||'')+' (대화·가설·근거는 쓸 수 있습니다)</div>';
+ else h+='<div class="kv"><label>재료 <select data-k="mat" aria-label="이 검토의 재료"><option value="">선택</option>'+Object.keys(CMAT).map(k=>'<option value="'+k+'"'+(cv.mat===k?' selected':'')+'>'+CMAT[k]+'</option>').join('')+'</select></label>'
+  +(cv.mat==='custom'?'<label>E (MPa) <input data-k="E" type="number" step="any" value="'+esc(cv.E)+'"></label><label>ν <input data-k="nu" type="number" step="any" value="'+esc(cv.nu)+'"></label>':'')
+  +'<label>하중 (N) <input data-k="load" type="number" min="1" step="any" value="'+esc(cv.load)+'" aria-label="이 검토의 하중 N"></label>'
+  +'<label>하중 면 <select data-k="face" aria-label="이 검토의 하중 면">'+['edge.x0','edge.x1','edge.y0','edge.y1'].map(k=>'<option value="'+k+'"'+(cv.face===k?' selected':'')+'>'+FACES[k]+'</option>').join('')+'</select></label>'
+  +'<div class="row"><button type="button" data-act="savecond">조건 저장(계산 안 함)</button><button type="button" data-act="calc"'+(inFlight||!r.valid?' disabled':'')+'>이 조건으로 계산</button>'+(inFlight?'<button type="button" data-act="cancel">계산 취소</button>':'')+'</div></div>';
+ if(RV.err[r.review_id])h+='<div class="note grmsg" role="status">'+esc(RV.err[r.review_id])+'</div>';
+ if(last){const same=last.fingerprint&&last.fingerprint===r.current_fingerprint;h+='<div class="grrun" data-run="'+esc(last.run_id)+'" data-state="'+esc(last.state)+'"><b>'+esc(RUNL[last.state]||last.state)+'</b>'+(last.state==='done'?' · '+esc(last.result_id)+' · 최대 상당 응력 '+fmt(last.summary&&last.summary.vm_max_MPa,2)+' MPa'+(last.reused_from?' (같은 입력의 기존 결과 '+esc(last.reused_from)+'을 참조, 새 계산 아님)':'')+' · <span class="'+(same?'':'gstalechip')+'">'+(same?'현재 조건과 같은 입력':'이전 조건의 결과')+'</span> <button type="button" data-act="show" data-res="'+esc(last.result_id)+'">색으로 보기</button>':(last.reason?' · '+esc(last.reason):''))+(last.state==='cancelled'?(last.late_result_discarded?' · 늦게 끝난 결과는 쓰지 않았습니다':' · 엔진 중단 확인됨'):'')+'</div>'}
+ else h+='<div class="note">아직 이 검토에서 계산한 결과가 없습니다.</div>';
+ h+='</div><div class="grsec"><b>대화</b> <span class="note">이 창의 대화·조건·근거만 모델에 보냅니다</span><div class="grthread" role="log" aria-live="polite">'+((r.thread||[]).map(m=>'<div class="'+(m.role==='user'?'u':'a')+'" data-role="'+m.role+'">'+esc(m.text)+(m.stale_input?' <span class="gstalechip">답하는 동안 조건이 바뀜</span>':'')+'</div>').join('')||'<div class="note">아직 대화가 없습니다.</div>')+(hold?'<div class="note grwait" role="status">답을 기다리는 중입니다. 다른 창을 써도 이 창으로 돌아옵니다.</div>':'')+'</div>'
+  +'<form class="grchat" onsubmit="return false"><textarea class="grin" data-k="chat" rows="2" maxlength="500" aria-label="'+esc(r.badge)+' 검토에 말하기" placeholder="이 위치에 대해 말하기">'+esc(getDraft(r.review_id))+'</textarea><div class="row"><button type="button" data-act="send">보내기</button></div></form></div>';
+ const hs=r.hypotheses||[];
+ h+='<div class="grsec"><b>가설</b> <span class="note">판정은 사용자가 합니다. 시스템은 원인을 확정하지 않습니다.</span>'
+  +hs.map(q=>{const n=k=>q.evidence.filter(e=>e.role===k).length;return '<div class="grhyp" data-hyp="'+esc(q.id)+'" data-status="'+esc(q.status)+'"><div><b>'+esc(q.claim)+'</b></div>'+(q.test?'<div class="note">구분할 시험: '+esc(q.test)+'</div>':'')
+   +'<label>판정 <select data-k="hstatus" aria-label="가설 판정">'+Object.keys(HYPL).map(k=>'<option value="'+k+'"'+(q.status===k?' selected':'')+'>'+HYPL[k]+'</option>').join('')+'</select></label>'
+   +'<div class="note">근거: 지지 '+n('support')+' · 반대 '+n('oppose')+' · 부족 '+n('insufficient')+' · 참고 '+n('reference')+(q.history.length?' · 판정 이력 '+q.history.length+'건':'')+'</div>'
+   +'<ul class="grev">'+q.evidence.map(e=>'<li data-role="'+e.role+'"><span class="tag">'+ROLEL[e.role]+'·'+KINDL[e.kind]+'</span> '+esc(e.text)+(e.result_id?' <span class="note">('+esc(e.result_id)+')</span>':'')+'</li>').join('')+'</ul>'
+   +'<div class="row"><select data-k="erole" aria-label="근거 역할">'+Object.keys(ROLEL).map(k=>'<option value="'+k+'">'+ROLEL[k]+'</option>').join('')+'</select><select data-k="ekind" aria-label="근거 종류">'+Object.keys(KINDL).map(k=>'<option value="'+k+'">'+KINDL[k]+'</option>').join('')+'</select>'
+   +'<select data-k="eres" aria-label="계산 근거로 쓸 결과(종류가 계산일 때)"><option value="">결과 선택(계산 근거만)</option>'+doneRuns().map(x=>{const rr=rvById(x.review_id),d=rvDiff(x,r);return '<option value="'+esc(x.result_id)+'">'+esc(x.result_id)+(rr?' ('+esc(rr.badge)+')':'')+(d.length?' · 현재 조건과 다름: '+d.join('·'):'')+'</option>'}).join('')+'</select></div>'
+   +'<div class="row"><input data-k="etext" aria-label="근거 내용" placeholder="근거 내용"><button type="button" data-act="addev">근거 추가</button></div></div>'}).join('')
+  +'<div class="row"><input data-k="hclaim" aria-label="새 가설 주장" placeholder="예: 구멍 가장자리에서 응력이 집중된다"><input data-k="htest" aria-label="구분할 시험" placeholder="구분할 시험(선택)"><button type="button" data-act="addhyp">가설 추가</button></div></div>';
+ return h}
+function rvRender(host,r){const act=document.activeElement;let keep=null;if(act&&host.contains(act)&&act.dataset&&act.dataset.k)keep={k:act.dataset.k,s:act.selectionStart,e:act.selectionEnd,h:(act.closest('[data-hyp]')||{dataset:{}}).dataset.hyp};
+ host.querySelector('.grbody').innerHTML=rvBody(r);
+ if(keep){const root=keep.h?host.querySelector('[data-hyp="'+keep.h+'"]')||host:host;const n=root.querySelector('[data-k="'+keep.k+'"]');if(n){n.focus();try{if(keep.s!=null)n.setSelectionRange(keep.s,keep.e)}catch(e){}}}}
+function rvSig(r){const lay=rvLay().panels[r.review_id]||{};return JSON.stringify([r,rvRuns(r).map(x=>[x.run_id,x.state,x.result_id,x.fingerprint,x.late_result_discarded]),RV.hold[r.review_id]||0,RV.err[r.review_id]||'',!!RV.cdraft[r.review_id],doneRuns().length,SV().supported,lay.collapsed])}
+function rvCond(host){const g=k=>{const n=host.querySelector('[data-k="'+k+'"]');return n?n.value:''};const mat=g('mat'),p={load_n:g('load'),load_face:g('face')};if(mat==='custom'){p.material='steel';p.E_MPa=g('E');p.nu=g('nu')}else p.material=mat;return p}
+async function rvAct(host,rid,act,t){const r=rvById(rid);if(!r)return;const g=(root,k)=>{const n=root.querySelector('[data-k="'+k+'"]');return n?n.value:''};RV.err[rid]='';
+ if(act==='savecond'){const x=await rpost({action:'review_conditions',review_id:rid,params:rvCond(host),base_revision:W.T.revision});if(x.ok){delete RV.cdraft[rid]}else RV.err[rid]=x.j.error||'조건을 저장하지 못했습니다';if(x.status===409)RV.err[rid]='다른 곳에서 먼저 바꿨습니다. 최신 내용을 불러왔습니다.';await reload();return}
+ if(act==='calc'){const x=await rpost({action:'review_calc',review_id:rid,request_id:'rc-'+Date.now().toString(36)+(++RV.seq),params:rvCond(host)});if(!x.ok)RV.err[rid]=x.j.error||'계산을 시작하지 못했습니다';else delete RV.cdraft[rid];await reload();return}
+ if(act==='cancel'){const run=rvRuns(r).filter(x=>x.state==='running').pop();if(run)await rpost({action:'review_cancel',run_id:run.run_id});await reload();return}
+ if(act==='show'){showResult(t.dataset.res);return}
+ if(act==='send'){const ta=host.querySelector('textarea.grin'),text=ta.value.trim();if(!text)return;const reqid='rq-'+Date.now().toString(36)+(++RV.seq);ta.value='';setDraft(rid,'');RV.hold[rid]=(RV.hold[rid]||0)+1;
+  const pr=rpost({action:'review_chat',review_id:rid,text,request_id:reqid});setTimeout(()=>reload(),250);const x=await pr;RV.hold[rid]=Math.max(0,(RV.hold[rid]||1)-1);if(!x.ok)RV.err[rid]=x.j.error||'보내지 못했습니다';await reload();return}
+ if(act==='addhyp'){const claim=g(host,'hclaim').trim();if(!claim)return;const x=await rpost({action:'review_hyp',op:'add',review_id:rid,claim,test:g(host,'htest')});if(!x.ok)RV.err[rid]=x.j.error||'';await reload();return}
+ if(act==='addev'){const hy=t.closest('[data-hyp]');const kind=g(hy,'ekind'),x=await rpost({action:'review_hyp',op:'evidence',review_id:rid,hyp_id:hy.dataset.hyp,role:g(hy,'erole'),kind,text:g(hy,'etext'),result_id:g(hy,'eres')});if(!x.ok)RV.err[rid]=x.j.error||'';await reload();return}}
+async function rvLayout(panels,active){if(W.T){const L=W.T.layout=W.T.layout||{panels:{},active:null,rev:0};for(const k in panels)L.panels[k]=Object.assign(L.panels[k]||{},panels[k]);if(active!=null)L.active=active||null}
+ const b={action:'review_layout',panels:panels||{}};if(active!=null)b.active=active;const x=await rpost(b);if(x.ok&&W.T){W.T.layout=x.j.layout}return x}
+function rvPlace(w,rid){const sc=$('gscene'),L=rvLay().panels[rid]||{x:.05,y:.06},SW=sc.clientWidth,SH=sc.clientHeight,ww=w.offsetWidth||300,wh=w.offsetHeight||200;w.style.left=Math.max(0,Math.min(L.x*SW,SW-ww-4))+'px';w.style.top=Math.max(0,Math.min(L.y*SH,SH-Math.min(wh,60)-4))+'px'}
+function rvMakeWin(r){const w=document.createElement('section');w.className='grw';w.dataset.review=r.review_id;w.setAttribute('role','dialog');w.setAttribute('aria-label','검토 '+r.badge);
+ w.innerHTML='<header class="grwh" tabindex="0" role="group" aria-label="검토 '+esc(r.badge)+' 창 위치: 끌거나 화살표 키로 옮깁니다"><span class="grb"></span><b class="grname"></b><span class="grstate"></span><button type="button" data-act="collapse" aria-label="창 접기·펴기"></button><button type="button" data-act="close" aria-label="창 닫기(자료·계산은 그대로 보존)">✕</button></header><div class="grbody"></div>';
+ w.addEventListener('pointerdown',()=>{if(rvLay().active!==r.review_id){rvLayout({}, r.review_id);rvMarkActive()}});
+ const hd=w.querySelector('.grwh');let d=null;
+ hd.addEventListener('pointerdown',e=>{if(e.target.closest('button'))return;RV.drag=true;d={x:e.clientX-w.offsetLeft,y:e.clientY-w.offsetTop};hd.setPointerCapture(e.pointerId)});
+ hd.addEventListener('pointermove',e=>{if(!d)return;const sc=$('gscene');w.style.left=Math.max(0,Math.min(e.clientX-d.x,sc.clientWidth-w.offsetWidth-4))+'px';w.style.top=Math.max(0,Math.min(e.clientY-d.y,sc.clientHeight-40))+'px'});
+ hd.addEventListener('pointerup',()=>{if(!d)return;d=null;RV.drag=false;const sc=$('gscene');rvLayout({[r.review_id]:{x:w.offsetLeft/sc.clientWidth,y:w.offsetTop/sc.clientHeight}},r.review_id)});
+ hd.addEventListener('keydown',e=>{const st={ArrowLeft:[-.02,0],ArrowRight:[.02,0],ArrowUp:[0,-.02],ArrowDown:[0,.02]}[e.key];if(!st)return;e.preventDefault();const L=rvLay().panels[r.review_id]||{x:.05,y:.06};const x=Math.max(0,Math.min(.9,L.x+st[0])),y=Math.max(0,Math.min(.9,L.y+st[1]));rvLayout({[r.review_id]:{x,y}},r.review_id);rvPlace(w,r.review_id)});
+ rvBind(w,r.review_id);return w}
+function rvBind(host,ridOf){const RID=()=>typeof ridOf==='function'?ridOf():ridOf;host.addEventListener('click',ev=>{const b=ev.target.closest('button[data-act]');if(!b)return;const rid=RID(),a=b.dataset.act;
+  if(a==='collapse'){const c=!(rvLay().panels[rid]||{}).collapsed;rvLayout({[rid]:{collapsed:c}},rid).then(()=>paintRev());paintRev();return}
+  if(a==='close'){rvLayout({[rid]:{open:false}}).then(()=>paintRev());paintRev();return}
+  rvAct(host,rid,a,b)});
+ host.addEventListener('change',async ev=>{const n=ev.target,rid=RID();if(!n.dataset||!rid)return;if(n.dataset.k==='hstatus'){const hy=n.closest('[data-hyp]');const x=await rpost({action:'review_hyp',op:'status',review_id:rid,hyp_id:hy.dataset.hyp,status:n.value});if(!x.ok)RV.err[rid]=x.j.error||'';await reload();return}
+  if(['mat','E','nu','load','face'].includes(n.dataset.k)){RV.cdraft[rid]=(()=>{const g=k=>{const q=host.querySelector('[data-k="'+k+'"]');return q?q.value:''};return{mat:g('mat'),E:g('E'),nu:g('nu'),load:g('load'),face:g('face')||'edge.x1'}})();if(n.dataset.k==='mat'){const r=rvById(rid);if(r){RV.sig[rid]='';paintRev()}}}});
+ host.addEventListener('input',ev=>{const n=ev.target,rid=RID();if(!rid)return;if(n.dataset&&n.dataset.k==='chat')setDraft(rid,n.value);if(n.dataset&&['load','E','nu'].includes(n.dataset.k)){const g=k=>{const q=host.querySelector('[data-k="'+k+'"]');return q?q.value:''};RV.cdraft[rid]={mat:g('mat'),E:g('E'),nu:g('nu'),load:g('load'),face:g('face')||'edge.x1'}}});
+ host.addEventListener('keydown',ev=>{if(ev.key==='Enter'&&!ev.shiftKey&&!ev.isComposing&&ev.target.dataset&&ev.target.dataset.k==='chat'){ev.preventDefault();rvAct(host,RID(),'send',ev.target)}})}
+function rvMarkActive(){const a=rvLay().active;for(const w of document.querySelectorAll('.grw'))w.dataset.active=String(w.dataset.review===a);for(const c of document.querySelectorAll('.grchip'))c.setAttribute('aria-pressed',String(c.dataset.review===a))}
+function paintWins(){const layer=$('grevlayer');if(!layer)return;const L=rvList(),lay=rvLay(),on=!rvNarrow();
+ for(const w of [...layer.children])if(!on||!L.some(r=>r.review_id===w.dataset.review&&(lay.panels[r.review_id]||{open:true}).open!==false)){w.remove();delete RV.sig[w.dataset.review]}
+ if(!on)return;
+ for(const r of L){const p=lay.panels[r.review_id]||{open:true};if(p.open===false)continue;let w=layer.querySelector('[data-review="'+r.review_id+'"]');const fresh=!w;if(fresh){w=rvMakeWin(r);layer.appendChild(w)}
+  w.querySelector('.grb').textContent=r.badge;w.querySelector('.grb').style.background=rvCol(r);w.style.borderColor=rvCol(r);w.querySelector('.grname').textContent=r.name;
+  const runs=rvRuns(r),last=runs[runs.length-1];w.querySelector('.grstate').textContent=(RV.hold[r.review_id]?'답 대기 · ':'')+(last&&(last.state==='running'||last.state==='cancel_requested')?(RUNL[last.state]):'');
+  w.dataset.collapsed=String(!!p.collapsed);w.querySelector('[data-act=collapse]').textContent=p.collapsed?'▢':'▁';
+  const s=rvSig(r);if(RV.sig[r.review_id]!==s||fresh){RV.sig[r.review_id]=s;rvRender(w,r)}
+  if(!RV.drag)rvPlace(w,r.review_id)}
+ rvMarkActive()}
+function paintMobileDetail(){const host=$('grevdetail');if(!host)return;if(!rvNarrow()){host.dataset.review='';host.querySelector('.grbody').innerHTML='';RV.sig._m='';return}
+ const L=rvList(),r=rvById(rvLay().active)||L[0];if(!r){host.dataset.review='';host.querySelector('.grbody').innerHTML='';return}
+ if(host.dataset.review!==r.review_id){host.dataset.review=r.review_id;RV.sig._m=''}
+ const s=rvSig(r);if(RV.sig._m!==s){RV.sig._m=s;rvRender(host,r)}}
+function paintRev(){const T=W.T;if(!T||!$('grevbody'))return;const L=rvList(),lay=rvLay(),p=W.sel==null?null:part(W.sel),pt=RV.lastHit&&String(RV.lastHit.part)===String(W.sel);
+ $('grevbody').innerHTML='<div class="row"><button type="button" id="grevnew"'+(p?'':' disabled')+'>'+(p?esc((pt?'클릭한 점에서':'선택한 위치에서')+' 새 검토'):'위치를 먼저 고르세요')+'</button></div><div class="note" id="grevhint">부품·면·면 위의 점을 위치로 쓸 수 있습니다(모서리·영역은 아직 지원하지 않습니다). 새 검토는 계산하지 않습니다. 만든 검토의 위치는 다른 곳을 눌러도 바뀌지 않습니다.</div>'
+  +'<ul class="grlist" id="grlist">'+(L.map(r=>{const o=(lay.panels[r.review_id]||{open:true}).open!==false;return '<li data-review="'+esc(r.review_id)+'"><button type="button" class="grchip" data-review="'+esc(r.review_id)+'" aria-pressed="'+(lay.active===r.review_id)+'" style="border-color:'+rvCol(r)+'"><b style="color:'+rvCol(r)+'">'+esc(r.badge)+'</b> '+esc(r.name)+' <span class="note">'+esc(r.selection.part_name)+(o?'':' · 닫힘')+(r.valid?'':' · 재연결 필요')+'</span></button><button type="button" class="grtog" data-review="'+esc(r.review_id)+'" aria-label="'+esc(r.badge)+' 창 '+(o?'닫기':'열기')+'">'+(o?'닫기':'열기')+'</button><button type="button" class="grfork" data-review="'+esc(r.review_id)+'" aria-label="'+esc(r.badge)+' 위치에서 다른 가설로 분기">다른 가설로</button></li>'}).join('')||'<li class="note">아직 검토가 없습니다. 3D에서 부위를 누른 뒤 새 검토를 만드세요.</li>')+'</ul>';
+ const nb=$('grevnew');if(nb)nb.onclick=async()=>{const body={action:'review_create',part_id:W.sel};if(pt)body.point=RV.lastHit.cad;const x=await rpost(body);if(!x.ok){$('grevhint').textContent=x.j.error||'만들지 못했습니다';return}if(rvNarrow())$('gws').dataset.aux='rev';await reload()};
+ for(const b of $('grevbody').querySelectorAll('.grchip'))b.onclick=async()=>{const r=rvById(b.dataset.review),o=(lay.panels[r.review_id]||{open:true}).open!==false;await rvLayout(o||rvNarrow()?{}:{[r.review_id]:{open:true}},r.review_id);paintRev()};
+ for(const b of $('grevbody').querySelectorAll('.grtog'))b.onclick=async()=>{const id=b.dataset.review,o=(rvLay().panels[id]||{open:true}).open!==false;await rvLayout({[id]:{open:!o}});paintRev()};
+ for(const b of $('grevbody').querySelectorAll('.grfork'))b.onclick=async()=>{const r=rvById(b.dataset.review);const x=await rpost({action:'review_create',part_id:r.selection.part_id,parent_id:r.review_id});if(!x.ok){$('grevhint').textContent=x.j.error||'';return}if(rvNarrow())$('gws').dataset.aux='rev';await reload()};
+ paintWins();paintMobileDetail();rvMarkActive();
+ const busy=(T.runs||[]).some(x=>x.review_id&&(x.state==='running'||x.state==='cancel_requested'));if(busy&&!RV.timer)RV.timer=setInterval(()=>reload(),1500);else if(!busy&&RV.timer){clearInterval(RV.timer);RV.timer=0}}
+const rvCent={};
+function rvAnchor(r){const s=r.selection;if(s.anchor)return mapP(s.anchor.cad_xyz);const k=s.part_id;if(!rvCent[k]){const a=(W.T.mesh||{})[String(k)]||[];let n=0,c=[0,0,0];for(let i=0;i+2<a.length;i+=3){c[0]+=a[i];c[1]+=a[i+1];c[2]+=a[i+2];n++}rvCent[k]=n?mapP(c.map(v=>v/n)):null}return rvCent[k]}
+function rvLines(){const svg=$('grevlines'),V=W.V;if(!svg||!V||!V.ok||!W.T||rvNarrow()){if(svg&&svg.innerHTML)svg.innerHTML='';return}
+ const sc=$('gscene'),W0=V.cv.clientWidth,H0=V.cv.clientHeight,m=V.vp(),lay=rvLay();let out='';
+ for(const r of rvList()){const p=lay.panels[r.review_id]||{open:true};if(p.open===false)continue;const w=document.querySelector('.grw[data-review="'+r.review_id+'"]'),a=rvAnchor(r);if(!w||!a)continue;
+  const cx=m[0]*a[0]+m[4]*a[1]+m[8]*a[2]+m[12],cy=m[1]*a[0]+m[5]*a[1]+m[9]*a[2]+m[13],cw=m[3]*a[0]+m[7]*a[1]+m[11]*a[2]+m[15];if(!(cw>0))continue;
+  const x=(cx/cw+1)/2*W0,y=(1-cy/cw)/2*H0,wx=w.offsetLeft,wy=w.offsetTop,ww=w.offsetWidth,wh=w.offsetHeight;const sx=Math.max(wx,Math.min(x,wx+ww)),sy=Math.max(wy,Math.min(y,wy+Math.min(wh,34)));const c=rvCol(r),on=lay.active===r.review_id;
+  out+='<g data-review="'+r.review_id+'"><line x1="'+sx.toFixed(1)+'" y1="'+sy.toFixed(1)+'" x2="'+x.toFixed(1)+'" y2="'+y.toFixed(1)+'" stroke="'+c+'" stroke-width="'+(on?2.5:1.5)+'" stroke-dasharray="'+(r.valid?'':'4 3')+'"/><circle cx="'+x.toFixed(1)+'" cy="'+y.toFixed(1)+'" r="9" fill="'+c+'" stroke="#fff" stroke-width="2"/><text x="'+x.toFixed(1)+'" y="'+(y+4).toFixed(1)+'" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">'+esc(r.badge)+'</text></g>'}
+ if(out!==RV.lines){RV.lines=out;svg.innerHTML=out}}
+function rvLoop(){try{rvLines()}catch(e){}requestAnimationFrame(rvLoop)}
 async function workspace(){document.body.dataset.mode='gen';$('gws').hidden=false;const sv0=loadView();$('gws').dataset.aux=(sv0&&sv0.aux)||(matchMedia('(max-width:1000px)').matches?'tree':'none');
- const j=await fetch(api('/api/target?id='+encodeURIComponent(TID))).then(r=>r.json().then(x=>({ok:r.ok,x})));
+ const j=await fetch(api('/api/target?id='+encodeURIComponent(TID)+keep())).then(r=>r.json().then(x=>({ok:r.ok,x})));
  if(!j.ok){$('gwho').innerHTML='<b>대상을 열지 못했습니다</b><div class="note">'+esc(j.x.error||'')+'</div><a href="'+location.pathname+'">시작 화면으로</a>';return}
  W.T=j.x;initForm();const V=new window.PhysViewer($('gcv'),{onPick:h=>pick(h)});W.V=V;
  if(V.ok&&W.T.parts.length){const m=build(W.T,false);W.mesh=m;V.setMeshes([m]);const bb=bboxOf(m);V.fit(bb);V.floorY=bb[1]-Math.max(2,(bb[4]-bb[1])*0.02)}
@@ -241,12 +367,13 @@ async function workspace(){document.body.dataset.mode='gen';$('gws').hidden=fals
  {const bx=$('gbox');let d=null;bx.addEventListener('pointerdown',e=>{d={x:e.clientX-bx.offsetLeft,y:e.clientY-bx.offsetTop};bx.setPointerCapture(e.pointerId)});bx.addEventListener('pointermove',e=>{if(!d)return;bx.style.left=Math.max(0,e.clientX-d.x)+'px';bx.style.top=Math.max(0,e.clientY-d.y)+'px'});bx.addEventListener('pointerup',()=>{d=null;saveView()})}
  /* 복원: 선택 부위·카메라·선택 상자 위치(열린 보조창은 위에서) */
  if(sv0){if(sv0.sel!=null&&part(sv0.sel))W.sel=Number(sv0.sel);if(sv0.cam&&V.ok){Object.assign(V.cam,sv0.cam);V.dirty=true}if(sv0.box){const bx=$('gbox');bx.style.left=sv0.box.l;bx.style.top=sv0.box.t}if(W.sel!=null&&V.ok)V.selPart=W.sel}
+ rvBind($('grevdetail'),()=>$('grevdetail').dataset.review);rvLoop();matchMedia('(max-width:1000px)').addEventListener('change',()=>{RV.sig={};paintRev()});
  const arr=await arrival();
  if(!W.show&&sv0&&sv0.show&&runById(sv0.show))W.show=sv0.show;
  if(!W.show){const c=curRun();if(c&&!Q.get('noresult'))W.show=c.result_id}
  paint();if(W.show)await showResult(W.show);
  setInterval(()=>{if(W.V&&W.V.cam){const k=JSON.stringify(W.V.cam);if(k!==W.camK){W.camK=k;saveView()}}},600);
- window.__gen={W,select,reload,showResult};}
+ window.__gen={W,select,reload,showResult,RV};}
 addEventListener('DOMContentLoaded',()=>{if(TID)workspace();else if(ENTRY)entry()});
 window.__genEntry=ENTRY;
 })();

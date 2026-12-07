@@ -133,7 +133,7 @@ def create(tid: str, part_id: Any, name: str = "", point: Any = None, parent_id:
         rs.append(r)
         lay = rec.setdefault("layout", {"rev": 0, "panels": {}, "active": None})
         n = len(lay["panels"])
-        lay["panels"][r["review_id"]] = {"open": True, "docked": False, "collapsed": False, "x": min(0.04 + 0.30 * (n % 3), 0.7), "y": 0.06 + 0.08 * (n // 3 % 3), "w": 0.27}
+        lay["panels"][r["review_id"]] = {"open": True, "docked": False, "collapsed": False, "x": 0.01 + 0.325 * (n % 3), "y": 0.04 + 0.06 * (n // 3 % 3), "w": 0.31}
         lay["active"] = r["review_id"]
         lay["rev"] = int(lay.get("rev", 0)) + 1
         holder["id"] = r["review_id"]
@@ -224,7 +224,7 @@ def set_conditions(tid: str, review_id: Any, params: dict[str, Any], base: Any =
         _check_field(r.get("conditions"), base, int(rec["revision"]))
         c = gt._norm_conditions(rec, params, r["selection"]["part_id"])
         r["rev"] += 1
-        r["conditions"] = _cond(c, params, r["rev"])
+        r["conditions"] = _cond(c, params, int(rec["revision"]) + 1)          # 충돌 검사는 대상 개정 기준(gen_target과 같은 규칙)
     rec, _ = gt._mutate(tid, f)
     return _view(rec, _find(rec, review_id))
 
@@ -331,7 +331,7 @@ def calc_start(tid: str, review_id: Any, params: dict[str, Any], request_id: str
             holder["run"], holder["dup"] = again, True
             return
         r2["rev"] += 1
-        r2["conditions"] = _cond(c, use, r2["rev"])
+        r2["conditions"] = _cond(c, use, int(rec2["revision"]) + 1)
         base = {"run_id": gt._run_id(rec2), "review_id": review_id, "request_id": request_id, "at": gt._now(), "part_id": r2["selection"]["part_id"], "fingerprint": prep["fp"],
                 "inputs": prep["inputs"], "input_rev": r2["rev"], "selection_ref": r2["selection"]["ref_id"], "target_revision_at_start": int(rec2["revision"]) + 1}
         done = next((x for x in rec2["runs"] if x.get("state") == "done" and x.get("fingerprint") == prep["fp"]), None)
