@@ -546,7 +546,7 @@ releases:
     prior_run_note: "첫 실행은 출력 인코딩 오류(cp949)로 결과 저장 실패, UTF-8로 재실행해 위 결과를 얻었다"
   ci:
     run: https://github.com/concept-Physics-AI/cont-open/actions/runs/47761139736
-    state_at_record: "learn 성공, physics-gmsh 성공, pytest(3.11) 성공, pytest(3.13) 성공, browser 진행 중(이 기록 시점). 완료 결과는 같은 실행 링크에서 확인하며 이 줄을 근거로 통합 성공이라 쓰지 않는다"
+    state_at_record: "learn·physics-gmsh·pytest(3.11)·pytest(3.13) 성공, browser 실패 2건(시험 갱신 누락 1, 저장 경합 1). 8b765b8은 통합 CI 성공이 아니다. 시험만 고친 후속 0129ba5의 CI는 별도 증거"
   acceptance_state: "자동시험·후보 실행 확인은 8b765b8에만 연결. 대표 확인 전. 공개 반영 없음. 공개 전환은 호환·되돌림 시험을 포함한 별도 계획 필요"
 - release_id: cand-20261207-f7268d4
   status: 이력(후보 실행, 8b765b8로 교체됨)
