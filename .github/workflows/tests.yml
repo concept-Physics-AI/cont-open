@@ -23,7 +23,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
-      - run: pip install -e .[dev,cad] playwright   # cad: 판 편집·부품 계약 시험이 쓰는 CAD 엔진. playwright 패키지: 브라우저 시험 파일을 수집해 표지 정책을 검사하는 데 필요(브라우저 실행은 browser 작업이 한다)
+      - run: sudo apt-get update && sudo apt-get install -y libglu1-mesa libxrender1 libxcursor1 libxft2 libxinerama1 libgl1
+      - run: pip install -e .[dev,cad] playwright gmsh scikit-fem scipy   # gmsh·scikit-fem: 판 구멍 형상·열해석 시험(3개 시험이 이 패키지 없이 실패). cad: 판 편집·부품 계약 시험이 쓰는 CAD 엔진. playwright 패키지: 브라우저 시험 파일을 수집해 표지 정책을 검사하는 데 필요(브라우저 실행은 browser 작업이 한다)
       - name: 시험 실행(수집·통과·실패·건너뜀을 JUnit과 로그로 남긴다)
         run: |
           mkdir -p evidence
