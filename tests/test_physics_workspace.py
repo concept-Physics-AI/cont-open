@@ -98,12 +98,13 @@ def test_chat_note_material_are_bound_to_the_same_part_and_persist(srv, step_fil
     tid, pid = t["target_id"], t["parts"][1]["id"]
     st, r = _post(base, {"action": "chat", "id": tid, "part_id": pid, "text": "이 부위 크기는?", "base_revision": t["revision"]})
     assert st == 200 and r["bound"] == {"target_id": tid, "part_id": pid} and r["mode"] == "provider"
-    assert "계산 엔진이 없으므로" in prov.seen[-1][0] and "size_mm" in prov.seen[-1][0]           # 공급자에는 측정값과 '수치 만들지 말 것'만 준다
-    st, _ = _post(base, {"action": "chat", "id": tid, "part_id": pid, "text": "낡은 개정", "base_revision": t["revision"]})
-    assert st == 409                                                                                # 먼저 저장된 개정이 있으면 덮어쓰지 않는다
+    assert "사실 묶음" in prov.seen[-1][0] and "size_mm" in prov.seen[-1][0] and "계산 미지원" in prov.seen[-1][0]   # 공급자에는 측정값과 '수치 만들지 말 것'만 준다
+    st, _ = _post(base, {"action": "chat", "id": tid, "part_id": pid, "text": "낡은 개정이어도 대화는 덧붙는다", "base_revision": t["revision"]})
+    assert st == 200                                                                                # 덧붙이기는 다른 변경과 충돌하지 않는다(저장 시점에 최신 기록에 합친다)
     cur = _get(base, "/api/target?id=" + tid)
     st, _ = _post(base, {"action": "material", "id": tid, "part_id": pid, "material": "steel", "base_revision": cur["revision"]})
     assert st == 200
+    assert _post(base, {"action": "material", "id": tid, "part_id": pid, "material": "copper", "base_revision": cur["revision"]})[0] == 409   # 같은 항목을 낡은 화면이 덮어쓰면 거절
     st, n = _post(base, {"action": "note", "id": tid, "part_id": pid, "text": "구멍 위치 확인", "base_revision": _get(base, "/api/target?id=" + tid)["revision"]})
     assert st == 200 and n["notes"][-1]["part_id"] == pid and n["materials"][str(pid)]["material"] == "steel"
     assert all(m["part_id"] == pid for m in n["chat"])

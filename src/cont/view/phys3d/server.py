@@ -155,6 +155,20 @@ def make_server(port: int = 8801, build: str = "", provider=None) -> ThreadingHT
                     return self._json(200, gen_target.get((parse_qs(u.query).get("id") or [""])[0]))
                 except gen_target.TargetError as e:
                     return self._json(404, {"error": str(e)})
+            if u.path in ("/api/target/result", "/api/target/verify", "/api/target/original"):    # 범용 작업 공간: 결과 격자·돌아온 결과 확인·원본 내려받기
+                from cont.view.phys3d import gen_target, cad_original
+                q = {k: v[0] for k, v in parse_qs(u.query).items()}
+                try:
+                    if u.path == "/api/target/result":
+                        return self._json(200, gen_target.result(q.get("id", ""), q.get("result", "")))
+                    if u.path == "/api/target/verify":
+                        return self._json(200, gen_target.verify(q.get("id", ""), q.get("result", ""), q.get("fp", ""), q.get("rev")))
+                    rec = gen_target.get(q.get("id", ""), mesh=False)
+                    o = (rec.get("source") or {}).get("original") or {}
+                    got = cad_original.get(o.get("artifact_id", ""), o.get("sha256"))
+                    return self._send(200, got["bytes"], "application/octet-stream", {"Content-Disposition": 'attachment; filename="' + (rec["source"]["filename"] or "original").replace('"', "") + '"', "X-Original-Sha256": got["sha256"]})
+                except (gen_target.TargetError, cad_original.OriginalError) as e:
+                    return self._json(404, {"error": str(e)})
             if u.path == "/api/sessions":                      # 화면이 '어느 세션을 열지' 고르는 최소 목록(읽기 전용, 기존 응답 계약은 바꾸지 않는다)
                 from cont.view.phys3d import session
                 return self._json(200, {"schema": "cont.phys3d.sessions/0.1", "sessions": session.list_sessions()})
@@ -316,6 +330,12 @@ def make_server(port: int = 8801, build: str = "", provider=None) -> ThreadingHT
                         return self._json(200, gt.create_blank(b.get("name", "")))
                     if act == "import":
                         return self._json(200, gt.import_cad(b.get("filename", ""), b.get("b64", ""), b.get("name", "")))
+                    if act == "attach":
+                        return self._json(200, gt.attach_cad(tid, b.get("filename", ""), b.get("b64", "")))
+                    if act == "unit":
+                        return self._json(200, gt.set_unit(tid, b.get("unit", ""), base))
+                    if act == "conditions":
+                        return self._json(200, gt.set_conditions(tid, b.get("params") or {}, b.get("part_id"), base))
                     if act == "note":
                         return self._json(200, gt.add_note(tid, b.get("part_id"), b.get("text", ""), base))
                     if act == "material":
@@ -323,10 +343,14 @@ def make_server(port: int = 8801, build: str = "", provider=None) -> ThreadingHT
                     if act == "chat":
                         return self._json(200, gt.chat(tid, b.get("part_id"), b.get("text", ""), provider, base))
                     if act == "calc":
-                        return self._json(409, gt.calc(tid, b.get("part_id")))
+                        with lock:                                              # 계산은 동시 수를 제한한다
+                            out = gt.calc(tid, b.get("part_id"), b.get("params") or {}, base)
+                        return self._json(200 if out.get("supported") else 409, out)
                     return self._json(400, {"error": "알 수 없는 동작입니다"})
                 except gt.TargetConflict as e:
-                    return self._json(409, {"error": str(e), "current_revision": e.current})
+                    return self._json(409, {"error": str(e), "current_revision": e.current, "conflict": True})
+                except gt.UnitUnconfirmed as e:
+                    return self._json(409, {"error": str(e), "unit_unconfirmed": True})
                 except gt.TargetError as e:
                     return self._json(400, {"error": str(e)})
                 except ValueError as e:

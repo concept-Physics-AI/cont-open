@@ -49,6 +49,93 @@ def _part(pid: int, name: str, kind: str, tris, volume) -> dict:
             "area_mm2": round(_area(tris), 3), "volume_mm3": None if volume is None else round(volume, 3), "tris": len(tris), "pos": pos}
 
 
+def step_unit(path: str) -> dict:
+    """STEP 머리글에 선언된 길이 단위. 못 찾으면 declared=None(단위 미확정으로 다룬다)."""
+    import re
+    txt = open(path, "rb").read().decode("latin-1", "replace")
+    m = re.search(r"LENGTH_UNIT\(\)\s*NAMED_UNIT\(\*\)\s*SI_UNIT\((\.[A-Z]+\.|\$),\.METRE\.\)", txt)
+    if m:
+        pre = {".MILLI.": ("mm", 1.0), "$": ("m", 1000.0), ".CENTI.": ("cm", 10.0), ".MICRO.": ("um", 0.001), ".KILO.": ("km", 1e6)}.get(m.group(1))
+        if pre:
+            return {"declared": pre[0], "declared_to_mm": pre[1]}
+    if re.search(r"CONVERSION_BASED_UNIT\('(INCH|inch)'", txt):
+        return {"declared": "inch", "declared_to_mm": 25.4}
+    return {"declared": None, "declared_to_mm": None}
+
+
+def _circle(pts, a, b):
+    import numpy as np
+    x = np.array([p[a] for p in pts]); y = np.array([p[b] for p in pts])
+    A = np.c_[2 * x, 2 * y, np.ones(len(x))]
+    sol, *_ = np.linalg.lstsq(A, x ** 2 + y ** 2, rcond=None)
+    cx, cy = sol[0], sol[1]
+    r = math.sqrt(max(sol[2] + cx ** 2 + cy ** 2, 0.0))
+    res = float(np.abs(np.hypot(x - cx, y - cy) - r).max())
+    return float(cx), float(cy), r, res
+
+
+def recognize_plate(faces: list[dict], bb: list[float], volume: float) -> dict:
+    """한 솔리드가 '직사각형 판 + 판 두께를 관통하는 원형 구멍'인지 형상으로 확인한다. 아니면 이유를 돌려준다(다른 형상으로 바꾸지 않는다).
+    faces: [{tag,type,bbox,pts}] 원본 좌표. 통과 기준: 면 종류·방향·관통 여부와 부피 일치(0.1%)."""
+    ext = [bb[i + 3] - bb[i] for i in range(3)]
+    k = min(range(3), key=lambda i: ext[i])
+    a, b = [i for i in range(3) if i != k]
+    t, La, Lb = ext[k], ext[a], ext[b]
+    diag = math.sqrt(sum(e * e for e in ext)) or 1.0
+    tol = 1e-4 * diag + 1e-7
+    if t > min(La, Lb) / 2:
+        return {"supported": False, "reason": "판 모양이 아닙니다(두께가 가장 짧은 변이 아니거나 두껍습니다)"}
+    refs: dict = {}
+    holes: list[dict] = []
+    for f in faces:
+        e = [f["bbox"][i + 3] - f["bbox"][i] for i in range(3)]
+        if f["type"] == "Plane":
+            n = min(range(3), key=lambda i: e[i])
+            if e[n] > tol:
+                return {"supported": False, "reason": "축에 나란하지 않은 평면이 있습니다"}
+            pos = f["bbox"][n]
+            if n == k:
+                ref = "top" if abs(pos - bb[k + 3]) < tol else ("bottom" if abs(pos - bb[k]) < tol else None)
+            else:
+                nm = "x" if n == a else "y"
+                ref = f"edge.{nm}0" if abs(pos - bb[n]) < tol else (f"edge.{nm}1" if abs(pos - bb[n + 3]) < tol else None)
+            if ref is None:
+                return {"supported": False, "reason": "판 안쪽에 평면이 있습니다(포켓·단차 등은 지원 범위 밖)"}
+            if ref in refs.values():
+                return {"supported": False, "reason": f"같은 위치의 면이 둘 이상입니다({ref})"}
+            refs[f["tag"]] = ref
+        elif f["type"] == "Cylinder":
+            if abs(e[k] - t) > tol * 10:
+                return {"supported": False, "reason": "판 두께를 관통하지 않는 원통면이 있습니다(막힌 구멍·필렛 등은 지원 범위 밖)"}
+            cx, cy, r, res = _circle(f["pts"], a, b)
+            if res > max(1e-3 * r, 1e-3):
+                return {"supported": False, "reason": "원통면이 판 두께 방향 축의 원이 아닙니다"}
+            for h in holes:
+                if math.hypot(h["cx"] - cx, h["cy"] - cy) < 0.02 * r + tol and abs(h["r"] - r) < 0.02 * r + tol:
+                    h["tags"].append(f["tag"]); break
+            else:
+                holes.append({"cx": cx, "cy": cy, "r": r, "tags": [f["tag"]]})
+        else:
+            return {"supported": False, "reason": f"{f['type']} 곡면이 있어 지원 범위 밖입니다(지원: 평면·판 두께 관통 원통)"}
+    need = {"top", "bottom", "edge.x0", "edge.x1", "edge.y0", "edge.y1"}
+    if set(refs.values()) != need:
+        return {"supported": False, "reason": "윗면·아랫면·네 끝면이 모두 있는 직사각형 판이 아닙니다"}
+    holes.sort(key=lambda h: (h["cx"], h["cy"]))
+    for i, h in enumerate(holes, 1):
+        for tg in h["tags"]:
+            refs[tg] = f"hole.{i}"
+    exp = (La * Lb - sum(math.pi * h["r"] ** 2 for h in holes)) * t
+    rel = abs(volume - exp) / exp if exp else 1.0
+    if rel > 1e-3:
+        return {"supported": False, "reason": f"부피가 판+관통 구멍 치수와 맞지 않습니다(차이 {rel * 100:.2f}%)"}
+    R = lambda v: round(v, 4)
+    return {"supported": True, "frame": {"thin_axis": k, "axes": [a, b]}, "lx": R(La), "ly": R(Lb), "thickness": R(t),
+            "holes": [{"x": R(h["cx"] - bb[a]), "y": R(h["cy"] - bb[b]), "d": R(2 * h["r"])} for h in holes], "refs": refs, "volume_rel_diff": rel}
+
+
+_REFNAME = {"top": "윗면", "bottom": "아랫면", "edge.x0": "끝면 x0", "edge.x1": "끝면 x1", "edge.y0": "끝면 y0", "edge.y1": "끝면 y1"}
+
+
 def _step(path: str) -> dict:
     import gmsh
     gmsh.initialize(interruptible=False)
@@ -87,11 +174,28 @@ def _step(path: str) -> dict:
         else:
             surfs = [t for d, t in gmsh.model.getEntities(2)]
             kname = {"Plane": "평면", "Cylinder": "원통면", "Cone": "원뿔면", "Sphere": "구면", "Torus": "토러스면"}
+            fdesc = []
             for k, s in enumerate(surfs):
                 tris = surf_tris(s)
                 if tris:
-                    parts.append(_part(k + 1, f"{kname.get(gmsh.model.getType(2, s), '곡면')} {k + 1}", "face", tris, None))
-        return {"parts": parts, "engine": "Gmsh " + gmsh.__version__, "bodies": len(vols)}
+                    ty = gmsh.model.getType(2, s)
+                    parts.append(_part(k + 1, f"{kname.get(ty, '곡면')} {k + 1}", "face", tris, None))
+                    bx = gmsh.model.getBoundingBox(2, s)
+                    pts = [p for t in tris for p in t]
+                    fdesc.append({"tag": k + 1, "type": ty, "bbox": list(bx), "pts": pts[:: max(1, len(pts) // 400)]})
+        unit = step_unit(path)
+        plate = None
+        if len(vols) == 1 and len(parts) >= 6:
+            try:
+                plate = recognize_plate(fdesc, [x0, y0, z0, x1, y1, z1], gmsh.model.occ.getMass(3, vols[0]))
+            except Exception as e:  # 인식 실패는 '미지원'으로 다룬다
+                plate = {"supported": False, "reason": f"형상 인식 실패: {type(e).__name__}"}
+        else:
+            plate = {"supported": False, "reason": "솔리드 하나로 된 판이 아닙니다" if len(vols) != 1 else "면이 너무 적습니다"}
+        if plate.get("supported"):
+            plate["bbox_origin"] = [x0, y0, z0]
+            plate["refs"] = {str(k): v for k, v in plate["refs"].items()}
+        return {"parts": parts, "engine": "Gmsh " + gmsh.__version__, "bodies": len(vols), "unit": unit, "plate": plate}
     finally:
         gmsh.finalize()
 
