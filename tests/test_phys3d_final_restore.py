@@ -260,3 +260,80 @@ def test_heat_restore_keeps_color_range_playback_position_and_camera(browser, ba
     assert snap2["frame"] == snap["frame"] and snap2["seek"] == snap["seek"] and snap2["tread"] == snap["tread"] and snap2["tab"] == snap["tab"] and snap2["note"] == snap["note"]   # 재생 위치·시각 표기·범례 설명
     assert snap2["res"]["result_id"] == snap["res"]["result_id"] and snap2["res"]["sha256"] == snap["res"]["sha256"] and snap2["res"]["state"] == "restored"
     assert _computes(b) == [] and a.errs == [] and b.errs == []
+
+
+# ---- v2.3 W3: 복원 경합을 시간 대기가 아니라 이벤트 순서로 고정한다 ----
+def _drag(pg, dx=140, dy=40):
+    box = pg.locator("#cv").bounding_box()
+    pg.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    pg.mouse.down()
+    pg.mouse.move(box["x"] + box["width"] / 2 + dx, box["y"] + box["height"] / 2 + dy, steps=6)
+    pg.mouse.up()
+
+
+def _saved_session(browser, base):
+    a = _open(browser, base + "/?example=beam")
+    _say(a, "가운데에 2000N을 걸어줘")
+    _set_cam(a, SAVED_CAM)
+    return _save(a)
+
+
+def _cam(pg):
+    return pg.evaluate("JSON.parse(JSON.stringify(window.__phys.V1.cam))")
+
+
+def _gated_restore(browser, base, sid):
+    """복원이 카메라 단계 앞에서 멈추도록 열어 둔다(화면은 이미 그려져 있어 사용자가 돌릴 수 있다)."""
+    b = browser.new_page(viewport={"width": 1440, "height": 960})
+    b.errs = []
+    b.on("pageerror", lambda e: b.errs.append(str(e)))
+    b.add_init_script("window.__restoreGate=new Promise(r=>{window.__openRestoreGate=r})")
+    b.goto(f"{base}/?session={sid}")
+    b.wait_for_function("window.__phys && window.__phys.S.data && window.__phys.S.fromSaved === true", timeout=30000, polling=30)
+    assert not b.evaluate("document.getElementById('msgs').innerText.includes('복원했습니다')")      # 아직 복원이 끝나지 않았다
+    return b
+
+
+def test_user_rotation_while_the_restore_is_held_before_the_camera_step_is_kept_when_it_resumes(browser, base):
+    """복원 지연 → 사용자 회전 → 늦은 복원 도착. 저장된 카메라가 사용자의 조작을 덮지 않는다(시간 대기 없이 순서를 고정)."""
+    sid = _saved_session(browser, base)
+    b = _gated_restore(browser, base, sid)
+    before = _cam(b)
+    _drag(b)
+    user_cam = _cam(b)
+    assert abs(user_cam["az"] - before["az"]) > 1e-3 or abs(user_cam["el"] - before["el"]) > 1e-3
+    assert not b.evaluate("document.getElementById('msgs').innerText.includes('복원했습니다')")      # 회전은 복원이 끝나기 전에 일어났다
+    b.evaluate("window.__openRestoreGate()")
+    b.wait_for_function("document.getElementById('msgs').innerText.includes('복원했습니다')", timeout=30000, polling=50)
+    b.wait_for_timeout(800)
+    final = _cam(b)
+    assert b.evaluate("window.__phys.contract().view.cam_restore") == "user"
+    assert _near([final["az"], final["el"], final["dist"]], [user_cam["az"], user_cam["el"], user_cam["dist"]], 1e-9)
+    assert abs(final["az"] - SAVED_CAM["az"]) > 1e-3 or abs(final["el"] - SAVED_CAM["el"]) > 1e-3
+    assert _computes(b) == [] and b.errs == []
+
+
+def test_without_user_input_the_held_restore_restores_the_saved_camera(browser, base):
+    """같은 지연 순서에서 사용자가 아무것도 하지 않으면 저장된 카메라가 정상 복원된다."""
+    sid = _saved_session(browser, base)
+    b = _gated_restore(browser, base, sid)
+    b.evaluate("window.__openRestoreGate()")
+    b.wait_for_function("document.getElementById('msgs').innerText.includes('복원했습니다')", timeout=30000, polling=50)
+    b.wait_for_timeout(900)
+    final = _cam(b)
+    assert b.evaluate("window.__phys.contract().view.cam_restore") == "saved"
+    assert _near([final["az"], final["el"], final["dist"]], [SAVED_CAM["az"], SAVED_CAM["el"], SAVED_CAM["dist"]], 1e-6)
+    assert _computes(b) == [] and b.errs == []
+
+
+def test_rotation_after_the_restore_finished_is_not_reverted_and_is_not_reported_as_a_restore_conflict(browser, base):
+    """복원이 끝난 뒤의 회전은 그대로 남는다(복원 상태 표시는 saved 그대로, 사용자 회전은 되돌려지지 않는다)."""
+    sid = _saved_session(browser, base)
+    b = _open(browser, f"{base}/?session={sid}")
+    _restored(b)
+    assert b.evaluate("window.__phys.contract().view.cam_restore") == "saved"
+    _drag(b)
+    b.wait_for_timeout(500)
+    final = _cam(b)
+    assert abs(final["az"] - SAVED_CAM["az"]) > 1e-3 or abs(final["el"] - SAVED_CAM["el"]) > 1e-3
+    assert _computes(b) == [] and b.errs == []

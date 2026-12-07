@@ -337,6 +337,7 @@ async function rsView(R){   // ④ 결과 표시 상태(비교 대상·배율·�
  return true}
 async function rsCamera(R){   // ④(마지막) 카메라: 앞 단계가 예약한 맞춤(fit)이 끝난 뒤 한 번만 적용. 사용자가 그 사이 돌리거나 확대했으면 그 조작이 우선
  const cm=R.st.view&&R.st.view.cam;S.camRestore=null;if(!V1||S.noResult)return rsLive(R);
+ if(window.__restoreGate)await window.__restoreGate;   // 시험용 지점: 복원이 카메라 단계 앞에서 멈춰 사용자의 조작을 기다리게 한다(제품 동작에는 영향 없음)
  await rsFrames(3);if(!rsLive(R))return false;
  if(R.cw.moved()){const uc=R.cw.cam();if(camValid(uc)){Object.assign(V1.cam,uc);if(V2)V2.cam=Object.assign({},V1.cam);V1.dirty=true}S.camRestore='user';return true}   // 복원이 끝나기 전에 사용자가 조작했으면 저장된 카메라가 아니라 사용자의 마지막 카메라를 둔다
  if(camValid(cm)){Object.assign(V1.cam,{az:cm.az,el:cm.el,dist:cm.dist,fov:cm.fov,t:cm.t.slice()});if(V2)V2.cam=Object.assign({},V1.cam);V1.dirty=true;S.camRestore='saved'}
