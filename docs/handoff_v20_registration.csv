@@ -1,16 +1,16 @@
-handoff_row,canonical_id,disposition,existing_evidence,owner,canonical_file,registration_commit_or_issue,actual_code_or_test_path,start_diff_or_run_receipt,implementation_sha,runtime_sha,status,blocker_and_next,acceptance_evidence
-START-01,CT01·CT02,extend,docs/integration_jobs.yaml 기존 작업 ID로 대조(신규 ID 없음),ConT 개발 창(통합 책임),docs/handoff_v20_registration.csv + docs/handoff_v20_registration.md,이 브랜치 docs/v20-registration,docs/handoff_v20_registration.*,333행 원본은 신규 이슈로 만들지 않음; START-06~09만 이번에 대조,(커밋 후 기재),해당 없음(문서),등록 완료(보조 원천); 정본 원장 수준은 변경 없음,333행 전체 대조는 첫 흐름과 병행(미완),검토창 대조 대기
-START-02,(Intelligence),out_of_scope,Intelligence 창,Intelligence,,,,,,,타 창 담당,,
-START-03,(Intelligence),out_of_scope,Intelligence 창,Intelligence,,,,,,,타 창 담당,,
-START-04,(Intelligence),out_of_scope,Intelligence 창,Intelligence,,,,,,,타 창 담당,실제 S8 소비는 이 생산 fixture 이후,
-START-05,(Intelligence),out_of_scope,Intelligence 창,Intelligence,,,,,,,타 창 담당,,
-START-06,CT01,reuse,"Studio 후보 957125d(로컬 전체 180파일 1939 통과·0 실패·3 허용 skip), CI 수정 9157d7e·cf57ecc",ConT 개발 창,review/integ-rt-s8 · 초안 PR #158,"9157d7e,cf57ecc",docs/release_record.yaml; tools/release_compat_check.py,Studio 구현은 재개발하지 않고 근거만 연결,957125d(앱 코드)·cf57ecc(CI 설정만 추가),PC 후보 서버(tailnet 한정) 마지막 확인 957125d,기존 기능 재사용; 브라우저 CI 재실행 진행 중,CI 결과 미확정 → 정식 배포 준비로 보고하지 않음,CI 녹색 후 확정
-START-07,GF08·GF10·GF11·PF08,extend,Physics 기존 계산·저장·복원·선택 시험(redesign 28·restore 11·save 7·close 4 통과),ConT 개발 창,feat/u2-physics-body (base 957125d),9e2fdfc,src/cont/view/phys3d/tree_js.py; page.py; tests/test_phys3d_tree_u2.py,"대상 트리·결과 전후 비교·Studio 복귀: 조건 변경→실제 서버 계산→비교표, PC·390px 2건 통과(CONT_REQUIRE_BROWSER=1)",9e2fdfc,미배포(후보 미반영),착수(화면 구현+자동 브라우저 시험); 새 개정 이름·저장·재시작 재열기·조건/근거 패널은 미연결,"다음: 개정 목록·저장·재열기, 실제 S8는 START-04 대기(합성 음성시험 선행)",독립 검토·실행 SHA 확인 대기
-START-08,GF08·GF09·GF10·GF14,new_child,"기존 FAB 작업 화면(블록 놓기·저장·재열기 시험 15통과), /api/fab/board, S8 핀",ConT 개발 창,feat/u3-fab-body (base 957125d),ab18c77,src/cont/fab/scene_js.py; workspace_ui.py; tests/test_fab_workspace_ui.py,원본 자산 목록·큰 배치 장면·속성: 미리보기→적용/취소→버튼 조작→저장→재열기 통과. 부품/포트 선택→물리 검토→변경안 부분 적용·거절은 미착수,ab18c77,미배포(후보 미반영),착수(자산 배치 층만); 첫 흐름 본체(물리 검토 요청·결과 참조·ChangeSet 부분 적용/거절) 미구현,"다음: 부품 선택→검토 요청→결과 참조→적용/거절, Physics와 같은 선택·개정 저장 재사용",독립 검토 대기
-START-09,GF04,new_child,"엔진 입력 상한은 Intelligence 담당, 서비스 자원·취소는 ConT",ConT 개발 창,미착수,,,,,,미착수,START-03(엔진 상한) 정의 후 서비스 거절·취소 경로; 실제 거대 할당 시험 금지,
-START-10,DI(기존 #114·115),reuse,기존 접수·색인,ConT·Intelligence 자료 담당,미착수,,,,,,미착수,기존 영수증 조회부터,
-START-11,GF11·QA04,extend,기존 보존·독립 복원 근거,ConT 개발 창,미착수,,,,,,미착수,운영 서버 접근 방법 승인 대기(백업·호환 시험 미실행),
-START-12,CT04,out_of_scope,지원 화면 담당,지원 화면 담당,미착수,,,,,,미착수,제품 화면과 분리,
-START-13,CT03,out_of_scope,검토창,검토창,,,,,,,검토창 담당,,
-START-14,CT03,out_of_scope,검토창,검토창,,,,,,,검토창 담당,,
-START-15,CT06,out_of_scope,검토창·문서 담당,검토창,,,,,,,검토창 담당,,
+handoff_row,canonical_id,disposition,owner,code_branch_or_pr,code_sha,test_sha_and_scope,runtime_sha,acceptance_state,evidence_note,blocker_and_next
+START-01,CT01·CT02,extend,ConT 개발 창(통합 책임),,,,,등록 완료(보조 원천); 정본 원장 수준은 변경 없음,,333행 전체 대조는 첫 흐름과 병행(미완)
+START-02,(Intelligence),out_of_scope,Intelligence,,,,,타 창 담당,,
+START-03,(Intelligence),out_of_scope,Intelligence,,,,,타 창 담당,,
+START-04,(Intelligence),out_of_scope,Intelligence,,,,,타 창 담당,,실제 S8 소비는 이 생산 fixture 이후
+START-05,(Intelligence),out_of_scope,Intelligence,,,,,타 창 담당,,
+START-06,CT01,reuse,ConT 개발 창,review/integ-rt-s8 · PR #158 (draft),405f206 (앱 코드는 957125d 대비 cadgmsh.py 1파일만 변경),"browser 성공(0d84a7b, 376 통과·0 실패·3 skip). pytest 3.11·3.13은 0d84a7b에서 취소(90분) → 405f206에서 재실행 대기. 로컬 CI형 파일별: 1468 통과·3 실패(gmsh 없음, 설치 후 해결)","PC 후보 957125d 마지막 보고(현재 PC 오프라인, 재확인 불가)",후보 단계(정식 배포 준비 아님),Python CI 실패는 의존성(cad·gmsh·playwright 패키지) 불일치와 서버 시작 줄 대기 정지로 분리해 수정,405f206의 pytest 두 버전 결과 확인 후 최종 SHA 고정
+START-07,GF08·GF10·GF11·PF08,extend,ConT 개발 창,feat/u2-physics-body · PR #159 (draft); 통합 후보 review/cand-u123,"8854016(+base 병합 1de49c3), 후보 39a1594","파일별 통과: tree_u2 3, redesign 28, restore 11, save 7(통합 후보에서). 통합 전체 실행 아님",미배포,부분 구현. 후보 서버 미반영,개정 이름·조건/근거·큰 장면 배치·Studio 결과/개정 왕복 미구현. 재생 시험은 값 변화 확인으로 보강 필요,"/api/reviews 조사·재사용, 왕복(결과·개정 ID 전달) 구현"
+START-08,GF08·GF09·GF10·GF14,new_child,ConT 개발 창,feat/u3-fab-body · PR #160 (draft); 통합 후보 review/cand-u123,"1378368(+base 병합 8443300), 후보 39a1594","파일별 통과: fab_workspace_ui 17, ui_common_menu_fab 17(통합 후보에서)",미배포,부분 구현(이미지 자산 배치+제한된 보 계산 연결). 디지털 트윈 아님,"load_n만 전달, 나머지 보 조건은 기본값(가정). 포트·방향·시간 없음","오래된 결과·삭제 블록·역순 응답 방지, 결과 ID·개정·지문 연결, 공통 개정 저장소"
+START-09,GF04,new_child,ConT 개발 창,,,,,미착수,,"ConT 범위(서비스 거절·취소·동시성은 기존 작업 큐 재사용)부터 착수 예정, 엔진 입력 상한 확정값만 Intelligence 의존. 아직 미착수"
+START-10,DI(기존 #114·115),reuse,ConT·Intelligence 자료 담당,,,,,미착수,,기존 영수증 조회부터
+START-11,GF11·QA04,extend,ConT 개발 창,,,,,미착수,,운영 서버 접근 방법 승인 대기(백업·호환 시험 미실행)
+START-12,CT04,out_of_scope,지원 화면 담당,,,,,미착수,,제품 화면과 분리
+START-13,CT03,out_of_scope,검토창,,,,,검토창 담당,,
+START-14,CT03,out_of_scope,검토창,,,,,검토창 담당,,
+START-15,CT06,out_of_scope,검토창,,,,,검토창 담당,,
