@@ -72,13 +72,42 @@ def _new_id(seed: bytes) -> str:
     return "tgt-" + hashlib.sha256(seed + str(time.time_ns()).encode()).hexdigest()[:12]
 
 
-def _read(tid: str) -> dict[str, Any]:
+_CTX = threading.local()
+
+
+class project_scope:
+    """요청 하나 동안 '요청한 프로젝트'를 정한다(대상 읽기·쓰기·목록이 이 값으로 경계를 확인한다)."""
+    def __init__(self, project: Any) -> None:
+        self.project = str(project or "")[:80]
+
+    def __enter__(self) -> "project_scope":
+        self.prev = getattr(_CTX, "project", "")
+        _CTX.project = self.project
+        return self
+
+    def __exit__(self, *a: Any) -> None:
+        _CTX.project = self.prev
+
+
+def current_project() -> str:
+    return getattr(_CTX, "project", "")
+
+
+class ProjectMismatch(TargetError):
+    """프로젝트 경계: 대상이 속한 프로젝트와 요청 프로젝트가 다르다(이 계층에는 사용자 신원이 없고, reviews와 같은 프로젝트 범위 규칙을 쓴다)."""
+
+
+def _read(tid: str, project: Any = None) -> dict[str, Any]:
     if not _ID.match(tid or ""):
         raise TargetError("대상 ID 형식이 올바르지 않습니다")
     f = root() / f"{tid}.json"
     if not f.exists():
         raise TargetError(f"대상 {tid}을(를) 찾을 수 없습니다")
-    return json.loads(f.read_text(encoding="utf-8"))
+    rec = json.loads(f.read_text(encoding="utf-8"))
+    pj = rec.get("project_id") or ""
+    if pj and str(current_project() if project is None else project) != pj:
+        raise ProjectMismatch("이 대상은 다른 프로젝트에 속해 있어 이 프로젝트에서 열거나 바꿀 수 없습니다")
+    return rec
 
 
 _LOCKS: dict[str, threading.RLock] = {}
@@ -90,10 +119,10 @@ def _lock(tid: str) -> threading.RLock:
         return _LOCKS.setdefault(tid, threading.RLock())
 
 
-def _mutate(tid: str, fn: Any) -> tuple[dict[str, Any], Any]:
+def _mutate(tid: str, fn: Any, project: Any = None) -> tuple[dict[str, Any], Any]:
     """대상 잠금 안에서 최신 기록을 읽어 fn(rec)을 적용하고 저장한다. fn이 예외를 내면 아무것도 쓰지 않는다."""
     with _lock(tid):
-        rec = _read(tid)
+        rec = _read(tid, project)
         out = fn(rec)
         _write(rec)
         return rec, out
@@ -182,7 +211,8 @@ def _public(rec: dict[str, Any], mesh: bool = False) -> dict[str, Any]:
 def create_blank(name: str) -> dict[str, Any]:
     name = (name or "").strip()[:80] or "새 작업"
     rec = {"schema": SCHEMA, "target_id": _new_id(name.encode()), "name": name, "kind": "blank", "source": None, "parts": [], "solver": solver_for("blank", reason="아직 CAD가 연결되지 않았습니다"),
-           "notes": [], "chat": [], "materials": {}, "conditions": None, "runs": [], "created_at": _now(), "revision": 0}
+           "notes": [], "chat": [], "materials": {}, "conditions": None, "runs": [], "reviews": [], "layout": {"rev": 0, "panels": {}, "active": None},
+           "project_id": current_project(), "created_at": _now(), "revision": 0}
     _write(rec)
     return _public(rec)
 
@@ -258,7 +288,8 @@ def import_cad(filename: str, b64: str, name: str = "") -> dict[str, Any]:
     fn = os.path.basename(filename or "")
     fmt, raw, out = _read_cad(filename, b64)
     rec = {"schema": SCHEMA, "target_id": _new_id(raw[:64]), "name": (name or fn).strip()[:80], "kind": "blank", "source": None, "parts": [],
-           "notes": [], "chat": [], "materials": {}, "conditions": None, "runs": [], "created_at": _now(), "revision": 0}
+           "notes": [], "chat": [], "materials": {}, "conditions": None, "runs": [], "reviews": [], "layout": {"rev": 0, "panels": {}, "active": None},
+           "project_id": current_project(), "created_at": _now(), "revision": 0}
     _fill_cad(rec, fn, fmt, raw, out)
     _write(rec)
     return _public(rec)
@@ -307,6 +338,8 @@ def list_targets() -> list[dict[str, Any]]:
     for f in sorted(root().glob("tgt-*.json"), key=lambda p: p.stat().st_mtime, reverse=True)[:50]:
         try:
             r = json.loads(f.read_text(encoding="utf-8"))
+            if (r.get("project_id") or "") != current_project():
+                continue                                                           # 다른 프로젝트(또는 프로젝트 없음)의 대상은 목록에 없다
             sup = bool((r.get("solver") or {}).get("supported"))
             out.append({"target_id": r["target_id"], "name": r["name"], "kind": r["kind"], "parts": len(r.get("parts", [])), "revision": r["revision"],
                         "updated_at": r.get("updated_at"), "runs": len(r.get("runs", [])), "calc": "지원(구멍 판)" if sup else "미지원"})
@@ -316,7 +349,11 @@ def list_targets() -> list[dict[str, Any]]:
 
 
 def get(tid: str, mesh: bool = True) -> dict[str, Any]:
-    return _public(_read(tid), mesh)
+    rec = _read(tid)
+    out = _public(rec, mesh)
+    from cont.view.phys3d import gen_review                                     # 검토 목록은 현재 원본과 맞는지(valid)·현재 입력 지문을 붙여 내보낸다
+    out["reviews"] = [gen_review._view(rec, r) for r in rec.get("reviews", [])]
+    return out
 
 
 def _part(rec: dict[str, Any], pid: Any) -> dict[str, Any]:
@@ -443,17 +480,11 @@ def current_conditions(rec: dict[str, Any]) -> dict[str, Any] | None:
     return rec.get("conditions")
 
 
-def calc(tid: str, part_id: Any = None, params: dict[str, Any] | None = None, base: Any = None) -> dict[str, Any]:
-    """계산 요청. 구멍 판 범위이면 기존 계산기로 풀고 결과를 같은 대상·개정에 저장한다. 아니면 실행하지 않고 이유와 함께 '미지원'으로 남긴다(숫자를 만들지 않는다)."""
-    params = params or {}
-    rec = _read(tid)
+def prepare(rec: dict[str, Any], part_id: Any, params: dict[str, Any]) -> dict[str, Any]:
+    """계산 입력을 만든다(풀지 않는다): 조건 검사·판 좌표 대응·격자 크기·입력 지문. 단위가 확정되지 않았거나 범위 밖이면 예외."""
     sv = rec.get("solver") or {}
     if not sv.get("supported"):
-        def f(r: dict[str, Any]) -> None:
-            r["runs"].append({"run_id": _run_id(r), "at": _now(), "part_id": part_id, "state": "unsupported", "reason": "계산 미지원"})
-        _mutate(tid, f)
-        return {"supported": False, "reason": "계산 미지원", "target_id": tid, "part_id": part_id, "detail": sv.get("detail", "")}
-    u = (rec["source"] or {}).get("unit") or {}
+        raise TargetError("계산 미지원: " + str(sv.get("detail", "")))
     if _scale(rec) is None:
         raise UnitUnconfirmed("길이 단위가 확정되지 않아 계산하지 않습니다. 파일의 길이 단위(mm·cm·m·inch)를 먼저 확인하세요")
     c = _norm_conditions(rec, params, part_id)
@@ -461,32 +492,54 @@ def calc(tid: str, part_id: Any = None, params: dict[str, Any] | None = None, ba
     c["mesh"] = _mesh_params(plate)
     inp = _inputs(rec, c)
     fp = _fp(inp)
-    rid = "res-" + fp[:16]
+    cx, cy = sv["plate"]["lx"] * _scale(rec), sv["plate"]["ly"] * _scale(rec)
+    job = {"plate": plate, "material": c["material"], "load_n": c["load_n"], "mesh": c["mesh"],
+           "grid": {"nx": 96, "ny": max(24, min(192, int(96 * cy / cx))), "to_plate": tp}}
+    return {"c": c, "inputs": inp, "fp": fp, "rid": "res-" + fp[:16], "job": job, "frame": tf}
+
+
+def run_record(r: dict[str, Any], prep: dict[str, Any], out: dict[str, Any], tid: str, secs: float, **extra: Any) -> dict[str, Any]:
+    run = {"run_id": _run_id(r), "result_id": prep["rid"], "at": _now(), "state": "done", "fingerprint": prep["fp"], "inputs": prep["inputs"], "summary": out["summary"],
+           "equilibrium": out["equilibrium"], "mesh": out["mesh"], "reference": out["reference"], "engine": out["engine"], "seconds": secs,
+           "saved_at_revision": int(r["revision"]) + 1, "result_file": f"{tid}.{prep['rid']}.result.json",
+           "scope_note": "선형 탄성·정적·작은 변형·등방 재료의 계산 기반 결과입니다. 응력은 복원 응력이며 구멍 가장자리 피크는 격자에 민감합니다. 실측으로 검증된 값이 아닙니다."}
+    run.update(extra)
+    return run
+
+
+def save_result_file(tid: str, prep: dict[str, Any], out: dict[str, Any]) -> None:
+    _atomic(root() / f"{tid}.{prep['rid']}.result.json", json.dumps(out["grid"] | {"frame": prep["frame"], "inputs": prep["inputs"]}, ensure_ascii=False).encode())
+
+
+def calc(tid: str, part_id: Any = None, params: dict[str, Any] | None = None, base: Any = None, project: Any = None) -> dict[str, Any]:
+    """계산 요청(대상 단위, 동기). 구멍 판 범위이면 기존 계산기로 풀고 결과를 같은 대상·개정에 저장한다. 아니면 실행하지 않고 이유와 함께 '미지원'으로 남긴다(숫자를 만들지 않는다)."""
+    params = params or {}
+    rec = _read(tid, project)
+    sv = rec.get("solver") or {}
+    if not sv.get("supported"):
+        def f(r: dict[str, Any]) -> None:
+            r["runs"].append({"run_id": _run_id(r), "at": _now(), "part_id": part_id, "state": "unsupported", "reason": "계산 미지원"})
+        _mutate(tid, f)
+        return {"supported": False, "reason": "계산 미지원", "target_id": tid, "part_id": part_id, "detail": sv.get("detail", "")}
+    prep = prepare(rec, part_id, params)
+    c, fp, rid, inp = prep["c"], prep["fp"], prep["rid"], prep["inputs"]
     done = next((r for r in rec["runs"] if r.get("state") == "done" and r.get("fingerprint") == fp), None)
     if done:                                                                   # 같은 입력의 결과가 이미 있으면 다시 풀지 않고 그 결과를 돌려준다
         _save_conditions(tid, c, base)
         return {"supported": True, "reused": True, "run": done, "target_id": tid, "result_id": rid, "fingerprint": fp}
-    job = {"plate": plate, "material": c["material"], "load_n": c["load_n"], "mesh": c["mesh"],
-           "grid": {"nx": 96, "ny": 24, "to_plate": tp}}
-    # 표시 격자는 파일의 x(가로)·y(세로) 기준이라 판을 돌려 계산해도 같은 비율을 쓴다
-    cx, cy = rec["solver"]["plate"]["lx"] * _scale(rec), rec["solver"]["plate"]["ly"] * _scale(rec)
-    job["grid"]["ny"] = max(24, min(192, int(96 * cy / cx)))
     t0 = time.time()
-    out = _worker("cont.view.phys3d.gen_calc", [], job)
+    out = _worker("cont.view.phys3d.gen_calc", [], prep["job"])
     secs = round(time.time() - t0, 2)
     if not out.get("ok"):
         def g(r: dict[str, Any]) -> None:
             r["runs"].append({"run_id": _run_id(r), "at": _now(), "part_id": part_id, "state": "failed", "reason": out.get("error", "알 수 없는 오류"), "inputs": inp, "fingerprint": fp})
         _mutate(tid, g)
         raise TargetError("계산하지 못했습니다: " + str(out.get("error", ""))[:200])
-    _atomic(root() / f"{tid}.{rid}.result.json", json.dumps(out["grid"] | {"frame": tf, "inputs": inp}, ensure_ascii=False).encode())
+    save_result_file(tid, prep, out)
     holder: dict[str, Any] = {}
 
     def h(r: dict[str, Any]) -> None:
-        run = {"run_id": _run_id(r), "result_id": rid, "at": _now(), "part_id": part_id, "state": "done", "fingerprint": fp, "inputs": inp, "summary": out["summary"],
-               "equilibrium": out["equilibrium"], "mesh": out["mesh"], "reference": out["reference"], "engine": out["engine"], "seconds": secs,
-               "saved_at_revision": int(r["revision"]) + 1, "result_file": f"{tid}.{rid}.result.json",
-               "scope_note": "선형 탄성·정적·작은 변형·등방 재료의 계산 기반 결과입니다. 응력은 복원 응력이며 구멍 가장자리 피크는 격자에 민감합니다. 실측으로 검증된 값이 아닙니다."}
+        run = run_record(r, prep, out, tid, secs, part_id=part_id)
         r["runs"].append(run)
         r["conditions"] = {"material": c["material"], "load_n": c["load_n"], "load_face": c["load_face"], "rev": int(r["revision"]) + 1, "at": _now()}
         holder["run"] = run

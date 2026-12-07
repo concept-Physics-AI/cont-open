@@ -121,6 +121,43 @@ def make_server(port: int = 8801, build: str = "", provider=None) -> ThreadingHT
         def _json(self, code: int, obj: object) -> None:
             self._send(code, json.dumps(obj, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
 
+        def _target_act(self, gt, gr, b, act, tid, base, provider, lock):
+            if act == "create":
+                return self._json(200, gt.create_blank(b.get("name", "")))
+            if act == "import":
+                return self._json(200, gt.import_cad(b.get("filename", ""), b.get("b64", ""), b.get("name", "")))
+            if act == "attach":
+                return self._json(200, gt.attach_cad(tid, b.get("filename", ""), b.get("b64", "")))
+            if act == "unit":
+                return self._json(200, gt.set_unit(tid, b.get("unit", ""), base))
+            if act == "conditions":
+                return self._json(200, gt.set_conditions(tid, b.get("params") or {}, b.get("part_id"), base))
+            if act == "note":
+                return self._json(200, gt.add_note(tid, b.get("part_id"), b.get("text", ""), base))
+            if act == "material":
+                return self._json(200, gt.link_material(tid, b.get("part_id"), b.get("material", ""), base))
+            if act == "chat":
+                return self._json(200, gt.chat(tid, b.get("part_id"), b.get("text", ""), provider, base))
+            if act == "calc":
+                with lock:                                              # 계산은 동시 수를 제한한다
+                    out = gt.calc(tid, b.get("part_id"), b.get("params") or {}, base)
+                return self._json(200 if out.get("supported") else 409, out)
+            if act == "review_create":
+                return self._json(200, gr.create(tid, b.get("part_id"), b.get("name", ""), b.get("point"), b.get("parent_id"), b.get("purpose", "")))
+            if act == "review_chat":
+                return self._json(200, gr.chat(tid, b.get("review_id"), b.get("text", ""), provider, b.get("request_id", ""), b.get("refs")))
+            if act == "review_conditions":
+                return self._json(200, gr.set_conditions(tid, b.get("review_id"), b.get("params") or {}, base))
+            if act == "review_hyp":
+                return self._json(200, gr.hypothesis(tid, b.get("review_id"), b.get("op", ""), b))
+            if act == "review_layout":
+                return self._json(200, gr.layout(tid, b.get("panels") or {}, b.get("active"), base))
+            if act == "review_calc":
+                return self._json(200, gr.calc_start(tid, b.get("review_id"), b.get("params") or {}, b.get("request_id", "")))
+            if act == "review_cancel":
+                return self._json(200, gr.cancel(tid, b.get("run_id")))
+            return self._json(400, {"error": "알 수 없는 동작입니다"})
+
         def do_GET(self) -> None:  # noqa: N802
             u = urlsplit(self.path)
             runlog.set_exec(self.headers.get("X-Exec-Id"), self.headers.get("X-Request-Id"))
@@ -146,19 +183,30 @@ def make_server(port: int = 8801, build: str = "", provider=None) -> ThreadingHT
                         return self._json(200, out)
                 except (data.ViewerDataError, ValueError) as e:
                     return self._json(400, {"error": str(e)})
-            if u.path == "/api/targets":                       # 범용 작업 공간: 대상 목록(읽기 전용)
+            if u.path == "/api/targets":                       # 범용 작업 공간: 대상 목록(읽기 전용, 요청한 프로젝트의 대상만)
                 from cont.view.phys3d import gen_target
-                return self._json(200, {"schema": "cont.phys3d.targets/0.1", "targets": gen_target.list_targets()})
+                with gen_target.project_scope((parse_qs(u.query).get("project") or [""])[0]):
+                    return self._json(200, {"schema": "cont.phys3d.targets/0.1", "targets": gen_target.list_targets()})
             if u.path == "/api/target":                        # 범용 작업 공간: 대상 한 개(부위·메시·메모·대화·이력)
-                from cont.view.phys3d import gen_target
+                from cont.view.phys3d import gen_target, gen_review
                 try:
-                    return self._json(200, gen_target.get((parse_qs(u.query).get("id") or [""])[0]))
+                    with gen_target.project_scope((parse_qs(u.query).get("project") or [""])[0]):
+                        tid0 = (parse_qs(u.query).get("id") or [""])[0]
+                        gen_target._read(tid0)                                 # 프로젝트 경계 확인(먼저)
+                        try:
+                            gen_review.reconcile(tid0)
+                        except gen_target.TargetError:
+                            pass
+                        return self._json(200, gen_target.get(tid0))
+                except gen_target.ProjectMismatch as e:
+                    return self._json(403, {"error": str(e), "project_mismatch": True})
                 except gen_target.TargetError as e:
                     return self._json(404, {"error": str(e)})
             if u.path in ("/api/target/result", "/api/target/verify", "/api/target/original"):    # 범용 작업 공간: 결과 격자·돌아온 결과 확인·원본 내려받기
                 from cont.view.phys3d import gen_target, cad_original
                 q = {k: v[0] for k, v in parse_qs(u.query).items()}
                 try:
+                  with gen_target.project_scope(q.get("project", "")):
                     if u.path == "/api/target/result":
                         return self._json(200, gen_target.result(q.get("id", ""), q.get("result", "")))
                     if u.path == "/api/target/verify":
@@ -167,6 +215,8 @@ def make_server(port: int = 8801, build: str = "", provider=None) -> ThreadingHT
                     o = (rec.get("source") or {}).get("original") or {}
                     got = cad_original.get(o.get("artifact_id", ""), o.get("sha256"))
                     return self._send(200, got["bytes"], "application/octet-stream", {"Content-Disposition": 'attachment; filename="' + (rec["source"]["filename"] or "original").replace('"', "") + '"', "X-Original-Sha256": got["sha256"]})
+                except gen_target.ProjectMismatch as e:
+                    return self._json(403, {"error": str(e), "project_mismatch": True})
                 except (gen_target.TargetError, cad_original.OriginalError) as e:
                     return self._json(404, {"error": str(e)})
             if u.path == "/api/sessions":                      # 화면이 '어느 세션을 열지' 고르는 최소 목록(읽기 전용, 기존 응답 계약은 바꾸지 않는다)
@@ -319,34 +369,17 @@ def make_server(port: int = 8801, build: str = "", provider=None) -> ThreadingHT
                 except Exception as e:  # 계산기 오류는 기존 결과를 건드리지 않고 알린다
                     return self._json(500, {"error": f"다시 계산하지 못했습니다: {type(e).__name__}: {str(e)[:200]}"})
             if u.path == "/api/target":                        # 범용 작업 공간 쓰기: 만들기·CAD 가져오기·메모·재료 연결·대화·계산 요청(계산 엔진이 없으면 '계산 미지원')
-                from cont.view.phys3d import gen_target as gt
+                from cont.view.phys3d import gen_target as gt, gen_review as gr
                 try:
                     n = int(self.headers.get("Content-Length") or 0)
                     if n > 12_000_000:
                         return self._json(413, {"error": "요청이 너무 큽니다"})
                     b = json.loads(self.rfile.read(n) or b"{}")
                     act, tid, base = b.get("action"), str(b.get("id") or ""), b.get("base_revision")
-                    if act == "create":
-                        return self._json(200, gt.create_blank(b.get("name", "")))
-                    if act == "import":
-                        return self._json(200, gt.import_cad(b.get("filename", ""), b.get("b64", ""), b.get("name", "")))
-                    if act == "attach":
-                        return self._json(200, gt.attach_cad(tid, b.get("filename", ""), b.get("b64", "")))
-                    if act == "unit":
-                        return self._json(200, gt.set_unit(tid, b.get("unit", ""), base))
-                    if act == "conditions":
-                        return self._json(200, gt.set_conditions(tid, b.get("params") or {}, b.get("part_id"), base))
-                    if act == "note":
-                        return self._json(200, gt.add_note(tid, b.get("part_id"), b.get("text", ""), base))
-                    if act == "material":
-                        return self._json(200, gt.link_material(tid, b.get("part_id"), b.get("material", ""), base))
-                    if act == "chat":
-                        return self._json(200, gt.chat(tid, b.get("part_id"), b.get("text", ""), provider, base))
-                    if act == "calc":
-                        with lock:                                              # 계산은 동시 수를 제한한다
-                            out = gt.calc(tid, b.get("part_id"), b.get("params") or {}, base)
-                        return self._json(200 if out.get("supported") else 409, out)
-                    return self._json(400, {"error": "알 수 없는 동작입니다"})
+                    with gt.project_scope(b.get("project")):
+                        return self._target_act(gt, gr, b, act, tid, base, provider, lock)
+                except gt.ProjectMismatch as e:
+                    return self._json(403, {"error": str(e), "project_mismatch": True})
                 except gt.TargetConflict as e:
                     return self._json(409, {"error": str(e), "current_revision": e.current, "conflict": True})
                 except gt.UnitUnconfirmed as e:

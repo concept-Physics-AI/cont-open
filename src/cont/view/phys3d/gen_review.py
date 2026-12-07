@@ -1,0 +1,464 @@
+"""범용 대상의 독립 검토(review): 한 CAD의 여러 위치마다 대화·가설·조건·근거·실행을 따로 가진다.
+
+기존 `reviews.py`(세션 하나 = 검토 하나)·`review_runs.py`(요청 ID 중복 방지·취소·늦은 결과 격리)와 같은 계약을 쓴다: 서버가 발급한 `rvw-<16hex>` 검토 ID,
+프로젝트 범위, 요청 ID, 실행 상태(running/done/failed/cancelled/interrupted), '새 계산처럼 복사하지 않는' 분기. 다만 그 모듈들은 보·열 세션을 전제로 하므로,
+범용 CAD 대상에서는 같은 대상 기록(`gen_target`) 안에 검토를 두고 같은 대상 잠금(`_mutate`)으로 저장한다(저장 경합 방지). 보·열 세션으로 변환하지 않는다.
+
+규칙
+- 검토를 만들거나 분기·이동·접기·닫기·창 배치를 바꾸는 동작은 계산·모델 호출을 하지 않는다. 닫기는 창만 닫고 자료·실행은 지운다·취소하지 않는다.
+- 검토의 위치 참조(selection)는 만든 뒤 바뀌지 않는다. 클릭으로 바뀌는 '활성 선택'과 별개이며, 다른 부위로 옮기려면 새 검토를 만든다.
+- 질문은 보내자마자 그 검토의 스레드에 저장하고, 답은 원래 검토 ID에만 덧붙인다(다른 창이 활성이어도·역순으로 도착해도 마찬가지).
+- 계산은 명시 요청일 때만. 같은 요청 ID는 같은 실행을 돌려준다. 조건이 바뀐 뒤 도착한 결과는 '이전 조건' 결과로 남고 최신 결과로 쓰지 않는다.
+- 가설의 판정은 사용자가 정한다. 시스템이 원인을 확정하지 않는다. 판정마다 그때의 조건 지문과 근거를 남기고 이전 판정은 지우지 않는다.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import secrets
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from typing import Any
+
+from cont.view.phys3d import gen_target as gt
+
+REVIEW_ID = re.compile(r"^rvw-[0-9a-f]{16}$")
+MAX_REVIEWS = 12
+HYP_STATUS = ("unverified", "reviewing", "supported", "rejected", "held")
+EV_ROLES = ("support", "oppose", "insufficient", "reference")
+EV_KINDS = ("observation", "ai", "calc", "measurement")
+_PROCS: dict[str, subprocess.Popen] = {}
+_CALC_SLOTS = threading.Semaphore(2)
+_STARTED: dict[str, float] = {}                 # 이 프로세스가 시작한 실행(서버를 다시 켜면 비어 있어 남은 running을 interrupted로 바꾼다)
+
+
+class ReviewError(gt.TargetError):
+    pass
+
+
+def _rid() -> str:
+    return "rvw-" + secrets.token_hex(8)
+
+
+def _label(rec: dict[str, Any], parent: dict[str, Any] | None) -> str:
+    """A, B, C … / 같은 위치 분기는 A2, A3 …"""
+    rs = rec.setdefault("reviews", [])
+    if parent:
+        base = parent["badge"].rstrip("0123456789")
+        n = 2 + sum(1 for r in rs if r["badge"].rstrip("0123456789") == base and r["badge"] != base)
+        return f"{base}{n}"
+    used = {r["badge"] for r in rs}
+    for i in range(26):
+        c = chr(65 + i)
+        if c not in used:
+            return c
+    return f"R{len(rs) + 1}"
+
+
+def _find(rec: dict[str, Any], review_id: Any) -> dict[str, Any]:
+    if not REVIEW_ID.match(str(review_id or "")):
+        raise ReviewError("검토 ID 형식이 올바르지 않습니다")
+    r = next((x for x in rec.get("reviews", []) if x["review_id"] == review_id), None)
+    if r is None:
+        raise ReviewError("이 대상에 그 검토가 없습니다")
+    return r
+
+
+def _selection(rec: dict[str, Any], part_id: Any, point: Any) -> dict[str, Any]:
+    p = gt._part(rec, part_id)
+    kind = "point" if point else ("face" if p["kind"] == "face" else "part")
+    sel = {"ref_id": "sel-" + secrets.token_hex(6), "kind": kind, "part_id": p["id"], "part_key": p.get("key", ""), "part_name": p["name"],
+           "face": (rec.get("solver") or {}).get("refs", {}).get(str(p["id"]), ""), "geometry_sha256": (rec.get("source") or {}).get("sha256", ""),
+           "unit_status": ((rec.get("source") or {}).get("unit") or {}).get("status", ""), "created_at": gt._now()}
+    if point:
+        try:
+            pt = [float(v) for v in point][:3]
+        except (TypeError, ValueError):
+            raise ReviewError("점 위치를 읽지 못했습니다")
+        if len(pt) != 3 or not all(abs(v) < 1e9 for v in pt):
+            raise ReviewError("점 위치가 올바르지 않습니다")
+        sel["anchor"] = {"cad_xyz": pt, "frame": "파일 좌표(CAD, 파일 단위)", "note": "면 위의 점입니다. 화면 픽셀이 아니라 CAD 좌표라서 회전·확대해도 같은 위치를 가리킵니다"}
+    return sel
+
+
+def _view(rec: dict[str, Any], r: dict[str, Any]) -> dict[str, Any]:
+    v = dict(r)
+    sel = r["selection"]
+    cur_sha = (rec.get("source") or {}).get("sha256", "")
+    v["valid"] = sel["geometry_sha256"] == cur_sha
+    v["valid_note"] = "" if v["valid"] else "CAD 원본이 바뀌어 이 위치를 같은 부위라고 확인할 수 없습니다(재연결 필요). 가까운 면으로 자동 연결하지 않았습니다"
+    runs = [x for x in rec.get("runs", []) if x.get("review_id") == r["review_id"]]
+    v["run_count"] = len(runs)
+    v["last_run_state"] = runs[-1]["state"] if runs else ""
+    v["current_fingerprint"] = gt.current_fingerprint({**rec, "conditions": r.get("conditions")}) if r.get("conditions") else None
+    return v
+
+
+def _cond(c: dict[str, Any], params: dict[str, Any], rev: int) -> dict[str, Any]:
+    keep = {k: params[k] for k in ("material", "E_MPa", "nu", "load_n", "load_face") if params.get(k) not in (None, "")}
+    return {"material": c["material"], "load_n": c["load_n"], "load_face": c["load_face"], "params": keep, "rev": rev, "at": gt._now()}
+
+
+def _check_field(entry: dict[str, Any] | None, base: Any, cur_rev: int) -> None:
+    gt._check_field(entry, base, cur_rev)
+
+
+def listing(tid: str) -> dict[str, Any]:
+    rec = gt._read(tid)
+    return {"target_id": tid, "reviews": [_view(rec, r) for r in rec.get("reviews", [])], "layout": rec.get("layout") or {"rev": 0, "panels": {}, "active": None}, "revision": rec["revision"]}
+
+
+# ------------------------------------------------------------------ 만들기·분기
+def create(tid: str, part_id: Any, name: str = "", point: Any = None, parent_id: Any = None, purpose: str = "") -> dict[str, Any]:
+    """이 위치에서 새 검토. 계산·모델 호출 없음. parent_id가 있으면 같은 위치에서 다른 가설로 분기한다(대화·조건은 부모 것을 복사해 시작하고 결과는 가져오지 않는다)."""
+    holder: dict[str, Any] = {}
+
+    def f(rec: dict[str, Any]) -> None:
+        rs = rec.setdefault("reviews", [])
+        if len(rs) >= MAX_REVIEWS:
+            raise ReviewError(f"검토는 대상 하나에 {MAX_REVIEWS}개까지 둘 수 있습니다(닫아 둔 검토도 센다)")
+        parent = _find(rec, parent_id) if parent_id else None
+        sel = dict(parent["selection"]) if parent else _selection(rec, part_id, point)
+        badge = _label(rec, parent)
+        r = {"review_id": _rid(), "badge": badge, "name": (name or "").strip()[:60] or f"검토 {badge}", "parent_id": parent["review_id"] if parent else None,
+             "parent_conditions_rev": (parent.get("conditions") or {}).get("rev") if parent else None, "purpose": (purpose or "").strip()[:200],
+             "selection": sel, "thread": [], "conditions": json.loads(json.dumps(parent["conditions"])) if parent and parent.get("conditions") else None,
+             "hypotheses": [], "rev": 1, "created_at": gt._now(), "from_runs": ([x["run_id"] for x in rec["runs"] if x.get("review_id") == parent["review_id"] and x.get("state") == "done"] if parent else [])}
+        if parent:
+            r["note"] = "같은 위치에서 분기한 검토입니다. 부모의 조건을 복사해 시작했고 결과는 가져오지 않았습니다(새 계산 전에는 결과가 없습니다)"
+        rs.append(r)
+        lay = rec.setdefault("layout", {"rev": 0, "panels": {}, "active": None})
+        n = len(lay["panels"])
+        lay["panels"][r["review_id"]] = {"open": True, "docked": False, "collapsed": False, "x": min(0.04 + 0.30 * (n % 3), 0.7), "y": 0.06 + 0.08 * (n // 3 % 3), "w": 0.27}
+        lay["active"] = r["review_id"]
+        lay["rev"] = int(lay.get("rev", 0)) + 1
+        holder["id"] = r["review_id"]
+    rec, _ = gt._mutate(tid, f)
+    return {"review": _view(rec, _find(rec, holder["id"])), "layout": rec["layout"], "revision": rec["revision"]}
+
+
+# ------------------------------------------------------------------ 대화
+def _context(rec: dict[str, Any], r: dict[str, Any], refs: list[dict[str, Any]]) -> str:
+    sel = r["selection"]
+    ctx: dict[str, Any] = {"검토": f"{r['badge']} · {r['name']}", "대상": rec["name"], "위치": {"종류": sel["kind"], "부위": sel["part_name"], "면 이름": gt.FACE_LABEL.get(sel["face"], sel["face"])}}
+    try:
+        ctx["위치 측정값"] = gt.facts(rec, sel["part_id"])
+    except gt.TargetError:
+        pass
+    if r.get("purpose"):
+        ctx["검토 목적"] = r["purpose"]
+    c = r.get("conditions")
+    if c:
+        ctx["이 검토의 계산 조건"] = {"재료": c["material"]["name"], "E_MPa": c["material"]["E_MPa"], "nu": c["material"]["nu"], "하중_N": c["load_n"], "하중 면": c["load_face"]}
+    last = next((x for x in reversed(rec.get("runs", [])) if x.get("review_id") == r["review_id"] and x.get("state") == "done"), None)
+    if last:
+        cur = gt.current_fingerprint({**rec, "conditions": c}) if c else None
+        ctx["이 검토의 마지막 계산 결과(계산기 출력)"] = {"result_id": last["result_id"], "현재 조건과 같은 입력": last["fingerprint"] == cur, **last["summary"]}
+    if r.get("hypotheses"):
+        ctx["이 검토의 가설"] = [{"id": h["id"], "주장": h["claim"], "판정": h["status"], "지지": sum(e["role"] == "support" for e in h["evidence"]), "반대": sum(e["role"] == "oppose" for e in h["evidence"]),
+                              "부족": sum(e["role"] == "insufficient" for e in h["evidence"])} for h in r["hypotheses"]]
+    sv = rec.get("solver") or {}
+    ctx["계산 지원"] = {"지원": bool(sv.get("supported")), "범위": gt.SUPPORT_RANGE}
+    if refs:
+        ctx["명시적으로 참조한 다른 검토(요약만)"] = [{"검토": f"{x['badge']} · {x['name']}", "위치": x["selection"]["part_name"], "최근 대화 질문": [m["text"] for m in x["thread"] if m["role"] == "user"][-2:]} for x in refs]
+    return json.dumps(ctx, ensure_ascii=False)
+
+
+def chat(tid: str, review_id: Any, text: str, provider: Any, request_id: str = "", refs: Any = None) -> dict[str, Any]:
+    """이 검토의 후속 질문. 이 검토의 이전 대화·조건·근거만 보낸다(다른 검토는 refs로 명시했을 때 요약만). 응답은 입력 개정과 함께 이 검토 스레드에만 기록한다."""
+    text = (text or "").strip()[:500]
+    if not text:
+        raise ReviewError("메시지가 비었습니다")
+    request_id = str(request_id or "")[:64]
+    snap: dict[str, Any] = {}
+
+    def add_user(rec: dict[str, Any]) -> None:
+        r = _find(rec, review_id)
+        if request_id:
+            dup = next((m for m in r["thread"] if m.get("request_id") == request_id and m["role"] == "user"), None)
+            if dup:
+                snap["dup"] = True
+                return
+        others = [x for x in rec["reviews"] if x["review_id"] in (refs or []) and x["review_id"] != review_id]
+        snap["history"] = [(m["role"], m["text"]) for m in r["thread"]][-12:]
+        snap["ctx"] = _context(rec, r, others)
+        snap["input_rev"] = r["rev"]
+        r["thread"].append({"role": "user", "text": text, "at": gt._now(), "request_id": request_id, "input_rev": r["rev"], "target_revision": int(rec["revision"]) + 1})
+    rec, _ = gt._mutate(tid, add_user)
+    if snap.get("dup"):
+        r = _find(rec, review_id)
+        return {"duplicate": True, "review_id": review_id, "thread": r["thread"], "revision": rec["revision"]}
+    if provider is None:
+        reply, mode = "AI 연결이 없어 답하지 못했습니다. 메모나 가설 근거로 남기면 저장됩니다.", "no_provider"
+    else:
+        from cont_models.llm import Message
+        sysmsg = ("당신은 CAD 검토 보조입니다. 지금은 하나의 검토 창(독립 문맥)에 답합니다. 아래 '사실 묶음'만 사실로 쓰세요. 단위가 '미확정'이면 치수를 실제 길이로 말하지 마세요. "
+                  "응력·변위 같은 물리 수치는 '마지막 계산 결과(계산기 출력)'에 있는 값만 인용하고 없으면 지어내지 말고 계산이 필요하다고 답하세요. 계산이 지원되지 않으면 '계산 미지원'이라고 답하세요. "
+                  "'현재 조건과 같은 입력'이 false인 결과는 이전 조건의 결과라고 밝히세요. 원인을 단정하지 말고 가설과 구분할 관측을 제안하세요. 사실 묶음: " + snap["ctx"])
+        msgs = [Message("system", sysmsg)] + [Message("assistant" if ro == "assistant" else "user", t) for ro, t in snap["history"]] + [Message("user", text)]
+        try:
+            resp = provider.complete(msgs)
+            reply, mode = (getattr(resp, "text", None) or str(resp))[:1200], "provider"
+        except Exception as e:
+            reply, mode = f"AI 호출에 실패했습니다: {type(e).__name__}", "provider_error"
+
+    def add_reply(rec: dict[str, Any]) -> None:
+        r = _find(rec, review_id)                                                   # 지금 활성인 창이 아니라 원래 검토 ID에 덧붙인다
+        r["thread"].append({"role": "assistant", "text": reply, "at": gt._now(), "mode": mode, "request_id": request_id, "input_rev": snap["input_rev"],
+                            "answered_after_rev": r["rev"], "stale_input": r["rev"] != snap["input_rev"]})
+    rec, _ = gt._mutate(tid, add_reply)
+    return {"reply": reply, "mode": mode, "review_id": review_id, "input_rev": snap["input_rev"], "revision": rec["revision"]}
+
+
+# ------------------------------------------------------------------ 조건·가설·배치
+def set_conditions(tid: str, review_id: Any, params: dict[str, Any], base: Any = None) -> dict[str, Any]:
+    """이 검토의 조건만 바꾼다(다른 검토 불변). 결과는 새 계산 전까지 이전 조건 결과가 된다. 계산하지 않는다."""
+    def f(rec: dict[str, Any]) -> None:
+        r = _find(rec, review_id)
+        if not (rec.get("solver") or {}).get("supported"):
+            raise gt.TargetError("이 대상에는 계산 조건이 없습니다(계산 미지원)")
+        _check_field(r.get("conditions"), base, int(rec["revision"]))
+        c = gt._norm_conditions(rec, params, r["selection"]["part_id"])
+        r["rev"] += 1
+        r["conditions"] = _cond(c, params, r["rev"])
+    rec, _ = gt._mutate(tid, f)
+    return _view(rec, _find(rec, review_id))
+
+
+def hypothesis(tid: str, review_id: Any, op: str, body: dict[str, Any]) -> dict[str, Any]:
+    """가설 관리: add(주장·전제·예상 관찰·구분할 시험) / evidence(지지·반대·부족·참고 근거 추가) / status(사용자가 판정, 그때의 조건 지문을 함께 기록)."""
+    def f(rec: dict[str, Any]) -> None:
+        r = _find(rec, review_id)
+        hs = r.setdefault("hypotheses", [])
+        if op == "add":
+            claim = str(body.get("claim") or "").strip()[:300]
+            if not claim:
+                raise ReviewError("가설 주장이 비었습니다")
+            if len(hs) >= 12:
+                raise ReviewError("가설은 검토 하나에 12개까지입니다")
+            hs.append({"id": "h%d" % (len(hs) + 1), "claim": claim, "premise": str(body.get("premise") or "")[:300], "expected": str(body.get("expected") or "")[:300],
+                       "test": str(body.get("test") or "")[:300], "status": "unverified", "evidence": [], "history": [], "created_at": gt._now()})
+            return
+        h = next((x for x in hs if x["id"] == body.get("hyp_id")), None)
+        if h is None:
+            raise ReviewError("그 가설이 이 검토에 없습니다")
+        if op == "evidence":
+            role, kind = body.get("role"), body.get("kind") or "observation"
+            if role not in EV_ROLES or kind not in EV_KINDS:
+                raise ReviewError("근거 역할은 지지·반대·부족·참고, 종류는 관찰·AI·계산·측정 중에서 고르세요")
+            t = str(body.get("text") or "").strip()[:400]
+            if not t:
+                raise ReviewError("근거 내용이 비었습니다")
+            ev = {"id": "e%d" % (len(h["evidence"]) + 1), "role": role, "kind": kind, "text": t, "at": gt._now(), "source": str(body.get("source") or "")[:120]}
+            if kind == "calc":
+                rid = str(body.get("result_id") or "")
+                run = next((x for x in rec["runs"] if x.get("result_id") == rid and x.get("state") == "done"), None)
+                if not run:
+                    raise ReviewError("계산 근거는 이 대상에 있는 결과 ID여야 합니다")
+                ev["result_id"], ev["fingerprint"] = rid, run["fingerprint"]
+            h["evidence"].append(ev)
+            if h["status"] == "unverified":
+                h["status"] = "reviewing"
+        elif op == "status":
+            st = body.get("status")
+            if st not in HYP_STATUS:
+                raise ReviewError("판정은 미검증·검토 중·지지·기각·유보 중에서 고르세요")
+            c = r.get("conditions")
+            cur = gt.current_fingerprint({**rec, "conditions": c}) if c else None
+            h["history"].append({"at": gt._now(), "from": h["status"], "to": st, "basis": {"conditions_fingerprint": cur, "evidence_count": len(h["evidence"]),
+                                                                                         "note": str(body.get("note") or "")[:200]}})
+            h["status"] = st
+        else:
+            raise ReviewError("알 수 없는 가설 동작입니다")
+        r["rev"] += 0                                                                 # 가설 변경은 조건 개정을 올리지 않는다
+    rec, _ = gt._mutate(tid, f)
+    return _view(rec, _find(rec, review_id))
+
+
+def layout(tid: str, panels: Any, active: Any = None, base: Any = None) -> dict[str, Any]:
+    """창 배치(위치·접기·열림·도킹)와 활성 창. 화면 배치일 뿐이라 검토·조건·실행에 영향이 없고 계산을 일으키지 않는다. 닫기(open=False)도 자료를 지우지 않는다."""
+    if not isinstance(panels, dict):
+        raise ReviewError("배치 형식이 올바르지 않습니다")
+
+    def f(rec: dict[str, Any]) -> None:
+        lay = rec.setdefault("layout", {"rev": 0, "panels": {}, "active": None})
+        ids = {r["review_id"] for r in rec.get("reviews", [])}
+        for k, v in panels.items():
+            if k not in ids or not isinstance(v, dict):
+                continue
+            cur = lay["panels"].setdefault(k, {"open": True, "docked": False, "collapsed": False, "x": 0.05, "y": 0.06, "w": 0.27})
+            for key in ("open", "docked", "collapsed"):
+                if key in v:
+                    cur[key] = bool(v[key])
+            for key in ("x", "y", "w"):
+                if key in v:
+                    try:
+                        cur[key] = max(0.0, min(1.0, float(v[key])))
+                    except (TypeError, ValueError):
+                        pass
+        if active is not None and (active in ids or active == ""):
+            lay["active"] = active or None
+        lay["rev"] = int(lay.get("rev", 0)) + 1
+    rec, _ = gt._mutate(tid, f)
+    return {"layout": rec["layout"], "revision": rec["revision"]}
+
+
+# ------------------------------------------------------------------ 계산(명시 요청, 비동기, 취소 가능)
+def calc_start(tid: str, review_id: Any, params: dict[str, Any], request_id: str) -> dict[str, Any]:
+    request_id = str(request_id or "")[:64]
+    if not request_id:
+        raise ReviewError("요청 ID(request_id)가 필요합니다(같은 요청의 중복 계산을 막습니다)")
+    rec = gt._read(tid)
+    r = _find(rec, review_id)
+    if not _view(rec, r)["valid"]:
+        raise ReviewError("CAD 원본이 바뀌어 이 위치를 확인할 수 없습니다(재연결 필요). 계산하지 않았습니다")
+    dup = next((x for x in rec["runs"] if x.get("review_id") == review_id and x.get("request_id") == request_id), None)
+    if dup:
+        return {"duplicate": True, "run": dup, "review_id": review_id}
+    use = dict(params) if params else _params_of(r)
+    prep = gt.prepare(rec, r["selection"]["part_id"], use)
+    c = prep["c"]
+    holder: dict[str, Any] = {}
+
+    def f(rec2: dict[str, Any]) -> None:
+        r2 = _find(rec2, review_id)
+        again = next((x for x in rec2["runs"] if x.get("review_id") == review_id and x.get("request_id") == request_id), None)
+        if again:
+            holder["run"], holder["dup"] = again, True
+            return
+        r2["rev"] += 1
+        r2["conditions"] = _cond(c, use, r2["rev"])
+        base = {"run_id": gt._run_id(rec2), "review_id": review_id, "request_id": request_id, "at": gt._now(), "part_id": r2["selection"]["part_id"], "fingerprint": prep["fp"],
+                "inputs": prep["inputs"], "input_rev": r2["rev"], "selection_ref": r2["selection"]["ref_id"], "target_revision_at_start": int(rec2["revision"]) + 1}
+        done = next((x for x in rec2["runs"] if x.get("state") == "done" and x.get("fingerprint") == prep["fp"]), None)
+        if done:                                                                      # 같은 입력의 결과가 이미 있다: 다시 풀지 않고, 새 계산처럼 복사하지도 않고 참조로 잇는다
+            run = {**base, "state": "done", "result_id": done["result_id"], "reused_from": done["run_id"], "summary": done["summary"], "equilibrium": done["equilibrium"], "mesh": done["mesh"],
+                   "reference": done["reference"], "engine": done["engine"], "result_file": done["result_file"], "scope_note": done["scope_note"], "saved_at_revision": int(rec2["revision"]) + 1, "seconds": 0}
+        else:
+            run = {**base, "state": "running", "started_at": gt._now()}
+        rec2["runs"].append(run)
+        holder["run"], holder["fresh"] = run, run["state"] == "running"
+        if holder["fresh"]:
+            _STARTED[f"{tid}/{run['run_id']}"] = time.time()
+    rec2, _ = gt._mutate(tid, f)
+    run = holder["run"]
+    if holder.get("fresh"):
+        threading.Thread(target=_execute, args=(tid, run["run_id"], prep, gt.current_project()), daemon=True).start()
+    return {"started": bool(holder.get("fresh")), "duplicate": bool(holder.get("dup")), "run": run, "review_id": review_id, "request_id": request_id}
+
+
+def _params_of(r: dict[str, Any]) -> dict[str, Any]:
+    c = r.get("conditions")
+    if not c or not c.get("params"):
+        raise ReviewError("이 검토에 조건이 없습니다. 재료·하중·하중 면을 먼저 정하세요")
+    return dict(c["params"])
+
+
+def _execute(tid: str, run_id: str, prep: dict[str, Any], project: str = "") -> None:
+    with gt.project_scope(project):
+        _execute_inner(tid, run_id, prep)
+
+
+def _execute_inner(tid: str, run_id: str, prep: dict[str, Any]) -> None:
+    key = f"{tid}/{run_id}"
+    out: dict[str, Any]
+    t0 = time.time()
+    with _CALC_SLOTS:
+        try:
+            cur = gt._read(tid)
+            st = next((x for x in cur["runs"] if x["run_id"] == run_id), {}).get("state")
+            if st != "running":
+                def g(rec: dict[str, Any]) -> None:
+                    run = next((x for x in rec["runs"] if x["run_id"] == run_id), None)
+                    if run and run["state"] == "cancel_requested":
+                        run.update(state="cancelled", engine_stopped=True, finished_at=gt._now())
+                gt._mutate(tid, g)
+                return
+            with tempfile.TemporaryDirectory() as td:
+                p = subprocess.Popen([sys.executable, "-m", "cont.view.phys3d.gen_calc"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, cwd=td, env=gt._env())
+                _PROCS[key] = p
+                try:
+                    so, se = p.communicate(json.dumps(prep["job"]), timeout=240)
+                    out = json.loads(so or "{}") if so else {"ok": False, "error": (se or "")[-160:] or "작업자가 결과 없이 끝났습니다"}
+                except subprocess.TimeoutExpired:
+                    p.kill()
+                    p.communicate()
+                    out = {"ok": False, "error": "시간 초과(240초)"}
+                except ValueError:
+                    out = {"ok": False, "error": "결과를 해석하지 못했습니다"}
+        except Exception as e:
+            out = {"ok": False, "error": f"{type(e).__name__}: {str(e)[:160]}"}
+        finally:
+            _PROCS.pop(key, None)
+            _STARTED.pop(key, None)
+    secs = round(time.time() - t0, 2)
+    if out.get("ok"):
+        gt.save_result_file(tid, prep, out)
+
+    def f(rec: dict[str, Any]) -> None:
+        run = next((x for x in rec["runs"] if x["run_id"] == run_id), None)
+        if run is None:
+            return
+        if run["state"] in ("cancel_requested", "cancelled"):                       # 취소 뒤에 도착한 결과: 이력에 '늦은 결과'로만 남기고 결과로 쓰지 않는다
+            run["state"] = "cancelled"
+            run["late_result_discarded"] = bool(out.get("ok"))
+            run["engine_stopped"] = not out.get("ok")
+            run["finished_at"] = gt._now()
+            return
+        if not out.get("ok"):
+            run.update(state="failed", reason=out.get("error", "알 수 없는 오류"), finished_at=gt._now())
+            return
+        full = gt.run_record(rec, prep, out, tid, secs)
+        for k in ("summary", "equilibrium", "mesh", "reference", "engine", "seconds", "result_id", "result_file", "scope_note"):
+            run[k] = full[k]
+        run.update(state="done", saved_at_revision=int(rec["revision"]) + 1, finished_at=gt._now())
+        # 조건이 그 사이 바뀌었으면 이 결과는 '이전 조건' 결과다(최신 결과로 오인하지 않도록 표시한다)
+        r = next((x for x in rec["reviews"] if x["review_id"] == run["review_id"]), None)
+        cur = gt.current_fingerprint({**rec, "conditions": r.get("conditions")}) if r and r.get("conditions") else None
+        run["current_when_finished"] = cur == run["fingerprint"]
+    try:
+        gt._mutate(tid, f)
+    except Exception:
+        pass
+
+
+def cancel(tid: str, run_id: Any) -> dict[str, Any]:
+    """취소 요청과 엔진 중단 확인을 구분한다: 요청은 즉시 기록하고, 작업자 프로세스를 멈춘 뒤 cancelled로 바꾼다. 이미 끝난 실행은 취소하지 않는다."""
+    holder: dict[str, Any] = {}
+
+    def f(rec: dict[str, Any]) -> None:
+        run = next((x for x in rec["runs"] if x["run_id"] == run_id), None)
+        if run is None:
+            raise ReviewError("그 실행이 없습니다")
+        if run["state"] != "running":
+            holder["already"] = run["state"]
+            return
+        run["state"] = "cancel_requested"
+        run["cancel_requested_at"] = gt._now()
+        holder["ok"] = True
+    rec, _ = gt._mutate(tid, f)
+    if holder.get("ok"):
+        p = _PROCS.get(f"{tid}/{run_id}")
+        if p and p.poll() is None:
+            p.kill()
+    run = next(x for x in gt._read(tid)["runs"] if x["run_id"] == run_id)
+    return {"run": run, "cancel_requested": bool(holder.get("ok")), "already": holder.get("already")}
+
+
+def reconcile(tid: str) -> None:
+    """서버가 다시 시작해 작업자가 사라진 running 실행을 'interrupted'로 바꾼다(결과를 지어내지 않는다)."""
+    with gt._lock(tid):
+        rec = gt._read(tid)
+        ch = False
+        for x in rec.get("runs", []):
+            if x.get("state") in ("running", "cancel_requested") and f"{tid}/{x['run_id']}" not in _STARTED:
+                x["state"] = "interrupted"
+                x["reason"] = "서버가 다시 시작되어 계산이 중단되었습니다(결과 없음)"
+                ch = True
+        if ch:
+            gt._write(rec)
+
