@@ -14,6 +14,7 @@ import threading
 import urllib.request
 
 import pytest
+from srvstart import start_line
 
 from cont.view.phys3d import cadgmsh, data, fem_store, femplate as fp, runlog, session
 from cont.view.phys3d.server import make_server
@@ -300,7 +301,7 @@ def test_fem_end_to_end_survives_server_restart_with_same_result_identity(tmp_pa
 
     def start():
         p = subprocess.Popen([sys.executable, "-m", "cont.view.phys3d.server", "--port", "0", "--cad-engine", "gmsh"], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-        line = p.stdout.readline()
+        line = start_line(p)
         assert line.startswith("http://"), line
         return p, line.split()[0]
 

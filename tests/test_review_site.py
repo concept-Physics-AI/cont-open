@@ -344,6 +344,7 @@ def test_recheck_succeeds_when_server_appears(browser, static_server, site_with_
         pg.goto(base + "/physics.html")
         pg.wait_for_function("window.__phys && window.__phys.S && window.__phys.S.data", timeout=30000)
         pg.wait_for_selector("#connreq:not([hidden])", timeout=15000)
+        pg.wait_for_function("document.getElementById('connreq').dataset.state === 'failed'", timeout=15000)       # 확인 중에는 안내 표시가 먼저 뜰 수 있다(느린 환경에서 CI가 이 순간을 잡았다). 최종 상태가 장애로 정해지는 것을 기다린다
         assert pg.get_attribute("#connreq", "data-state") == "failed" and "연결 장애" in pg.inner_text("#connreq")   # 서버 주소는 있는데 응답이 없다: 의도된 미연결과 구분
         assert pg.evaluate("window.__phys.S.data.preserved.label") == se.LABEL and pg.is_enabled("#cases button >> nth=0")
         pg.fill("#chatin", "서버가 켜지면 보낼 문장")
