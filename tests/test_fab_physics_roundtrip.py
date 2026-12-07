@@ -77,9 +77,12 @@ def test_fab_to_physics_and_back_keeps_block_base_and_result_reference(gw, br):
     pg.wait_for_selector("#pt_fab", timeout=10000)
     assert f"block={bid}" in pg.get_attribute("#pt_fab", "href") and "from=physics" in pg.get_attribute("#pt_fab", "href") and "base=1000" in pg.get_attribute("#pt_fab", "href")
     cs = pg.evaluate("window.__phys.S.data.results.deflection.fingerprint")
-    assert f"fp={cs}" in pg.get_attribute("#pt_fab", "href")                          # 결과 참조(계산 입력 지문)가 함께 간다
-    pg.click("#pt_fab")
-    pg.wait_for_selector("#rv-res", timeout=30000)                                   # FAB이 같은 블록에 변경안으로 받는다(같은 결과인지 다시 확인)
+    navs = []
+    pg.on("request", lambda r: navs.append(r.url) if r.is_navigation_request() else None)
+    pg.click("#pt_fab")                                                              # 누르는 순간의 결과 참조(계산 입력 지문)가 함께 간다
+    pg.wait_for_selector("#rv-res", timeout=30000)
+    assert any("from=physics" in u and f"fp={cs}" in u for u in navs), (cs, navs)
+    # FAB이 같은 블록에 변경안으로 받는다(같은 결과인지 다시 확인)
     assert "2000" in pg.inner_text("#rv-res") and pg.evaluate("window.__ws.state().blocks[0].id") == bid
     assert pg.evaluate("window.__ws.state().blocks[0].params") in (None, {}) or pg.evaluate("(window.__ws.state().blocks[0].params||{}).load_n") in (None, 1000)   # 아직 적용 전
     pg.click("#rv-apply")

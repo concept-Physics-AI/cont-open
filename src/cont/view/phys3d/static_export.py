@@ -265,4 +265,5 @@ def work_page(api_base: str, sha: str, urls: Mapping[str, str] | None = None) ->
     extra = f'\n<script type="application/json" id="preserved">{_json_script(build_bundle())}</script>\n<script>{STATIC_JS}</script>'
     p = p[: m.end()] + extra + p[m.end():]
     p = with_switcher(p, "physics", dict(PAGES) if urls is None else dict(urls))
-    return decorate_page(p, "work", sha, api_base)
+    out = decorate_page(p, "work", sha, api_base)
+    return out.replace('<body>', '<body data-entry="example">', 1)       # 정적 검토 화면은 서버가 없어 새 작업·CAD 가져오기를 쓸 수 없다. 보 예제를 바로 연다

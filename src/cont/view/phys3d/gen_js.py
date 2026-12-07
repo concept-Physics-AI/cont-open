@@ -57,7 +57,7 @@ const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;',
 const Q=new URLSearchParams(location.search),TID=Q.get('target')||'',PJ=Q.get('project')||'';
 const CFG=JSON.parse($('cfg').textContent),AB=String(CFG.api_base||'').replace(/\/+$/,'');
 const api=p=>AB+p;
-const ENTRY=!(Q.get('session')||Q.get('example')||TID||Q.get('from')||Q.get('kind')||(Q.get('project')&&Q.get('result')));
+const ENTRY=document.body.dataset.entry!=='example'&&!(Q.get('session')||Q.get('example')||TID||Q.get('from')||Q.get('kind')||(Q.get('project')&&Q.get('result')));
 const keep=()=>PJ?'&project='+encodeURIComponent(PJ):'';
 const go=q=>{location.href=location.pathname+'?'+q+keep()};
 async function jpost(b){const r=await fetch(api('/api/target'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});const j=await r.json().catch(()=>({error:'응답을 읽지 못했습니다'}));return{ok:r.ok,status:r.status,j}}
