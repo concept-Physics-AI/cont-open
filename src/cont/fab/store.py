@@ -370,7 +370,7 @@ def main(argv: list[str] | None = None) -> None:
     srv = make_server(a.port)
     from cont.buildinfo import banner
     print(banner())
-    print(f"http://127.0.0.1:{a.port}  (끝내기: Ctrl+C)")
+    print(f"http://127.0.0.1:{a.port}  (끝내기: Ctrl+C)", flush=True)
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
