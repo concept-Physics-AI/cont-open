@@ -6,7 +6,7 @@ import pytest
 
 from cont.dialogue.fastening_chat import Session, apply, parse
 from cont.dialogue.serve_fastening import example, main, make_server, page
-from cont.llm import LLMResponse
+from cont_models.llm import LLMResponse
 from cont.packs.fastening import answer, vdi2230
 from cont.packs.fastening.curves import joint_diagram, torque_preload
 from cont.view import render_fastening

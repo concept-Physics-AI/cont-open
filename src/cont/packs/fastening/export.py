@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 
+from cont.packs.fastening.example import example
 from cont.packs.fastening.joint import BoltedJoint
 from cont.packs.fastening.shape import joint_shape
 from cont.shape import cad_ocp, step
@@ -33,7 +34,6 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--size", help="규격을 바꿔서 내기 (예: M16)")
     ap.add_argument("--engine", choices=("native", "ocp"), default="native")
     a = ap.parse_args(argv)
-    from cont.dialogue.serve_fastening import example
     joint, _ = example()
     if a.size:
         joint = joint.modified(size=a.size)

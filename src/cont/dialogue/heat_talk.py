@@ -4,7 +4,7 @@
 - 입력 조건(열확산계수, 시간, 길이, 경계 온도, 기준 문제 종류)만 규칙 또는 LLM이 제안한다. 결과의 숫자는 열 팩이 낸다.
 - LLM이 제안한 값은 "LLM이 제안한 가상 입력"이라고 밝히고, 허용한 항목·범위가 아니면 버리고 버렸다고 알린다.
 - 말하지 않은 조건은 열 팩의 기본 기준 문제 값을 쓰고 그렇다고 알린다. 답은 해석해가 있는 합성 기준 문제이며 실측 대조 전이다.
-- LLM은 cont.llm 어댑터로만 부른다.
+- LLM은 cont_models.llm 어댑터로만 부른다.
 """
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from typing import Any
 
 from cont import packs
 from cont.answer import PhysicsAnswer
-from cont.llm import Message
+from cont_models.llm import Message
 from cont.packs.heat.pack import CASES, DEFAULTS
 
 NUM = r"(\d+(?:\.\d+)?(?:[eE][-+]?\d+)?)"

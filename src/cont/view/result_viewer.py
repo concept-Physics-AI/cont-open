@@ -23,28 +23,36 @@ button:hover:not(:disabled),.btn:hover{border-color:var(--sig)}
 .box{background:var(--panel);border-radius:12px;border:1px solid var(--line);width:min(1100px,100%);max-height:100%;display:flex;flex-direction:column;overflow:hidden}
 .box>header{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line)}
 .box>header h2{font-size:16px;margin:0;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vtabs{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 14px 0}.vtabs button{border-radius:999px;min-height:40px}.vtabs button[aria-selected=true]{background:var(--me);border-color:var(--sig);color:var(--sig);font-weight:600}.vtabs button:disabled{opacity:1;color:#7B8794;background:var(--bg)}.vtr{font-size:13px;color:var(--sub)}
 .vstage{flex:1;min-height:240px;overflow:auto;background:#EFF1EE;display:flex;padding:12px}
 .vstage img{margin:auto;display:block;max-width:none;background:#fff}
 .vstage.fit img{max-width:100%;max-height:calc(100dvh - 340px);object-fit:contain}
 .vtools{display:flex;flex-wrap:wrap;gap:8px;padding:10px 14px;border-top:1px solid var(--line);align-items:center}
 .vtools .sp{flex:1}
+.vmore{position:relative}.vmore summary{list-style:none;cursor:pointer;min-height:44px;display:inline-flex;align-items:center;padding:0 12px;border:1px solid var(--line);border-radius:8px}.vmore summary::-webkit-details-marker{display:none}
+.vmore:not([open]) .vmenu{display:none}   /* 닫힌 메뉴는 도킹 모드에서도 보이지 않게 한다 */
+.vmenu{position:absolute;right:0;bottom:calc(100% + 4px);z-index:5;background:#fff;border:1px solid var(--line);border-radius:10px;padding:6px;display:flex;flex-direction:column;gap:4px;min-width:180px}.vmenu>*{min-height:44px;text-align:left}
 .vcalc{margin:0 14px 8px;padding:8px 12px;border:1px solid var(--line,#d5dbd7);border-radius:8px;background:#f3f8f6;font-size:14px;line-height:1.5}.vcalc b{font-weight:600}
 .vinfo{padding:0 14px 12px;font-size:13.5px;color:var(--sub);overflow:auto;max-height:30dvh}
 .vinfo summary{cursor:pointer;min-height:32px;line-height:32px;color:var(--ink)}.vinfo dl{margin:4px 0;display:grid;grid-template-columns:max-content 1fr;gap:2px 12px}.vinfo dd{margin:0;overflow-wrap:anywhere}
 .vframe{width:100%;height:min(70dvh,640px);border:0;background:#fff;border-radius:8px}
 .vnone{margin:auto;color:var(--sub);text-align:center;padding:30px}
+.ov.dock{position:static;z-index:auto;background:none;padding:0;display:flex;flex:1 1 44%;min-width:340px;max-width:720px;border-left:1px solid var(--line)}
+.ov.dock .box{width:100%;max-height:none;height:100%;border:0;border-radius:0}.ov.dock .vstage.fit img{max-height:calc(100dvh - var(--psw,0px) - 300px)}
+.ov.dock.empty .vtabs,.ov.dock.empty .vtools,.ov.dock.empty .vinfo,.ov.dock.empty .vcalc{display:none}.ov.dock.empty .vstage{align-items:center;justify-content:center}
 @media(max-width:600px){.ov{padding:0}.box{width:100%;height:100%;border-radius:0;border:0;max-height:none}.vstage.fit img{max-height:calc(100dvh - 300px)}}
 """
 
 HTML = """
 <div class="ov" id="vw" role="dialog" aria-modal="true" aria-labelledby="vwt" hidden>
  <div class="box"><header><h2 id="vwt">결과 보기</h2><span id="vwb"></span><button id="vwx" type="button" aria-label="닫기">닫기</button></header>
+  <div class="vtabs" role="tablist" aria-label="보기 방식"><button type="button" role="tab" id="vtb1" aria-selected="true">이미지</button><button type="button" role="tab" id="vtb2" aria-selected="false" disabled>그래프</button><button type="button" role="tab" id="vtb3" aria-selected="false" disabled>3D</button><span id="vtbr" class="vtr"></span></div>
   <div class="vstage fit" id="vws" tabindex="0" aria-label="결과 확대 영역"></div>
   <div class="vcalc" id="vwcalc" role="status" hidden></div>
   <div class="vtools" id="vwtl">
    <button type="button" id="vwp" aria-label="이전 결과">이전</button><button type="button" id="vwn" aria-label="다음 결과">다음</button>
    <button type="button" id="vwf">맞춤</button><button type="button" id="vwm" aria-label="축소">−</button><button type="button" id="vwa" aria-label="확대">+</button>
-   <span class="sp"></span><span id="vwmsg" class="badge" role="status" hidden></span><button type="button" id="vwv" hidden>이 보기 저장</button><button type="button" id="vwc" hidden>이전 버전과 비교</button><button type="button" id="vwk">지점 저장</button><a class="btn" id="vwo" hidden>Physics에서 열기</a><a class="btn" id="vwd" download>원본 받기</a>
+   <span class="sp"></span><span id="vwmsg" class="badge" role="status" hidden></span><a class="btn" id="vwo" hidden>Physics에서 편집</a><details class="vmore" id="vwmore"><summary aria-label="더 보기 메뉴">더 보기</summary><div class="vmenu" role="group" aria-label="더 보기"><button type="button" id="vwv" hidden>이 보기 저장</button><button type="button" id="vwc" hidden>이전 버전과 비교</button><button type="button" id="vwk">검토 기록 저장</button><a class="btn" id="vwd" download>원본 받기</a></div></details>
   </div>
   <details class="vinfo" id="vwi"><summary>실행 정보</summary><dl id="vwdl"></dl></details>
  </div>
@@ -85,7 +93,7 @@ window.ConT=window.ConT||{};
   close(el){const i=stack.findIndex(s=>s.el===el);if(i<0)return;const [s]=stack.splice(i,1);el.hidden=true;if(!stack.length)document.body.style.overflow="";if(s.opener&&document.contains(s.opener))s.opener.focus()},
   top(){return stack.length?stack[stack.length-1].el:null}};
  document.addEventListener("keydown",e=>{const el=C.modal.top();if(!el)return;
-  if(e.key==="Escape"){e.preventDefault();C.modal.close(el);return}
+  if(e.key==="Escape"){const mo=el.querySelector("#vwmore");if(mo&&mo.open){e.preventDefault();mo.open=false;mo.querySelector("summary").focus();return}e.preventDefault();C.modal.close(el);return}
   if(e.key==="Tab"){const f=focusables(el);if(!f.length)return;const a=f[0],b=f[f.length-1];
    if(e.shiftKey&&document.activeElement===a){e.preventDefault();b.focus()}else if(!e.shiftKey&&document.activeElement===b){e.preventDefault();a.focus()}}
   if(el.id==="vw"&&!/INPUT|TEXTAREA/.test(document.activeElement.tagName)){
@@ -97,11 +105,15 @@ window.ConT=window.ConT||{};
   if(st.classList.contains("fit")){const w=im.clientWidth||im.naturalWidth;st.classList.remove("fit");base=w;sc=1}
   sc=Math.max(.25,Math.min(8,sc*k));im.style.width=(base*sc)+"px"}
  function calcStrip(it){const el=$("vwcalc");const c=it.calc;if(!c){el.hidden=true;el.textContent="";return}el.textContent="";const a=(t,b)=>{const e=document.createElement(b?"b":"span");e.textContent=t;el.appendChild(e)};a("계산 결과(해석해) ");a("최대 처짐 "+pnum(c.max_deflection_mm)+" mm",1);a(" · 위치 "+pnum(c.max_at_x_mm)+" mm · 하중(N) "+pnum(c.inputs.P)+" · 탄성계수(MPa) "+pnum(c.inputs.E)+". ");if((c.assumptions||[]).length)a("탄성계수는 재질 기본 가정값이며 시험값이 아닙니다. ");a("그림의 변형은 보기 좋게 확대한 것입니다.");el.hidden=false}
+ function tabs(it,supported,isScene){const a=$("vtb1"),g=$("vtb2"),d=$("vtb3");a.setAttribute("aria-selected",String(supported));d.setAttribute("aria-selected",String(isScene));g.setAttribute("aria-selected","false");
+  a.disabled=!supported;d.disabled=!isScene;g.disabled=true;g.title="그래프 보기는 아직 연결되지 않았습니다";
+  $("vtbr").textContent=isScene?"3D·4D 장면으로 열려 있습니다. 이미지·그래프 보기는 이 결과에 연결되어 있지 않습니다.":supported?"그래프는 아직 연결되지 않았고, 이 결과는 3D 장면이 아닙니다.":""}
  function show(){const it=items[idx];calcStrip(it);const st=stage();st.style.flexDirection="";st.classList.add("fit");sc=1;st.textContent="";
   $("vwt").textContent=it.title||"결과";$("vwb").innerHTML=it.badge||"";
   const supported=it.kind==="image"||it.kind==="structure",isScene=it.kind==="scene",isStruct=it.kind==="structure";
   for(const id of ["vwf","vwm","vwa","vwd"])$(id).hidden=!supported;
   $("vwo").hidden=!it.open;if(it.open)$("vwo").href=it.open;$("vwv").hidden=!isScene;$("vwc").hidden=!(isStruct&&it.parent);$("vwk").hidden=!it.rid;msg("");
+  tabs(it,supported,isScene);
   $("vwp").hidden=$("vwn").hidden=items.length<2;$("vwp").disabled=idx===0;$("vwn").disabled=idx===items.length-1;
   if(supported){const im=new Image();im.alt=it.alt||it.title||"결과 이미지";im.src=it.src;im.onerror=()=>{st.innerHTML='<div class="vnone">이 결과를 불러오지 못했습니다. 파일이 없거나 기록된 해시와 달라 내주지 않았을 수 있습니다.</div>';$("vwd").hidden=true};st.appendChild(im);$("vwd").href=it.src;$("vwd").setAttribute("download",it.filename||"result.png")}
   else if(isScene){st.classList.remove("fit");const fr=document.createElement("iframe");fr.className="vframe";fr.title=it.alt||it.title||"3D·4D 장면";fr.src=it.src;
@@ -114,7 +126,8 @@ window.ConT=window.ConT||{};
   w.appendChild(col(j.a,"이전 version "+j.a.version));w.appendChild(col(j.b,"이 version "+j.b.version));st.appendChild(w);
   const ch=document.createElement("div");ch.style.cssText="width:100%;margin-top:10px;font-size:14px";ch.textContent=j.changes.length?"바뀐 값: "+j.changes.map(c=>c.label+" "+pnum(c.before)+" → "+pnum(c.after)).join(" · "):"치수는 같고 계산 결과만 다릅니다";st.appendChild(ch);
   $("vwf").hidden=$("vwm").hidden=$("vwa").hidden=true;msg("두 version은 모두 보존되어 있습니다")}
- function go(d){const n=idx+d;if(n<0||n>=items.length)return;idx=n;show()}
+ function notify(){if(C.viewer.onselect)C.viewer.onselect(items[idx]||null,idx)}   // 카드 클릭·이전/다음·모달·도킹 어디서 열든 같은 선택 처리
+ function go(d){const n=idx+d;if(n<0||n>=items.length)return;idx=n;show();notify()}
  const msg=t=>{const m=$("vwmsg");m.textContent=t;m.hidden=!t};
  function askState(){return new Promise(res=>{const f=stage().querySelector("iframe");if(!f){res(null);return}const id=String(Math.random());
   const h=e=>{if(e.origin===location.origin&&e.data&&e.data.cont==="view-state"&&e.data.id===id){window.removeEventListener("message",h);res(e.data.state)}};
@@ -125,12 +138,17 @@ window.ConT=window.ConT||{};
   msg(o.ok?(o.j.created?"version "+o.j.result.version+"으로 저장했습니다(원본 유지)":"같은 보기가 이미 version "+o.j.result.version+"에 있습니다"):(o.j.error||"저장하지 못했습니다"));if(o.ok&&o.j.created)document.dispatchEvent(new CustomEvent("cont:results-changed"))}
  async function savePoint(){const it=items[idx];let s=null;if(it.kind==="scene")s=await askState();
   const body={project:it.project,label:"",selection:{result_id:it.rid,parts:s?s.parts:[]}};if(s){body.camera={azimuth:s.azimuth,elevation:s.elevation,distance:s.distance};body.playback_t=s.playback_t}
-  const o=await post("/api/point",body);msg(o.ok?"지점 "+o.j.point.id+"을 저장했습니다":(o.j.error||"저장하지 못했습니다"));if(o.ok)document.dispatchEvent(new CustomEvent("cont:results-changed"))}
+  const o=await post("/api/point",body);msg(o.ok?"검토 기록 "+o.j.point.id+"을 저장했습니다":(o.j.error||"저장하지 못했습니다"));if(o.ok)document.dispatchEvent(new CustomEvent("cont:results-changed"))}
  C.viewer={open(list,index,opener,restore){items=list;idx=Math.max(0,Math.min(index||0,list.length-1));show();
   if(restore){const f=stage().querySelector("iframe");if(f)f.addEventListener("load",()=>f.contentWindow.postMessage({cont:"set-view",state:restore},location.origin))}
-  C.modal.open($("vw"),opener||document.activeElement)},close(){C.modal.close($("vw"))}};
+  notify();
+  if(C.viewer.docked){const v=$("vw");v.hidden=false;v.classList.remove("empty");return}
+  C.modal.open($("vw"),opener||document.activeElement)},docked:false,onselect:null,onclear:null,current(){return items&&items[idx]||null},
+  empty(msg){const v=$("vw");v.hidden=false;v.classList.add("empty");items=[];idx=0;const st=stage();st.textContent="";const d=document.createElement("div");d.className="vnone";d.textContent=msg||"결과를 고르면 여기에 크게 표시됩니다";st.appendChild(d);$("vwt").textContent="큰 미리보기"},
+  close(){if(C.viewer.docked){C.viewer.empty();if(C.viewer.onclear)C.viewer.onclear();return}C.modal.close($("vw"))}};
  window.addEventListener("message",e=>{if(e.origin===location.origin&&e.data&&e.data.cont==="close-viewer"&&C.modal.top()===$("vw"))C.modal.close($("vw"))});
- document.addEventListener("DOMContentLoaded",()=>{$("vwx").onclick=()=>C.modal.close($("vw"));$("vwf").onclick=fit;$("vwm").onclick=()=>zoom(.8);$("vwa").onclick=()=>zoom(1.25);$("vwv").onclick=saveView;$("vwc").onclick=compare;$("vwk").onclick=savePoint;$("vwp").onclick=()=>go(-1);$("vwn").onclick=()=>go(1);
-  $("vw").addEventListener("mousedown",e=>{if(e.target===$("vw"))C.modal.close($("vw"))})});
+ document.addEventListener("DOMContentLoaded",()=>{$("vwx").onclick=()=>C.viewer.close();$("vwf").onclick=fit;$("vwm").onclick=()=>zoom(.8);$("vwa").onclick=()=>zoom(1.25);$("vwv").onclick=saveView;$("vwc").onclick=compare;$("vwk").onclick=savePoint;$("vwp").onclick=()=>go(-1);$("vwn").onclick=()=>go(1);
+  $("vwmore").addEventListener("keydown",e=>{const m=e.currentTarget;if(e.key==="Escape"&&m.open){e.preventDefault();e.stopPropagation();m.open=false;m.querySelector("summary").focus()}});   // 도킹 모드(모달 아님)에서도 Esc로 메뉴만 닫고 초점을 돌려 준다
+  $("vw").addEventListener("mousedown",e=>{if(e.target===$("vw")&&!C.viewer.docked)C.modal.close($("vw"))})});
 })(window.ConT);
 """

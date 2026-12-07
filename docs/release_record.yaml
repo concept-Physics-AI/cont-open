@@ -1,0 +1,523 @@
+# 공개 실행본 릴리스 기록 — 상태: 정본(운영 기록). CT06(배포 후보·문서·인수 결과 정합 확인)의 기록 묶음이다.
+# 규칙: 한 릴리스 ID에 코드·설정·모델·자산·저장·실행 위치·인수 근거·복귀를 묶는다. 설정만 바뀌어도 새 개정(c1, c2…)을 남긴다.
+# 비밀값·초대 토큰·대화 원문은 쓰지 않는다. 실제 운영 값을 읽지 못한 항목은 "미확인"으로 적는다.
+# 이 기록은 배포·실행 사실이다. 기능 완료나 대표 인수를 뜻하지 않는다(원장 execution_ledger.yaml의 단계와 별개).
+schema_version: 1
+kind: release_record
+current: rel-20261205-bf09c65-c3
+releases:
+- release_id: rel-20261205-bf09c65-c3
+  recorded_at: "2026-12-05T13:50+09:00"
+  status: "현재(공개 실행본, 2026-12-05 01:36:46 KST부터 실행). 직전 0a6c0ab와 달라진 점: Physics 단일 보조 패널, Studio 통합 결과 목록(읽기 전용), FAB→Studio 서버 초안 전달, 분석 상태·CAD 요청 검사 모듈(순수 모듈, route·화면 미연결). 이 기록의 값은 2026-12-05 13:24 KST 서버 읽기(읽기 전용 조회)로 확인한 것이며, 읽지 못한 값은 미확인으로 적었다"
+  public_address: https://cont.conception-ai.com
+  access: "초대 링크 로그인(접근 통제). 과거 화면은 지정 관리자만(현재 지정 관리자 없음)"
+  always_on_scope: >-
+    웹·저장·S8은 NCP에서 상시 실행. 대화 AI와 이미지 생성은 대표 노트북에서 실행되고 역방향 SSH 터널 2개
+    (대화 11434→노트북 11436 게이트→Ollama, 이미지 18090)로 연결된다. 노트북이 꺼지거나 터널이 끊기면 새 대화·새 이미지는 멈춘다
+    (로그인·저장 결과 보기·FAB 고정 보기는 유지). 노트북 서비스·터널 로그온 자동 시작은 미구성(대표 승인 대기). 노트북 독립 상시 운영은 입증되지 않았다.
+  code:
+    repository: concept-Physics-AI/cont-open
+    branch: review/integ-rt-s8
+    sha: bf09c6547d9ff8291b7a183bd7ed55180e3abb98
+    worktree: 배포는 git archive HEAD 기준(노트북에서 새로 clone한 사본). 이 기록을 담은 문서 커밋은 이 SHA 위의 문서 전용 변경이며 실행 코드를 바꾸지 않는다
+    main_sha_at_record: 미확인(이 가지는 main에 병합되지 않았다)
+    build_artifact:
+      file: cont_bf09c65.tar
+      sha256: 6a5d4ff7b4f56d743ae8102b29f149ce7d333ace8d4827274145208e699a82de
+      installed_at: /opt/cont-gateway/releases/bf09c65
+      measured: "서버에서 sha256sum 직접 읽음(배포 로그와 일치). 설치 폴더 src 400개 파일의 정렬된 파일별 sha256 목록을 다시 해시한 값 f812ed5cadd8c83da35d5533a7b221aa2b67d35554da08e28124e3cddd7ee562"
+  runtime_measured:  # 2026-12-05 13:24 KST 서버 읽기(읽기 전용). 값 자체는 비밀값이 아닌 식별자만 적음
+    front_unit: {path: /etc/systemd/system/cont-front-candidate.service, modified: "2026-12-05 01:36:46 KST", PYTHONPATH: /opt/cont-gateway/releases/bf09c65/src, WorkingDirectory: /opt/cont-gateway/releases/bf09c65, active_enter: "2026-12-05 01:36:46 KST", main_pid: 2552387}
+    s8_unit: {path: /etc/systemd/system/cont-s8-candidate.service, PYTHONPATH: /opt/cont-gateway/s8/s8_287da9f/src, active_enter: "2026-12-04 18:00:05 KST", main_pid: 2514449, note: "S8 서비스는 이번 배포에서 바꾸지 않았다. 앞단이 부르는 S8 healthz 경로는 없음(404)이며 S8 확인은 앞단 흐름으로 한다"}
+    front_health: '{"front": "ready", "workers": 0}'
+    listening_local: [127.0.0.1:8841(앞단), 127.0.0.1:8781(S8), 127.0.0.1:18090(이미지 터널), 127.0.0.1:11434(대화 터널)]
+    other_services_seen: [cont-backend-8001(이번 묶음 변경 없음, 용도 이 기록에서 미확인)]
+    disk: "/ 50G 중 14G 사용"
+    backup: "ConT 사용자 데이터 백업 타이머는 서버에서 발견되지 않았다(시스템 패키지 DB 백업 타이머만 확인). 독립 백업·복원 체계는 미구성으로 취급한다"
+  config:
+    revision: c3
+    ui_tokens_version: ui-tokens-2.0   # Studio에 스코프 적용. 요소별 computed style 실측 감사는 미실시
+    measured: {llm_env_sha256: d2c993b3e01cb0a3015809ca620e6655f73c52c9f4e5c3248814130b6cd2dbde, llm_env_keys: [CONT_GEN, CONT_GEN_REMOTE_URL, CONT_LLM], front_env: "미확인(이번에 읽지 않음)", note: "llm.env 파일 전체 해시이며 값은 적지 않는다. 이전 릴리스의 같은 파일 해시는 기록된 적이 없어 변경 여부는 비교할 수 없다(이번 배포에서 이 파일을 바꾸지 않았다는 것은 배포 절차 기준의 설명이다)"}
+    changes_from_0a6c0ab:
+    - "코드만 변경(서비스 단위의 PYTHONPATH/WorkingDirectory를 releases/bf09c65로 전환). 모델·자산·설정 파일은 이번 묶음에서 바꾸지 않았다"
+    active_provider: ollama_local
+    active_generator: sdxl_remote   # 노트북 서비스를 부르는 원격 생성기. 실제 SDXL(real=true). 연결이 없으면 요청을 거절하고 대체 이미지를 쓰지 않는다
+    active_features: [초대 로그인, 사용자별 격리, 대화(자체 모델), 이미지 생성(SDXL·저장·재열기), S8 열전도 계산·저장·재열기(그래프·ID·해시), S8 결과 FAB 고정(본문 사본), 프로젝트 FAB 내 작업(/fab/board), 브라우저 배치 가져오기(미리보기·확인·동일성 확인), Physics 단일 보조 패널(조건·대화·근거 전환), Studio 통합 결과 목록 조회(이미지·장면·구조·S8·S8 고정, 읽기 전용), FAB 질문의 서버 초안 전달(2000자·참조 20개 한도), 호출 기록, AI·이미지 상태 조회]
+    not_provided: [업로드, GEN-1, 보 왕복 화면 확인, Physics 다중 검토·2분할 비교, 결과 목록의 Physics 고정 포함, 이미지 편집, 3D 전체 교정, CAD 열·열탄성 실제 계산(분석 상태·CAD 요청 검사는 순수 모듈 단계이며 route·화면·엔진 미연결), FAB 탐색 카드 정리, FAB 가져오기 부분 실패 재개, Studio 계획 도구 등록]
+    max_workers: 6
+    idle_minutes: 10
+
+  model_engine:
+    llm: {model_id: "gpt-oss:20b (OpenAI 공개 가중치, 우리가 학습한 것 아님)", runtime: "Ollama(노트북), 게이트 프록시 11436 경유"}
+    s8: {service_version: "S8@0.1.2", di08_version: "DI-08@0.2.0", code_sha256: "94a01c2d448864ce12535b59f39dc81cb327574dce1032ad07c777f2cb996339", note: "ConT SHA와 같은 값이 아니다"}
+    image_generator:
+      type: remote(노트북 서비스, 외부 기반모델 SDXL 사용, 자체 학습 가중치 없음)
+      weights: stabilityai/stable-diffusion-xl-base-1.0
+      gpu_sharing: "이미지 요청이 들어오면 새 대화는 대기, 실행 중 대화가 끝나면 Ollama 모델을 내리고 생성한 뒤 SDXL을 해제. 실행 중 대화를 끝내지 않음(최대 10분 대기 후 dialogue_busy 거절)"
+  assets:
+    registry: {path: /opt/cont-gateway/assets/runtime_v3/registry.json, sha256: a766f0d2386e802a2fd961164ccf19ef29e797d6075c2918156309b2c600817c, entries: 50}
+    note: "fdf26bb 기록의 값을 그대로 이어 씀(이번 묶음에서 자산은 바꾸지 않음). 화면별 연결표·지연 로딩 확인은 미확인"
+  runtime_locations:
+    web: "NCP(nginx + cont-front-candidate 127.0.0.1:8841)"
+    s8: "NCP(cont-s8-candidate 127.0.0.1:8781, 내부 전용)"
+    llm: "대표 노트북(Ollama, 게이트 11436, 역방향 터널 11434)"
+    image_generator: "대표 노트북(이미지 서비스 18090, 역방향 터널)"
+    keit: "변경 없음"
+  storage:
+    images: 사용자 폴더 images/ (원본 PNG, 조건·모델·시드·sha256 기록)
+    fab_pins: 사용자 폴더 fab_pins/pin-<sha24>.json (내용 주소, 본문 사본, 자기 해시 검증)
+    s8_records: 사용자 폴더 s8_runs/s8r-NNN.json
+  evidence:  # 근거는 시험한 SHA·환경에 귀속한다. 다른 SHA로 옮기지 않는다. 0a6c0ab 이전 근거는 직전 릴리스 기록에 원래 SHA로 남아 있다
+  - item: "bf09c65 공개 주소 화면 캡처(PC 1440·390px 에뮬레이션): Studio 빈·메뉴·더보기·대화, FAB 탐색·담기·내 작업, Physics 기본·조건·근거·보조 패널 닫음(장면 폭 1408px). 페이지 오류 0, 가로 넘침 0px, 통합 결과 목록 API 200"
+    sha: "bf09c65"
+    env: "공개 주소, 시험 계정(2026-12-05 01:40경 노트북에서 실행). 캡처 16개는 대표 노트북 shots5/after5 및 manifest_sha256.txt에만 있고 저장소에 없음. 390px는 에뮬레이션이며 실제 휴대폰이 아님. 결과 모음·FAB 고정·다중 검토 화면은 캡처에 없음"
+    result: "통과(화면 캡처). 육안 판독은 Physics 기본 화면 1장 직접 확인, 나머지 15장은 스크립트 단언(가시 여부·넘침)만 확인"
+  - item: "Physics·링크 묶음 562건(-k \"phys3d or link_open or beam_link\")"
+    sha: "작업본 709884a 위의 미커밋 변경(→ 커밋 bf09c65)에서 실행. 이후 test_review_site 시험 수정(숨은 패널 요소)이 같은 커밋에 포함됨"
+    result: "562 통과(17분 27초). 단일 패널 변경 직후 37건이 숨은 패널 요소 접근으로 실패해 시험 방식을 고쳤다(단언 삭제·skip 없음). 최종 후보 SHA의 전체 시험이 아니다"
+  - item: "정적·화면 묶음(test_studio_static 외 15개 파일) 155건"
+    sha: "작업본(커밋 전)"
+    result: "152 통과·3 실패(test_review_site, 숨은 패널 요소). 시험을 고친 뒤 test_review_site 21건 통과. 나머지 파일은 고친 뒤 다시 돌리지 않았다(이번 변경이 닿지 않은 파일)"
+  - item: "공개 앞단 재시작 복원·재로그인 복원·다른 사용자 격리·실제 SDXL 이미지는 bf09c65에서 다시 실행하지 않음"
+    sha: "미실행"
+    result: "0a6c0ab까지의 증거는 원래 SHA 기록에 있다. 이번 코드 변경이 저장 형식을 바꾸지 않았다는 점은 코드 읽기 기준이며 실행 증거가 아니다"
+  known_failures:
+  - {id: KF2, item: "Physics 간헐 실패", status: "미해결(별도 관리). 이번 562건 실행에서는 재현되지 않았으나 원인·해결을 확인하지 않았으므로 닫지 않는다"}
+  - {id: KF3, item: "PR #155(CI에 playwright 의존성 추가) 확인된 tests 실행이 cancelled", cause: "공개 로그의 근거: chromium 설치 후 pytest가 13:11:46Z에 시작해 약 52%(13:20Z)까지 진행하다 이후 출력 없이 멈췄고 6시간 뒤(19:11Z) 취소됨 = 작업 제한시간 도달로 보이는 멈춤(사용자 취소 여부 미확인). 멈춘 시험 이름과 앞서 보인 F 표시 시험은 -q 출력만으로는 식별되지 않음, skip(s)도 다수", status: "미해결. 시간 제한·시험별 제한·실패/skip 식별 후 재실행 필요. #154는 병합 없이 닫힘(이력 보존). 시험 건너뜀으로 초록 처리하지 않음"}
+  - {id: KF4, item: "PR #156(문서 정합) 문서 검사 success·tests failure, mergeable=false", status: "미해결. 문서 검사 성공을 전체 CI 성공으로 쓰지 않는다. 현 HEAD와 충돌 해소 필요"}
+  not_run: [보 왕복(Studio→Physics→FAB→Studio), 다중 검토·2분할, CAD 열·열탄성 계산(엔진 계약 입수 전), FAB 가져오기 부분 실패 재개, 요소별 computed style 실측, 메뉴 54항목 전체 점검, FAB 자산 50개 화면 연결·지연 로딩, 360·768·1024px, 실제 휴대폰, 전체 자동시험 1회, bf09c65 서버 재시작 복원, 노트북 서비스·터널 자동 시작(대표 승인 대기)]
+  rollback:
+    previous_release: rel-20261204-0a6c0ab-c3 (/opt/cont-gateway/releases/0a6c0ab 유지, 서비스 단위 백업 cont-front-candidate.service.before-bf09c65)
+    code: "서비스 단위의 PYTHONPATH/WorkingDirectory를 releases/0a6c0ab로 되돌리고 systemctl daemon-reload; systemctl restart cont-front-candidate (ROLLBACK.txt 참조)"
+    config: "이번 묶음은 설정을 바꾸지 않았다. 생성기 끄기: llm.env의 CONT_GEN 제거 후 재시작"
+    user_data: "사용자 폴더·auth.json은 되돌리기에 포함되지 않아 보존. 생성된 이미지·고정 파일·초안 파일은 남는다"
+- release_id: rel-20261204-0a6c0ab-c3
+  recorded_at: "2026-12-05T00:05+09:00"
+  status: "이력(대체됨: bf09c65). 당시 현재(공개 실행본). 직전 244d2e7 기록과 달라진 점은 changes_from_244d2e7 참조(UI v2 R1·R2 일부: 공통 상단·Studio 시작 화면·FAB 내 작업·프로젝트 선택). 화면 개편 전체 완료가 아니다(R3 Physics·R4 미착수)"
+  public_address: https://cont.conception-ai.com
+  access: "초대 링크 로그인(접근 통제). 과거 화면은 지정 관리자만(현재 지정 관리자 없음)"
+  always_on_scope: >-
+    웹·저장·S8은 NCP에서 상시 실행. 대화 AI와 이미지 생성은 대표 노트북에서 실행되고 역방향 SSH 터널 2개
+    (대화 11434→노트북 11436 게이트→Ollama, 이미지 18090)로 연결된다. 노트북이 꺼지거나 터널이 끊기면 새 대화·새 이미지는 멈춘다
+    (로그인·저장 결과 보기·FAB 고정 보기는 유지). 노트북 서비스·터널 로그온 자동 시작은 미구성(대표 승인 대기).
+  code:
+    repository: concept-Physics-AI/cont-open
+    branch: review/integ-rt-s8
+    sha: 0a6c0ab97a867feadada975af76cd0115030f31a
+    worktree: 배포는 git archive HEAD 기준(작업본 수정 없음). 이 기록을 담은 문서 커밋은 이 SHA 위의 문서 전용 변경이며 실행 코드를 바꾸지 않는다
+    main_sha_at_record: 미확인(이 가지는 main에 병합되지 않았다)
+    build_artifact:
+      file: cont_0a6c0ab.tar
+      sha256: 156d60f505216d075fd21263e206186e2b7f534bc03028dee7b15129e29c2593
+      installed_at: /opt/cont-gateway/releases/0a6c0ab
+  config:
+    revision: c3
+    ui_tokens_version: ui-tokens-2.0   # Studio에 스코프 적용(design_tokens 제안값). 요소별 실측 감사는 미실시, Physics·FAB 화면은 적용 전
+    changes_from_244d2e7:
+    - "UI v2 일부 적용: 공통 상단(ConT·Studio·Physics·FAB·프로젝트·계정), Studio 왼쪽(새 작업·검색·최근 작업)과 입력 중심 시작 화면, FAB 내 작업 단일 진입점(가져오기 미리보기+확인, 담기 소형화, Studio 질문으로 보내기). 설정·모델·자산은 변경 없음"
+    changes_from_fdf26bb:
+    - "이미지 생성기 연결: CONT_GEN=sdxl_remote, CONT_GEN_REMOTE_URL=http://127.0.0.1:18090(역방향 터널 → 노트북 이미지 서비스). EnvironmentFile /etc/cont-gateway/llm.env"
+    - "서비스 단위 PYTHONPATH/WorkingDirectory를 릴리스 폴더(해당 SHA)로 전환(5e4c872 → 6b21978 → b3cffc4 → 9a9b9ef → 95844bc → 8024640 → 244d2e7)"
+    - "역방향 터널 2개: 11434→11436(대화 게이트), 18090→18090(이미지)"
+    active_provider: ollama_local
+    active_generator: sdxl_remote   # 노트북 서비스를 부르는 원격 생성기. 실제 SDXL(real=true). 연결이 없으면 요청을 거절하고 대체 이미지를 쓰지 않는다
+    active_features: [초대 로그인, 사용자별 격리, 대화(자체 모델), 이미지 생성(SDXL·저장·재열기), S8 열전도 계산·저장·재열기(그래프·ID·해시), S8 결과 FAB 고정(본문 사본), 프로젝트 FAB 내 작업(/fab/board), 브라우저 배치 가져오기(미리보기·확인·동일성 확인), 호출 기록, AI·이미지 상태 조회]
+    not_provided: [업로드, GEN-1, 보 왕복 화면 확인, 이미지 편집, 3D 전체 교정, Physics 3D 중심 재배치, FAB 탐색 카드 정리, FAB 내 작업 단일 화면 통합(가져오기 경로만 제공, 두 화면은 아직 별개), Studio→FAB 질문 전달]
+    max_workers: 6
+    idle_minutes: 10
+  model_engine:
+    llm: {model_id: "gpt-oss:20b (OpenAI 공개 가중치, 우리가 학습한 것 아님)", runtime: "Ollama(노트북), 게이트 프록시 11436 경유"}
+    s8: {service_version: "S8@0.1.2", di08_version: "DI-08@0.2.0", code_sha256: "94a01c2d448864ce12535b59f39dc81cb327574dce1032ad07c777f2cb996339", note: "ConT SHA와 같은 값이 아니다"}
+    image_generator:
+      type: remote(노트북 서비스, 외부 기반모델 SDXL 사용, 자체 학습 가중치 없음)
+      weights: stabilityai/stable-diffusion-xl-base-1.0
+      gpu_sharing: "이미지 요청이 들어오면 새 대화는 대기, 실행 중 대화가 끝나면 Ollama 모델을 내리고 생성한 뒤 SDXL을 해제. 실행 중 대화를 끝내지 않음(최대 10분 대기 후 dialogue_busy 거절)"
+  assets:
+    registry: {path: /opt/cont-gateway/assets/runtime_v3/registry.json, sha256: a766f0d2386e802a2fd961164ccf19ef29e797d6075c2918156309b2c600817c, entries: 50}
+    note: "fdf26bb 기록의 값을 그대로 이어 씀(이번 묶음에서 자산은 바꾸지 않음). 화면별 연결표·지연 로딩 확인은 미확인"
+  runtime_locations:
+    web: "NCP(nginx + cont-front-candidate 127.0.0.1:8841)"
+    s8: "NCP(cont-s8-candidate 127.0.0.1:8781, 내부 전용)"
+    llm: "대표 노트북(Ollama, 게이트 11436, 역방향 터널 11434)"
+    image_generator: "대표 노트북(이미지 서비스 18090, 역방향 터널)"
+    keit: "변경 없음"
+  storage:
+    images: 사용자 폴더 images/ (원본 PNG, 조건·모델·시드·sha256 기록)
+    fab_pins: 사용자 폴더 fab_pins/pin-<sha24>.json (내용 주소, 본문 사본, 자기 해시 검증)
+    s8_records: 사용자 폴더 s8_runs/s8r-NNN.json
+  evidence:  # 근거는 시험한 SHA·환경에 귀속한다. 다른 SHA로 옮기지 않는다
+  - item: "0a6c0ab 공개 주소 화면 캡처(PC 1440·390px 에뮬레이션): Studio 빈 화면·메뉴·더보기·대화, FAB 탐색·담기·내 작업, Physics 기본. 페이지 오류 0, 가로 넘침 0"
+    sha: "0a6c0ab"
+    env: "공개 주소, 시험 계정. 캡처 파일은 대표 노트북 shots4(before=이전 구조, after4=이번 실행본)에만 있고 저장소에 없음. 390px는 에뮬레이션이며 실제 휴대폰 확인이 아니다"
+    result: "통과(화면 캡처). 요소별 토큰 실측·360/768/1024px는 미실시"
+  - item: "0a6c0ab S8 흐름(계산→그래프→저장→FAB 고정→재열기): 해시 4개 최초=재열기, 고정 sha256 동일, 재열기 중 S8 파일·LLM 호출·고정 파일 수 불변, 비로그인 고정 접근 401"
+    sha: "0a6c0ab"
+    env: "공개 주소, 시험 계정(PC·m390 에뮬레이션)"
+    result: "PC 고정 sha256 f0ccde4c…2deb, m390 6b85e12a…01eb(둘 다 s8r-001). 이 SHA에서 새로 실행"
+  - item: "0a6c0ab FAB 가져오기·재가져오기 중복 0·내 작업 목록·Studio 질문 넘기기·재로그인 후 보드 동일"
+    sha: "0a6c0ab"
+    env: "공개 주소 PC, 시험 계정(참조 이미지만)"
+    result: "통과"
+  - item: "0a6c0ab 다른 사용자(인증)의 직접 ID 접근: 고정 페이지·고정 API·보드·S8 목록·S8 결과 직접 조회"
+    sha: "0a6c0ab"
+    env: "공개 주소, 시험 계정 2개"
+    result: "전부 404, 소유자 데이터 노출 없음"
+  - item: "0a6c0ab 서버 재시작 복원(systemctl restart 후 같은 계정 재로그인): 결과 재열기·run_id·code/input/artifact 해시·고정 sha256 동일. 재로그인 복원과 별도 근거"
+    sha: "0a6c0ab"
+    env: "공개 주소 실제 서비스 재시작(ActiveEnter 2026-12-04 23:56:58 KST), 시험 계정"
+    result: "통과"
+  - item: "자동시험 부분 묶음(UI·Studio·S8·FAB·릴리스 기록 등 210건 중 209 통과, 1건은 시험 전제 수정 후 S8 패널 3건 재통과)"
+    sha: "f281091 작업본 실행(시험 코드 수정은 a4d965e). 전체 시험은 아직 1회도 돌리지 않음"
+    result: "실패 1건(test_panel_fits_a_phone_width): 입력칸 위로 옮긴 #s8b를 옛 시험이 왼쪽 목록을 연 뒤 눌러 가려진 것이 원인(시험 수정, 실행 코드 결함 아님)"
+  - item: "실제 SDXL 이미지 1장: 요청→생성(21.2초)→저장→재로그인 재열기(같은 바이트, 새 생성 없음)→비로그인 401"
+    sha: "2e2a578 서비스 코드(노트북) + 5e4c872 공개 앞단"
+    env: "공개 주소(시험 계정)"
+    result: "img-001-0ed6995ea721, 1024×1024, PNG sha256 0ed6995e…e317d, 기록 해시 일치"
+    note: "이 증거는 해당 SHA 조합에 귀속. 95844bc에서 이미지 생성은 다시 실행하지 않았다"
+  - item: "공개 화면 전체 흐름(첫 화면→로그인→Studio 3카드→프로젝트→계산→저장 s8r-001→그래프·run_id·code/input/산출물 sha256→FAB 고정→/fab/board→고정 보기→로그아웃(비로그인 401)→재로그인→같은 결과·같은 해시·같은 고정 sha256 재열기). 재열기 동안 S8 파일·모델 호출·고정 파일 수 불변"
+    sha: "95844bc (PC·m390 모두 통과)"
+    env: "공개 주소, 시험 계정(대표 초대 미사용). 390px는 에뮬레이션이며 실제 휴대폰 확인이 아니다"
+    result: "PC: s8r-001, run_id rab9cc4c86c064917, 해시 4개 최초=재열기, 고정 sha256 3156d8a2…dda6 동일, 가로 넘침 없음. m390: s8r-001, run_id r5fa258947a024480, 고정 sha256 251c5140…2020 동일, 가로 넘침 없음. 둘 다 재열기 동안 S8 파일·모델 호출·고정 파일 수 불변"
+    note: "m390 첫 실행(9a9b9ef)은 고정 화면 가로 넘침(634>390)을 발견해 95844bc에서 수정. 같은 계정에서 b3cffc4 첫 390px는 서랍이 카드를 가려 실패(9a9b9ef에서 수정)"
+  - item: "R1 같은 흐름 재확인(UI 토큰·문구·'입력·근거' 반영 후): 계산→그래프→고정→로그아웃 401→재로그인→같은 결과·같은 해시·같은 고정 sha256, 재열기 동안 S8 파일·모델 호출·고정 파일 수 불변"
+    sha: "8024640 (PC·390px 에뮬레이션 모두 통과)"
+    env: "공개 주소, 시험 계정. 이 SHA 이후(244d2e7)는 가져오기 기능만 추가"
+    result: "PC s8r-001 run_id r0e78b8e1f02c4f41 고정 5c4a8478…ddabf / m390 s8r-001 run_id rff0b4349683b4ab1 고정 dd464ef9…9e76"
+  - item: "FAB 브라우저 배치 가져오기: 탐색에서 2개 담기→미리보기→확인→가져오기(보드 2개)→재가져오기(중복 0)→보드 화면 2개→재로그인 후 동일. 브라우저 원본 변경 없음"
+    sha: 244d2e7
+    env: "공개 주소 PC, 시험 계정(참조 이미지만. 산업 카탈로그 블록 가져오기는 시험 안 함)"
+    result: "통과"
+  - item: "PC b3cffc4 같은 흐름(이력)"
+    sha: b3cffc4
+    result: "결과 s8r-001, run_id r680ad4e5450546d8, 고정 sha256 9b75e700…9465, 해시 동일, 불변 확인"
+  - item: "자동시험 묶음(FAB 고정·보드·Studio·S8·생성·상태·공개 앞단) 121건"
+    sha: 6b21978
+    result: "통과. 이후 SHA의 시험은 아래 별도 기록"
+  - item: "자동시험: Studio·공통 메뉴·S8 패널 UI 44건"
+    sha: b3cffc4 작업본
+    result: "통과"
+  - item: "자동시험: Physics·Studio U4 32건, FAB 고정 5건, 개편 표식 3건"
+    sha: 95844bc 작업본(일부는 9a9b9ef 시점 실행)
+    result: "통과"
+  - item: "자동시험: 가져오기·FAB 고정 6건 + Studio/S8/메뉴/개편 표식 묶음 47건"
+    sha: "244d2e7 작업본(8024640 시점 47건, 이후 가져오기 6건)"
+    result: "통과. 전체 시험은 아직 1회도 돌리지 않음"
+  known_failures:
+  - {id: KF2, item: "Physics 간헐 실패", status: "미해결(별도 관리)"}
+  - {id: KF3, item: "PR #154(문서 패치) CI pytest 실패", cause: "tests/test_s8_panel_ui.py가 playwright를 가져오는데 CI dev 의존성에 없음(기존 문제, 문서 변경과 무관)", status: "미해결(별도 브랜치에서 의존성 추가 예정). 시험 건너뜀으로 초록 처리하지 않음"}
+  not_run: [R3 Physics 3D 중심 재배치·보 왕복, R4, 요소별 디자인 토큰 실측, 메뉴 54항목 전체 점검, FAB 자산 50개 화면 연결·31번째 이미지·지연 로딩, 360·768·1024px, 실제 휴대폰, 산업 카탈로그 블록 가져오기, 전체 자동시험 1회, 노트북 서비스·터널 자동 시작(대표 승인 대기)]
+  rollback:
+    previous_release: rel-20261204-244d2e7-c2 (/opt/cont-gateway/releases/244d2e7 유지); 그 이전 rel-20261204-fdf26bb-c1 (/opt/cont-gateway/releases/fdf26bb 유지) 및 중간 릴리스 폴더 5e4c872·6b21978·b3cffc4·9a9b9ef
+    code: "서비스 단위의 PYTHONPATH/WorkingDirectory를 해당 릴리스 폴더로 되돌리고 systemctl daemon-reload; systemctl restart cont-front-candidate (ROLLBACK.txt 참조)"
+    config: "생성기 끄기: llm.env의 CONT_GEN 제거 후 재시작(이미지 요청은 연결 없음으로 거절)"
+    user_data: "사용자 폴더·auth.json은 되돌리기에 포함되지 않아 보존. 생성된 이미지·고정 파일은 남는다"
+- release_id: rel-20261204-244d2e7-c2
+  recorded_at: "2026-12-04T23:05+09:00"
+  status: "이력(대체됨: 0a6c0ab). 당시 현재(공개 실행본). 직전 fdf26bb 기록과 달라진 점은 changes_from_fdf26bb 참조(95844bc 후속: UI 토큰·가져오기)"
+  public_address: https://cont.conception-ai.com
+  access: "초대 링크 로그인(접근 통제). 과거 화면은 지정 관리자만(현재 지정 관리자 없음)"
+  always_on_scope: >-
+    웹·저장·S8은 NCP에서 상시 실행. 대화 AI와 이미지 생성은 대표 노트북에서 실행되고 역방향 SSH 터널 2개
+    (대화 11434→노트북 11436 게이트→Ollama, 이미지 18090)로 연결된다. 노트북이 꺼지거나 터널이 끊기면 새 대화·새 이미지는 멈춘다
+    (로그인·저장 결과 보기·FAB 고정 보기는 유지). 노트북 서비스·터널 로그온 자동 시작은 미구성(대표 승인 대기).
+  code:
+    repository: concept-Physics-AI/cont-open
+    branch: review/integ-rt-s8
+    sha: 244d2e75244e3cc7a7069f55bdcddef20272bb85
+    worktree: 배포는 git archive HEAD 기준(작업본 수정 없음). 이 기록을 담은 문서 커밋은 이 SHA 위의 문서 전용 변경이며 실행 코드를 바꾸지 않는다
+    main_sha_at_record: 미확인(이 가지는 main에 병합되지 않았다)
+    build_artifact:
+      file: cont_244d2e7.tar
+      sha256: 826b7595ecf8006afbde416d0da812371216c1985a650dd081151d3f819fead3
+      installed_at: /opt/cont-gateway/releases/244d2e7
+  config:
+    revision: c2
+    ui_tokens_version: ui-tokens-2.0   # Studio에 스코프 적용(design_tokens 제안값). Physics·FAB 화면은 아직 적용 전
+    changes_from_fdf26bb:
+    - "이미지 생성기 연결: CONT_GEN=sdxl_remote, CONT_GEN_REMOTE_URL=http://127.0.0.1:18090(역방향 터널 → 노트북 이미지 서비스). EnvironmentFile /etc/cont-gateway/llm.env"
+    - "서비스 단위 PYTHONPATH/WorkingDirectory를 릴리스 폴더(해당 SHA)로 전환(5e4c872 → 6b21978 → b3cffc4 → 9a9b9ef → 95844bc → 8024640 → 244d2e7)"
+    - "역방향 터널 2개: 11434→11436(대화 게이트), 18090→18090(이미지)"
+    active_provider: ollama_local
+    active_generator: sdxl_remote   # 노트북 서비스를 부르는 원격 생성기. 실제 SDXL(real=true). 연결이 없으면 요청을 거절하고 대체 이미지를 쓰지 않는다
+    active_features: [초대 로그인, 사용자별 격리, 대화(자체 모델), 이미지 생성(SDXL·저장·재열기), S8 열전도 계산·저장·재열기(그래프·ID·해시), S8 결과 FAB 고정(본문 사본), 프로젝트 FAB 내 작업(/fab/board), 브라우저 배치 가져오기(미리보기·확인·동일성 확인), 호출 기록, AI·이미지 상태 조회]
+    not_provided: [업로드, GEN-1, 보 왕복 화면 확인, 이미지 편집, 3D 전체 교정, Physics 3D 중심 재배치, FAB 탐색 카드 정리, FAB 내 작업 단일 화면 통합(가져오기 경로만 제공, 두 화면은 아직 별개), Studio→FAB 질문 전달]
+    max_workers: 6
+    idle_minutes: 10
+  model_engine:
+    llm: {model_id: "gpt-oss:20b (OpenAI 공개 가중치, 우리가 학습한 것 아님)", runtime: "Ollama(노트북), 게이트 프록시 11436 경유"}
+    s8: {service_version: "S8@0.1.2", di08_version: "DI-08@0.2.0", code_sha256: "94a01c2d448864ce12535b59f39dc81cb327574dce1032ad07c777f2cb996339", note: "ConT SHA와 같은 값이 아니다"}
+    image_generator:
+      type: remote(노트북 서비스, 외부 기반모델 SDXL 사용, 자체 학습 가중치 없음)
+      weights: stabilityai/stable-diffusion-xl-base-1.0
+      gpu_sharing: "이미지 요청이 들어오면 새 대화는 대기, 실행 중 대화가 끝나면 Ollama 모델을 내리고 생성한 뒤 SDXL을 해제. 실행 중 대화를 끝내지 않음(최대 10분 대기 후 dialogue_busy 거절)"
+  assets:
+    registry: {path: /opt/cont-gateway/assets/runtime_v3/registry.json, sha256: a766f0d2386e802a2fd961164ccf19ef29e797d6075c2918156309b2c600817c, entries: 50}
+    note: "fdf26bb 기록의 값을 그대로 이어 씀(이번 묶음에서 자산은 바꾸지 않음). 화면별 연결표·지연 로딩 확인은 미확인"
+  runtime_locations:
+    web: "NCP(nginx + cont-front-candidate 127.0.0.1:8841)"
+    s8: "NCP(cont-s8-candidate 127.0.0.1:8781, 내부 전용)"
+    llm: "대표 노트북(Ollama, 게이트 11436, 역방향 터널 11434)"
+    image_generator: "대표 노트북(이미지 서비스 18090, 역방향 터널)"
+    keit: "변경 없음"
+  storage:
+    images: 사용자 폴더 images/ (원본 PNG, 조건·모델·시드·sha256 기록)
+    fab_pins: 사용자 폴더 fab_pins/pin-<sha24>.json (내용 주소, 본문 사본, 자기 해시 검증)
+    s8_records: 사용자 폴더 s8_runs/s8r-NNN.json
+  evidence:  # 근거는 시험한 SHA·환경에 귀속한다. 다른 SHA로 옮기지 않는다
+  - item: "실제 SDXL 이미지 1장: 요청→생성(21.2초)→저장→재로그인 재열기(같은 바이트, 새 생성 없음)→비로그인 401"
+    sha: "2e2a578 서비스 코드(노트북) + 5e4c872 공개 앞단"
+    env: "공개 주소(시험 계정)"
+    result: "img-001-0ed6995ea721, 1024×1024, PNG sha256 0ed6995e…e317d, 기록 해시 일치"
+    note: "이 증거는 해당 SHA 조합에 귀속. 95844bc에서 이미지 생성은 다시 실행하지 않았다"
+  - item: "공개 화면 전체 흐름(첫 화면→로그인→Studio 3카드→프로젝트→계산→저장 s8r-001→그래프·run_id·code/input/산출물 sha256→FAB 고정→/fab/board→고정 보기→로그아웃(비로그인 401)→재로그인→같은 결과·같은 해시·같은 고정 sha256 재열기). 재열기 동안 S8 파일·모델 호출·고정 파일 수 불변"
+    sha: "95844bc (PC·m390 모두 통과)"
+    env: "공개 주소, 시험 계정(대표 초대 미사용). 390px는 에뮬레이션이며 실제 휴대폰 확인이 아니다"
+    result: "PC: s8r-001, run_id rab9cc4c86c064917, 해시 4개 최초=재열기, 고정 sha256 3156d8a2…dda6 동일, 가로 넘침 없음. m390: s8r-001, run_id r5fa258947a024480, 고정 sha256 251c5140…2020 동일, 가로 넘침 없음. 둘 다 재열기 동안 S8 파일·모델 호출·고정 파일 수 불변"
+    note: "m390 첫 실행(9a9b9ef)은 고정 화면 가로 넘침(634>390)을 발견해 95844bc에서 수정. 같은 계정에서 b3cffc4 첫 390px는 서랍이 카드를 가려 실패(9a9b9ef에서 수정)"
+  - item: "R1 같은 흐름 재확인(UI 토큰·문구·'입력·근거' 반영 후): 계산→그래프→고정→로그아웃 401→재로그인→같은 결과·같은 해시·같은 고정 sha256, 재열기 동안 S8 파일·모델 호출·고정 파일 수 불변"
+    sha: "8024640 (PC·390px 에뮬레이션 모두 통과)"
+    env: "공개 주소, 시험 계정. 이 SHA 이후(244d2e7)는 가져오기 기능만 추가"
+    result: "PC s8r-001 run_id r0e78b8e1f02c4f41 고정 5c4a8478…ddabf / m390 s8r-001 run_id rff0b4349683b4ab1 고정 dd464ef9…9e76"
+  - item: "FAB 브라우저 배치 가져오기: 탐색에서 2개 담기→미리보기→확인→가져오기(보드 2개)→재가져오기(중복 0)→보드 화면 2개→재로그인 후 동일. 브라우저 원본 변경 없음"
+    sha: 244d2e7
+    env: "공개 주소 PC, 시험 계정(참조 이미지만. 산업 카탈로그 블록 가져오기는 시험 안 함)"
+    result: "통과"
+  - item: "PC b3cffc4 같은 흐름(이력)"
+    sha: b3cffc4
+    result: "결과 s8r-001, run_id r680ad4e5450546d8, 고정 sha256 9b75e700…9465, 해시 동일, 불변 확인"
+  - item: "자동시험 묶음(FAB 고정·보드·Studio·S8·생성·상태·공개 앞단) 121건"
+    sha: 6b21978
+    result: "통과. 이후 SHA의 시험은 아래 별도 기록"
+  - item: "자동시험: Studio·공통 메뉴·S8 패널 UI 44건"
+    sha: b3cffc4 작업본
+    result: "통과"
+  - item: "자동시험: Physics·Studio U4 32건, FAB 고정 5건, 개편 표식 3건"
+    sha: 95844bc 작업본(일부는 9a9b9ef 시점 실행)
+    result: "통과"
+  - item: "자동시험: 가져오기·FAB 고정 6건 + Studio/S8/메뉴/개편 표식 묶음 47건"
+    sha: "244d2e7 작업본(8024640 시점 47건, 이후 가져오기 6건)"
+    result: "통과. 전체 시험은 아직 1회도 돌리지 않음"
+  known_failures:
+  - {id: KF2, item: "Physics 간헐 실패", status: "미해결(별도 관리)"}
+  - {id: KF3, item: "PR #154(문서 패치) CI pytest 실패", cause: "tests/test_s8_panel_ui.py가 playwright를 가져오는데 CI dev 의존성에 없음(기존 문제, 문서 변경과 무관)", status: "미해결(별도 브랜치에서 의존성 추가 예정). 시험 건너뜀으로 초록 처리하지 않음"}
+  not_run: [서버 재시작 복원(재로그인과 별도 근거 필요), 인증된 다른 사용자의 직접 ID 접근 재확인, 산업 카탈로그 블록 가져오기, 실제 휴대폰, 지연 로딩 이미지 스크롤 확인, FAB 31번째 이미지, 고정 바 버튼 가림 확인, 보 왕복, 전체 시험 1회(최종 후보에서만), 95844bc에서의 이미지 재생성, 노트북 재부팅 후 자동 복구]
+  rollback:
+    previous_release: rel-20261204-fdf26bb-c1 (/opt/cont-gateway/releases/fdf26bb 유지) 및 중간 릴리스 폴더 5e4c872·6b21978·b3cffc4·9a9b9ef
+    code: "서비스 단위의 PYTHONPATH/WorkingDirectory를 해당 릴리스 폴더로 되돌리고 systemctl daemon-reload; systemctl restart cont-front-candidate (ROLLBACK.txt 참조)"
+    config: "생성기 끄기: llm.env의 CONT_GEN 제거 후 재시작(이미지 요청은 연결 없음으로 거절)"
+    user_data: "사용자 폴더·auth.json은 되돌리기에 포함되지 않아 보존. 생성된 이미지·고정 파일은 남는다"
+- release_id: rel-20261204-95844bc-c2
+  recorded_at: "2026-12-04T22:20+09:00"
+  status: "이력(대체됨: 244d2e7). 직전 기록; 직전 fdf26bb 기록과 달라진 점은 changes_from_fdf26bb 참조"
+  public_address: https://cont.conception-ai.com
+  access: "초대 링크 로그인(접근 통제). 과거 화면은 지정 관리자만(현재 지정 관리자 없음)"
+  always_on_scope: >-
+    웹·저장·S8은 NCP에서 상시 실행. 대화 AI와 이미지 생성은 대표 노트북에서 실행되고 역방향 SSH 터널 2개
+    (대화 11434→노트북 11436 게이트→Ollama, 이미지 18090)로 연결된다. 노트북이 꺼지거나 터널이 끊기면 새 대화·새 이미지는 멈춘다
+    (로그인·저장 결과 보기·FAB 고정 보기는 유지). 노트북 서비스·터널 로그온 자동 시작은 미구성(대표 승인 대기).
+  code:
+    repository: concept-Physics-AI/cont-open
+    branch: review/integ-rt-s8
+    sha: 95844bc89ce43a3f5907f4db09e3e2f1f8c19dcc
+    worktree: 배포는 git archive HEAD 기준(작업본 수정 없음). 이 기록을 담은 문서 커밋은 이 SHA 위의 문서 전용 변경이며 실행 코드를 바꾸지 않는다
+    main_sha_at_record: 미확인(이 가지는 main에 병합되지 않았다)
+    build_artifact:
+      file: cont_95844bc.tar
+      sha256: d6eff35bd194617c813ddf614d1970d0e7159902291d13a5f0e1ed5de98b561b
+      installed_at: /opt/cont-gateway/releases/95844bc
+  config:
+    revision: c2
+    changes_from_fdf26bb:
+    - "이미지 생성기 연결: CONT_GEN=sdxl_remote, CONT_GEN_REMOTE_URL=http://127.0.0.1:18090(역방향 터널 → 노트북 이미지 서비스). EnvironmentFile /etc/cont-gateway/llm.env"
+    - "서비스 단위 PYTHONPATH/WorkingDirectory를 릴리스 폴더(해당 SHA)로 전환(5e4c872 → 6b21978 → b3cffc4 → 9a9b9ef → 95844bc)"
+    - "역방향 터널 2개: 11434→11436(대화 게이트), 18090→18090(이미지)"
+    active_provider: ollama_local
+    active_generator: sdxl_remote   # 노트북 서비스를 부르는 원격 생성기. 실제 SDXL(real=true). 연결이 없으면 요청을 거절하고 대체 이미지를 쓰지 않는다
+    active_features: [초대 로그인, 사용자별 격리, 대화(자체 모델), 이미지 생성(SDXL·저장·재열기), S8 열전도 계산·저장·재열기(그래프·ID·해시), S8 결과 FAB 고정(본문 사본), 프로젝트 FAB 내 작업(/fab/board), 호출 기록, AI·이미지 상태 조회]
+    not_provided: [업로드, GEN-1, 보 왕복 화면 확인, 이미지 편집, 3D 전체 교정, Physics 3D 중심 재배치, FAB 탐색 카드 정리, /fab#work와 /fab/board 자동 가져오기]
+    max_workers: 6
+    idle_minutes: 10
+  model_engine:
+    llm: {model_id: "gpt-oss:20b (OpenAI 공개 가중치, 우리가 학습한 것 아님)", runtime: "Ollama(노트북), 게이트 프록시 11436 경유"}
+    s8: {service_version: "S8@0.1.2", di08_version: "DI-08@0.2.0", code_sha256: "94a01c2d448864ce12535b59f39dc81cb327574dce1032ad07c777f2cb996339", note: "ConT SHA와 같은 값이 아니다"}
+    image_generator:
+      type: remote(노트북 서비스, 외부 기반모델 SDXL 사용, 자체 학습 가중치 없음)
+      weights: stabilityai/stable-diffusion-xl-base-1.0
+      gpu_sharing: "이미지 요청이 들어오면 새 대화는 대기, 실행 중 대화가 끝나면 Ollama 모델을 내리고 생성한 뒤 SDXL을 해제. 실행 중 대화를 끝내지 않음(최대 10분 대기 후 dialogue_busy 거절)"
+  assets:
+    registry: {path: /opt/cont-gateway/assets/runtime_v3/registry.json, sha256: a766f0d2386e802a2fd961164ccf19ef29e797d6075c2918156309b2c600817c, entries: 50}
+    note: "fdf26bb 기록의 값을 그대로 이어 씀(이번 묶음에서 자산은 바꾸지 않음). 화면별 연결표·지연 로딩 확인은 미확인"
+  runtime_locations:
+    web: "NCP(nginx + cont-front-candidate 127.0.0.1:8841)"
+    s8: "NCP(cont-s8-candidate 127.0.0.1:8781, 내부 전용)"
+    llm: "대표 노트북(Ollama, 게이트 11436, 역방향 터널 11434)"
+    image_generator: "대표 노트북(이미지 서비스 18090, 역방향 터널)"
+    keit: "변경 없음"
+  storage:
+    images: 사용자 폴더 images/ (원본 PNG, 조건·모델·시드·sha256 기록)
+    fab_pins: 사용자 폴더 fab_pins/pin-<sha24>.json (내용 주소, 본문 사본, 자기 해시 검증)
+    s8_records: 사용자 폴더 s8_runs/s8r-NNN.json
+  evidence:  # 근거는 시험한 SHA·환경에 귀속한다. 다른 SHA로 옮기지 않는다
+  - item: "실제 SDXL 이미지 1장: 요청→생성(21.2초)→저장→재로그인 재열기(같은 바이트, 새 생성 없음)→비로그인 401"
+    sha: "2e2a578 서비스 코드(노트북) + 5e4c872 공개 앞단"
+    env: "공개 주소(시험 계정)"
+    result: "img-001-0ed6995ea721, 1024×1024, PNG sha256 0ed6995e…e317d, 기록 해시 일치"
+    note: "이 증거는 해당 SHA 조합에 귀속. 95844bc에서 이미지 생성은 다시 실행하지 않았다"
+  - item: "공개 화면 전체 흐름(첫 화면→로그인→Studio 3카드→프로젝트→계산→저장 s8r-001→그래프·run_id·code/input/산출물 sha256→FAB 고정→/fab/board→고정 보기→로그아웃(비로그인 401)→재로그인→같은 결과·같은 해시·같은 고정 sha256 재열기). 재열기 동안 S8 파일·모델 호출·고정 파일 수 불변"
+    sha: "95844bc (PC·m390 모두 통과)"
+    env: "공개 주소, 시험 계정(대표 초대 미사용). 390px는 에뮬레이션이며 실제 휴대폰 확인이 아니다"
+    result: "PC: s8r-001, run_id rab9cc4c86c064917, 해시 4개 최초=재열기, 고정 sha256 3156d8a2…dda6 동일, 가로 넘침 없음. m390: s8r-001, run_id r5fa258947a024480, 고정 sha256 251c5140…2020 동일, 가로 넘침 없음. 둘 다 재열기 동안 S8 파일·모델 호출·고정 파일 수 불변"
+    note: "m390 첫 실행(9a9b9ef)은 고정 화면 가로 넘침(634>390)을 발견해 95844bc에서 수정. 같은 계정에서 b3cffc4 첫 390px는 서랍이 카드를 가려 실패(9a9b9ef에서 수정)"
+  - item: "PC b3cffc4 같은 흐름(이력)"
+    sha: b3cffc4
+    result: "결과 s8r-001, run_id r680ad4e5450546d8, 고정 sha256 9b75e700…9465, 해시 동일, 불변 확인"
+  - item: "자동시험 묶음(FAB 고정·보드·Studio·S8·생성·상태·공개 앞단) 121건"
+    sha: 6b21978
+    result: "통과. 이후 SHA의 시험은 아래 별도 기록"
+  - item: "자동시험: Studio·공통 메뉴·S8 패널 UI 44건"
+    sha: b3cffc4 작업본
+    result: "통과"
+  - item: "자동시험: Physics·Studio U4 32건, FAB 고정 5건, 개편 표식 3건"
+    sha: 95844bc 작업본(일부는 9a9b9ef 시점 실행)
+    result: "통과"
+  known_failures:
+  - {id: KF2, item: "Physics 간헐 실패", status: "미해결(별도 관리)"}
+  - {id: KF3, item: "PR #154(문서 패치) CI pytest 실패", cause: "tests/test_s8_panel_ui.py가 playwright를 가져오는데 CI dev 의존성에 없음(기존 문제, 문서 변경과 무관)", status: "미해결(별도 브랜치에서 의존성 추가 예정). 시험 건너뜀으로 초록 처리하지 않음"}
+  not_run: [실제 휴대폰, 지연 로딩 이미지 스크롤 확인, FAB 31번째 이미지, 고정 바 버튼 가림 확인, 보 왕복, 전체 시험 1회(최종 후보에서만), 95844bc에서의 이미지 재생성, 노트북 재부팅 후 자동 복구]
+  rollback:
+    previous_release: rel-20261204-fdf26bb-c1 (/opt/cont-gateway/releases/fdf26bb 유지) 및 중간 릴리스 폴더 5e4c872·6b21978·b3cffc4·9a9b9ef
+    code: "서비스 단위의 PYTHONPATH/WorkingDirectory를 해당 릴리스 폴더로 되돌리고 systemctl daemon-reload; systemctl restart cont-front-candidate (ROLLBACK.txt 참조)"
+    config: "생성기 끄기: llm.env의 CONT_GEN 제거 후 재시작(이미지 요청은 연결 없음으로 거절)"
+    user_data: "사용자 폴더·auth.json은 되돌리기에 포함되지 않아 보존. 생성된 이미지·고정 파일은 남는다"
+- release_id: rel-20261204-fdf26bb-c1
+  status: 이력(대체됨, 이 아래 상세는 당시 기록)
+  recorded_at: "2026-12-04T20:58+09:00"
+  public_address: https://cont.conception-ai.com
+  access: "초대 링크 로그인(접근 통제). 과거 화면은 지정 관리자만(현재 지정 관리자 없음: CONT_LEGACY_ADMINS 비어 있음)"
+  always_on_scope: >-
+    웹·저장·S8은 NCP에서 상시 실행. 대화 AI는 대표 노트북에서 실행되고 역방향 SSH 터널로 연결되므로
+    노트북이 꺼지거나 터널이 끊기면 새 대화는 멈춘다(읽기·로그인·저장 결과 보기는 유지). 노트북 로그온 자동 시작은 미구성.
+    '공개 주소가 있다'와 '노트북 없이 모든 기능이 상시 동작한다'는 다른 사실이다.
+  code:
+    repository: concept-Physics-AI/cont-open
+    branch: review/integ-rt-s8
+    sha: fdf26bb3a3f0bd5f9d9f2f4281c90f4163439e1d
+    main_sha_at_record: 미확인(이 기록 작성 때 main 비교는 하지 않음. 이 가지는 main에 병합되지 않았다)
+    build_artifact:
+      file: cont_fdf26bb.tar  # git archive HEAD (저장소 전체 트리)
+      sha256: e96929f6fb228d7c04af6adb166890b22da357641f4a0e758568ce14ee99e79f
+      installed_at: /opt/cont-gateway/releases/fdf26bb
+      service_started: "2026-12-04T20:43:26+09:00"
+  config:
+    revision: c1
+    changes:  # 비밀값 제외. 코드 SHA가 같아도 아래가 바뀌면 실행 상태가 달라진다
+    - at: "2026-12-04T19:45+09:00"
+      what: "nginx 입장(/join)·로그아웃 경로를 과거 화면 쿠키와 무관하게 새 앞단으로"
+      file_sha256: "c7b1260981c5c80e8661933ef3c921b7126e773038c6445fc9940d229ca716b7"
+    - at: "2026-12-04T19:46+09:00"
+      what: "대화 공급자 echo -> ollama_local (CONT_LLM)"
+    - at: "2026-12-04T20:15+09:00"
+      what: "서비스 단위 PYTHONPATH/WorkingDirectory를 릴리스 1a59dfe로(20:15), 이어 fdf26bb로(20:43)"
+      file_sha256: "1a30a9ebf7de0e6176d7bfa3e427f9e406bb7dec648c350f6d5672d0758a370a"
+    active_provider: ollama_local   # /etc/cont-gateway/llm.env 의 CONT_LLM
+    active_generator: 없음           # 공개 Studio 생성기 미연결(--generator 전달 코드만 있음, 이름 미지정)
+    active_features: [초대 로그인, 사용자별 작업 공간 격리, 대화(자체 모델), S8 열전도 계산, 저장·재열기, 호출 기록, AI 상태 조회·연결 없음 시 접수 안 함]
+    not_provided: [이미지 생성, 업로드, 3D 전체 교정, GEN-1, 보 왕복 화면 연결, S8 공통 결과 카드·FAB 고정]
+    max_workers: 6
+    idle_minutes: 10
+  model_engine:
+    llm:
+      model_id: "gpt-oss:20b   # OpenAI 공개 가중치, Apache-2.0. 우리가 학습한 가중치 아님"
+      runtime: Ollama 0.40.21 (llamacpp), 노트북 RTX 5080 Laptop 16GB
+      ollama_id: 9ba9cc2b4e02
+      weights_fingerprint: "sha256:8ecb5d4ad6172c63f9cbf1a07a04e525985a8a11a6e516da02b674c4010de716"  # Ollama blob 파일 이름(내용 해시). 노트북 Ollama 저장소의 값이며 NCP에서는 확인할 수 없음
+      context: 4096
+      quantization: MXFP4
+    s8:
+      service_version: S8@0.1.2
+      di08_version: DI-08@0.2.0
+      code_sha256: 94a01c2d448864ce12535b59f39dc81cb327574dce1032ad07c777f2cb996339
+      engine_pinned_commit: 287da9f
+      service_started: "2026-12-04T18:00:05+09:00"
+      deployed_at: /opt/cont-gateway/s8/s8_287da9f
+      note: S8 지문과 ConT SHA는 서로 다른 값이며 같은 SHA로 묶지 않는다
+    image_generator: 미연결
+  python_env: {python: "3.12.3", numpy: "2.5.5", scipy: "1.18.1", scikit-fem: "12.0.2", PyYAML: "6.0.4", anthropic: "2.17.0(선택 공급자용, 현재 미사용)"}
+  assets:
+    registry: {path: /opt/cont-gateway/assets/runtime_v3/registry.json, sha256: a766f0d2386e802a2fd961164ccf19ef29e797d6075c2918156309b2c600817c, entries: 50}
+    per_file_hashes: 등록부가 파일별 해시를 담는지 미확인(이 기록에서는 등록부 전체 해시만 확인)
+    screen_links: 미확인(화면별 연결표는 작성 중. docs/asset_registry.md 갱신 예정)
+  storage:
+    auth:
+      file: state/data/auth.json
+      schema: "users·invites·sessions (토큰은 해시만)"
+      lock: "state/data/auth.lock 파일 잠금(프로세스 간) + 스레드 잠금"
+      counts_at_record: {users: 19, invites: 40, sessions: 33}
+      note: "시험 계정이 섞여 있음. 정리는 cleanup-test(보관 후 적용)로 따로 한다"
+    user_data: state/data/users/<uid>/{studio,physics}   # 같은 OS 사용자(contgw) 아래 폴더 분리. OS 수준 격리 아님
+    s8_out: state/s8_out
+    legacy_preserved: /opt/cont-backend/state/live (과거 ConT 프로젝트 2건 + 보관 사본). 삭제하지 않음
+  runtime_locations:
+    web: "NCP(nginx + cont-front-candidate 127.0.0.1:8841)"
+    s8: "NCP(cont-s8-candidate 127.0.0.1:8781, 내부 전용)"
+    llm: "대표 노트북(Ollama 127.0.0.1:11434, 역방향 터널로 NCP loopback에 노출)"
+    image_generator: "없음"
+    keit: "변경 없음"
+  evidence:  # 근거는 시험한 SHA·환경에 귀속한다. 다른 SHA로 옮기지 않는다
+  - item: "자체 모델 실제 대화(응답→저장→재로그인 재열기→문맥 후속 질문)"
+    sha: "02f59c0"
+    env: "공개 주소"
+    result: "호출 기록 2건 ok·test_mode=false, 후속 답이 이전 코드명·두께 반영"
+  - item: "접근 통제 28건(비로그인 401·일반 403·관리자 200·경로 이탈·직접 ID 404·FAB 저장본 교차)"
+    sha: "02f59c0"
+    env: "공개 주소 + nginx 19:45 개정"
+    result: "28/28"
+    note: "개정 전 1차는 5건 실패(과거 화면 쿠키가 /join을 막음)였고 nginx 수정 뒤 재검증"
+  - item: "연결 끊김 시 새 대화 0.1초 503·읽기 유지"
+    sha: "f11f9e1"
+    env: "공개 주소"
+    result: "통과"
+    note: "1a59dfe에서 연결 정상 상태의 중복 방지·대기 취소만 다시 확인(끊김 재시험은 하지 않음)"
+  - item: "같은 요청 ID 중복 방지·대기 중 취소"
+    sha: "1a59dfe"
+    env: "공개 주소"
+    result: "통과(중복 true, 취소됨, 호출 수 일치)"
+  - item: "인증 저장 프로세스 간 동시성(초대 160건 보존·동시 소비 1회·소비 중 초대 보존·로그아웃/철회 구분)"
+    sha: "1a59dfe"
+    env: "자동시험(별도 프로세스)"
+    result: "통과"
+    note: "옛 코드에서는 같은 시험이 실패함을 확인"
+  - item: "자동시험 25건(공개 앞단·인증 동시성·AI 상태·호출 기록·권한 경계·게이트웨이)"
+    sha: "1a59dfe 작업본"
+    result: "통과"
+  - item: "GPU 실측(콜드 로드 3.9초, 117~121 tok/s, 적재 12GB, GPU 14.1/16.3GB, 동시 2건 직렬)"
+    env: "노트북 Ollama 문맥 4096 프롬프트 1781토큰"
+    result: "측정값(사양 확정 근거 아님)"
+  known_failures:
+  - id: "KF1"
+    item: "tests/test_studio_static.py 2건(test_older_turns_branch_and_readonly_open, test_state_labels_unreached_noproject_open)"
+    sha: "1a59dfe 이전 작업본"
+    status: "수정 뒤 같은 묶음(화면 2개 파일+AI 상태 시험, 23건) 통과(작업본). 단독 통과가 아니라 실패했던 묶음 조건에서 통과했으며, 전체 시험 1회는 최종 후보에서 한다"
+    cause: "화면에 넣은 10초 주기 상태 조회가 이전 시험의 닫힌 서버로 계속 요청해 다음 시험의 브라우저 호출에서 오류가 됨. 주기 조회를 없애고 포커스·표시 복귀·연결 없음일 때만 다시 확인하도록 고쳤다"
+  - id: "KF2"
+    item: "Physics 간헐 실패"
+    status: "미해결(단독 통과로 해결 처리하지 않음)"
+  not_run: [브라우저(PC·모바일)에서 AI 장애 안내·작성 문장 유지·대기·취소 화면 확인, 보 왕복, S8 공통 카드·FAB 고정, 이미지 생성, 이미지 50종 화면별 로딩 확인, 전체 시험 1회(최종 후보에서만)]
+  rollback:
+    previous_release: rel-20261204-1a59dfe-c1(릴리스 폴더 /opt/cont-gateway/releases/1a59dfe가 남아 있음). 서비스 단위 되돌리기는 /opt/cont-gateway/ROLLBACK.txt
+    code: "cp /etc/systemd/system/cont-front-candidate.service.before-fdf26bb /etc/systemd/system/cont-front-candidate.service; systemctl daemon-reload; systemctl restart cont-front-candidate"
+    config: "공급자: cp /etc/cont-gateway/llm.env.before-ollama /etc/cont-gateway/llm.env 후 서비스 재시작(echo로 돌아감). nginx: ROLLBACK.txt의 before-* 사본"
+    user_data: 사용자 폴더(state/data/users)와 auth.json은 코드·설정 되돌리기에 포함되지 않아 그대로 보존된다. 인증 저장 형식은 이번에 바뀌지 않았다(잠금 파일 auth.lock만 추가)
+    old_cont: 과거 ConT(정적+8001)와 상태는 삭제하지 않았다. 쿠키 cont_legacy=1은 지정 관리자만 열 수 있다
+- release_id: rel-20261204-1a59dfe-c1
+  status: 이력(대체됨)
+  code_sha: 1a59dfe56d28b96f11b887c085b1c4d33975bcbd
+  note: 인증 저장 프로세스 간 잠금·상태 확인 세분화·생성기 선택 전달 도입. 주기 상태 조회가 화면 시험 묶음 실패를 일으켜 fdf26bb로 교체됨
+- release_id: rel-20261204-f11f9e1-c1
+  status: 이력(대체됨)
+  code_sha: f11f9e1(전체 SHA는 미확인 기록)
+  note: 연결 확인(/api/ai/status)·연결 없음 시 503 도입. 이후 1a59dfe로 교체됨
+- release_id: rel-20261204-02f59c0-c1
+  status: 이력(대체됨)
+  code_sha: 02f59c0(전체 SHA는 미확인 기록)
+  note: "자체 모델 실제 대화 최초 확인 때의 실행본(config: echo→ollama_local 전환은 이 코드 위에서 수행)"
