@@ -240,7 +240,7 @@ async function arrival(){const tres=Q.get('tres'),tfp=Q.get('tfp'),trev=Q.get('t
 async function after(r){if(r.status===409&&r.j.current_revision!=null){const m=$('gcalcmsg');if(m)m.textContent='다른 곳에서 먼저 바꿨습니다. 최신 내용을 불러왔습니다.';W.calcMsg='다른 곳에서 먼저 바꿨습니다. 최신 내용을 불러왔습니다.'}await reload()}
 async function reload(){const seq=++W.seq;const j=await fetch(api('/api/target?id='+encodeURIComponent(TID)+keep())).then(r=>r.json());if(seq!==W.seq)return;const keepMesh=W.T&&W.T.mesh;W.T=j;if(!W.form||!document.getElementById('gform2'))initForm();paint();if(W.show&&W.field&&W.field.rid!==W.show)W.field=null;applyField()}
 /* ---------- 독립 검토 창: 같은 CAD의 위치마다 대화·조건·가설·근거·실행을 따로 가진다(창 배치는 데이터와 별개) ---------- */
-const RV={tab:{},note:{},hold:{},cdraft:{},sig:{},lastHit:null,seq:0,timer:0,err:{},lines:''};
+const RV={drev:{},dstate:{},dconf:{},dtimer:{},dseen:{},tab:{},note:{},hold:{},cdraft:{},sig:{},lastHit:null,seq:0,timer:0,err:{},lines:''};
 const RVCOL=['#397F83','#c46a00','#6a4fb3','#a33a5b','#2f6fb0','#5b7f2a'];
 const HYPL={unverified:'미검증',reviewing:'검토 중',supported:'지지',rejected:'기각',held:'판단 보류'};
 const ROLEL={support:'지지',oppose:'반대',insufficient:'부족',reference:'참고'};
@@ -256,9 +256,31 @@ const dKey=id=>'cont.gen.draft.'+TID+'.'+id;
 function getDraft(id){try{return localStorage.getItem(dKey(id))||''}catch(e){return ''}}
 function setDraft(id,v){try{if(v)localStorage.setItem(dKey(id),v);else localStorage.removeItem(dKey(id))}catch(e){}}
 async function rpost(b){return jpost(Object.assign({id:TID},b))}
+const dk=(rid,k)=>rid+':'+k;
+async function rvDraftPush(rid,kind,value,force){const key=dk(rid,kind),base=force!=null?force:(RV.drev[key]||0);RV.dstate[key]='saving';
+ const x=await rpost({action:'review_draft',review_id:rid,kind,value,base_draft_rev:base});
+ if(x.ok){RV.drev[key]=x.j.draft.rev;RV.dstate[key]='server';if(RV.dconf[key])delete RV.dconf[key]}
+ else if(x.status===409&&x.j.draft_conflict){RV.dconf[key]={server:x.j.current_draft,local:value};RV.dstate[key]='conflict'}
+ else RV.dstate[key]='local';rvDraftPaint(rid)}
+function rvDraftLater(rid,kind,value){clearTimeout(RV.dtimer[dk(rid,kind)]);RV.dstate[dk(rid,kind)]='local';RV.dtimer[dk(rid,kind)]=setTimeout(()=>rvDraftPush(rid,kind,value),700)}
+function rvDraftReconcile(){for(const r of(W.T.reviews||[])){const rid=r.review_id,ds=r.drafts||{};
+  for(const kind of['chat','cond']){const key=dk(rid,kind),sv=ds[kind]||{rev:0,value:null};if(RV.dseen[key]){if(!RV.dconf[key]&&RV.drev[key]!=null&&sv.rev>RV.drev[key]&&!RV.dtimer[key]){/* 다른 곳에서 바뀜 */}continue}RV.dseen[key]=1;RV.drev[key]=sv.rev;
+   const loc=kind==='chat'?getDraft(rid):(RV.cdraft[rid]?JSON.stringify(RV.cdraft[rid]):''),srv=sv.value==null?'':(kind==='chat'?sv.value:JSON.stringify(sv.value));
+   if(srv&&!loc){if(kind==='chat')setDraft(rid,srv);else RV.cdraft[rid]=sv.value;RV.dstate[key]='server';RV.note[rid]='서버에 임시 저장된 '+(kind==='chat'?'질문':'조건')+'을 불러왔습니다.'}
+   else if(srv&&loc&&srv!==loc){RV.dconf[key]={server:sv,local:kind==='chat'?loc:RV.cdraft[rid]};RV.dstate[key]='conflict'}
+   else if(loc&&!srv){RV.dstate[key]='local';rvDraftPush(rid,kind,kind==='chat'?loc:RV.cdraft[rid])}
+   else if(srv)RV.dstate[key]='server'}}}
 function rvDiff(run,r){const c=r.conditions;if(!c||!run.inputs)return[];const i=run.inputs,d=[];if(i.material.name!==c.material.name||i.material.E_MPa!==c.material.E_MPa||i.material.nu!==c.material.nu)d.push('재료');if(i.load_n!==c.load_n)d.push('하중');if(i.load_face!==c.load_face)d.push('하중 면');return d}
 function rvCondVals(r){const d=RV.cdraft[r.review_id];if(d)return d;const c=r.conditions&&r.conditions.params;if(!c)return{mat:'',E:'',nu:'',load:'',face:'edge.x1'};const P=W.T.material_props||{};let mat=c.E_MPa!=null&&c.E_MPa!==''?'custom':(c.material||'');return{mat,E:c.E_MPa==null?'':c.E_MPa,nu:c.nu==null?'':c.nu,load:c.load_n,face:c.load_face||'edge.x1'}}
 const RVTABS=[['chat','대화'],['cond','조건'],['hyp','가설·근거'],['res','결과']];
+function rvDraftText(rid,kind){const st=RV.dstate[dk(rid,kind)]||'local',what=kind==='chat'?'작성 중인 질문':'저장하지 않은 조건';
+ return{st,t:{server:what+'은 서버에 임시 저장되었습니다. 다른 기기에서도 이어 쓸 수 있습니다.',saving:what+'을 서버에 저장하는 중입니다. 지금은 이 브라우저에 임시 저장되어 있습니다.',local:what+'은 이 브라우저에만 임시 저장되어 있습니다. 서버 저장이 확인되면 다른 기기에서도 이어집니다.',conflict:'다른 곳에서 바꾼 '+(kind==='chat'?'질문':'조건')+' 초안이 있습니다. 위에서 고르세요.'}[st]||''}}
+function rvDraftNote(rid,kind){const d=rvDraftText(rid,kind);return '<div class="note grdraftnote" data-rid="'+esc(rid)+'" data-kind="'+kind+'" data-dstate="'+esc(d.st)+'">'+esc(d.t)+'</div>'}
+function rvDraftPaint(rid){const had=RV.sig[rid+':c']||'',now=['chat','cond'].map(k=>RV.dconf[dk(rid,k)]?'!':'').join('');
+ document.querySelectorAll('.grdraftnote[data-rid="'+rid+'"]').forEach(n=>{const d=rvDraftText(rid,n.dataset.kind);n.dataset.dstate=d.st;n.textContent=d.t});
+ if(had!==now){RV.sig[rid+':c']=now;RV.sig[rid]='';RV.sig._m='';paintRev();paintMobileDetail()}}
+function rvDraftConf(rid,kind){const cf=RV.dconf[dk(rid,kind)];if(!cf)return '';const show=v=>esc(typeof v==='string'?v:JSON.stringify(v));
+ return '<div class="gunsup grdconf" role="alert"><b>다른 곳에서 먼저 바꿨습니다</b><div class="note">이 브라우저: '+show(cf.local)+'</div><div class="note">서버 저장본: '+show(cf.server.value)+'</div><div class="row"><button type="button" data-act="draftlocal" data-kind="'+kind+'">이 브라우저의 내용 사용</button><button type="button" data-act="draftserver" data-kind="'+kind+'">서버 저장본 사용</button></div></div>'}
 function rvBody(r){const sel=r.selection,sv=SV(),runs=rvRuns(r),last=runs[runs.length-1],cv=rvCondVals(r),hold=RV.hold[r.review_id]||0,inFlight=runs.some(x=>x.state==='running'||x.state==='cancel_requested'),tab=RV.tab[r.review_id]||'chat';
  const kindL=sel.kind==='point'?'면 위의 점':(sel.kind==='face'?'면':'부품');
  const sec=(k,inner)=>'<div class="grsec grpane" role="tabpanel" data-tab="'+k+'"'+(tab===k?'':' hidden')+'>'+inner+'</div>';
@@ -266,10 +288,10 @@ function rvBody(r){const sel=r.selection,sv=SV(),runs=rvRuns(r),last=runs[runs.l
  if(!r.valid)h+='<div class="gunsup grinvalid" role="alert"><b>재연결 필요</b> — '+esc(r.valid_note)+'</div>';
  if(r.parent_id){const pr=rvById(r.parent_id);h+='<div class="note grparent">대안 검토 — 원 검토 '+esc(pr?pr.badge+' '+pr.name:r.parent_id)+'와 같은 위치·조건으로 시작했습니다. 대화와 가설은 비어 있고, 결과는 가져오지 않았습니다.</div>'}
  h+='<div class="grtabs" role="tablist" aria-label="검토 메뉴">'+RVTABS.map(t=>'<button type="button" role="tab" data-act="tab" data-tab="'+t[0]+'" aria-selected="'+(tab===t[0])+'">'+t[1]+'</button>').join('')+'</div>';
- let c='<b>대화</b> <span class="note">이 대화는 검토 '+esc(r.badge)+'의 부위와 조건을 기준으로 합니다.</span><div class="grthread" role="log" aria-live="polite">'+((r.thread||[]).map(m=>'<div class="'+(m.role==='user'?'u':'a')+'" data-role="'+m.role+'">'+esc(m.text)+(m.stale_input?' <span class="gstalechip">답하는 동안 조건이 바뀜</span>':'')+'</div>').join('')||'<div class="note">이 부위에서 확인할 내용을 질문해 보세요.</div>')+(hold?'<div class="note grwait" role="status">답을 기다리는 중입니다. 다른 창을 써도 이 창으로 돌아옵니다.</div>':'')+'</div>'
-  +'<form class="grchat" onsubmit="return false"><label class="note" for="grq-'+esc(r.review_id)+'">이 부위에 대해 궁금한 내용을 입력하세요.</label><textarea class="grin" id="grq-'+esc(r.review_id)+'" data-k="chat" rows="2" maxlength="500" aria-label="'+esc(r.badge)+' 검토에 질문하기">'+esc(getDraft(r.review_id))+'</textarea><div class="note grdraftnote">작성 중인 질문은 이 브라우저에 임시 저장됩니다. 다른 기기에서는 이어지지 않습니다.</div><div class="row"><button type="button" data-act="send">질문 보내기</button></div></form>';
+ let c=rvDraftConf(r.review_id,'chat')+'<b>대화</b> <span class="note">이 대화는 검토 '+esc(r.badge)+'의 부위와 조건을 기준으로 합니다.</span><div class="grthread" role="log" aria-live="polite">'+((r.thread||[]).map(m=>'<div class="'+(m.role==='user'?'u':'a')+'" data-role="'+m.role+'">'+esc(m.text)+(m.stale_input?' <span class="gstalechip">답하는 동안 조건이 바뀜</span>':'')+'</div>').join('')||'<div class="note">이 부위에서 확인할 내용을 질문해 보세요.</div>')+(hold?'<div class="note grwait" role="status">답을 기다리는 중입니다. 다른 창을 써도 이 창으로 돌아옵니다.</div>':'')+'</div>'
+  +'<form class="grchat" onsubmit="return false"><label class="note" for="grq-'+esc(r.review_id)+'">이 부위에 대해 궁금한 내용을 입력하세요.</label><textarea class="grin" id="grq-'+esc(r.review_id)+'" data-k="chat" rows="2" maxlength="500" aria-label="'+esc(r.badge)+' 검토에 질문하기">'+esc(getDraft(r.review_id))+'</textarea>'+rvDraftNote(r.review_id,'chat')+'<div class="row"><button type="button" data-act="send">질문 보내기</button></div></form>';
  if(RV.err[r.review_id])c+='<div class="note grmsg" role="status">'+esc(RV.err[r.review_id])+'</div>';
- let q='<b>계산 조건</b>';
+ let q='<b>계산 조건</b>'+rvDraftConf(r.review_id,'cond');
  if(!sv.supported)q+='<div class="note grunsup">이 형상은 현재 계산을 지원하지 않습니다. 부위 선택, 대화, 가설·근거는 이용할 수 있습니다. <span class="note">('+esc(sv.detail||'')+')</span></div>';
  else q+='<div class="kv"><label>재료 <select data-k="mat" aria-label="이 검토의 재료"><option value="">재료 선택</option>'+Object.keys(CMAT).map(k=>'<option value="'+k+'"'+(cv.mat===k?' selected':'')+'>'+CMAT[k]+'</option>').join('')+'</select></label>'
   +(cv.mat==='custom'?'<label>E (MPa) <input data-k="E" type="number" step="any" value="'+esc(cv.E)+'"></label><label>ν <input data-k="nu" type="number" step="any" value="'+esc(cv.nu)+'"></label>':'')
@@ -297,14 +319,14 @@ function rvBody(r){const sel=r.selection,sv=SV(),runs=rvRuns(r),last=runs[runs.l
 function rvRender(host,r){const act=document.activeElement;let keep=null;if(act&&host.contains(act)&&act.dataset&&act.dataset.k)keep={k:act.dataset.k,s:act.selectionStart,e:act.selectionEnd,h:(act.closest('[data-hyp]')||{dataset:{}}).dataset.hyp};
  host.querySelector('.grbody').innerHTML=rvBody(r);
  if(keep){const root=keep.h?host.querySelector('[data-hyp="'+keep.h+'"]')||host:host;const n=root.querySelector('[data-k="'+keep.k+'"]');if(n){n.focus();try{if(keep.s!=null)n.setSelectionRange(keep.s,keep.e)}catch(e){}}}}
-function rvSig(r){const lay=rvLay().panels[r.review_id]||{};return JSON.stringify([r,rvRuns(r).map(x=>[x.run_id,x.state,x.result_id,x.fingerprint,x.late_result_discarded]),RV.hold[r.review_id]||0,RV.err[r.review_id]||'',RV.note[r.review_id]||'',RV.tab[r.review_id]||'',!!RV.cdraft[r.review_id],doneRuns().length,SV().supported,lay.collapsed])}
+function rvSig(r){const dsig=['chat','cond'].map(k=>RV.dconf[dk(r.review_id,k)]?'!':'').join(',');const lay=rvLay().panels[r.review_id]||{};return JSON.stringify([r,rvRuns(r).map(x=>[x.run_id,x.state,x.result_id,x.fingerprint,x.late_result_discarded]),RV.hold[r.review_id]||0,RV.err[r.review_id]||'',RV.note[r.review_id]||'',dsig,RV.tab[r.review_id]||'',!!RV.cdraft[r.review_id],doneRuns().length,SV().supported,lay.collapsed])}
 function rvCond(host){const g=k=>{const n=host.querySelector('[data-k="'+k+'"]');return n?n.value:''};const mat=g('mat'),p={load_n:g('load'),load_face:g('face')};if(mat==='custom'){p.material='steel';p.E_MPa=g('E');p.nu=g('nu')}else p.material=mat;return p}
 async function rvAct(host,rid,act,t){const r=rvById(rid);if(!r)return;const g=(root,k)=>{const n=root.querySelector('[data-k="'+k+'"]');return n?n.value:''};RV.err[rid]='';RV.note[rid]='';
- if(act==='savecond'){const x=await rpost({action:'review_conditions',review_id:rid,params:rvCond(host),base_revision:W.T.revision});if(x.ok){delete RV.cdraft[rid];RV.note[rid]='조건을 저장했습니다. 계산은 시작하지 않았습니다.'}else RV.err[rid]=x.j.error||'조건을 저장하지 못했습니다. 입력한 값은 화면에 그대로 남아 있습니다.';if(x.status===409)RV.err[rid]='다른 곳에서 먼저 바꿨습니다. 최신 내용을 불러왔습니다.';await reload();return}
- if(act==='calc'){const x=await rpost({action:'review_calc',review_id:rid,request_id:'rc-'+Date.now().toString(36)+(++RV.seq),params:rvCond(host)});if(!x.ok)RV.err[rid]=x.j.error||'계산을 시작하지 못했습니다';else delete RV.cdraft[rid];await reload();return}
+ if(act==='savecond'){const x=await rpost({action:'review_conditions',review_id:rid,params:rvCond(host),base_revision:W.T.revision});if(x.ok){delete RV.cdraft[rid];rvDraftPush(rid,'cond','');RV.note[rid]='조건을 저장했습니다. 계산은 시작하지 않았습니다.'}else RV.err[rid]=x.j.error||'조건을 저장하지 못했습니다. 입력한 값은 화면에 그대로 남아 있습니다.';if(x.status===409)RV.err[rid]='다른 곳에서 먼저 바꿨습니다. 최신 내용을 불러왔습니다.';await reload();return}
+ if(act==='calc'){const x=await rpost({action:'review_calc',review_id:rid,request_id:'rc-'+Date.now().toString(36)+(++RV.seq),params:rvCond(host)});if(!x.ok)RV.err[rid]=x.j.error||'계산을 시작하지 못했습니다';else{delete RV.cdraft[rid];rvDraftPush(rid,'cond','')}await reload();return}
  if(act==='cancel'){const run=rvRuns(r).filter(x=>x.state==='running').pop();if(run)await rpost({action:'review_cancel',run_id:run.run_id});await reload();return}
  if(act==='show'){showResult(t.dataset.res);return}
- if(act==='send'){const ta=host.querySelector('textarea.grin'),text=ta.value.trim();if(!text)return;const reqid='rq-'+Date.now().toString(36)+(++RV.seq);ta.value='';setDraft(rid,'');RV.hold[rid]=(RV.hold[rid]||0)+1;
+ if(act==='send'){const ta=host.querySelector('textarea.grin'),text=ta.value.trim();if(!text)return;const reqid='rq-'+Date.now().toString(36)+(++RV.seq);ta.value='';setDraft(rid,'');clearTimeout(RV.dtimer[dk(rid,'chat')]);rvDraftPush(rid,'chat','');RV.hold[rid]=(RV.hold[rid]||0)+1;
   const pr=rpost({action:'review_chat',review_id:rid,text,request_id:reqid});setTimeout(()=>reload(),250);const x=await pr;RV.hold[rid]=Math.max(0,(RV.hold[rid]||1)-1);if(!x.ok)RV.err[rid]=x.j.error||'보내지 못했습니다';await reload();return}
  if(act==='addhyp'){const claim=g(host,'hclaim').trim();if(!claim)return;const x=await rpost({action:'review_hyp',op:'add',review_id:rid,claim,test:g(host,'htest')});if(!x.ok)RV.err[rid]=x.j.error||'';await reload();return}
  if(act==='addev'){const hy=t.closest('[data-hyp]');const kind=g(hy,'ekind'),x=await rpost({action:'review_hyp',op:'evidence',review_id:rid,hyp_id:hy.dataset.hyp,role:g(hy,'erole'),kind,text:g(hy,'etext'),result_id:g(hy,'eres')});if(!x.ok)RV.err[rid]=x.j.error||'';await reload();return}}
@@ -323,11 +345,15 @@ function rvMakeWin(r){const w=document.createElement('section');w.className='grw
 function rvBind(host,ridOf){const RID=()=>typeof ridOf==='function'?ridOf():ridOf;host.addEventListener('click',ev=>{const b=ev.target.closest('button[data-act]');if(!b)return;const rid=RID(),a=b.dataset.act;
   if(a==='collapse'){const c=!(rvLay().panels[rid]||{}).collapsed;rvLayout({[rid]:{collapsed:c}},rid).then(()=>paintRev());paintRev();return}
   if(a==='close'){rvLayout({[rid]:{open:false}}).then(()=>paintRev());paintRev();return}
+  if(a==='draftlocal'||a==='draftserver'){const kind=b.dataset.kind,key=dk(rid,kind),cf=RV.dconf[key];if(!cf)return;delete RV.dconf[key];
+   if(a==='draftlocal'){rvDraftPush(rid,kind,kind==='chat'?getDraft(rid):RV.cdraft[rid],cf.server.rev)}
+   else{RV.drev[key]=cf.server.rev;if(kind==='chat')setDraft(rid,cf.server.value||'');else RV.cdraft[rid]=cf.server.value;RV.dstate[key]='server'}
+   rvDraftPaint(rid);RV.sig[rid]='';RV.sig._m='';paintRev();paintMobileDetail();return}
   if(a==='tab'){RV.tab[rid]=b.dataset.tab;host.querySelectorAll('.grpane').forEach(n=>{n.hidden=n.dataset.tab!==b.dataset.tab});host.querySelectorAll('[data-act=tab]').forEach(n=>n.setAttribute('aria-selected',String(n.dataset.tab===b.dataset.tab)));RV.sig[rid]=rvSig(rvById(rid));return}
   rvAct(host,rid,a,b)});
  host.addEventListener('change',async ev=>{const n=ev.target,rid=RID();if(!n.dataset||!rid)return;if(n.dataset.k==='hstatus'){const hy=n.closest('[data-hyp]');const x=await rpost({action:'review_hyp',op:'status',review_id:rid,hyp_id:hy.dataset.hyp,status:n.value});if(!x.ok)RV.err[rid]=x.j.error||'';await reload();return}
-  if(['mat','E','nu','load','face'].includes(n.dataset.k)){RV.cdraft[rid]=(()=>{const g=k=>{const q=host.querySelector('[data-k="'+k+'"]');return q?q.value:''};return{mat:g('mat'),E:g('E'),nu:g('nu'),load:g('load'),face:g('face')||'edge.x1'}})();if(n.dataset.k==='mat'){const r=rvById(rid);if(r){RV.sig[rid]='';paintRev()}}}});
- host.addEventListener('input',ev=>{const n=ev.target,rid=RID();if(!rid)return;if(n.dataset&&n.dataset.k==='chat')setDraft(rid,n.value);if(n.dataset&&['load','E','nu'].includes(n.dataset.k)){const g=k=>{const q=host.querySelector('[data-k="'+k+'"]');return q?q.value:''};RV.cdraft[rid]={mat:g('mat'),E:g('E'),nu:g('nu'),load:g('load'),face:g('face')||'edge.x1'}}});
+  if(['mat','E','nu','load','face'].includes(n.dataset.k)){RV.cdraft[rid]=(()=>{const g=k=>{const q=host.querySelector('[data-k="'+k+'"]');return q?q.value:''};return{mat:g('mat'),E:g('E'),nu:g('nu'),load:g('load'),face:g('face')||'edge.x1'}})();rvDraftLater(rid,'cond',RV.cdraft[rid]);if(n.dataset.k==='mat'){const r=rvById(rid);if(r){RV.sig[rid]='';paintRev()}}}});
+ host.addEventListener('input',ev=>{const n=ev.target,rid=RID();if(!rid)return;if(n.dataset&&n.dataset.k==='chat'){setDraft(rid,n.value);rvDraftLater(rid,'chat',n.value)}if(n.dataset&&['load','E','nu'].includes(n.dataset.k)){const g=k=>{const q=host.querySelector('[data-k="'+k+'"]');return q?q.value:''};RV.cdraft[rid]={mat:g('mat'),E:g('E'),nu:g('nu'),load:g('load'),face:g('face')||'edge.x1'};rvDraftLater(rid,'cond',RV.cdraft[rid])}});
  host.addEventListener('keydown',ev=>{if(ev.key==='Enter'&&!ev.shiftKey&&!ev.isComposing&&ev.target.dataset&&ev.target.dataset.k==='chat'){ev.preventDefault();rvAct(host,RID(),'send',ev.target)}})}
 function rvMarkActive(){const a=rvLay().active;for(const w of document.querySelectorAll('.grw'))w.dataset.active=String(w.dataset.review===a);for(const c of document.querySelectorAll('.grchip'))c.setAttribute('aria-pressed',String(c.dataset.review===a))}
 function paintWins(){const layer=$('grevlayer');if(!layer)return;const L=rvList(),lay=rvLay(),on=!rvNarrow();
@@ -344,7 +370,7 @@ function paintMobileDetail(){const host=$('grevdetail');if(!host)return;if(!rvNa
  const L=rvList(),r=rvById(rvLay().active)||L[0];if(!r){host.dataset.review='';host.querySelector('.grbody').innerHTML='';return}
  if(host.dataset.review!==r.review_id){host.dataset.review=r.review_id;RV.sig._m=''}
  const s=rvSig(r);if(RV.sig._m!==s){RV.sig._m=s;rvRender(host,r)}}
-function paintRev(){const T=W.T;if(!T||!$('grevbody'))return;const L=rvList(),lay=rvLay(),p=W.sel==null?null:part(W.sel),pt=RV.lastHit&&String(RV.lastHit.part)===String(W.sel);
+function paintRev(){const T=W.T;if(!T||!$('grevbody'))return;rvDraftReconcile();const L=rvList(),lay=rvLay(),p=W.sel==null?null:part(W.sel),pt=RV.lastHit&&String(RV.lastHit.part)===String(W.sel);
  $('grevbody').innerHTML='<div class="row"><button type="button" id="grevnew"'+(p?'':' disabled')+'>'+(p?esc(pt?'이 지점 검토하기':'이 부위 검토하기'):'부위를 먼저 고르세요')+'</button></div><div class="note" id="grevhint">부품·면·면 위의 점을 검토할 수 있습니다(모서리·영역은 아직 지원하지 않습니다). 검토를 만들어도 계산은 시작하지 않으며, 만든 검토의 부위는 다른 곳을 눌러도 바뀌지 않습니다. 구멍 판 계산은 판 전체를 대상으로 하므로 결과의 최대 응력은 선택한 지점의 값이 아닙니다.</div>'
   +'<ul class="grlist" id="grlist">'+(L.map(r=>{const o=(lay.panels[r.review_id]||{open:true}).open!==false;return '<li data-review="'+esc(r.review_id)+'"><button type="button" class="grchip" data-review="'+esc(r.review_id)+'" aria-pressed="'+(lay.active===r.review_id)+'" style="border-color:'+rvCol(r)+'"><b style="color:'+rvCol(r)+'">'+esc(r.badge)+'</b> '+esc(r.name)+' <span class="note">'+esc(r.selection.part_name)+(o?'':' · 닫힘')+(r.valid?'':' · 재연결 필요')+'</span></button><button type="button" class="grtog" data-review="'+esc(r.review_id)+'" aria-label="'+esc(r.badge)+' 창 '+(o?'닫기':'열기')+'">'+(o?'닫기':'열기')+'</button><button type="button" class="grfork" data-review="'+esc(r.review_id)+'" aria-label="'+esc(r.badge)+' 위치·조건으로 대안 검토 만들기">대안 검토 만들기</button></li>'}).join('')||'<li class="note">부위를 선택해 질문과 조건을 따로 정리할 수 있습니다. 3D에서 부위를 누른 뒤 ‘이 부위 검토하기’를 누르세요.</li>')+'</ul>';
  const nb=$('grevnew');if(nb)nb.onclick=async()=>{const body={action:'review_create',part_id:W.sel};if(pt)body.point=RV.lastHit.cad;const x=await rpost(body);if(!x.ok){$('grevhint').textContent=x.j.error||'만들지 못했습니다';return}if(rvNarrow())$('gws').dataset.aux='rev';await reload()};

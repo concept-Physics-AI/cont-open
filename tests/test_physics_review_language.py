@@ -76,3 +76,36 @@ def test_face_selection_shows_area_first_and_zero_extent_is_not_called_thickness
     assert "부품 두께가 아닙니다" in pg.inner_text("#gcondbody")
     # 부품 전체(부피가 있는 선택)의 문구 경로는 이 STEP이 면 단위로만 읽혀 브라우저 시험이 없다(미검증)
     assert not errs, errs
+
+
+def _server_draft(pg, rid, kind="chat"):
+    return pg.evaluate("""async ([t,r,k])=>{const j=await (await fetch('/physics-api/api/target?id='+t+'&project=prj-rv')).json();const x=j.reviews.find(v=>v.review_id===r);return x&&x.drafts&&x.drafts[k]?x.drafts[k].value:null}""", [pg.evaluate("window.__gen.W.T.target_id"), rid, kind])
+
+
+def test_question_draft_follows_to_a_fresh_browser_context_and_conflict_is_never_silent(gw, br, plate_file):
+    pg, prov, by, errs = _open(gw, br, plate_file, (1440, 900))
+    a = _new(pg, by["hole.1"], False)
+    wa = f".grw[data-review='{a}']"
+    tid = pg.evaluate("window.__gen.W.T.target_id")
+    pg.fill(f"{wa} textarea.grin", "서버 초안 글")
+    pg.wait_for_function("(w)=>document.querySelector(w+' .grdraftnote').dataset.dstate==='server'", arg=wa, timeout=15000)
+    assert "서버에 임시 저장" in pg.inner_text(f"{wa} .grdraftnote")
+    # 저장소가 없는 새 컨텍스트(다른 기기와 같음)에서 이어 쓴다
+    ctx2 = br.new_context(viewport={"width": 1440, "height": 900})
+    p2 = ctx2.new_page()
+    p2.goto(gw[0] + f"/physics?target={tid}&project=prj-rv")
+    p2.wait_for_function("window.__gen && window.__gen.W.T && window.__gen.W.T.reviews.length===1", timeout=30000)
+    w2 = f".grw[data-review='{a}']"
+    p2.wait_for_selector(w2 + " textarea.grin", timeout=20000)
+    assert p2.input_value(w2 + " textarea.grin") == "서버 초안 글" and prov.seen == []                    # 질문은 보내지 않았고 모델 호출도 없다
+    p2.fill(w2 + " textarea.grin", "다른 기기에서 고친 글")
+    p2.wait_for_function("(w)=>document.querySelector(w+' .grdraftnote').dataset.dstate==='server'", arg=w2, timeout=15000)
+    # 첫 화면은 오래된 기준으로 쓰려다 충돌을 본다: 서버 글을 조용히 덮어쓰지 않는다
+    pg.fill(f"{wa} textarea.grin", "서버 초안 글에 이어 쓴 내용")
+    pg.wait_for_selector(f"{wa} .grdconf", timeout=15000)
+    assert _server_draft(pg, a) == "다른 기기에서 고친 글"
+    assert "다른 기기에서 고친 글" in pg.inner_text(f"{wa} .grdconf") and "서버 초안 글에 이어 쓴 내용" in pg.inner_text(f"{wa} .grdconf")
+    pg.click(f"{wa} [data-act=draftserver]")
+    assert pg.input_value(f"{wa} textarea.grin") == "다른 기기에서 고친 글"
+    assert pg.evaluate("window.__gen.W.T.reviews[0].thread.length") == 0
+    ctx2.close()

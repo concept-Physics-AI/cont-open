@@ -294,3 +294,48 @@ def test_cad_revision_change_marks_reviews_for_reconnect_and_blocks_calc(env, tm
     post(base, {"action": "review_conditions", "id": tid, "review_id": a["review_id"], "project": "proj-a", "params": {"material": "steel", "load_n": 1000}})
     st, r = post(base, {"action": "review_calc", "id": tid, "review_id": a["review_id"], "request_id": "x", "project": "proj-a"})
     assert st == 400 and "재연결" in r["error"] and _runs(base, tid) == []
+
+
+def test_review_drafts_are_server_side_conflict_safe_scoped_and_survive_restart(env, tmp_path):
+    base, prov, f = env
+    t = _target(base, f, "proj-a")
+    tid, by = t["target_id"], _faces(t)
+    a = _mk(base, tid, by["hole.1"], "A")
+    rid = a["review_id"]
+
+    def put(kind, value, base_rev=None, project="proj-a"):
+        return post(base, {"action": "review_draft", "id": tid, "review_id": rid, "kind": kind, "value": value, "base_draft_rev": base_rev, "project": project})
+
+    st, d1 = put("chat", "작성 중인 질문", 0)
+    assert st == 200 and d1["draft"]["rev"] == 1
+    st, d2 = put("cond", {"mat": "steel", "load": "4321"}, 0)
+    assert st == 200
+    cur = get(base, f"/api/target?id={tid}&project=proj-a")[1]["reviews"][0]
+    assert cur["drafts"]["chat"]["value"] == "작성 중인 질문" and cur["drafts"]["cond"]["value"]["load"] == "4321"
+    assert cur["rev"] == a["rev"] and cur["thread"] == [] and cur["run_count"] == 0 and prov.seen == []     # 초안은 입력 개정·대화·계산·모델 호출에 영향 없음
+    # 오래된 기준으로 덮어쓰기는 막히고 서버 초안은 그대로, 현재 초안을 돌려준다
+    st, c = put("chat", "다른 창에서 쓴 글", 0)
+    assert st == 409 and c.get("draft_conflict") and c["current_draft"]["value"] == "작성 중인 질문"
+    assert get(base, f"/api/target?id={tid}&project=proj-a")[1]["reviews"][0]["drafts"]["chat"]["value"] == "작성 중인 질문"
+    # 같은 기준 두 요청이 동시에 오면 하나만 성공한다
+    res = []
+    ths = [threading.Thread(target=lambda v=v: res.append(put("chat", v, 1)[0])) for v in ("동시 가", "동시 나")]
+    [x.start() for x in ths]; [x.join() for x in ths]
+    assert sorted(res) == [200, 409]
+    # 다른 프로젝트는 읽지도 쓰지도 못한다
+    assert put("chat", "침범", None, "proj-b")[0] == 403
+    # 새 서버 프로세스(재시작)에서도 같은 초안이 읽힌다
+    s2 = make_server(0, "review-test2", prov)
+    threading.Thread(target=s2.serve_forever, daemon=True).start()
+    try:
+        b2 = f"http://127.0.0.1:{s2.server_address[1]}"
+        got = get(b2, f"/api/target?id={tid}&project=proj-a")[1]["reviews"][0]["drafts"]
+        assert got["cond"]["value"]["load"] == "4321" and got["chat"]["value"] in ("동시 가", "동시 나")
+    finally:
+        s2.shutdown(); s2.server_close()
+    # 지우기는 개정을 올린다(늦은 쓰기가 되살리지 못한다)
+    cur = get(base, f"/api/target?id={tid}&project=proj-a")[1]["reviews"][0]["drafts"]["chat"]
+    st, cl = put("chat", "", cur["rev"])
+    assert st == 200 and cl["draft"]["value"] is None
+    assert put("chat", "늦게 도착한 옛 글", cur["rev"])[0] == 409
+    assert put("bad", "x")[0] == 400

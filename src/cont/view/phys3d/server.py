@@ -150,6 +150,8 @@ def make_server(port: int = 8801, build: str = "", provider=None) -> ThreadingHT
                 return self._json(200, gr.set_conditions(tid, b.get("review_id"), b.get("params") or {}, base))
             if act == "review_hyp":
                 return self._json(200, gr.hypothesis(tid, b.get("review_id"), b.get("op", ""), b))
+            if act == "review_draft":
+                return self._json(200, gr.draft_set(tid, b.get("review_id"), b.get("kind", ""), b.get("value"), b.get("base_draft_rev")))
             if act == "review_layout":
                 return self._json(200, gr.layout(tid, b.get("panels") or {}, b.get("active"), base))
             if act == "review_calc":
@@ -382,6 +384,8 @@ def make_server(port: int = 8801, build: str = "", provider=None) -> ThreadingHT
                     return self._json(403, {"error": str(e), "project_mismatch": True})
                 except gt.TargetConflict as e:
                     return self._json(409, {"error": str(e), "current_revision": e.current, "conflict": True})
+                except gr.DraftConflict as e:
+                    return self._json(409, {"error": str(e), "draft_conflict": True, "current_draft": e.current})
                 except gt.UnitUnconfirmed as e:
                     return self._json(409, {"error": str(e), "unit_unconfirmed": True})
                 except gt.TargetError as e:

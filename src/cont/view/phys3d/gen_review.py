@@ -36,6 +36,14 @@ _CALC_SLOTS = threading.Semaphore(2)
 _STARTED: dict[str, float] = {}                 # 이 프로세스가 시작한 실행(서버를 다시 켜면 비어 있어 남은 running을 interrupted로 바꾼다)
 
 
+class DraftConflict(gt.TargetError):
+    """다른 창·탭·기기가 먼저 초안을 바꿨다. 조용히 덮어쓰지 않고 서버의 현재 초안을 돌려준다."""
+
+    def __init__(self, current: dict[str, Any]) -> None:
+        super().__init__("다른 곳에서 먼저 초안을 바꿨습니다. 어느 쪽을 쓸지 고르세요")
+        self.current = current
+
+
 class ReviewError(gt.TargetError):
     pass
 
@@ -110,6 +118,39 @@ def _check_field(entry: dict[str, Any] | None, base: Any, cur_rev: int) -> None:
 def listing(tid: str) -> dict[str, Any]:
     rec = gt._read(tid)
     return {"target_id": tid, "reviews": [_view(rec, r) for r in rec.get("reviews", [])], "layout": rec.get("layout") or {"rev": 0, "panels": {}, "active": None}, "revision": rec["revision"]}
+
+
+# ------------------------------------------------------------------ 초안(보내기·저장 전 입력)
+DRAFT_KINDS = ("chat", "cond")
+DRAFT_MAX = 2000
+
+
+def draft_set(tid: str, review_id: Any, kind: str, value: Any, base: Any = None) -> dict[str, Any]:
+    """작성 중인 질문(chat) 또는 미저장 조건(cond)을 서버에 둔다. 검토 입력 개정(r.rev)은 올리지 않고 계산·모델 호출도 없다.
+    base는 클라이언트가 마지막으로 본 초안 개정이다. 서버 초안이 그보다 새로우면 DraftConflict(덮어쓰지 않음). value가 비면 초안을 지운다."""
+    if kind not in DRAFT_KINDS:
+        raise ReviewError("알 수 없는 초안 종류입니다")
+    if kind == "chat":
+        if value is not None and not isinstance(value, str):
+            raise ReviewError("질문 초안은 글이어야 합니다")
+        if value and len(value) > DRAFT_MAX:
+            raise ReviewError("질문 초안이 너무 깁니다")
+    elif value is not None and not isinstance(value, dict):
+        raise ReviewError("조건 초안 형식이 올바르지 않습니다")
+
+    def f(rec: dict[str, Any]) -> None:
+        r = _find(rec, review_id)
+        ds = r.setdefault("drafts", {})
+        cur = ds.get(kind) or {"rev": 0, "value": None}
+        if base is not None and int(base) != int(cur["rev"]):
+            raise DraftConflict(cur)
+        if value in (None, "", {}):
+            ds.pop(kind, None)
+            ds[kind] = {"rev": int(cur["rev"]) + 1, "value": None, "at": gt._now()}      # 지워도 개정은 올라가 늦은 쓰기가 덮어쓰지 못한다
+        else:
+            ds[kind] = {"rev": int(cur["rev"]) + 1, "value": value, "at": gt._now()}
+    rec, _ = gt._mutate(tid, f)
+    return {"review_id": review_id, "kind": kind, "draft": _find(rec, review_id)["drafts"][kind]}
 
 
 # ------------------------------------------------------------------ 만들기·분기
