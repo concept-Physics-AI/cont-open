@@ -95,3 +95,8 @@
 - [현행 HTTP와 제안 오류 계약](command_errors.csv)
 - [작업표 90행: 기존 84 + 하위 작업 6](worklist_20261206.csv)
 - [실행 원장](execution_ledger.yaml)의 `canonical_product_foundation_20261206`
+
+## 다지점 검토 화면 언어 보완 (적용안)
+
+- [화면 언어 적용안](ui_language_integration_20261207.md) · [문구표](ui_copy_deck_20261207.csv) · [언어 인수표](ui_language_acceptance_20261207.csv) · [사용 설명서 초안](ui_quick_start_20261207.md)
+- 문서 등록은 UI 반영 완료가 아니다. 기존 MP 표·원장·실행 기록과 함께 확인한다.
