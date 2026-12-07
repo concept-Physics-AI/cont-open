@@ -154,3 +154,43 @@ def test_alternative_review_branches_with_same_place_and_conditions_pc(gw, br, p
 
 def test_alternative_review_branches_with_same_place_and_conditions_390(gw, br, plate_file):
     _alt_flow(gw, br, plate_file, (390, 844), True)
+
+
+def test_four_tabs_keep_draft_and_do_not_call_server_on_390px_detail_pane(gw, br, plate_file):
+    """390px에서는 검토 창 하나가 #grevdetail에 보인다. 메뉴를 오가도 작성 중인 질문이 지워지지 않고 서버 호출이 없다."""
+    pg, prov, by, errs = _open(gw, br, plate_file, (390, 844))
+    a = _new(pg, by["hole.1"], True)
+    others = [p for k, p in by.items() if k != "hole.1"][:2]
+    for p in others:                                                                       # 같은 CAD에 A·B·C를 만든 뒤 A로 돌아온다
+        _new(pg, p, True)
+    pg.click(f".grchip[data-review='{a}']")
+    root = "#grevdetail"
+    pg.evaluate("()=>{window.__posts=[];const f=window.fetch;window.fetch=function(u,o){if(o&&o.method==='POST')window.__posts.push(String(u)+' '+(o.body||'').slice(0,80));return f.apply(this,arguments)}}")
+    _tab(pg, root, "chat")
+    pg.fill(f"{root} textarea.grin", "작성 중인 질문(390px)")
+    pg.evaluate("(w)=>{const t=document.querySelector(w+' textarea.grin');t.focus();t.setSelectionRange(2,4)}", root)
+    for t in ("cond", "hyp", "res", "chat"):
+        _tab(pg, root, t)
+    assert pg.input_value(f"{root} textarea.grin") == "작성 중인 질문(390px)"
+    assert [u for u in _posts(pg) if "/api/target" in u and "review_draft" not in u] == [], _posts(pg)       # 임시저장 예약(review_draft)은 탭 전환과 별개
+    assert not errs, errs
+
+
+def test_390px_chip_switches_the_review_on_screen_without_waiting_for_the_layout_reply(gw, br, plate_file):
+    """검토 칩을 누르면 서버 응답을 기다리지 않고 그 검토가 보이고, 바로 입력해도 그 검토의 초안으로 저장된다(느린 응답 동안 마지막에 만든 검토에 입력되던 결함, 라이브 후보에서 재현)."""
+    pg, prov, by, errs = _open(gw, br, plate_file, (390, 844))
+    a = _new(pg, by["hole.1"], True)
+    ids = [_new(pg, p, True) for p in [p for k, p in by.items() if k != "hole.1"][:2]]
+    c = ids[-1]
+    pg.evaluate("()=>{const f=window.fetch;window.fetch=function(u,o){const b=o&&o.body?String(o.body):'';if(o&&o.method==='POST'&&b.includes('review_layout'))return new Promise(r=>setTimeout(()=>r(f.apply(this,arguments)),1500));return f.apply(this,arguments)}}")
+    pg.evaluate("(a)=>document.querySelector(\".grchip[data-review='\"+a+\"']\").click()", a)         # 사람이 누르는 것과 같은 한 번의 클릭
+    shown = pg.evaluate("document.querySelector('#grevdetail').dataset.review")
+    assert shown == a, ("응답을 기다리는 동안 다른 검토가 보인다", shown, a, c)
+    _tab(pg, "#grevdetail", "chat")
+    pg.fill("#grevdetail textarea.grin", "A에 쓰는 질문(390px)")
+    pg.wait_for_timeout(2500)                                                              # 늦은 배치 응답이 도착한 뒤에도
+    text = pg.evaluate("(()=>{const t=document.querySelector('#grevdetail textarea.grin');return t?t.value:null})()")
+    keys = pg.evaluate("Object.keys(localStorage).filter(k=>k.includes('.draft.'))")
+    assert pg.evaluate("document.querySelector('#grevdetail').dataset.review") == a and text == "A에 쓰는 질문(390px)", (text, keys)
+    assert any(k.endswith(a) for k in keys) and not any(k.endswith(c) for k in keys), (keys, a, c)
+    assert not errs, errs
