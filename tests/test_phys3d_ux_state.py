@@ -34,7 +34,7 @@ def page(base):
         pg = b.new_page(viewport={"width": 1280, "height": 800})
         errs: list[str] = []
         pg.on("pageerror", lambda e: errs.append(str(e)))
-        pg.goto(base + "/")
+        pg.goto(base + "/?example=beam")
         try:
             pg.wait_for_function("window.__phys && window.__phys.ready === true", timeout=15000)
         except Exception:

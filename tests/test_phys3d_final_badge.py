@@ -90,7 +90,7 @@ def _reply(engine, ok=True):
 ])
 def test_screen_badge_distinguishes_substitution_failure_success_and_test_mode(browser, base, engine, expect, not_expect):
     pg = browser.new_page(viewport={"width": 1440, "height": 960})
-    pg.goto(base + "/")
+    pg.goto(base + "/?example=beam")
     try:
         pg.wait_for_function("window.__phys && window.__phys.ready === true", timeout=20000)
     except Exception:

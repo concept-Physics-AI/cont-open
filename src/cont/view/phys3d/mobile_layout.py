@@ -13,5 +13,6 @@ header{flex-wrap:nowrap;overflow-x:auto;gap:8px;padding:6px 10px;scrollbar-width
 #auxSeg{position:fixed;left:0;right:0;bottom:0;z-index:30;display:flex;gap:6px;padding:6px 8px;background:#fff;border-top:1px solid #E2E7E7;box-shadow:0 -2px 8px rgba(24,44,64,.08)}
 #auxSeg button,#auxSeg button:first-child,#auxSeg button:last-child{flex:1;min-height:48px;margin:0;border-radius:12px;font-size:14px}
 body:has(#pdlg.pdb:not([hidden])) #auxSeg{display:none}
+body:has(#pdlg.pdb:not([hidden])) .main[data-aux=chat] .side{display:none}   /* 부위 대화상자가 아래에 열리면 보조창(대화)은 닫아 입력칸이 겹치지 않게 한다 */
 }
 """

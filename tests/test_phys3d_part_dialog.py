@@ -126,7 +126,7 @@ def _open(p, base, size=(1440, 960)):
     if not pg.evaluate("(()=>{const c=document.createElement('canvas');return !!(c.getContext('webgl2')||c.getContext('webgl'))})()"):
         b.close()
         pytest.skip("이 환경의 브라우저는 WebGL을 제공하지 않는다")      # 환경 부재만 skip
-    pg.goto(base + "/")
+    pg.goto(base + "/?example=beam")
     try:
         pg.wait_for_function("window.__phys && window.__phys.ready === true", timeout=20000)
     except sync_api.TimeoutError:

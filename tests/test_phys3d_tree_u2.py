@@ -35,7 +35,7 @@ def test_tree_shows_parts_selects_in_scene_and_compares_before_after(base, vp):
         pg = b.new_page(viewport={"width": vp[0], "height": vp[1]})
         errs = []
         pg.on("pageerror", lambda e: errs.append(str(e)))
-        pg.goto(base + "/?project=prj-001")
+        pg.goto(base + "/?example=beam&project=prj-001")
         try:
             pg.wait_for_function("window.__phys && window.__phys.ready === true", timeout=20000)
         except Exception:
@@ -84,7 +84,7 @@ def test_condition_change_new_revision_compare_save_reopen_zero_compute(base):
         except Exception as e:
             pytest.skip(f"브라우저를 시작할 수 없다: {str(e)[:80]}")
         a = b.new_page(viewport={"width": 1440, "height": 900})
-        a.goto(base + "/?project=prj-001")
+        a.goto(base + "/?example=beam&project=prj-001")
         try:
             a.wait_for_function("window.__phys && window.__phys.ready === true", timeout=20000)
         except Exception:
@@ -122,7 +122,7 @@ def test_390px_toolbar_is_one_row_tabs_stay_at_bottom_and_input_is_not_covered(b
         pg = b.new_page(viewport={"width": 390, "height": 844})
         errs = []
         pg.on("pageerror", lambda e: errs.append(str(e)))
-        pg.goto(base + "/?project=prj-001")
+        pg.goto(base + "/?example=beam&project=prj-001")
         try:
             pg.wait_for_function("window.__phys && window.__phys.ready === true", timeout=20000)
         except Exception:

@@ -9,6 +9,7 @@ from cont.view.phys3d.data import MATERIALS
 from cont.view.phys3d.redesign_js import REDESIGN_JS
 from cont.view.phys3d.tree_js import TREE_JS
 from cont.view.phys3d.mobile_layout import MOBILE_CSS
+from cont.view.phys3d.gen_js import GEN_CSS, GEN_HTML, GEN_JS
 from cont.view.phys3d.link_open_js import LINK_OPEN_JS, FAB_PIN_JS
 from cont.view.phys3d.reviews_js import REVIEWS_JS
 from cont.view.phys3d.cad_form import CAD_FORM_JS
@@ -93,7 +94,7 @@ details.obs{padding:8px 12px}details.obs>summary{min-height:40px;display:flex;al
 """
 
 HTML = """<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ConT Physics</title><style>""" + CSS + MOBILE_CSS + """</style></head><body>
+<title>ConT Physics</title><style>""" + CSS + MOBILE_CSS + GEN_CSS + """</style></head><body>
 <header><h1>물리를 보다</h1>
 <span id="cases" role="group" aria-label="사례"><button data-kind="beam" aria-pressed="true">보 3D</button> <button data-kind="heat" aria-pressed="false">열전달 4D</button></span>
 <span id="addchips" role="group" aria-label="물리 작업"><button id="addphysb" type="button" aria-expanded="false" aria-controls="addphys">＋ 물리</button><button id="obsbtn" type="button" aria-expanded="false" aria-controls="obsPanel">관측 연결</button><button id="cmpbtn" type="button" aria-expanded="false" aria-controls="obsPanel">비교</button></span>
@@ -152,11 +153,11 @@ HTML = """<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name=
  <section class="card" id="evid" aria-label="해석 근거"><h2>해석 근거 <span class="note" id="evidfor"></span></h2><div id="resbar" class="resbar" role="status" hidden></div><div id="femres" class="femres" hidden></div><div id="evidbody"></div>
   <details class="more"><summary>상세 근거(입력값·계산 방식·출처)</summary><div id="evidmore" class="kv"></div><div class="kv" id="prov"></div></details></section>
 </div></aside></div>
-<div id="nogl" hidden>이 브라우저에서는 WebGL을 쓸 수 없어 3D를 그리지 못합니다.</div>
+""" + GEN_HTML + """<div id="nogl" hidden>이 브라우저에서는 WebGL을 쓸 수 없어 3D를 그리지 못합니다.</div>
 <script type="application/json" id="cfg">__CFG__</script>
 <script type="application/json" id="mats">__MATS__</script>
 <script type="application/json" id="looks">__LOOKS__</script>
-<script>""" + RENDERER_JS + APP_JS + REDESIGN_JS + TREE_JS + LINK_OPEN_JS + FAB_PIN_JS + REVIEWS_JS + CAD_FORM_JS + """
+<script>""" + RENDERER_JS + APP_JS + REDESIGN_JS + TREE_JS + LINK_OPEN_JS + FAB_PIN_JS + REVIEWS_JS + CAD_FORM_JS + GEN_JS + """
 document.addEventListener('DOMContentLoaded',()=>{document.getElementById('fitbtn').onclick=()=>window.__phys.V1.fit(window.__phys.V1.bb);});
 </script></body></html>"""
 

@@ -241,7 +241,7 @@ def test_engine_mode_badge_is_checking_until_known_and_unknown_on_failure(browse
     pg = browser.new_page(viewport={"width": 1440, "height": 960})
     held = []
     pg.route("**/api/info", lambda r: held.append(r))
-    pg.goto(base + "/")
+    pg.goto(base + "/?example=beam")
     pg.wait_for_function("window.__phys && window.__phys.ready === true", timeout=20000)
     assert pg.inner_text("#engmode") == "확인 중"                                                  # 모드를 모르는 동안 '테스트 모드'로 단정하지 않는다
     held[0].continue_()
@@ -249,7 +249,7 @@ def test_engine_mode_badge_is_checking_until_known_and_unknown_on_failure(browse
     assert pg.evaluate("getComputedStyle(document.getElementById('engmode')).display") != "none"   # 테스트 모드 배지는 숨기지 않는다
     pg2 = browser.new_page(viewport={"width": 1440, "height": 960})
     pg2.route("**/api/info", lambda r: r.abort())
-    pg2.goto(base + "/")
+    pg2.goto(base + "/?example=beam")
     pg2.wait_for_function("window.__phys && window.__phys.ready === true", timeout=20000)
     pg2.wait_for_function("document.getElementById('engmode').textContent==='확인 불가'", timeout=5000)
 

@@ -146,6 +146,15 @@ def make_server(port: int = 8801, build: str = "", provider=None) -> ThreadingHT
                         return self._json(200, out)
                 except (data.ViewerDataError, ValueError) as e:
                     return self._json(400, {"error": str(e)})
+            if u.path == "/api/targets":                       # 범용 작업 공간: 대상 목록(읽기 전용)
+                from cont.view.phys3d import gen_target
+                return self._json(200, {"schema": "cont.phys3d.targets/0.1", "targets": gen_target.list_targets()})
+            if u.path == "/api/target":                        # 범용 작업 공간: 대상 한 개(부위·메시·메모·대화·이력)
+                from cont.view.phys3d import gen_target
+                try:
+                    return self._json(200, gen_target.get((parse_qs(u.query).get("id") or [""])[0]))
+                except gen_target.TargetError as e:
+                    return self._json(404, {"error": str(e)})
             if u.path == "/api/sessions":                      # 화면이 '어느 세션을 열지' 고르는 최소 목록(읽기 전용, 기존 응답 계약은 바꾸지 않는다)
                 from cont.view.phys3d import session
                 return self._json(200, {"schema": "cont.phys3d.sessions/0.1", "sessions": session.list_sessions()})
@@ -295,6 +304,33 @@ def make_server(port: int = 8801, build: str = "", provider=None) -> ThreadingHT
                     return self._json(400, {"error": str(e)})
                 except Exception as e:  # 계산기 오류는 기존 결과를 건드리지 않고 알린다
                     return self._json(500, {"error": f"다시 계산하지 못했습니다: {type(e).__name__}: {str(e)[:200]}"})
+            if u.path == "/api/target":                        # 범용 작업 공간 쓰기: 만들기·CAD 가져오기·메모·재료 연결·대화·계산 요청(계산 엔진이 없으면 '계산 미지원')
+                from cont.view.phys3d import gen_target as gt
+                try:
+                    n = int(self.headers.get("Content-Length") or 0)
+                    if n > 12_000_000:
+                        return self._json(413, {"error": "요청이 너무 큽니다"})
+                    b = json.loads(self.rfile.read(n) or b"{}")
+                    act, tid, base = b.get("action"), str(b.get("id") or ""), b.get("base_revision")
+                    if act == "create":
+                        return self._json(200, gt.create_blank(b.get("name", "")))
+                    if act == "import":
+                        return self._json(200, gt.import_cad(b.get("filename", ""), b.get("b64", ""), b.get("name", "")))
+                    if act == "note":
+                        return self._json(200, gt.add_note(tid, b.get("part_id"), b.get("text", ""), base))
+                    if act == "material":
+                        return self._json(200, gt.link_material(tid, b.get("part_id"), b.get("material", ""), base))
+                    if act == "chat":
+                        return self._json(200, gt.chat(tid, b.get("part_id"), b.get("text", ""), provider, base))
+                    if act == "calc":
+                        return self._json(409, gt.calc(tid, b.get("part_id")))
+                    return self._json(400, {"error": "알 수 없는 동작입니다"})
+                except gt.TargetConflict as e:
+                    return self._json(409, {"error": str(e), "current_revision": e.current})
+                except gt.TargetError as e:
+                    return self._json(400, {"error": str(e)})
+                except ValueError as e:
+                    return self._json(400, {"error": f"요청을 읽지 못했습니다: {e}"})
             if u.path != "/api/chat":
                 return self._send(404, b"not found", "text/plain")
             try:

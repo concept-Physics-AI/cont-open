@@ -121,7 +121,7 @@ def test_base_set_prefixes_every_request(browser, serve, monkeypatch):
     pg.context.route(FAKE_API + "/**", handler)
     errs = []
     pg.on("pageerror", lambda e: errs.append(str(e)))
-    pg.goto(ui + "/")
+    pg.goto(ui + "/?example=beam")
     pg.wait_for_function("document.getElementById('ri_sha').textContent !== '확인 중'")
     urls = pg.evaluate("window.__reqlog.map(r=>r.url)")
     assert urls and all(u.startswith(FAKE_API + "/api/") for u in urls), urls

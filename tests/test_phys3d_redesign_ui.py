@@ -38,7 +38,7 @@ def _open(p, base, size):
     pg.reqs = []
     pg.on("pageerror", lambda e: pg.errs.append(str(e)))
     pg.on("request", lambda r: pg.reqs.append(r.url))
-    pg.goto(base + "/")
+    pg.goto(base + "/?example=beam")
     try:
         pg.wait_for_function("window.__phys && window.__phys.ready === true", timeout=20000)
     except Exception:
@@ -406,8 +406,10 @@ def test_mobile_390_no_horizontal_scroll_and_controls_reachable(base):
         b, page = _open(p, base, (390, 844))
         assert not page.evaluate("document.documentElement.scrollWidth>innerWidth+1")
         for sel in ("#modeSeg button[data-mode=struct]", "#railtoggle", "#aitoggle", "#addphysb", "#obsbtn", "#cmpbtn", "#chatin"):
-            box = page.evaluate("s=>{const b=document.querySelector(s).getBoundingClientRect();return [b.left,b.right,b.height]}", sel)
+            # 한 줄 도구줄은 가로로 밀어 닿는다: 사용자가 밀어서 보이게 한 뒤 화면 안에 들어오는지 본다
+            box = page.evaluate("s=>{const e=document.querySelector(s);e.scrollIntoView({block:'nearest',inline:'center'});const b=e.getBoundingClientRect();return [b.left,b.right,b.height]}", sel)
             assert box[0] >= -1 and box[1] <= 391, (sel, box)
+            assert not page.evaluate("document.documentElement.scrollWidth>innerWidth+1"), sel
         for sel in ("#modeSeg button", "#addchips button", "#railtoggle", "#aitoggle"):
             hs = page.eval_on_selector_all(sel, "e=>e.map(b=>b.getBoundingClientRect().height)")
             assert min(hs) >= 40, (sel, hs)
