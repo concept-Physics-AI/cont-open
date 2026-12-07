@@ -32,9 +32,9 @@ jobs:
           pytest --collect-only -q | tee evidence/collected-py${{ matrix.python-version }}.txt | tail -3
           set +e
           # 브라우저 표지 시험은 browser 작업이 실행한다(여기는 Chromium이 없다). 멈춘 시험은 600초 뒤 스택을 남긴다(faulthandler_timeout)
-          PYTHONFAULTHANDLER=1 pytest -v -rs -m "not browser" -o faulthandler_timeout=600 --junitxml=evidence/junit-py${{ matrix.python-version }}.xml > evidence/pytest-py${{ matrix.python-version }}.log 2>&1
+          PYTHONFAULTHANDLER=1 pytest -v -rfEs -m "not browser" -o faulthandler_timeout=600 --junitxml=evidence/junit-py${{ matrix.python-version }}.xml > evidence/pytest-py${{ matrix.python-version }}.log 2>&1
           rc=$?
-          echo "pytest 종료코드=$rc"; grep -n "passed\|failed" evidence/pytest-py${{ matrix.python-version }}.log | tail -3; grep -n "^FAILED\|^ERROR " evidence/pytest-py${{ matrix.python-version }}.log | head -40
+          echo "pytest 종료코드=$rc"; grep -n "passed\|failed" evidence/pytest-py${{ matrix.python-version }}.log | tail -3; grep -n "^FAILED\|^ERROR \| FAILED\| ERROR" evidence/pytest-py${{ matrix.python-version }}.log | head -60; sed -n "/short test summary info/,\$p" evidence/pytest-py${{ matrix.python-version }}.log | cut -c1-240 | head -150
           exit $rc
       - uses: actions/upload-artifact@v4
         if: always()
@@ -67,7 +67,7 @@ jobs:
       - name: 브라우저 시험 본 실행(로그는 파일로 받고 끝에 출력한다. 파이프가 끊겨 종료코드 141로 끝난 실행의 진짜 종료 원인을 남기기 위함)
         run: |
           set +e
-          PYTHONFAULTHANDLER=1 pytest -v -rs -m browser --ignore=tests/test_physics_flow_capture.py --junitxml=evidence/junit-browser.xml > evidence/pytest-browser.log 2>&1
+          PYTHONFAULTHANDLER=1 pytest -v -rfEs -m browser --ignore=tests/test_physics_flow_capture.py --junitxml=evidence/junit-browser.xml > evidence/pytest-browser.log 2>&1
           rc=$?
           echo "pytest 종료코드=$rc"; grep -n "passed\|failed" evidence/pytest-browser.log | tail -3; tail -40 evidence/pytest-browser.log
           exit $rc
