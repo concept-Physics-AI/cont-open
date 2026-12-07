@@ -147,6 +147,7 @@ def _compute_or_post(log):
     return [x for x in log if x[0] == "POST" or x[1].startswith("/api/beam") or x[1].startswith("/api/heat") or x[1].startswith("/api/chat")]
 
 
+@pytest.mark.browser          # 서버 쪽 시험과 달리 실제 브라우저가 필요하다(함수 단위 분류)
 def test_state_transitions_are_explicit_and_reachable_alone_does_not_enable_editing(browser, static_server, site, api):
     sid = session.save(dict(BEAM_STATE))["id"]
     with _env(browser, static_server, site, api, up=False) as (pg, state, log):
@@ -191,6 +192,7 @@ def test_state_transitions_are_explicit_and_reachable_alone_does_not_enable_edit
         assert not pg.errs
 
 
+@pytest.mark.browser          # 서버 쪽 시험과 달리 실제 브라우저가 필요하다(함수 단위 분류)
 def test_new_session_binds_keeps_valid_selection_and_builtin_result_is_never_promoted(browser, static_server, site, api):
     with _env(browser, static_server, site, api) as (pg, state, log):
         pg.wait_for_function("window.__static.state==='server_reachable'", timeout=15000)
@@ -222,6 +224,7 @@ def test_new_session_binds_keeps_valid_selection_and_builtin_result_is_never_pro
         assert not pg.errs
 
 
+@pytest.mark.browser          # 서버 쪽 시험과 달리 실제 브라우저가 필요하다(함수 단위 분류)
 def test_stale_static_selection_is_cleared_when_session_geometry_differs_and_draft_is_kept(browser, static_server, site, api):
     sid = session.save(dict(BEAM_STATE))["id"]
     with _env(browser, static_server, site, api) as (pg, state, log):
@@ -242,6 +245,7 @@ def test_stale_static_selection_is_cleared_when_session_geometry_differs_and_dra
         assert not pg.errs
 
 
+@pytest.mark.browser          # 서버 쪽 시험과 달리 실제 브라우저가 필요하다(함수 단위 분류)
 def test_url_session_binds_directly_and_unknown_session_stays_reachable_and_locked(browser, static_server, site, api):
     sid = session.save(dict(BEAM_STATE))["id"]
     with _env(browser, static_server, site, api, query="?session=" + sid) as (pg, state, log):

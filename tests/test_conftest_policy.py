@@ -84,3 +84,22 @@ def test_browser_marker_is_applied_to_every_playwright_test_file():
     missing = {w for w in want if os.path.normpath(w) not in got and os.path.basename(w) not in {os.path.basename(g) for g in got}}
     assert not missing, sorted(missing)[:5]
     assert "test_studio_draft_ui.py" in {os.path.basename(g) for g in got} and "test_s8_panel_ui.py" in {os.path.basename(g) for g in got}      # 목록에서 빠졌던 시험
+
+
+def test_every_test_taking_a_browser_fixture_is_collected_as_browser_and_server_tests_stay_general():
+    """gw·br·browser·gateway fixture를 인자로 받는 시험 함수는 모두 -m browser로 수집돼야 한다(소스에 playwright가 없어 분류에서 빠진 사고 방지).
+    같은 파일의 서버 시험(브라우저 fixture 없음)은 일반 작업에 남는다."""
+    import ast, os
+    here = os.path.dirname(__file__)
+    want = set()
+    for f in sorted(os.listdir(here)):
+        if not f.startswith("test_") or f == "test_conftest_policy.py":
+            continue
+        for n in ast.parse(open(os.path.join(here, f), encoding="utf-8").read()).body:
+            if isinstance(n, ast.FunctionDef) and n.name.startswith("test_") and {a.arg for a in n.args.args} & {"gw", "br", "browser", "gateway"}:
+                want.add(f"{f}::{n.name}")
+    r = subprocess.run([sys.executable, "-m", "pytest", "--collect-only", "-q", "-m", "browser", "-p", "no:cacheprovider", "-o", "addopts=", here], capture_output=True, text=True)
+    got = {f"{os.path.basename(ln.split('::')[0])}::{ln.split('::')[1].split('[')[0]}" for ln in r.stdout.splitlines() if "::" in ln}
+    assert want and not (want - got), sorted(want - got)
+    r2 = subprocess.run([sys.executable, "-m", "pytest", "--collect-only", "-q", "-m", "not browser", "-p", "no:cacheprovider", "-o", "addopts=", os.path.join(here, "test_static_to_server_state.py")], capture_output=True, text=True)
+    assert "test_sessions_endpoint_lists_minimal_fields" in r2.stdout and "test_state_transitions_are_explicit" not in r2.stdout

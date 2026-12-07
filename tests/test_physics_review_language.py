@@ -7,7 +7,12 @@
 """
 from __future__ import annotations
 
+import pytest
+
 from test_physics_review_flow import _new, _open, _tab, br, gw, plate_file  # noqa: F401  (fixtures)
+
+
+pytestmark = pytest.mark.browser          # gw·br fixture로 브라우저를 부르며 소스에 playwright가 없어 자동 분류에서 빠졌었다(CI 분류 누락). 필수 브라우저 작업에서 돈다
 
 
 def _posts(pg):
