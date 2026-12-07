@@ -521,8 +521,8 @@ releases:
   status: 이력(대체됨)
   code_sha: 02f59c0(전체 SHA는 미확인 기록)
   note: "자체 모델 실제 대화 최초 확인 때의 실행본(config: echo→ollama_local 전환은 이 코드 위에서 수행)"
-- release_id: cand-20261207-ui-body-0f7d5b3
+- release_id: cand-20261207-ui-body-u123b
   status: 후보(검토용, 배포 안 됨)
-  code_sha: 0f7d5b3(review/cand-u123b, 초안 PR #161; 전체 SHA는 git으로 확인)
+  code_sha: review/cand-u123b 끝 커밋(초안 PR #161; 전체 SHA는 git으로 확인)
   runtime_sha: 없음(PC 후보 서버 미갱신, 노트북 오프라인)
   acceptance_state: "코드·파일별 시험·샌드박스 캡처만. 같은 SHA CI 5개 작업 결과·대표 조작 인수 전. 공개 실행본(bf09c65)·정식 주소 변경 없음"

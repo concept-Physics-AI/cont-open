@@ -3876,7 +3876,7 @@ integ_r_bundle6_u1_candidate:   # 통합 책임자(2026-12-06 22:01·22:19·23:3
 
 integ_r_bundle7_ui_body_candidate:   # 통합 책임자(2026-12-07 지시: 새 UI 본문 구현). 후보이며 공개 실행본에는 반영하지 않았다
   definition_ids: "UI 정렬 인수 14항목(ConT_UI_Acceptance_20261207.csv) 중 1~7·10·11 일부. 정본 ID 아님(검토행). 가이드 SC25·49·55·56·58·59"
-  code_candidate_sha: "0f7d5b3 (review/cand-u123b, 초안 PR #161). 이후 변경이 있으면 이 줄을 갱신한다"
+  code_candidate_sha: "review/cand-u123b 초안 PR #161. 0f7d5b3(UI 본문 1묶음) → 8306cc7(Physics 범용 작업 공간 1차) → 0d99a1e(시험·배치 정리). 마지막 커밋 SHA는 git으로 확인하고 시험 결과는 같은 SHA에만 연결한다"
   base: "dfa63cd(Studio 후보+CI 안정화) + U2 1de49c3 + U3 8443300 병합"
   done_in_candidate:
     - "FAB: 원본 자산·미리보기·적용/취소·배치된 블록·속성·AI 질문을 한 중앙 장면 구성으로 합침(기존 div.wk 이중 배치 제거). 적용 뒤 장면이 비지 않는다. 자료·CSV·고급 설정은 왼쪽 서랍. 연결 상태(저장·계산·자산)를 분리 표시하고 계산 가정(길이·단면·재료·지지·단위)을 표시"
@@ -3886,7 +3886,13 @@ integ_r_bundle7_ui_body_candidate:   # 통합 책임자(2026-12-07 지시: 새 U
     - "파일별 실행(통합 후보 작업 트리, 소스 경로 지정): tests/test_fab_workspace_ui.py 17, tests/test_fab_physics_roundtrip.py 3, tests/test_phys3d_tree_u2.py 4, tests/test_phys3d_first_screen.py 포함 21. 통합 전체 실행·같은 SHA의 CI 5개 작업은 이 줄을 쓴 시점에 진행 중이며 결과를 옮겨 적지 않았다"
   existing_function_preserved_not_new_body:
     - "보 하중 변경 시험 통과는 기존 기능 보존 증거이며 새 Physics 범용 본문 완료 증거가 아니다"
+  physics_general_workspace_first_slice:   # 대표 지시(2026-12-07 11:21) SC25·29·58. 새 본문 완료 증거이며 보 하중 변경 시험(기존 기능 보존)과 구분한다
+    implemented: "기본 진입은 대상을 열지 않고 새 작업·CAD 가져오기·기존 작업·예제를 고르게 함. 예제=기존 보 화면(?example=beam) 그대로. STEP/STL을 Gmsh로 읽어 부품·면으로 나눔(보 아님). 대상 트리·큰 장면·선택 부위의 조건/대화/근거·실행 이력·재료 연결·메모·개정 번호 저장. 계산 엔진이 없으면 '계산 미지원'만 표시하고 보로 바꿔 계산하지 않음"
+    evidence_scope: "tests/test_physics_workspace.py 5건(합성 STEP: 원통+판, 테스트용 AI 응답). 실제 고객 CAD·실제 AI 공급자·실제 해석은 아님"
+    not_done:
+      - "실제 파트 STEP 여러 종류 검증(어셈블리 이름·단위 읽기 없음, 파일 단위를 mm로 가정)"
+      - "해석 엔진이 있는 CAD(구멍 판)를 이 작업 공간에서 여는 연결(현재는 기존 화면 경로)"
+      - "개정 이름 저장(/api/reviews)·Studio 결과 ID 왕복은 범용 대상에 아직 연결하지 않음"
   not_done:
-    - "Physics 범용 작업 공간(새 작업·CAD 가져오기·기존 작업·예제 선택 진입, 대상 트리·큰 장면·대화·선택 위치 조건/근거·실행 이력 공통 본문, 보 이외 CAD 부위 선택): 미착수. 기본 진입은 아직 보를 엽니다. 현재 CAD는 판+구멍 매개변수 형상이며 임의 STEP의 부위 선택은 없음"
     - "Studio로 돌아가기는 프로젝트 단위 이동(Studio가 Physics 결과·개정 ID를 받지 않음). 개정 이름 저장은 /api/reviews 재사용 연결 미구현"
-    - "PC 후보 서버 갱신·접속 주소 없음(노트북 오프라인). 정식 배포·main 병합 미수행"
+    - "PC 후보 서버 기동·접속 주소 확인은 같은 SHA의 필수 CI 5개 통과 뒤. 정식 배포·main 병합 미수행"
