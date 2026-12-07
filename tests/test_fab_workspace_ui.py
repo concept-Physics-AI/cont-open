@@ -253,6 +253,7 @@ def test_unconnected_features_are_shown_as_unconnected(browser, site):
     try:
         assert not pg.is_disabled("#ai-send") and "Studio" in pg.inner_text("#ai-send")      # Studio 입력칸으로 질문 초안을 넘긴다(모델은 여기서 호출하지 않는다)
         assert pg.is_disabled("#w-play") and "미연결" in pg.inner_text("#w-play")
+        pg.click("#drw-csv summary")                                                         # CSV는 접힌 서랍에 있다: 열어서 쓴다
         pg.set_input_files("#csv-f", files=[{"name": "내신호.csv", "mimeType": "text/csv", "buffer": "시간,전류\n0,1\n1,2\n".encode()}])
         pg.wait_for_function("document.getElementById('csv-st').innerText.indexOf('완료')>=0")           # 파일 읽기는 비동기다
         st = pg.inner_text("#csv-st")

@@ -8,6 +8,7 @@ from cont.view.phys3d.app_js import APP_JS
 from cont.view.phys3d.data import MATERIALS
 from cont.view.phys3d.redesign_js import REDESIGN_JS
 from cont.view.phys3d.tree_js import TREE_JS
+from cont.view.phys3d.mobile_layout import MOBILE_CSS
 from cont.view.phys3d.link_open_js import LINK_OPEN_JS, FAB_PIN_JS
 from cont.view.phys3d.reviews_js import REVIEWS_JS
 from cont.view.phys3d.cad_form import CAD_FORM_JS
@@ -92,7 +93,7 @@ details.obs{padding:8px 12px}details.obs>summary{min-height:40px;display:flex;al
 """
 
 HTML = """<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ConT Physics</title><style>""" + CSS + """</style></head><body>
+<title>ConT Physics</title><style>""" + CSS + MOBILE_CSS + """</style></head><body>
 <header><h1>물리를 보다</h1>
 <span id="cases" role="group" aria-label="사례"><button data-kind="beam" aria-pressed="true">보 3D</button> <button data-kind="heat" aria-pressed="false">열전달 4D</button></span>
 <span id="addchips" role="group" aria-label="물리 작업"><button id="addphysb" type="button" aria-expanded="false" aria-controls="addphys">＋ 물리</button><button id="obsbtn" type="button" aria-expanded="false" aria-controls="obsPanel">관측 연결</button><button id="cmpbtn" type="button" aria-expanded="false" aria-controls="obsPanel">비교</button></span>

@@ -225,21 +225,7 @@ WS_HTML = """<main class="ws" id="p-fx" aria-labelledby="fx-h"><h1 id="fx-h">기
 <main class="ws" id="p-work" aria-labelledby="wk-h" hidden><h1 id="wk-h">내 작업</h1>
 <section id="wk-pj" aria-labelledby="wkp-h"><h2 id="wkp-h">프로젝트에 저장된 결과 <small id="wkp-n"></small></h2><div id="wkp-l" class="sm" role="status"></div><p class="sm" id="wk-proj" role="note">배치는 이 브라우저에, 고정한 결과는 프로젝트에 저장됩니다. <a id="wk-board" href="/fab/board">전체 관리 ›</a></p>
 <details id="imp-d"><summary>이 브라우저 배치를 프로젝트로 가져오기</summary><div class="sm" id="imp"><button type="button" id="imp-go">이 브라우저 배치를 프로젝트 내 작업으로 가져오기</button><span id="imp-pv" role="status" aria-live="polite"></span></div></details></section>
-"""+SCENE_HTML+"""<div class="wk"><section aria-labelledby="mat-h"><h2 id="mat-h">내 자료</h2><div class="mat" id="mat"></div>
-<h2>내 CSV<small>올림과 인식은 별개</small></h2><label class="sm" for="csv-f">CSV 파일 고르기</label><input type="file" id="csv-f" accept=".csv,.tsv,.txt,text/csv,text/plain">
-<dl class="stat" id="csv-st"></dl><p class="sm">파일은 이 브라우저 안에서 머리글만 읽고 서버로 보내지 않습니다. 구조·단위 인식은 아직 연결되지 않았습니다.</p></section>
-<section aria-labelledby="ctr-h"><h2 id="ctr-h">작업 화면</h2><div class="wtabs" role="tablist" aria-label="보기 방식"><button type="button" role="tab" data-vt="structure" aria-selected="true">구조</button><button type="button" role="tab" data-vt="change" aria-selected="false">변화</button><button type="button" role="tab" data-vt="compare" aria-selected="false">비교</button></div>
-<div class="cv" id="cv" role="list" aria-live="polite"></div>
-<div class="wsb"><button type="button" id="w-save" class="pri">저장</button><button type="button" id="w-dl">파일로 내려받기</button><label class="sm" for="w-file">파일 열기</label><input type="file" id="w-file" accept="application/json,.json"><button type="button" id="w-play" disabled title="공통 시간 재생은 아직 연결되지 않았습니다">▶ 공통 시간 재생(미연결)</button><span class="msg" id="w-msg" role="status"></span></div></section>
-<aside aria-labelledby="ai-h"><h2 id="ai-h">AI에게 묻기</h2><label class="sm" for="ai-q">질문</label><textarea id="ai-q" placeholder="예: 두 보의 처짐 차이를 설명해 줘"></textarea>
-<p class="sm">이 질문과 함께 보낼 내용(작업 화면의 블록):</p><ul class="ctxl" id="ai-ctx"></ul>
-<div class="acts"><button type="button" id="ai-copy">질문 초안 복사</button><button type="button" id="ai-send" class="pri">Studio 질문으로 보내기</button></div>
-<p class="sm" id="ai-st"></p></aside></div>
-<details class="adv" id="adv"><summary>고급 설정 — 세부 재료·도구 (접어 둠)</summary><div class="ab">
-<label>재료 이름<input type="text" id="adv-mat" maxlength="40" autocomplete="off"></label><label>두께 (mm)<input type="number" id="adv-th" min="0" step="any" inputmode="decimal"></label>
-<label>도구 종류<select id="adv-tool"><option value="">정하지 않음</option><option value="structure">구조 단면</option><option value="calc">계산기</option><option value="note">메모만</option></select></label>
-<label>도구 메모<input type="text" id="adv-note" maxlength="120" autocomplete="off"></label>
-<p class="fn">이 칸의 값은 작업 파일에 저장되지만 아직 계산에 연결되지 않았습니다. 재료 물성이나 도구 설정을 바꿔도 결과 값이 달라지지 않습니다.</p></div></details></main>"""
+"""+SCENE_HTML+"""</main>"""
 
 WS_JS = r"""
 (function(){

@@ -31,7 +31,7 @@ function interp(xs,ys,x){if(x<=xs[0])return ys[0];if(x>=xs[xs.length-1])return y
  const t2=t*t,t3=t2*t;return(2*t3-3*t2+1)*ys[lo]+(t3-2*t2+t)*h*m1+(-2*t3+3*t2)*ys[hi]+(t3-t2)*h*m2}
 function curveOf(){const d=S.data.results.deflection;let ys=d.y_mm;if(S.prev&&S.t01<1&&S.prev.kind==='beam'){const p=S.prev.results.deflection;const px=p.x_mm,py=p.y_mm;ys=d.x_mm.map((x,i)=>{const L0=S.prev.geometry.size_mm.length,L1=S.data.geometry.size_mm.length;const a=interp(px,py,x*L0/L1);return a+(d.y_mm[i]-a)*S.t01})}return{xs:d.x_mm,ys}}
 function sharedMax(){let m=S.data.results.deflection.max_mm;if(S.prev&&S.prev.kind==='beam')m=Math.max(m,S.prev.results.deflection.max_mm);return m}
-function autoScale(){const g=S.data.geometry.size_mm,mx=sharedMax();return Math.max(1,Math.min(400,Math.round(0.06*g.length/Math.max(mx,1e-9))))}
+function autoScale(){const g=S.data.geometry.size_mm,mx=sharedMax();if(S.prev&&S.prev.kind==='beam'){const pm=S.prev.results.deflection.max_mm,cm=S.data.results.deflection.max_mm;return Math.max(1,Math.min(400,Math.min(Math.round(0.06*g.length/Math.max(pm,1e-9)),Math.round(0.2*g.length/Math.max(cm,pm,1e-9)))))}return Math.max(1,Math.min(400,Math.round(0.06*g.length/Math.max(mx,1e-9))))}
 function buildBeam(scale,undeformed){const g=S.data.geometry,L=g.size_mm.length,w=g.size_mm.width,d=g.size_mm.depth,cv=curveOf(),N=160,xs=[],ys=[],sl=[];
  for(let i=0;i<=N;i++){const x=L*i/N;xs.push(x);ys.push(undeformed?0:-interp(cv.xs,cv.ys,x)*scale)}
  for(let i=0;i<=N;i++){const a=ys[Math.max(0,i-1)],b=ys[Math.min(N,i+1)];sl.push((b-a)/(xs[Math.min(N,i+1)]-xs[Math.max(0,i-1)]))}
@@ -81,7 +81,7 @@ function paintLegend(){const R=legendRange(),on=S.tab!=='struct';$('legend').hid
  $('lghi').textContent=fmt(R.hi,4)+' '+R.unit;$('lglo').textContent=fmt(R.lo,4)+' '+R.unit;$('lgmid').textContent=fmt((R.hi+R.lo)/2,4);$('lgname').textContent=R.name;$('lgnote').textContent=(S.cadMesh&&S.kind==='heat')?'구멍이 있는 현재 형상에는 계산 결과를 입히지 않았습니다(이 범례는 구멍 없는 이전 형상 결과)':R.note}
 // ---------- 장면 갱신 ----------
 function rebuild(keepCam){if(!S.data)return;const v=V1;let m,m0=null;
- if(S.kind==='beam'){S.scaleNote=null;if(S.auto){const ns=autoScale();if(S.lastScale&&S.lastScale!==ns)S.scaleNote='자동 배율이 ×'+S.lastScale+'에서 ×'+ns+'로 바뀌었습니다(표시 전용)';S.scale=ns}S.lastScale=S.scale;m=buildBeam(S.scale,false);m0=S.tab==='compare'?buildBeam(1,true):null;$('scaleval').textContent='×'+fmt(S.scale,3);$('scaleinfo').textContent='표시 확대 배율 ×'+fmt(S.scale,3)+' · 실제 최대 처짐 '+fmt(S.data.results.deflection.max_mm,4)+' mm(표시 전용 배율, 계산값 아님)'}
+ if(S.kind==='beam'){S.scaleNote=null;if(S.auto){const ns=autoScale();if(S.lastScale&&S.lastScale!==ns)S.scaleNote='자동 배율이 ×'+S.lastScale+'에서 ×'+ns+'로 바뀌었습니다(표시 전용)';S.scale=ns}S.lastScale=S.scale;m=buildBeam(S.scale,false);m0=S.tab==='compare'?buildBeam(1,true):null;$('scaleval').textContent='×'+fmt(S.scale,3);$('scaleinfo').textContent='표시 확대 배율 ×'+fmt(S.scale,3)+' · 실제 최대 처짐 '+fmt(S.data.results.deflection.max_mm,4)+' mm(표시 전용 배율, 계산값 아님)'+(S.prev?' · 이전 결과 기준 같은 배율·범례로 비교':'')}
  else m=buildPlate();
  v.setMeshes([m]);v.setGhost(m0,[0.25,0.45,0.55],0.18);if(S.kind==='heat'&&CH.cmp&&(S.cadPrev||S.cadMesh))showPrev();const bb=bboxOf(m);if(!keepCam||!v.bb)v.fit(bb);else{v.bb=bb;v.floorY=bb[1]-Math.max(2,(bb[4]-bb[1])*0.02)}
  v.shadow=S.shadow;v.edges=S.edges;v.selPart=S.sel;syncClip();applyField(v,S.data,S.frame);

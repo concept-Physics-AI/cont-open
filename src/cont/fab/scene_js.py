@@ -9,27 +9,52 @@
 from __future__ import annotations
 
 SCENE_CSS = """
-.sc{display:grid;grid-template-columns:240px minmax(0,1fr) 280px;gap:16px;align-items:start;margin:0 0 16px}
+.wk.sc{display:grid;grid-template-columns:240px minmax(0,1fr) 300px;grid-template-areas:"l c p" "l c t";gap:16px;align-items:start;margin:0 0 16px}
 .sc>section,.sc>aside{background:#fff;border:1px solid #E2E7E7;border-radius:16px;padding:14px;min-width:0}.sc h2{margin-top:0}
+.sx-l{grid-area:l}.sx-c{grid-area:c}.sx-p{grid-area:p}.sx-t{grid-area:t}.sxtabs{display:none}
+.sc .drw{margin-top:12px;border-top:1px solid #E2E7E7;padding-top:8px}.sc .drw>summary{cursor:pointer;min-height:40px;display:flex;align-items:center;font-weight:600}
+.sc .sx-l .adv{margin-top:8px}
 .sc .src{display:flex;flex-direction:column;gap:6px;max-height:420px;overflow:auto}
 .sc .src button{display:flex;gap:8px;align-items:center;text-align:left;border:1px solid #E2E7E7;border-radius:12px;background:#fff;padding:6px 8px;min-height:48px}
 .sc .src button[aria-pressed=true]{border-color:#397F83;background:#E4F0F0}.sc .src img{width:40px;height:40px;border-radius:8px;object-fit:cover;flex:none;background:#EEF2F2}
-.sc .stage{min-height:300px;border:1px dashed #C9D2D2;border-radius:14px;background:#F3F5F5;display:flex;align-items:center;justify-content:center;padding:12px;text-align:center;color:#596674}
-.sc .stage img{max-width:100%;max-height:360px;border-radius:10px}.sc .stage[data-mode=preview]{border-style:solid;border-color:#397F83}
+.sc .stage{min-height:56px;border:1px dashed #C9D2D2;border-radius:14px;background:#F3F5F5;display:flex;align-items:center;justify-content:center;padding:12px;text-align:center;color:#596674}
+.sc .stage img{max-width:100%;max-height:240px;border-radius:10px}.sc .stage[data-mode=preview]{border-style:solid;border-color:#397F83}
 .sc .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.sc .acts button{height:44px;padding:0 18px;border-radius:10px;border:1px solid #182C40;background:#fff}
 .sc .acts .pri{background:#397F83;border-color:#397F83;color:#fff;font-weight:600}.sc .acts button[disabled]{opacity:.5;cursor:not-allowed}
 .sc dl{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;font-size:13.5px;margin:6px 0}.sc dt{color:#596674}.sc dd{margin:0;overflow-wrap:anywhere}
 .sc .pbtn{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.sc .pbtn button{height:40px;padding:0 12px;border-radius:10px;border:1px solid #182C40;background:#fff}
 .blk.sel{outline:2px solid #397F83}
-@media (max-width:1100px){.sc{grid-template-columns:1fr}}
+@media (max-width:1100px){.wk.sc{grid-template-columns:1fr;grid-template-areas:"c" "l" "p" "t"}}
+@media (max-width:700px){.wk.sc{grid-template-areas:"c" "x" "m";gap:10px}
+.sc>.sxtabs{display:flex;grid-area:x;position:sticky;bottom:0;z-index:5;background:#fff;border:1px solid #E2E7E7;border-radius:14px;padding:4px;gap:4px}
+.sxtabs button{flex:1;height:44px;border:1px solid #E2E7E7;border-radius:10px;background:#fff;font-size:14px}.sxtabs button[aria-selected=true]{background:#397F83;border-color:#397F83;color:#fff;font-weight:600}
+.sc>.sx-l,.sc>.sx-p,.sc>.sx-t{grid-area:m;display:none}.sc[data-pane=mat]>.sx-l,.sc[data-pane=prop]>.sx-p,.sc[data-pane=chat]>.sx-t{display:block}
+.sc .src{max-height:240px}.sc .stage img{max-height:160px}}
 """
 
-SCENE_HTML = """<div class="sc" id="fscene" aria-label="배치 장면">
-<section aria-labelledby="sc-h1"><h2 id="sc-h1">원본 자산 <small class="sm" id="sc-n"></small></h2><div class="src" id="sc-src" role="list"></div></section>
-<section aria-labelledby="sc-h2"><h2 id="sc-h2">배치 장면</h2><div class="stage" id="sc-stage" data-mode="empty" role="img" aria-label="배치 미리보기"></div>
-<div class="acts"><button type="button" id="sc-apply" class="pri" disabled>적용</button><button type="button" id="sc-cancel" disabled>취소</button><span class="sm" id="sc-msg" role="status"></span></div>
+SCENE_HTML = """<div class="wk sc" id="fscene" data-pane="mat" aria-label="배치 장면">
+<nav class="sxtabs" id="sxtabs" role="tablist" aria-label="보조 패널 고르기"><button type="button" role="tab" data-pane="mat" aria-selected="true">자료</button><button type="button" role="tab" data-pane="prop" aria-selected="false">속성</button><button type="button" role="tab" data-pane="chat" aria-selected="false">대화</button></nav>
+<aside class="sx-l" id="px-mat" aria-labelledby="sc-h1"><h2 id="sc-h1">원본 자산 <small class="sm" id="sc-n"></small></h2><div class="src" id="sc-src" role="list"></div>
+<h2 id="mat-h">내 자료</h2><div class="mat" id="mat"></div>
+<details class="drw" id="drw-csv"><summary>내 CSV</summary><p class="sm">올림과 인식은 별개입니다.</p><label class="sm" for="csv-f">CSV 파일 고르기</label><input type="file" id="csv-f" accept=".csv,.tsv,.txt,text/csv,text/plain">
+<dl class="stat" id="csv-st"></dl><p class="sm">파일은 이 브라우저 안에서 머리글만 읽고 서버로 보내지 않습니다. 구조·단위 인식은 아직 연결되지 않았습니다.</p></details>
+<details class="adv" id="adv"><summary>고급 설정 — 세부 재료·도구 (접어 둠)</summary><div class="ab">
+<label>재료 이름<input type="text" id="adv-mat" maxlength="40" autocomplete="off"></label><label>두께 (mm)<input type="number" id="adv-th" min="0" step="any" inputmode="decimal"></label>
+<label>도구 종류<select id="adv-tool"><option value="">정하지 않음</option><option value="structure">구조 단면</option><option value="calc">계산기</option><option value="note">메모만</option></select></label>
+<label>도구 메모<input type="text" id="adv-note" maxlength="120" autocomplete="off"></label>
+<p class="fn">이 칸의 값은 작업 파일에 저장되지만 아직 계산에 연결되지 않았습니다. 재료 물성이나 도구 설정을 바꿔도 결과 값이 달라지지 않습니다.</p></div></details></aside>
+<section class="sx-c" id="px-scene" aria-labelledby="ctr-h"><h2 id="ctr-h">배치 장면</h2>
+<div class="stage" id="sc-stage" data-mode="empty" role="img" aria-label="배치 미리보기"></div>
+<div class="acts" id="sc-acts"><button type="button" id="sc-apply" class="pri" disabled>적용</button><button type="button" id="sc-cancel" disabled>취소</button><span class="sm" id="sc-msg" role="status"></span></div>
+<h2 id="ctr-h">작업 화면</h2><div class="wtabs" role="tablist" aria-label="보기 방식"><button type="button" role="tab" data-vt="structure" aria-selected="true">구조</button><button type="button" role="tab" data-vt="change" aria-selected="false">변화</button><button type="button" role="tab" data-vt="compare" aria-selected="false">비교</button></div>
+<div class="cv" id="cv" role="list" aria-live="polite"></div>
+<div class="wsb"><button type="button" id="w-save" class="pri">저장</button><button type="button" id="w-dl">파일로 내려받기</button><label class="sm" for="w-file">파일 열기</label><input type="file" id="w-file" accept="application/json,.json"><button type="button" id="w-play" disabled title="공통 시간 재생은 아직 연결되지 않았습니다">▶ 공통 시간 재생(미연결)</button><span class="msg" id="w-msg" role="status"></span></div>
 <p class="sm">참조 이미지는 GPT가 만든 이미지이며 ConT 계산 결과가 아닙니다. 배치는 화면 구성이고 물리 계산을 하지 않습니다.</p></section>
-<aside aria-labelledby="sc-h3"><h2 id="sc-h3">속성</h2><div id="sc-prop"></div></aside></div>
+<aside class="sx-p" id="px-prop" aria-labelledby="sc-h3"><h2 id="sc-h3">속성</h2><div id="sc-prop"></div></aside>
+<aside class="sx-t" id="px-chat" aria-labelledby="ai-h"><h2 id="ai-h">AI에게 묻기</h2><label class="sm" for="ai-q">질문</label><textarea id="ai-q" placeholder="예: 두 보의 처짐 차이를 설명해 줘"></textarea>
+<p class="sm">이 질문과 함께 보낼 내용(작업 화면의 블록):</p><ul class="ctxl" id="ai-ctx"></ul>
+<div class="acts"><button type="button" id="ai-copy">질문 초안 복사</button><button type="button" id="ai-send" class="pri">Studio 질문으로 보내기</button></div>
+<p class="sm" id="ai-st"></p></aside></div>
 """
 
 SCENE_JS = r"""
@@ -44,7 +69,7 @@ function placedCount(id){return W.state().blocks.filter(function(b){return b.kin
 function drawSrc(){var L=assets();$('#sc-n').textContent=L.length?L.length+'개':'';
  $('#sc-src').innerHTML=L.length?L.map(function(a){return '<button type="button" role="listitem" data-sc-pick="'+esc(a.id)+'" aria-pressed="'+(pick===a.id)+'">'+(a.img?'<img src="'+a.img+'" alt="">':'<img alt="">')+'<span>'+esc(a.title)+'<small class="sm"> · 놓은 수 '+placedCount(a.id)+'</small></span></button>'}).join(''):'<p class="sm">등록된 원본 자산이 없습니다. 탐색 화면에서 자산 폴더를 확인하세요.</p>'}
 function drawStage(){var st=$('#sc-stage'),a=pick&&W.assets().filter(function(x){return x.id===pick})[0];
- if(!a){st.dataset.mode='empty';st.innerHTML='왼쪽 목록에서 원본 자산을 고르면 여기에 배치 미리보기가 뜹니다.'}
+ if(!a){st.dataset.mode='empty';st.innerHTML='원본 자산을 고르면 여기 위에 배치 미리보기가 뜹니다. 놓은 블록은 아래 장면에 남습니다.'}
  else{st.dataset.mode='preview';st.innerHTML=(a.img?'<img src="'+a.img+'" alt="'+esc(a.title)+' 배치 미리보기">':'<span>'+esc(a.title)+' (이미지 파일 없음)</span>')}
  $('#sc-apply').disabled=!a;$('#sc-cancel').disabled=!a}
 function drawProp(){var b=W.state().blocks.filter(function(x){return x.id===sel})[0],P=$('#sc-prop');
@@ -75,13 +100,15 @@ function ask(){var b=W.state().blocks.filter(function(x){return x.id===sel})[0];
  Promise.all([beam(cur),beam(to)]).then(function(a){REQ[b.id]={ok:true,from:cur,to:to,fromMax:Number(a[0].results.deflection.max_mm.toFixed(4)),toMax:Number(a[1].results.deflection.max_mm.toFixed(4)),fp0:a[0].results.deflection.fingerprint,fp1:a[1].results.deflection.fingerprint};REQ.msg='검토 결과가 왔습니다. 변경안을 적용하거나 거절하세요.';drawProp()})
  .catch(function(e){REQ[b.id]=null;REQ.msg='검토하지 못했습니다: '+e.message+' (적용하지 않았습니다)';drawProp()})}
 function decide(ok){var q=REQ[sel];if(!q||!q.ok)return;W.mutate(function(S){S.blocks.forEach(function(b){if(b.id!==sel)return;b.review={state:ok?'applied':'rejected',from:q.from,to:q.to,fp0:q.fp0,fp1:q.fp1};if(ok){b.params=Object.assign({},b.params,{load_n:q.to})}})});REQ[sel]=null;REQ.msg=ok?'변경안을 이 블록에만 적용했습니다. [저장]을 눌러야 남습니다.':'변경안을 거절했습니다. 블록은 바뀌지 않았습니다.';drawAll()}
+function pane(n){var f=$('#fscene');if(!f)return;f.dataset.pane=n;document.querySelectorAll('#sxtabs button').forEach(function(b){b.setAttribute('aria-selected',String(b.dataset.pane===n))})}
 function mark(){document.querySelectorAll('#cv .blk').forEach(function(e){e.classList.toggle('sel',e.dataset.id===sel)})}
 function drawAll(){drawSrc();drawStage();drawProp();mark()}
 W.onDraw(drawAll);
 document.addEventListener('click',function(e){var t=e.target.closest('button');
  if(t&&t.dataset.scPick){pick=pick===t.dataset.scPick?'':t.dataset.scPick;$('#sc-msg').textContent='';drawSrc();drawStage();return}
  if(t&&t.id==='sc-cancel'){pick='';$('#sc-msg').textContent='취소했습니다. 작업 화면은 바뀌지 않았습니다.';drawSrc();drawStage();return}
- if(t&&t.id==='sc-apply'){if(!pick)return;var id=pick;pick='';W.place('asset:'+id);var bl=W.state().blocks;sel=bl[bl.length-1].id;$('#sc-msg').textContent='장면에 놓았습니다. [저장]을 눌러야 다시 열 때 남습니다.';drawAll();return}
+ if(t&&t.id==='sc-apply'){if(!pick)return;var id=pick;pick='';W.place('asset:'+id);var bl=W.state().blocks;sel=bl[bl.length-1].id;$('#sc-msg').textContent='장면에 놓았습니다. 같은 장면에 남아 있습니다. [저장]을 눌러야 다시 열 때 남습니다.';drawAll();pane('prop');var nb=document.querySelector('#cv .blk[data-id="'+sel+'"]');if(nb&&nb.scrollIntoView)nb.scrollIntoView({block:'nearest'});return}
+ if(t&&t.dataset.pane&&t.closest('#sxtabs')){pane(t.dataset.pane);return}
  if(t&&t.id==='rv-ask'){ask();return}
  if(t&&t.id==='rv-apply'){decide(true);return}
  if(t&&t.id==='rv-reject'){decide(false);return}
@@ -90,7 +117,7 @@ document.addEventListener('click',function(e){var t=e.target.closest('button');
   else if(v[0]==='mv'){W.mutate(function(S){var tab=(S.blocks.filter(function(b){return b.id===sel})[0]||{}).tab,vis=S.blocks.filter(function(b){return (b.tab||'structure')===tab}).sort(function(a,b){return a.order-b.order}),i=vis.map(function(b){return b.id}).indexOf(sel),j=i+Number(v[1]);if(i<0||j<0||j>=vis.length)return;var o=vis[i].order;vis[i].order=vis[j].order;vis[j].order=o})}
   else if(v[0]==='rm'){W.mutate(function(S){S.blocks=S.blocks.filter(function(b){return b.id!==sel})});sel=''}
   drawAll();return}
- var blk=e.target.closest&&e.target.closest('#cv .blk');if(blk&&!(t&&t.closest('.bh'))){sel=blk.dataset.id;drawProp();mark()}});
+ var blk=e.target.closest&&e.target.closest('#cv .blk');if(blk&&!(t&&t.closest('.bh'))){sel=blk.dataset.id;drawProp();mark();pane('prop')}});
 drawAll();
 })();
 """
