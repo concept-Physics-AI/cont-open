@@ -74,3 +74,24 @@
 | [docs/s8_connection.md](s8_connection.md) | 보조 |
 | [docs/public_deploy.md](public_deploy.md) | 보조 |
 | [docs/ops_backup_restore.md](ops_backup_restore.md) | 보조 |
+
+## 제품·기반 계약 보완 (2026-12-06)
+
+코드 검토 기준 `b03f72a1022463128dd77e13c0cf6873712cffdc`. 정본/보조는 문서의 역할이며 기능 인수 상태가 아니다.
+
+| 문서 | 상태 |
+|---|---|
+| [docs/product_foundation.md](product_foundation.md) | 보조 |
+| [docs/command_contract.md](command_contract.md) | 보조 |
+| [docs/snapshot_restore_contract.md](snapshot_restore_contract.md) | 보조 |
+| [docs/screen_implementation_spec.md](screen_implementation_spec.md) | 보조 |
+| [docs/canonical_update_20261206.md](canonical_update_20261206.md) | 기록 |
+
+기계 판독 표(모두 보조 자료; 행 수는 완료 수가 아님):
+
+- [요구 대응표 321행](requirements_crosswalk_20261206.csv)
+- [화면 대응표 59행](screen_correspondence_20261206.csv)
+- [기존 미연결 18건의 보존/연결 제안](requirements_legacy_coverage.csv)
+- [현행 HTTP와 제안 오류 계약](command_errors.csv)
+- [작업표 90행: 기존 84 + 하위 작업 6](worklist_20261206.csv)
+- [실행 원장](execution_ledger.yaml)의 `canonical_product_foundation_20261206`

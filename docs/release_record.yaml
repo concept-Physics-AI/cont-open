@@ -522,7 +522,38 @@ releases:
   code_sha: 02f59c0(전체 SHA는 미확인 기록)
   note: "자체 모델 실제 대화 최초 확인 때의 실행본(config: echo→ollama_local 전환은 이 코드 위에서 수행)"
 - release_id: cand-20261207-ui-body-u123b
-  status: 후보(검토용, 배포 안 됨)
-  code_sha: review/cand-u123b 끝 커밋(초안 PR #161; 전체 SHA는 git으로 확인)
-  runtime_sha: 없음(PC 후보 서버 미갱신, 노트북 오프라인)
-  acceptance_state: "코드·파일별 시험·샌드박스 캡처만. 같은 SHA CI 5개 작업 결과·대표 조작 인수 전. 공개 실행본(bf09c65)·정식 주소 변경 없음"
+  status: "후보(검토용, 대표 노트북 실행 중, 공개 아님). 코드 후보와 공개 current(rel-20261205-bf09c65-c3)는 별개"
+  code_sha: 8b765b89e4c7027f7d1b265d06424a2f1762c206   # 세 위치 독립 검토 창(PR #161 branch review/cand-u123b). 문서 SHA는 이 기록을 담은 docs 커밋이며 코드와 다를 수 있다
+  runtime_sha: 8b765b89e4c7027f7d1b265d06424a2f1762c206
+  started_at: "2026-12-07T06:13:27+00:00"
+  runtime_identity:
+    source: "후보 서버 /physics-api/api/info 읽기(2026-12-07 15:14 KST 전후)"
+    started_at: "2026-12-07T06:13:27+00:00"
+    tree_dirty_at_start: false
+    python: "3.11.15"
+    llm_provider: ollama_local
+    cad_engine_setting: "CONT_PHYS3D_CAD_ENGINE=gmsh (이 노트북에서 OCP DLL이 응용 프로그램 제어 정책으로 막혀 gmsh 경로를 쓴다)"
+    process_note: "숨김 백그라운드 프로세스로 실행. 이전 f7268d4 서버는 종료했고 그 작업 폴더(C:\\AI_Lab\\cont-release-u123b)는 되돌림용으로 보존"
+  access:
+    scope: "대표 노트북에서만 접속 가능한 후보 주소(접근 통제된 원격 주소 아님)"
+    address: "https://desktop-q7et4un.tailed3aaa.ts.net:8447"
+    entry: ["/physics", "/fab", "/studio"]
+  operation_evidence:
+    script: "노트북 data 폴더 verify_8b765b8.py(Edge Playwright, 합성 구멍 판 STEP)"
+    checked_at: "2026-12-07T15:17:16+0900"
+    result: "A·B·C 검토 창 3개와 연결선 3개 생성(생성만으로 계산 0건), 다른 위치 클릭 뒤에도 A 선택 유지, C 입력 중 글 유지, A·B 대화 응답 도착(ollama_local, 테스트 모드 아님), A 계산 1건 완료(최대 등가 응력 65.78 MPa, 같은 조건), 카메라 이동 시 연결선 따라감, B 창 닫아도 B 검토 보존, 새로고침 뒤 창 2·실행 1·C 입력 글·A 대화 2건 복원, 다른 프로젝트 읽기 403, 390px 칩 3·떠 있는 창 0·가로 스크롤 없음·A 대화 보임, 페이지 오류 0"
+    not_confirmed_here: "이 후속 확인에서 390px 새 브라우저 컨텍스트의 C 입력 글 복원은 false로 나왔다. 입력 글은 브라우저 저장소 기준이라 새 컨텍스트가 공유하지 않는 설계에서 나온 비교이며 같은 컨텍스트의 390px 자동시험(tests/test_physics_review_flow.py)에서는 통과했다. 다만 실기기 확인은 아니므로 미확인으로 둔다"
+    prior_run_note: "첫 실행은 출력 인코딩 오류(cp949)로 결과 저장 실패, UTF-8로 재실행해 위 결과를 얻었다"
+  ci:
+    run: https://github.com/concept-Physics-AI/cont-open/actions/runs/47761139736
+    state_at_record: "learn 성공, physics-gmsh 성공, pytest(3.11) 성공, pytest(3.13) 성공, browser 진행 중(이 기록 시점). 완료 결과는 같은 실행 링크에서 확인하며 이 줄을 근거로 통합 성공이라 쓰지 않는다"
+  acceptance_state: "자동시험·후보 실행 확인은 8b765b8에만 연결. 대표 확인 전. 공개 반영 없음. 공개 전환은 호환·되돌림 시험을 포함한 별도 계획 필요"
+- release_id: cand-20261207-f7268d4
+  status: 이력(후보 실행, 8b765b8로 교체됨)
+  code_sha: f7268d44694d07c699575e56fce7c819185d7f0a
+  runtime_sha: f7268d44694d07c699575e56fce7c819185d7f0a
+  started_at: "2026-12-07T13:36+09:00(보고된 값, 시작 시각을 다시 읽지 않음)"
+  ci: https://github.com/concept-Physics-AI/cont-open/actions/runs/47747101414
+  ci_result: "5개 작업 성공(같은 SHA)"
+  runtime_evidence: "노트북 후보 서버 기동·조작 확인(2026-12-07 13:36 시작, 13:38 확인). 13:38 확인 결과는 노트북 data 폴더 verify.out.log에 있고 이 문서 작성 중 다시 조회하지 않았다"
+  acceptance_state: "대표 확인 전. 공개 반영 없음"
