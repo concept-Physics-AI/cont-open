@@ -88,7 +88,8 @@ def test_browser_marker_is_applied_to_every_playwright_test_file():
 
 def test_every_test_taking_a_browser_fixture_is_collected_as_browser_and_server_tests_stay_general():
     """gw·br·browser·gateway fixture를 인자로 받는 시험 함수는 모두 -m browser로 수집돼야 한다(소스에 playwright가 없어 분류에서 빠진 사고 방지).
-    같은 파일의 서버 시험(브라우저 fixture 없음)은 일반 작업에 남는다."""
+    같은 파일의 서버 시험(브라우저 fixture 없음)은 일반 작업에 남는다.
+    범위: 최상위 시험 함수의 직접 인자(gw·br·browser·gateway)만 본다. 클래스 안의 시험, 다른 fixture를 거쳐 간접으로 브라우저를 여는 시험, 이 이름이 아닌 fixture는 보장하지 않는다(그 경우 소스에 playwright가 있거나 browser_required.txt에 파일을 적어야 한다)."""
     import ast, os
     here = os.path.dirname(__file__)
     want = set()
@@ -99,7 +100,9 @@ def test_every_test_taking_a_browser_fixture_is_collected_as_browser_and_server_
             if isinstance(n, ast.FunctionDef) and n.name.startswith("test_") and {a.arg for a in n.args.args} & {"gw", "br", "browser", "gateway"}:
                 want.add(f"{f}::{n.name}")
     r = subprocess.run([sys.executable, "-m", "pytest", "--collect-only", "-q", "-m", "browser", "-p", "no:cacheprovider", "-o", "addopts=", here], capture_output=True, text=True)
+    assert r.returncode == 0, ("수집이 실패했다(일부 출력으로 정책을 통과시키지 않는다)", r.returncode, r.stdout[-400:], r.stderr[-400:])
     got = {f"{os.path.basename(ln.split('::')[0])}::{ln.split('::')[1].split('[')[0]}" for ln in r.stdout.splitlines() if "::" in ln}
     assert want and not (want - got), sorted(want - got)
     r2 = subprocess.run([sys.executable, "-m", "pytest", "--collect-only", "-q", "-m", "not browser", "-p", "no:cacheprovider", "-o", "addopts=", os.path.join(here, "test_static_to_server_state.py")], capture_output=True, text=True)
+    assert r2.returncode == 0, (r2.returncode, r2.stdout[-300:], r2.stderr[-300:])
     assert "test_sessions_endpoint_lists_minimal_fields" in r2.stdout and "test_state_transitions_are_explicit" not in r2.stdout

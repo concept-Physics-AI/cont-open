@@ -462,7 +462,10 @@ def _execute_inner(tid: str, run_id: str, prep: dict[str, Any]) -> None:
             _PROCS.pop(key, None)                           # 실행 표시(_STARTED)는 여기서 지우지 않는다: 최종 상태를 저장하는 같은 잠금 안에서 지운다(_finalize)
     secs = round(time.time() - t0, 2)
     if out.get("ok"):
-        gt.save_result_file(tid, prep, out)
+        try:
+            gt.save_result_file(tid, prep, out)
+        except Exception as e:
+            out = {"ok": False, "error": "결과 파일을 저장하지 못했습니다(" + type(e).__name__ + ")"}
 
     def f(rec: dict[str, Any]) -> None:
         run = next((x for x in rec["runs"] if x["run_id"] == run_id), None)
@@ -489,23 +492,24 @@ def _execute_inner(tid: str, run_id: str, prep: dict[str, Any]) -> None:
 
 
 def _finalize(tid: str, key: str, fn: Any) -> None:
-    """최종 상태 저장과 실행 표시 해제를 같은 대상 잠금 안에서 한다. 이 사이에 상태 조회(reconcile)가 끼어들어도 살아 있는 실행을 중단으로 오인하지 않는다.
-    저장이 실패하면 한 번 다시 시도하고, 그래도 실패하면 예외 종류만 남긴다(완료 결과를 만들어 내지 않는다. reconcile이 근거와 함께 interrupted로 바꾼다)."""
-    def wrapped(rec: dict[str, Any]) -> None:
-        try:
-            fn(rec)
-        finally:
-            _STARTED.pop(key, None)
-    last = ""
-    for _ in range(2):
-        try:
-            gt._mutate(key.split("/", 1)[0], wrapped)
-            _FINAL_ERR.pop(key, None)
-            return
-        except Exception as e:                                                    # 잠금 해제 뒤에도 표시가 남지 않게 한 번 더 정리한다
-            last = type(e).__name__
-    _STARTED.pop(key, None)
-    _FINAL_ERR[key] = last
+    """Keep execution ownership through both persistence attempts.
+
+    The target lock is an RLock: _mutate takes the same lock recursively.
+    Error evidence is recorded before releasing ownership, under that lock.
+    """
+    with gt._lock(tid):
+        last = ""
+        for _ in range(2):
+            try:
+                gt._mutate(tid, fn)
+            except Exception as e:
+                last = type(e).__name__
+            else:
+                _FINAL_ERR.pop(key, None)
+                _STARTED.pop(key, None)
+                return
+        _FINAL_ERR[key] = last
+        _STARTED.pop(key, None)
 
 
 def cancel(tid: str, run_id: Any) -> dict[str, Any]:
