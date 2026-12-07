@@ -4032,3 +4032,14 @@ candidate_update_72f703a_20261207:
   ceo_acceptance: "미인수"
   public_deploy: "미반영"
   rollback: "이전 실행본 C:\\AI_Lab\\cont-release-8b765b8 + 원본 데이터 …\\cont-release-u123b-data(변경 없음)"
+
+candidate_update_2881b53_20261207:
+  code: "2881b53d45484310bf61089753a000af6837d8a7 (PR #166, #164 위에 쌓음, 3153b2b 포함) — W1 기기 간 초안 충돌 비교·선택, W2 근거 출처 구분과 답변 검증, W3 카메라 복원 순서 시험, 390px 시험 경쟁 상태 수정, 옛 형식 작업(문자열 단위·실행 번호 없는 기록) 열기 502 수정"
+  ci: "#164 head 3153b2b 5/5 성공, #166 head 2881b53 5/5 성공(브라우저 포함), #165 a7ea965 6/6 성공(trace-probe 포함). 각 SHA에만 해당. trace·JUnit 산출물은 프록시 차단으로 열어 보지 못해 작업 로그의 checker 출력(오류 [])만 근거"
+  candidate_run: "https://desktop-q7et4un.tailed3aaa.ts.net:8447 → 8811, 실행 SHA 2881b53d…, 2026-12-07T13:25Z 시작, dirty false, python 3.11.15, ollama_local, 데이터 C:\\AI_Lab\\cont-release-2881b53-data(72f703a 데이터 사본, 149파일 일치). 노트북에서만 확인, 다른 기기 미확인"
+  candidate_acceptance_run: "후보 HTTPS 주소에서 PC·390px 각 1회, 직전 72f703a 실행(acc_live)과 같은 시나리오·조건: A·B·C 생성, 네 탭 초안 유지, 실제 모델 근거 인용 응답, A2 새 계산 없음, 계산 완료(vm_max 39.47 MPa), 취소→cancelled, 저장 오류 주입 시 입력 유지, 다른 프로젝트 403, 새 컨텍스트 초안 복원. 달라진 점: 390px에서 기기 간 충돌 안내가 72f703a 때 미표시(스크립트 타이밍)였고 이번에는 표시. 페이지 오류는 주입한 저장 오류에서 나온 Failed to fetch 2~3건으로 이전과 같음. 옛 형식 작업 2개(tgt-56b4…, tgt-77b8…) 열기 502→200"
+  recovery_checked: "노트북 데이터 사본 시험(run3): 옛 코드(8b765b8)+옛 데이터 사본, 새 후보 데이터 사본을 옛 코드로 열기. 열린 5개는 옛·새 코드 모두 열리고 검토 ID 동일, 옛 코드가 바꾼 파일 없음, 새 코드로 다시 열었을 때 손실 없음, 실행 결과 참조 오류 없음. 옛 형식 작업 2개는 옛 코드와 72f703a 모두 502였고 #166으로 수정(수정 전 시험 3개 실패 확인)"
+  not_confirmed: ["새 후보 데이터에 synthetic 증거가 없어 옛 코드의 새 필드 읽기 실패는 실제로 확인하지 못함", "서버가 쓰는 중에 복사한 경우", "실제 휴대폰 확인", "다른 기기 접속", "카메라 복원 간헐 실패(8ad5c1a) 원인", "모델 답변 문장과 근거 원문의 전수 대조"]
+  ceo_acceptance: "미인수"
+  public_deploy: "미반영"
+  rollback: "이전 실행본 C:\\AI_Lab\\cont-release-72f703a + 데이터 …\\cont-release-72f703a-data(교체 시점 상태 그대로 보존), 그 이전 8b765b8·u123b-data도 보존"
