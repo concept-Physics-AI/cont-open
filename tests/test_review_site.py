@@ -425,6 +425,7 @@ def test_send_button_enter_popup_and_suggestions_share_one_rule(browser, static_
 
 def test_connection_notice_is_in_one_place_and_dev_commands_are_hidden(browser, static_server, site):
     pg = _open_work(browser, static_server(site))
+    pg.wait_for_function("(() => { const e = document.getElementById('presbar'); return !!e && e.offsetParent !== null; })()", timeout=15000)   # 결과 출처 줄은 초기 표시 뒤에 나타난다
     vis = pg.evaluate("[...document.querySelectorAll('#connreq,#presbar,#stnotice,#condnote,#sessbar,#resbadge')].filter(e=>e.offsetParent!==null).map(e=>e.id)")
     assert vis == ["connreq", "presbar"], vis                                                  # 연결 안내는 위 한곳(#connreq), #presbar는 결과 출처만
     assert "화면 탐색 가능 · 계산 서버 미연결" in pg.inner_text("#connreq")
