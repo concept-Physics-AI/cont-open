@@ -76,7 +76,7 @@ def _server_exec(pg, base, exec_id):
 
 
 def test_beam_restore_shows_saved_result_and_compare_with_zero_compute(browser, base):
-    a = _page(browser, base + "/")
+    a = _page(browser, base + "/?example=beam")
     _recalc(a, {"load_n": 3500})
     _recalc(a, {"load_n": 8000})
     prev_max = a.evaluate("window.__phys.S.prev.results.deflection.max_mm")
@@ -100,7 +100,7 @@ def test_beam_restore_shows_saved_result_and_compare_with_zero_compute(browser, 
 
 
 def test_heat_restore_keeps_time_frame_and_compare_without_any_heat_solve(browser, base):
-    a = _page(browser, base + "/")
+    a = _page(browser, base + "/?example=beam")
     a.evaluate("window.__phys.setKind('heat')")
     a.wait_for_function("window.__phys.S.kind === 'heat' && window.__phys.ready === true", timeout=30000)
     a.evaluate("window.__phys.S.B.material = 'aluminum'")
@@ -120,7 +120,7 @@ def test_heat_restore_keeps_time_frame_and_compare_without_any_heat_solve(browse
 
 
 def test_missing_current_result_restores_inputs_without_auto_compute_and_recalc_runs_once(browser, base):
-    a = _page(browser, base + "/")
+    a = _page(browser, base + "/?example=beam")
     _recalc(a, {"load_n": 5000})
     sid = _saved(a)
     old = _server_json(a, sid)["state"]["result_refs"]["current"]
@@ -148,7 +148,7 @@ def _server_json(pg, sid):
 
 
 def test_browser_cannot_save_result_values_or_another_conditions_result(browser, base):
-    a = _page(browser, base + "/")
+    a = _page(browser, base + "/?example=beam")
     _recalc(a, {"load_n": 3500})
     r3500 = a.evaluate("window.__phys.S.data.result_ref")
     _recalc(a, {"load_n": 8000})

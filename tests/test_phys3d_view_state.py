@@ -40,7 +40,7 @@ SAVED_VIEW = "async sid=>{const j=await (await fetch('/api/session?id='+sid)).js
 
 
 def test_beam_scale_does_not_leak_into_heat_and_back(browser, base):
-    p = _open(browser, base + "/")
+    p = _open(browser, base + "/?example=beam")
     _say(p, "가운데에 2000N을 걸어줘")
     p.evaluate("(()=>{const q=window.__phys;q.S.auto=false;q.S.scale=30;q.S.sel=3;q.V1.selPart=3;q.S.partRef&&0})()")
     beam_cam = p.evaluate("JSON.parse(JSON.stringify(window.__phys.V1.cam))")
@@ -72,7 +72,7 @@ def test_restored_canvas_size_and_pick_match_saved_screen_at_1366x768(browser, b
         pg.goto(url)
         pg.wait_for_function("window.__phys && window.__phys.ready === true", timeout=30000)
         return pg
-    a = open_small(base + "/")
+    a = open_small(base + "/?example=beam")
     if src == "beam":
         _say(a, "가운데에 2000N을 걸어줘")
     else:

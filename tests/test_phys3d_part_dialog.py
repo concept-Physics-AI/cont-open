@@ -249,6 +249,8 @@ def test_dialog_does_not_cover_input_or_conditions(base, name):
         assert d is not None
         vp = pg.evaluate("(()=>{const r=document.getElementById('vp').getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height}})()")
         for sel in ("#chatin", "#chatsend"):
+            if pg.is_visible(sel):
+                pg.evaluate("s=>document.querySelector(s).scrollIntoView({block:'nearest'})", sel)   # 사용자가 입력칸까지 스크롤해 간다
             bb = pg.locator(sel).bounding_box()
             if bb and pg.is_visible(sel):
                 over = not (d["x"] + d["width"] <= bb["x"] or bb["x"] + bb["width"] <= d["x"] or d["y"] + d["height"] <= bb["y"] or bb["y"] + bb["height"] <= d["y"])

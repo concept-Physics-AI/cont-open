@@ -54,7 +54,7 @@ def _recalc_and_wait_saved(pg, sid, rev0, wait_done=True):
 
 
 def test_heat_compare_recalc_saves_current_and_compare_refs(browser, base):
-    a = _open(browser, base + "/")
+    a = _open(browser, base + "/?example=beam")
     _heat_scenario(a, "compare", "mid")
     sid = _save(a)
     old = a.evaluate(SESS, sid)
@@ -71,7 +71,7 @@ def test_heat_compare_recalc_saves_current_and_compare_refs(browser, base):
 
 
 def test_heat_compare_recalc_with_failed_b_keeps_previous_valid_b_ref_and_shows_failure(browser, base):
-    a = _open(browser, base + "/")
+    a = _open(browser, base + "/?example=beam")
     _heat_scenario(a, "compare", "mid")
     sid = _save(a)
     old = a.evaluate(SESS, sid)
@@ -86,7 +86,7 @@ def test_heat_compare_recalc_with_failed_b_keeps_previous_valid_b_ref_and_shows_
 
 
 def test_beam_recalc_saves_current_and_previous_refs(browser, base):
-    a = _open(browser, base + "/")
+    a = _open(browser, base + "/?example=beam")
     _say(a, "가운데에 2000N을 걸어줘")
     _say(a, "가운데에 3500N을 걸어줘")
     sid = _save(a)

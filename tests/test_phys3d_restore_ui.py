@@ -128,7 +128,7 @@ def test_load_never_computes_or_regenerates_missing_results(tmp_path, monkeypatc
 
 def test_screen_shows_missing_prev_and_current_notices_with_zero_compute(browser, base):
     EV.mkdir(parents=True, exist_ok=True)
-    a = _page(browser, base + "/")
+    a = _page(browser, base + "/?example=beam")
     _recalc(a, {"load_n": 3500})
     _recalc(a, {"load_n": 8000})
     sid = _saved(a)

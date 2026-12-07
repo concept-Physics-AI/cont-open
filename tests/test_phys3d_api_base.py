@@ -91,7 +91,7 @@ def _open(browser, url):
 def test_default_requests_are_same_origin_paths(browser, serve, monkeypatch):
     monkeypatch.delenv("CONT_API_BASE", raising=False)
     base = serve()
-    pg = _open(browser, base + "/")
+    pg = _open(browser, base + "/?example=beam")
     pg.wait_for_function("document.getElementById('ri_sha').textContent !== '확인 중'")
     urls = pg.evaluate("window.__reqlog.map(r=>r.url)")
     assert urls and all(u.startswith("/api/") for u in urls), urls
@@ -133,7 +133,7 @@ def test_base_set_prefixes_every_request(browser, serve, monkeypatch):
 
 def test_unreachable_base_shows_connection_required(browser, serve):
     ui = serve(("http://127.0.0.1:1", "b" * 40))
-    pg = _open(browser, ui + "/")
+    pg = _open(browser, ui + "/?example=beam")
     pg.wait_for_selector("#connreq:not([hidden])", timeout=15000)
     assert "서버에 연결할 수 없습니다(연결 필요)" in pg.inner_text("#connreq")
     assert pg.is_disabled("#chatsend") and pg.is_disabled("#chatin")
@@ -146,12 +146,12 @@ def test_unreachable_base_shows_connection_required(browser, serve):
 def test_dev_info_shows_screen_and_server_sha(browser, serve, monkeypatch):
     monkeypatch.delenv("CONT_API_BASE", raising=False)
     probe = serve()
-    pg = _open(browser, probe + "/")
+    pg = _open(browser, probe + "/?example=beam")
     pg.wait_for_function("document.getElementById('ri_sha').textContent !== '확인 중'")
     server_sha = pg.evaluate("fetch('/api/info').then(r=>r.json()).then(j=>j.code_sha)")
     pg.close()
     same = serve((None, server_sha))
-    pg = _open(browser, same + "/")
+    pg = _open(browser, same + "/?example=beam")
     pg.wait_for_function("document.getElementById('ri_sha').textContent !== '확인 중'")
     assert pg.get_attribute("#runinfo", "open") is None                       # 일반 화면은 접힌 채 간결
     assert pg.text_content("#ri_screen") == server_sha[:12] and "같음" in pg.text_content("#ri_cmp")
@@ -159,6 +159,6 @@ def test_dev_info_shows_screen_and_server_sha(browser, serve, monkeypatch):
     assert "SHA" not in outside
     pg.close()
     diff = serve((None, "f" * 40))
-    pg = _open(browser, diff + "/")
+    pg = _open(browser, diff + "/?example=beam")
     pg.wait_for_function("document.getElementById('ri_sha').textContent !== '확인 중'")
     assert "다름" in pg.text_content("#ri_cmp")

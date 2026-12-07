@@ -240,7 +240,7 @@ def test_selection_info_line_follows_pick_immediately_and_after_edit(base):
 
 
 def test_same_conditions_recalc_keeps_prev_and_screen_flags_equal_ids(browser, base):
-    a = _page(browser, base + "/")
+    a = _page(browser, base + "/?example=beam")
     for n in (1000, 2000, 3500, 1750):
         _recalc(a, {"load_n": n})
     sid = _saved(a)

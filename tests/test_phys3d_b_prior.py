@@ -129,7 +129,7 @@ def _wait_saved(pg, sid, rev0):
 
 
 def test_failed_b_after_condition_change_is_marked_prior_saved_restored_and_retry_switches(browser, base):
-    a = _open(browser, base + "/")
+    a = _open(browser, base + "/?example=beam")
     _heat_scenario(a, "compare", "mid")
     sid = _save(a)
     old = a.evaluate(SESS, sid)
@@ -176,7 +176,7 @@ def test_prior_b_survives_server_restart(browser, tmp_path, monkeypatch):
         return srv, f"http://127.0.0.1:{srv.server_address[1]}"
     srv, base = up()
     try:
-        a = _open(browser, base + "/")
+        a = _open(browser, base + "/?example=beam")
         _heat_scenario(a, "compare", "mid")
         sid = _save(a)
         old = a.evaluate(SESS, sid)
@@ -228,7 +228,7 @@ def test_contract_current_prior_is_distinct_from_current(env):
 
 @pytest.mark.parametrize("kind", ["heat", "beam"])
 def test_condition_change_then_failed_recalc_keeps_last_valid_result_as_prior_and_restores_without_compute(browser, base, kind):
-    a = _open(browser, base + "/")
+    a = _open(browser, base + "/?example=beam")
     if kind == "heat":
         _heat_scenario(a, "field", "mid")
     else:
@@ -286,7 +286,7 @@ def test_prior_a_survives_server_restart(browser, tmp_path, monkeypatch, kind):
         return srv, f"http://127.0.0.1:{srv.server_address[1]}"
     srv, base = up()
     try:
-        a = _open(browser, base + "/")
+        a = _open(browser, base + "/?example=beam")
         if kind == "heat":
             _heat_scenario(a, "field", "mid")
         else:

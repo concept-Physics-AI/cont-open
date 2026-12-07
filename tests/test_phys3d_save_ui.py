@@ -73,7 +73,7 @@ def _server_state(pg):
 
 
 def test_failed_save_keeps_changes_and_retry_button_saves_them(browser, base):
-    pg = _open(browser, base + "/")
+    pg = _open(browser, base + "/?example=beam")
     pg.evaluate("window.__phys.saveSession()")
     pg.wait_for_function("document.getElementById('sessid').dataset.state === 'saved'", timeout=8000)
     pg.route("**/api/session", lambda r: r.abort())
@@ -89,7 +89,7 @@ def test_failed_save_keeps_changes_and_retry_button_saves_them(browser, base):
 
 
 def test_two_window_conflict_shows_diff_and_needs_explicit_choice(browser, base):
-    a = _open(browser, base + "/")
+    a = _open(browser, base + "/?example=beam")
     a.evaluate("window.__phys.CH.holes = [{d: 8, x: 20, y: 20}]; window.__phys.saveSession()")
     a.wait_for_function("document.getElementById('sessid').dataset.state === 'saved'", timeout=8000)
     sid = a.evaluate("window.__phys.CH.sid")
@@ -109,7 +109,7 @@ def test_two_window_conflict_shows_diff_and_needs_explicit_choice(browser, base)
 
 
 def test_conflict_load_latest_discards_only_after_user_choice(browser, base):
-    a = _open(browser, base + "/")
+    a = _open(browser, base + "/?example=beam")
     a.evaluate("window.__phys.saveSession()")
     a.wait_for_function("document.getElementById('sessid').dataset.state === 'saved'", timeout=8000)
     sid = a.evaluate("window.__phys.CH.sid")
@@ -177,7 +177,7 @@ def test_missing_artifact_is_reported_and_recompute_is_a_separate_user_action(br
 
 
 def test_condition_change_in_chat_marks_previous_result_and_survives_reload(browser, base):
-    pg = _open(browser, base + "/")
+    pg = _open(browser, base + "/?example=beam")
     pg.click("#cases button[data-kind='heat']")
     pg.wait_for_function("window.__phys.S.kind === 'heat'")
     pg.evaluate("window.__phys.CH.holes = [{d: 20, x: 50, y: 30}]")        # 화면 기본 판(100×60) 안쪽
@@ -205,7 +205,7 @@ def test_condition_change_in_chat_marks_previous_result_and_survives_reload(brow
 
 
 def test_view_switch_keeps_selection_compare_and_conversation(browser, base):
-    pg = _open(browser, base + "/")
+    pg = _open(browser, base + "/?example=beam")
     pg.click("#cases button[data-kind='heat']")
     pg.wait_for_function("window.__phys.S.kind === 'heat'")
     pg.evaluate("window.__phys.CH.holes = [{d: 8, x: 20, y: 20}]; window.__phys.CH.prev = []; window.__phys.CH.cmp = true; window.__phys.S.sel = 21; window.__phys.CH.log.push({cls: 'u', text: '전환 전 대화', small: ''})")

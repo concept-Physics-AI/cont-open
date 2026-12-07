@@ -18,7 +18,7 @@ label.btn{display:inline-flex;align-items:center;justify-content:center;border:1
 #gscene{position:relative;min-height:0;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#e9eef3}#gcv{width:100%;height:100%;display:block;touch-action:none}
 #gbox{position:absolute;left:12px;top:12px;z-index:3;background:#fff;border:1px solid var(--teal);border-radius:10px;padding:6px 10px;font-size:12.5px;max-width:260px;cursor:grab;box-shadow:0 4px 14px rgba(24,44,64,.18);touch-action:none}#gbox b{display:block}
 #gws .tree{list-style:none;margin:0;padding:0;display:grid;gap:2px}#gws .tree button{width:100%;text-align:left;min-height:36px}#gws .tree button[aria-selected=true]{font-weight:700;background:#e4f1f2}
-#gws .gcard{border:1px solid var(--line);border-radius:12px;background:#fff;padding:10px;display:grid;gap:6px;font-size:13px}#gws .gcard h3{margin:0;font-size:14px}
+#gws .gcard{border:1px solid var(--line);border-radius:12px;background:#fff;padding:10px;display:grid;gap:6px;font-size:13px}#gws .gcard h3{margin:0;font-size:14px}#gws .gcard .tag{justify-self:start}
 #gmsgs{display:grid;gap:6px;max-height:220px;overflow:auto}#gmsgs .u{justify-self:end;background:#e4f1f2;border-radius:10px;padding:4px 8px}#gmsgs .a{background:#f3f5f8;border-radius:10px;padding:4px 8px}
 .gunsup{border-left:3px solid #b3261e;background:#fff3f1;padding:6px 8px;border-radius:4px}
 #gseg{display:none}

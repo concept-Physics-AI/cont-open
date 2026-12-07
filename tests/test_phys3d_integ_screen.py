@@ -94,7 +94,7 @@ def _scenario(pg):
 _SNAP = """(()=>{const P=window.__phys,S=P.S,d=S.data,l=d.geometry.parts.find(p=>p.kind==='load');
  return {load_N:l.magnitude_N,max_mm:d.results.deflection.max_mm,scale:S.scale,auto:S.auto,range_max_mm:P.sharedMax(),has_prev:!!S.prev,
   selected:(document.getElementById('intarget').innerText||'').replace(/\\s+/g,' ').trim(),sel_detail:document.getElementById('sel').textContent,
-  panel_load:document.getElementById('c_load_n').value,legend_hi:document.getElementById('lghi').textContent,chip:document.getElementById('defchip').textContent,
+  panel_load:document.getElementById('c_load_n').value,legend_hi:document.getElementById('lghi').textContent,chip:document.getElementById('defchip').textContent.replace(/ · 자동 배율이 .*$/,''),
   evidence_conditions:(document.querySelector('#evidbody .ev')||{innerText:''}).innerText}})()"""
 
 
@@ -146,7 +146,7 @@ def _both(pg, label):
 
 @pytest.mark.parametrize("vp", VIEWPORTS)
 def test_no_overlap_in_default_panel_open_long_chat_and_save_error(env, browser, vp):
-    pg = _open(browser, env["base"] + "/", vp)
+    pg = _open(browser, env["base"] + "/?example=beam", vp)
     m = _both(pg, "기본")
     pg.evaluate("document.getElementById('condBox').open=true;document.getElementById('viewBox').open=true;document.getElementById('runinfo').open=true")
     for i in range(30):                                                         # 대화를 길게
@@ -162,7 +162,7 @@ def test_no_overlap_in_default_panel_open_long_chat_and_save_error(env, browser,
 
 # ------------------------------------------------------------------ 2) 재접속·서버 재시작 복원, 계산 호출 0건
 def test_reconnect_restores_same_values_with_zero_compute_and_recalc_button_computes(env, browser):
-    pg = _open(browser, env["base"] + "/")
+    pg = _open(browser, env["base"] + "/?example=beam")
     sid = _scenario(pg)
     before = snap(pg)
     assert before["load_N"] == 1750 and before["has_prev"] and "중앙 하중" in before["selected"]
@@ -185,7 +185,7 @@ def test_reconnect_restores_same_values_with_zero_compute_and_recalc_button_comp
 
 
 def test_server_restart_restores_same_values_with_zero_compute(env, browser, tmp_path):
-    pg = _open(browser, env["base"] + "/")
+    pg = _open(browser, env["base"] + "/?example=beam")
     sid = _scenario(pg)
     before = snap(pg)
     pg.close()
@@ -202,7 +202,7 @@ def test_server_restart_restores_same_values_with_zero_compute(env, browser, tmp
 
 
 def test_missing_compare_target_is_announced_and_not_silently_renormalized(env, browser):
-    pg = _open(browser, env["base"] + "/")
+    pg = _open(browser, env["base"] + "/?example=beam")
     sid = _scenario(pg)
     pg.close()
     from cont.view.phys3d import fem_store, session
@@ -236,7 +236,7 @@ def _first_saved(pg):
 
 
 def test_race1_edit_during_save_last_edit_is_saved_and_saved_is_not_shown_early(env, browser):
-    pg = _open(browser, env["base"] + "/")
+    pg = _open(browser, env["base"] + "/?example=beam")
     _panel_set(pg, 1100)
     sid = _first_saved(pg)
     gate = {"n": 0}
@@ -260,7 +260,7 @@ def test_race1_edit_during_save_last_edit_is_saved_and_saved_is_not_shown_early(
 
 
 def test_race2_failed_save_keeps_changes_and_retry_saves_current_edit(env, browser):
-    pg = _open(browser, env["base"] + "/")
+    pg = _open(browser, env["base"] + "/?example=beam")
     _panel_set(pg, 1100)
     sid = _first_saved(pg)
     pg.route("**/api/session", lambda r: r.abort())
@@ -276,10 +276,10 @@ def test_race2_failed_save_keeps_changes_and_retry_saves_current_edit(env, brows
 
 
 def test_race3_old_project_save_response_does_not_overwrite_current_project(env, browser):
-    a = _open(browser, env["base"] + "/")
+    a = _open(browser, env["base"] + "/?example=beam")
     _panel_set(a, 1100)
     sid_a = _first_saved(a)
-    b = _open(browser, env["base"] + "/")
+    b = _open(browser, env["base"] + "/?example=beam")
     _panel_set(b, 2200)
     sid_b = _first_saved(b)
     b.close()
@@ -310,7 +310,7 @@ def test_race3_old_project_save_response_does_not_overwrite_current_project(env,
 
 
 def test_race4_late_older_response_does_not_move_revision_or_state_back(env, browser):
-    pg = _open(browser, env["base"] + "/")
+    pg = _open(browser, env["base"] + "/?example=beam")
     _panel_set(pg, 1100)
     _first_saved(pg)
     rev = pg.evaluate("window.__phys.CH.rev")
@@ -322,7 +322,7 @@ def test_race4_late_older_response_does_not_move_revision_or_state_back(env, bro
 
 
 def test_race5_two_windows_conflict_is_not_overwritten(env, browser):
-    p1 = _open(browser, env["base"] + "/")
+    p1 = _open(browser, env["base"] + "/?example=beam")
     _panel_set(p1, 1100)
     sid = _first_saved(p1)
     p2 = _open(browser, f"{env['base']}/?session={sid}")
@@ -339,7 +339,7 @@ def test_race5_two_windows_conflict_is_not_overwritten(env, browser):
 
 def test_race6_server_aborting_mid_save_keeps_previous_session_and_no_partial_file(env, browser, monkeypatch):
     from cont.view.phys3d import session
-    pg = _open(browser, env["base"] + "/")
+    pg = _open(browser, env["base"] + "/?example=beam")
     _panel_set(pg, 1100)
     sid = _first_saved(pg)
     before = _server_load(env["base"], sid)

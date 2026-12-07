@@ -87,7 +87,7 @@ SAVED_CAM = {"az": 0.9, "el": 0.3, "dist": 1234.5, "fov": 0.62, "t": [210.0, 5.0
 
 
 def test_saved_camera_is_not_overwritten_by_initial_fit_and_numbers_match(browser, base):
-    a = _open(browser, base + "/")
+    a = _open(browser, base + "/?example=beam")
     _say(a, "가운데에 2000N을 걸어줘")
     _set_cam(a, SAVED_CAM)
     before = a.evaluate(CAM_JS)
@@ -101,14 +101,14 @@ def test_saved_camera_is_not_overwritten_by_initial_fit_and_numbers_match(browse
 
 
 def test_legacy_session_without_camera_uses_explicit_default_fit(browser, base):
-    a = _open(browser, base + "/")
+    a = _open(browser, base + "/?example=beam")
     _say(a, "가운데에 2000N을 걸어줘")
     sid = _save(a)
     legacy = a.evaluate("""async sid=>{const j=await (await fetch('/api/session?id='+sid)).json();const st=j.state;delete st.view.cam;
       const r=await fetch('/api/session',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({state:{kind:st.kind,params:st.params,messages:st.messages,view:st.view,result_refs:st.result_refs,sources:st.sources,history:st.history}})});return (await r.json()).id}""", sid)
     b = _open(browser, f"{base}/?session={legacy}")
     _restored(b)
-    fresh = _open(browser, base + "/")
+    fresh = _open(browser, base + "/?example=beam")
     default_cam = fresh.evaluate("JSON.parse(JSON.stringify(window.__phys.V1.cam))")
     cam = b.evaluate("JSON.parse(JSON.stringify(window.__phys.V1.cam))")
     assert b.evaluate("window.__phys.contract().view.cam_restore") == "default-fit"
@@ -118,7 +118,7 @@ def test_legacy_session_without_camera_uses_explicit_default_fit(browser, base):
 
 
 def test_user_rotation_while_restore_is_still_settling_is_kept(browser, base):
-    a = _open(browser, base + "/")
+    a = _open(browser, base + "/?example=beam")
     _say(a, "가운데에 2000N을 걸어줘")
     _set_cam(a, SAVED_CAM)
     sid = _save(a)
@@ -148,14 +148,14 @@ def test_user_rotation_while_restore_is_still_settling_is_kept(browser, base):
 
 
 def test_late_response_of_other_project_does_not_overwrite_current_one(browser, base):
-    a = _open(browser, base + "/")
+    a = _open(browser, base + "/?example=beam")
     _say(a, "가운데에 2000N을 걸어줘")
     sid_a = _save(a)
-    a2 = _open(browser, base + "/")                                                                    # 다른 프로젝트: 다른 창에서 따로 만든다
+    a2 = _open(browser, base + "/?example=beam")                                                                    # 다른 프로젝트: 다른 창에서 따로 만든다
     _say(a2, "가운데에 9000N을 걸어줘")
     sid_b = _save(a2)
     assert sid_a != sid_b
-    p = _open(browser, base + "/")
+    p = _open(browser, base + "/?example=beam")
     held = []
     p.route(f"**/api/session?id={sid_a}", lambda r: held.append(r))                                   # A의 응답을 늦춘다
     p.evaluate("sid=>{window.__late=window.__phys.restoreSession(sid)}", sid_a)
@@ -178,13 +178,13 @@ def test_late_response_of_other_project_does_not_overwrite_current_one(browser, 
 def test_user_kind_switch_while_restore_is_pending_is_not_overwritten(browser, base, src, target):
     """복원 응답을 붙잡아 둔 사이 사용자가 보/열 버튼을 눌렀다(보 복원 대기 중 열 전환 · 열 복원 대기 중 보 전환 · 같은 종류 다시 누름).
     늦게 온 복원 응답이 사용자의 전환(화면·세션 ID)을 덮지 않아야 하고, 이후 저장 응답 처리는 정상이다."""
-    a = _open(browser, base + "/")
+    a = _open(browser, base + "/?example=beam")
     if src == "beam":
         _say(a, "가운데에 2000N을 걸어줘")
     else:
         _heat_scenario(a, "field", "mid")
     sid = _save(a)
-    p = _open(browser, base + "/")
+    p = _open(browser, base + "/?example=beam")
     held = []
     p.route(f"**/api/session?id={sid}", lambda r: held.append(r))
     p.evaluate("sid=>{window.__late=window.__phys.restoreSession(sid)}", sid)
@@ -209,7 +209,7 @@ def test_user_kind_switch_while_restore_is_pending_is_not_overwritten(browser, b
 def test_save_in_flight_when_user_switches_kind_is_applied_and_current_screen_is_saved_too(browser, base):
     """저장 요청이 진행 중일 때 사용자가 열로 전환: 저장 응답(개정·세션 ID)은 정상 반영, 저장 상태가 열 화면의 것으로 잘못 표시되지 않도록
     지금 화면(열)을 한 번 더 저장한 뒤에만 '저장됨'이 된다."""
-    p = _open(browser, base + "/")
+    p = _open(browser, base + "/?example=beam")
     _say(p, "가운데에 2000N을 걸어줘")
     held = []
     p.route("**/api/session", lambda r: held.append(r) if r.request.method == "POST" and not held else r.continue_())   # 첫 저장 요청만 붙잡는다
@@ -245,7 +245,7 @@ def _heat_scenario(pg, tab, frame):
 
 @pytest.mark.parametrize("tab,frame", [("compare", "mid"), ("field", "last"), ("field", "first"), ("compare", "last")])
 def test_heat_restore_keeps_color_range_playback_position_and_camera(browser, base, tab, frame):
-    a = _open(browser, base + "/")
+    a = _open(browser, base + "/?example=beam")
     _heat_scenario(a, tab, frame)
     _set_cam(a, {"az": -1.1, "el": 0.5, "dist": 410.0, "fov": 0.62, "t": [50.0, 10.0, 25.0]})
     before = a.evaluate(CAM_JS)

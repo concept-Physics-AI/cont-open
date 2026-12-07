@@ -78,7 +78,7 @@ CAM_JS = "(()=>{const p=window.__phys,V=p.V1;return {cam:JSON.parse(JSON.stringi
 
 
 def test_empty_save_badge_is_hidden_and_real_state_is_shown(browser, base):
-    pg = _open(browser, base + "/")
+    pg = _open(browser, base + "/?example=beam")
     assert pg.evaluate("getComputedStyle(document.getElementById('sessid')).display") == "none"      # 내용 없는 배지는 보이지 않는다
     _scenario_to_1750(pg)
     assert pg.evaluate("getComputedStyle(document.getElementById('sessid')).display") != "none"
@@ -87,7 +87,7 @@ def test_empty_save_badge_is_hidden_and_real_state_is_shown(browser, base):
 
 
 def test_legend_says_current_vs_compare_and_common_range_and_suggestion_text(browser, base):
-    pg = _open(browser, base + "/")
+    pg = _open(browser, base + "/?example=beam")
     _scenario_to_1750(pg)
     note = pg.inner_text("#lgnote")
     assert "현재 1750 N" in note and "비교 3500 N" in note and "공통 범위" in note
@@ -99,7 +99,7 @@ def test_legend_says_current_vs_compare_and_common_range_and_suggestion_text(bro
 
 
 def test_restore_keeps_saved_camera_scale_legend_and_viewport(browser, base):
-    pg = _open(browser, base + "/")
+    pg = _open(browser, base + "/?example=beam")
     _scenario_to_1750(pg)
     before = pg.evaluate(CAM_JS)
     sid = pg.evaluate("window.__phys.CH.sid")
@@ -112,7 +112,7 @@ def test_restore_keeps_saved_camera_scale_legend_and_viewport(browser, base):
 
 
 def test_reading_position_is_kept_when_new_reply_arrives_while_scrolled_up(browser, base):
-    pg = _open(browser, base + "/")
+    pg = _open(browser, base + "/?example=beam")
     pg.evaluate("(()=>{const m=document.getElementById('msgs');for(let i=0;i<60;i++){const d=document.createElement('div');d.className='m a';d.textContent='과거 메시지 '+i;m.appendChild(d)}m.scrollTop=1e9})()")
     held = []
     pg.route("**/api/chat", lambda route: held.append(route))                                       # 응답을 붙잡아 두었다가, 사용자가 위로 올려 읽는 도중에 풀어 준다
@@ -173,7 +173,7 @@ def _prepare(browser, base, state, w, h):
         pg = _open(browser, f"{base}/?session={sid}", w, h, need_ready=False)
         pg.wait_for_function("document.getElementById('msgs').innerText.includes('복원했습니다')", timeout=20000)
         return pg
-    pg = _open(browser, base + "/", w, h)
+    pg = _open(browser, base + "/?example=beam", w, h)
     if state == "cond_open":
         pg.evaluate("document.getElementById('condBox').open=true")
     elif state in ("save_error", "conflict"):
@@ -223,7 +223,7 @@ def test_fifteen_combinations_all_controls_reachable_not_covered(browser, base):
 
 
 def test_legend_numbers_are_read_from_result_data_and_range_claim_matches_policy(browser, base):
-    pg = _open(browser, base + "/")
+    pg = _open(browser, base + "/?example=beam")
     _say(pg, "가운데에 1200N을 걸어줘")
     _say(pg, "가운데에 2600N을 걸어줘")
     note = pg.inner_text("#lgnote")
@@ -255,7 +255,7 @@ def test_engine_mode_badge_is_checking_until_known_and_unknown_on_failure(browse
 
 
 def test_failed_save_state_badge_is_not_hidden(browser, base):
-    pg = _open(browser, base + "/")
+    pg = _open(browser, base + "/?example=beam")
     pg.route("**/api/session*", lambda r: r.abort())
     _say(pg, "가운데에 2000N을 걸어줘")
     pg.evaluate("window.__phys.saveSession()")
