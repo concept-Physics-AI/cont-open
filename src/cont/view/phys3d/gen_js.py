@@ -354,10 +354,10 @@ async function sdPreview(){SD.busy=true;SD.err='';paintSD();const x=await rpost(
 async function sdApply(){if(!SD.pv||SD.busy)return;SD.busy=true;paintSD();const x=await rpost(sdReq(false));SD.busy=false;
  if(!x.ok){SD.err=x.j.error||'적용하지 못했습니다';SD.stale=!!(x.j.shared_conflict||x.j.plan_changed);if(SD.stale)SD.err='다른 곳에서 조건을 바꿨습니다. 최신 내용을 확인해 주세요.';paintSD();return}
  const aff=((x.j.impact&&x.j.impact.affected)||(x.j.impact?[x.j.impact]:[])).filter(a=>a.changes);
- SD.open=false;paintSD();
  for(const a of aff)RV.note[a.review_id]='재료를 바꿨습니다. 다시 계산이 필요합니다. 계산은 시작하지 않았습니다.';
  W.sharedMsg=aff.length?'적용했습니다 — '+aff.map(a=>a.badge).join('·')+'만 다시 계산이 필요합니다. 계산은 시작하지 않았습니다.':'변경 없음';
- for(const r of (W.T.reviews||[])){RV.sig[r.review_id]=''}RV.sig._m='';await reload();paintRev();paintMobileDetail&&paintMobileDetail()}
+ await reload();for(const r of (W.T.reviews||[])){RV.sig[r.review_id]=''}RV.sig._m='';paintRev();paintMobileDetail();
+ SD.open=false;paintSD()}
 async function sdClick(ev){const t=ev.target.closest('button[data-sd]');if(!t)return;const a=t.dataset.sd;
  if(a==='cancel'){sdClose();return}
  if(a==='preview'){await sdPreview();return}
