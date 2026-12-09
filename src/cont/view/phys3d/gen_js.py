@@ -187,7 +187,8 @@ function paintChat(p){const T=W.T;
  $('gin').placeholder=p?'예: 이 부위의 크기를 알려줘':'부위를 고르면 그 부위에 대해 말할 수 있습니다';}
 function paintEvid(p){const T=W.T,s=T.source,o=s&&s.original,u=s&&s.unit;
  $('gevidbody').innerHTML='<div class="kv"><div>대상 <b>'+esc(T.target_id)+'</b></div><div>선택 부위 <b>'+(p?esc(p.id+' · '+p.name+(p.key?' · 식별 '+p.key:'')):'없음')+'</b></div><div>저장 개정 <b>'+T.revision+'</b></div>'
-  +(s?'<div>원본 파일 <b>'+esc(s.filename)+'</b> ('+esc(s.format)+', '+s.bytes+' B)</div><div>파일 지문 sha256 <b style="word-break:break-all">'+esc(s.sha256)+'</b></div>'+(o?'<div>보관된 원본 <b>'+esc(o.artifact_id)+'</b> · 가져온 개정 '+o.linked.revision_at_import+' · <a id="goriglink" href="'+api('/api/target/original?id='+encodeURIComponent(T.target_id))+'" download>원본 내려받기</a></div>':'')+'<div>읽은 방식 <b>'+esc(s.reader||'')+'</b></div><div>단위 <b>'+esc(u?(u.status==='unconfirmed'?'미확정':u.value+' ('+(u.status==='declared'?'파일에 선언됨':'사용자 확인')+')'):'')+'</b></div>':'<div>원본 파일 <b>없음</b></div>')
+  +(s?'<div>원본 파일 <b>'+esc(s.filename)+'</b> ('+esc(s.format)+')</div><div>단위 <b>'+esc(u?(u.status==='unconfirmed'?'미확정':u.value+' ('+(u.status==='declared'?'파일에 선언됨':'사용자 확인')+')'):'')+'</b></div>'
+   +'<details class="gdetail" id="gsrcdetail"><summary>원본 파일 상세 정보</summary><div class="note">크기 '+s.bytes+' B</div><div>파일 지문 sha256 <b style="word-break:break-all">'+esc(s.sha256)+'</b></div>'+(o?'<div>보관된 원본 <b>'+esc(o.artifact_id)+'</b> · 가져온 개정 '+o.linked.revision_at_import+'</div>':'')+'<div>읽은 방식 <b>'+esc(s.reader||'')+'</b></div></details>'+(o?'<div><a id="goriglink" href="'+api('/api/target/original?id='+encodeURIComponent(T.target_id))+'" download>원본 내려받기</a></div>':''):'<div>원본 파일 <b>없음</b></div>')
   +'<div>수치의 출처 <b>형상에서 잰 값</b>(크기·면적·부피)'+(doneRuns().length?'과 <b>계산기 출력</b>(아래 결과). 계산 기반 값이며 실측으로 검증된 값이 아닙니다.':'. 응력·온도·변위 등 물리 해석 값은 이 대상에 아직 없습니다.')+'</div></div>'
   +((T.notes||[]).filter(n=>p&&String(n.part_id)===String(p.id)).map(n=>'<div class="note">메모 '+esc(n.at)+' · '+esc(n.text)+'</div>').join(''))
   +'<div id="gresultbox"></div><div id="gcompare"></div>'}
@@ -455,7 +456,7 @@ function rvBind(host,ridOf){const RID=()=>typeof ridOf==='function'?ridOf():ridO
  host.addEventListener('keydown',ev=>{if(ev.key==='Enter'&&!ev.shiftKey&&!ev.isComposing&&ev.target.dataset&&ev.target.dataset.k==='chat'){ev.preventDefault();rvAct(host,RID(),'send',ev.target)}})}
 function paintActiveLine(){const el=document.getElementById('gactive');if(!el||!W.T)return;const a=(W.T.layout||{}).active,r=(W.T.reviews||[]).find(v=>v.review_id===a);
  el.dataset.state=!r?'none':(r.valid?'active':'broken');
- el.innerHTML=r?'활성 검토 <b>'+esc(r.name)+'</b> · 고정된 부위 <b>'+esc(r.selection.part_name)+'</b>'+(r.valid?'':' · <span style="color:#b3261e">부위를 다시 연결해야 합니다(가까운 면에 자동으로 잇지 않습니다)</span>')+'<br>검토의 고정 부위는 장면에서 다른 곳을 눌러도, 카메라를 돌려도 바뀌지 않습니다.':'활성 검토 없음 — 부위를 고른 뒤 [이 부위 검토하기]로 만듭니다.'}
+ el.innerHTML=r?'활성 검토 <b>'+esc(r.badge)+'</b> · 고정된 부위 <b>'+esc(r.selection.part_name)+'</b>'+(r.valid?'':' · <span style="color:#b3261e">부위를 다시 연결해야 합니다(가까운 면에 자동으로 잇지 않습니다)</span>')+'<br>검토의 고정 부위는 장면에서 다른 곳을 눌러도, 카메라를 돌려도 바뀌지 않습니다.':'활성 검토 없음 — 부위를 고른 뒤 [이 부위 검토하기]로 만듭니다.'}
 function rvMarkActive(){paintActiveLine();const a=rvLay().active;for(const w of document.querySelectorAll('.grw'))w.dataset.active=String(w.dataset.review===a);for(const c of document.querySelectorAll('.grchip'))c.setAttribute('aria-pressed',String(c.dataset.review===a))}
 function paintWins(){const layer=$('grevlayer');if(!layer)return;const L=rvList(),lay=rvLay(),on=!rvNarrow();
  for(const w of [...layer.children])if(!on||!L.some(r=>r.review_id===w.dataset.review&&(lay.panels[r.review_id]||{open:true}).open!==false)){w.remove();delete RV.sig[w.dataset.review]}

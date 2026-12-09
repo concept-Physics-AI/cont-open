@@ -85,7 +85,7 @@ def test_scene_selection_and_active_review_are_shown_separately(gw, br, plate_fi
     pg.click(f".grchip[data-review='{b}']")                                                    # 활성 검토를 바꾸면 이름·고정 부위가 함께 바뀐다
     pb = pg.evaluate("(b)=>window.__gen.W.T.reviews.find(r=>r.review_id===b).selection.part_name", b)
     pg.wait_for_function("(p)=>document.getElementById('gactive').innerText.includes(p)", arg=pb, timeout=10000)
-    assert pb in pg.inner_text("#gactive") and "검토 B" in pg.inner_text("#gactive")
+    assert pb in pg.inner_text("#gactive") and "활성 검토 B" in pg.inner_text("#gactive")
     assert pg.evaluate("(a)=>window.__gen.W.T.reviews.find(r=>r.review_id===a).selection.part_name", a) == pa     # A의 고정 부위는 바뀌지 않았다
     assert not errs, errs
 
