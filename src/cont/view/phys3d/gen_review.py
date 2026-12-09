@@ -405,6 +405,11 @@ def set_conditions(tid: str, review_id: Any, params: dict[str, Any], base: Any =
             raise gt.TargetError("이 대상에는 계산 조건이 없습니다(계산 미지원)")
         _check_field(r.get("conditions"), base, int(rec["revision"]))
         c = gt._norm_conditions(rec, params, r["selection"]["part_id"])
+        link, sc = r.get("cond_link") or {}, (rec.get("shared_conditions") or {}).get((r.get("cond_link") or {}).get("shared_id"))
+        if sc and not link.get("override"):                                    # 공유 재료를 따르는 검토는 재료를 몰래 바꾸지 못한다: [이 검토만]을 먼저 정한다
+            same = gt.current_fingerprint({**rec, "conditions": {**c, "rev": 0}}) == gt.current_fingerprint({**rec, "conditions": {**gt._norm_conditions(rec, {**params, **sc["value"]}, r["selection"]["part_id"]), "rev": 0}})
+            if not same:
+                raise ReviewError("이 검토는 공유 재료를 따릅니다. 재료를 바꾸려면 [이 검토만 바꾸기]를 먼저 고르거나 공유 설정에서 바꾸세요")
         r["rev"] += 1
         r["conditions"] = _cond(c, params, int(rec["revision"]) + 1)          # 충돌 검사는 대상 개정 기준(gen_target과 같은 규칙)
     rec, _ = gt._mutate(tid, f)
@@ -521,7 +526,8 @@ def calc_start(tid: str, review_id: Any, params: dict[str, Any], request_id: str
         r2["rev"] += 1
         r2["conditions"] = _cond(c, use, int(rec2["revision"]) + 1)
         base = {"run_id": gt._run_id(rec2), "review_id": review_id, "request_id": request_id, "at": gt._now(), "part_id": r2["selection"]["part_id"], "fingerprint": prep["fp"],
-                "inputs": prep["inputs"], "input_rev": r2["rev"], "selection_ref": r2["selection"]["ref_id"], "target_revision_at_start": int(rec2["revision"]) + 1}
+                "inputs": prep["inputs"], "input_rev": r2["rev"], "selection_ref": r2["selection"]["ref_id"], "target_revision_at_start": int(rec2["revision"]) + 1,
+                "shared_rev_at_run": (r2.get("cond_link") or {}).get("shared_rev")}
         done = gt.reusable_run(rec2, prep["fp"])
         if done:                                                                      # 같은 입력의 결과가 이미 있고 파일이 온전하다: 다시 풀지 않고, 새 계산처럼 복사하지도 않고 참조로 잇는다
             run = {**base, "state": "done", "result_id": done["result_id"], "reused_from": done["run_id"], "summary": done["summary"], "equilibrium": done["equilibrium"], "mesh": done["mesh"],
@@ -529,6 +535,8 @@ def calc_start(tid: str, review_id: Any, params: dict[str, Any], request_id: str
         else:
             run = {**base, "state": "running", "started_at": gt._now()}
         rec2["runs"].append(run)
+        if run["state"] == "done" and r2.get("needs_recalc"):                  # 같은 입력의 온전한 결과를 그대로 다시 쓴 경우: 지금 조건의 결과가 있으므로 해제한다
+            r2.pop("needs_recalc", None)
         holder["run"], holder["fresh"] = run, run["state"] == "running"
         if holder["fresh"]:
             _STARTED[f"{tid}/{run['run_id']}"] = time.time()
@@ -614,6 +622,8 @@ def _execute_inner(tid: str, run_id: str, prep: dict[str, Any]) -> None:
         r = next((x for x in rec["reviews"] if x["review_id"] == run["review_id"]), None)
         cur = gt.current_fingerprint({**rec, "conditions": r.get("conditions")}) if r and r.get("conditions") else None
         run["current_when_finished"] = cur == run["fingerprint"]
+        if r and r.get("needs_recalc") and run["current_when_finished"]:       # 지금 조건으로 계산한 결과가 생겼을 때만 '다시 계산 필요'를 해제한다(옛 조건의 늦은 결과는 해제하지 못한다)
+            r.pop("needs_recalc", None)
     _finalize(tid, key, f)
 
 
