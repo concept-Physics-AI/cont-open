@@ -219,6 +219,8 @@ def make_server(port: int = 8801, build: str = "", provider=None) -> ThreadingHT
                     return self._send(200, got["bytes"], "application/octet-stream", {"Content-Disposition": 'attachment; filename="' + (rec["source"]["filename"] or "original").replace('"', "") + '"', "X-Original-Sha256": got["sha256"]})
                 except gen_target.ProjectMismatch as e:
                     return self._json(403, {"error": str(e), "project_mismatch": True})
+                except gen_target.ResultUnavailable as e:
+                    return self._json(422, {"error": str(e), "result_unavailable": True, "code": e.code})
                 except (gen_target.TargetError, cad_original.OriginalError) as e:
                     return self._json(404, {"error": str(e)})
             if u.path == "/api/sessions":                      # 화면이 '어느 세션을 열지' 고르는 최소 목록(읽기 전용, 기존 응답 계약은 바꾸지 않는다)

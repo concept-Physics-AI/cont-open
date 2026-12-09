@@ -589,21 +589,34 @@ def set_conditions(tid: str, params: dict[str, Any], part_id: Any = None, base: 
     return _public(rec)
 
 
+class ResultUnavailable(TargetError):
+    """저장된 결과 파일을 믿고 열 수 없다. code: missing(파일 없음) · unreadable(읽거나 해석할 수 없음) · changed(저장 당시와 다름) · ledger(실행 기록의 요약과 다름)."""
+
+    def __init__(self, code: str, msg: str) -> None:
+        super().__init__(msg)
+        self.code = code
+
+
 def result(tid: str, result_id: str) -> dict[str, Any]:
     rec = _read(tid)
     run = next((r for r in rec["runs"] if r.get("result_id") == result_id and r.get("state") == "done"), None)
     if not run:
         raise TargetError("이 대상에 그 결과가 없습니다")
-    raw = (root() / run["result_file"]).read_bytes()
+    try:
+        raw = (root() / run["result_file"]).read_bytes()
+    except OSError:
+        raise ResultUnavailable("missing", "결과 파일이 없습니다. 이 결과를 열지 않습니다")
     integrity = "unverified_legacy"                                             # 해시가 없던 때의 결과: 열람은 되지만 검증됐다고 표시하지 않는다
+    if run.get("result_sha256") and hashlib.sha256(raw).hexdigest() != run["result_sha256"]:
+        raise ResultUnavailable("changed", "결과 파일이 저장 당시와 다릅니다(변조 또는 손상). 이 결과를 열지 않습니다")
+    try:
+        body = json.loads(raw.decode("utf-8"))
+    except (ValueError, UnicodeDecodeError):
+        raise ResultUnavailable("unreadable", "결과 파일을 읽을 수 없습니다. 이 결과를 열지 않습니다")
     if run.get("result_sha256"):
-        body0 = json.loads(raw.decode("utf-8"))
-        if hashlib.sha256(raw).hexdigest() != run["result_sha256"]:
-            raise TargetError("결과 파일이 저장 당시와 다릅니다(변조 또는 손상). 이 결과를 열지 않습니다")
-        if any(body0.get("bound", {}).get(k) != run.get(k) for k in _BOUND):
-            raise TargetError("실행 기록의 요약과 결과 파일이 서로 다릅니다. 이 결과를 열지 않습니다")
+        if not isinstance(body, dict) or any((body.get("bound") or {}).get(k) != run.get(k) for k in _BOUND):
+            raise ResultUnavailable("ledger", "실행 기록의 요약과 결과 파일이 서로 다릅니다. 이 결과를 열지 않습니다")
         integrity = "verified"
-    body = json.loads(raw.decode("utf-8"))
     return {"run": run, "field": body, "target_id": tid, "revision": rec["revision"], "integrity": integrity}
 
 

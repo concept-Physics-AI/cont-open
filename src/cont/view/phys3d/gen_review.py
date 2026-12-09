@@ -630,27 +630,40 @@ def _write_journal(tid: str, run_id: str, prep: dict[str, Any], out: dict[str, A
         pass
 
 
-def _recover_from_journal(tid: str, rec: dict[str, Any], x: dict[str, Any]) -> bool:
-    """최종 상태 없이 남은 running 실행을 복구 기록으로 done에 올린다. 결과 파일의 해시·요약·입력 지문이 모두 맞을 때만. 솔버는 부르지 않는다."""
+def _recover_from_journal(tid: str, rec: dict[str, Any], x: dict[str, Any]) -> str:
+    """최종 상태 없이 남은 running 실행을 복구 기록으로 done에 올린다. 결과 파일의 해시·요약·입력 지문이 모두 맞을 때만. 솔버는 부르지 않는다.
+    성공이면 빈 문자열, 아니면 이유 분류: no_journal · journal_unreadable · fingerprint_mismatch · file_missing · file_changed · ledger_mismatch."""
     try:
         j = json.loads(_journal_path(tid, x["run_id"]).read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return "no_journal"
+    except (OSError, ValueError):
+        return "journal_unreadable"
+    try:
         if j.get("run_id") != x["run_id"] or j.get("fingerprint") != x.get("fingerprint") or gt._fp(j["inputs"]) != x["fingerprint"] or not j.get("result_sha256"):
-            return False
-        raw = (gt.root() / f"{tid}.{j['rid']}.result.json").read_bytes()
+            return "fingerprint_mismatch"
+        try:
+            raw = (gt.root() / f"{tid}.{j['rid']}.result.json").read_bytes()
+        except OSError:
+            return "file_missing"
         if hashlib.sha256(raw).hexdigest() != j["result_sha256"]:
-            return False
+            return "file_changed"
         body = json.loads(raw.decode("utf-8"))
         if any(body.get("bound", {}).get(k) != j["out"].get(k) for k in gt._BOUND):
-            return False
+            return "ledger_mismatch"
         full = gt.run_record(rec, {"rid": j["rid"], "fp": j["fingerprint"], "inputs": j["inputs"]}, {**j["out"], "_result_sha256": j["result_sha256"]}, tid, j["secs"])
-    except (OSError, ValueError, KeyError, TypeError):
-        return False
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return "journal_unreadable"
     for k in ("summary", "equilibrium", "mesh", "reference", "engine", "seconds", "result_id", "result_file", "result_sha256", "scope_note"):
         x[k] = full[k]
     r = next((q for q in rec["reviews"] if q["review_id"] == x.get("review_id")), None)
     cur = gt.current_fingerprint({**rec, "conditions": r.get("conditions")}) if r and r.get("conditions") else None
     x.update(state="done", saved_at_revision=int(rec["revision"]) + 1, finished_at=gt._now(), recovered=True, current_when_finished=cur == x["fingerprint"])
-    return True
+    return ""
+
+
+_RECOVER_WHY = {"journal_unreadable": "복구 기록을 읽을 수 없음", "fingerprint_mismatch": "복구 기록의 입력이 실행과 맞지 않음", "file_missing": "결과 파일이 없음",
+                "file_changed": "결과 파일이 저장 당시와 다름", "ledger_mismatch": "결과 파일과 실행 기록의 요약이 다름"}
 
 
 def _finalize(tid: str, key: str, fn: Any) -> None:
@@ -706,13 +719,19 @@ def reconcile(tid: str) -> None:
             if not x.get("run_id"):
                 continue                                    # 실행 번호가 생기기 전의 옛 기록(실패·미지원 표시뿐): 진행 중 실행이 아니므로 건드리지 않는다
             k = f"{tid}/{x['run_id']}"
-            if x.get("state") == "running" and k not in _STARTED and _recover_from_journal(tid, rec, x):
-                ch = True                                   # 결과 파일이 온전히 남아 있으면 같은 결과를 게시한다(취소를 요청한 실행은 제외: 취소가 먼저)
-                continue
+            why = ""
+            if x.get("state") == "running" and k not in _STARTED:
+                why = _recover_from_journal(tid, rec, x)
+                if not why:
+                    ch = True                               # 결과 파일이 온전히 남아 있으면 같은 결과를 게시한다(취소를 요청한 실행은 제외: 취소가 먼저)
+                    continue
             if x.get("state") in ("running", "cancel_requested") and k not in _STARTED:
                 was_cancel = x["state"] == "cancel_requested"
                 x["state"] = "interrupted"
                 x["reason"] = ("최종 상태를 저장하지 못해 계산이 마무리되지 않았습니다(" + _FINAL_ERR[k] + ", 결과 없음)") if k in _FINAL_ERR else "서버가 다시 시작되어 계산이 중단되었습니다(결과 없음)"
+                if why in _RECOVER_WHY:
+                    x["reason"] = "완료된 결과를 복구하지 못했습니다(" + _RECOVER_WHY[why] + "). 자동으로 다시 계산하지 않습니다"
+                    x["recover_failed"] = why
                 if was_cancel:
                     x["reason"] += " · 취소를 요청한 뒤였습니다"
                 ch = True
