@@ -115,3 +115,27 @@ def test_compare_warns_on_same_result_and_treats_equal_values_of_different_runs_
     import re
     assert re.search(r"최대 상당 응력\t.*\t.*\t[+\-−]?\d+(\.\d+)? %", pg.inner_text("#gcmptable")) and "0 %\n공칭" not in pg.inner_text("#gcmptable")   # 조건이 다르면 차이가 0이 아니다
     assert not errs, errs
+
+
+def test_default_layout_expands_only_active_review_and_keeps_user_choice_pc(gw, br, plate_file):
+    """V28-06: 검토가 여럿이면 활성 검토만 펼치고 나머지는 요약 줄로 둔다. 칩을 누르면 활성이 바뀌고, 사용자가 직접 접거나 편 상태는 유지된다."""
+    pg, prov, by, errs = _open(gw, br, plate_file, (1440, 900))
+    a = _new(pg, by["hole.1"], False)
+    b = _new(pg, by["edge.x1"], False)
+    c = _new(pg, by["hole.1"], False)
+    col = lambda r: pg.get_attribute(f".grw[data-review='{r}']", "data-collapsed")
+    pg.click(f".grchip[data-review='{c}']")
+    pg.wait_for_function("(c)=>document.querySelector(\".grw[data-review='\"+c+\"']\").dataset.active==='true'", arg=c, timeout=10000)
+    assert [col(a), col(b), col(c)] == ["true", "true", "false"]                                      # 활성 C만 펼침
+    h_open = pg.evaluate("(c)=>document.querySelector(\".grw[data-review='\"+c+\"']\").offsetHeight", c)
+    h_sum = pg.evaluate("(a)=>document.querySelector(\".grw[data-review='\"+a+\"']\").offsetHeight", a)
+    assert h_sum < 80 < h_open                                                                         # 요약 줄은 장면을 거의 가리지 않는다
+    pg.click(f".grchip[data-review='{a}']")                                                            # 칩으로 가져오면 A가 펼쳐지고 C는 요약으로
+    pg.wait_for_function("(a)=>document.querySelector(\".grw[data-review='\"+a+\"']\").dataset.collapsed==='false'", arg=a, timeout=10000)
+    assert [col(a), col(b), col(c)] == ["false", "true", "true"]
+    pg.click(f".grw[data-review='{c}'] [data-act=collapse]")                                           # 요약 줄의 펼치기 버튼으로 C를 직접 펼침
+    pg.wait_for_function("(c)=>document.querySelector(\".grw[data-review='\"+c+\"']\").dataset.collapsed==='false'", arg=c, timeout=10000)
+    pg.click(f".grchip[data-review='{b}']")
+    pg.wait_for_function("(b)=>document.querySelector(\".grw[data-review='\"+b+\"']\").dataset.active==='true'", arg=b, timeout=10000)
+    assert col(c) == "false"                                                                           # 사용자가 편 C는 활성이 바뀌어도 유지
+    assert not errs, errs

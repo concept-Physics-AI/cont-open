@@ -330,9 +330,9 @@ def test_hangul_composition_then_switching_review_keeps_the_text_on_the_original
     cdp = pg.context.new_cdp_session(pg)
     cdp.send("Input.insertText", {"text": "압력 "})
     cdp.send("Input.imeSetComposition", {"text": "한", "selectionStart": 1, "selectionEnd": 1})   # 조합이 끝나기 전에
-    if mobile:
-        pg.click(f".grchip[data-review='{others[0]}']")
-    else:
+    pg.click(f".grchip[data-review='{others[0]}']")                                           # 칩으로 다른 검토를 가져온다(PC에서는 요약 줄이 펼쳐진다)
+    if not mobile:
+        pg.wait_for_selector(f".grw[data-review='{others[0]}'] textarea.grin", state="visible", timeout=10000)
         pg.click(f".grw[data-review='{others[0]}'] textarea.grin")
     pg.wait_for_timeout(1800)                                                                # 초안 저장 지연이 지나도록
     keys = pg.evaluate("Object.keys(localStorage).filter(k=>k.includes('.draft.')).map(k=>[k,localStorage.getItem(k)])")

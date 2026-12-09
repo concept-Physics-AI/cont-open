@@ -267,6 +267,9 @@ const ROLEL={support:'지지',oppose:'반대',insufficient:'부족',reference:'�
 const KINDL={observation:'관찰',measurement:'측정(사용자 제공)',ai:'AI',calc:'계산 결과',synthetic:'시험용 합성(실제 관측 아님)'};
 const RUNL={running:'계산 중…',cancel_requested:'취소 요청 중(엔진 중단 확인 중)',cancelled:'취소됨',failed:'계산을 완료하지 못했습니다.',interrupted:'서버 재시작으로 중단됨(자동으로 다시 계산하지 않았습니다)',done:'계산 완료',unsupported:'이 형상은 현재 계산을 지원하지 않습니다.'};
 const rvList=()=>(W.T&&W.T.reviews)||[];
+const rvOpenN=()=>{const lay=rvLay();return rvList().filter(r=>(lay.panels[r.review_id]||{open:true}).open!==false).length};
+/* 기본 배치: 사용자가 접거나 펴 둔 창은 그대로, 정하지 않은 창은 활성 검토만 펼치고 나머지는 요약 줄로 둔다(큰 장면을 가리지 않게) */
+const rvCollapsed=rid=>{const lay=rvLay(),p=lay.panels[rid]||{};if(p.collapsed!==undefined&&p.collapsed!==null)return!!p.collapsed;return rvOpenN()>1&&lay.active!==rid};
 const rvLay=()=>(W.T&&W.T.layout)||{panels:{},active:null,rev:0};
 const rvById=id=>rvList().find(r=>r.review_id===id)||null;
 const rvNarrow=()=>matchMedia('(max-width:1000px)').matches;
@@ -414,7 +417,7 @@ function rvBody(r){const sel=r.selection,sv=SV(),runs=rvRuns(r),last=runs[runs.l
 function rvRender(host,r){const act=document.activeElement;let keep=null;if(act&&host.contains(act)&&act.dataset&&act.dataset.k)keep={k:act.dataset.k,s:act.selectionStart,e:act.selectionEnd,h:(act.closest('[data-hyp]')||{dataset:{}}).dataset.hyp};
  host.querySelector('.grbody').innerHTML=rvBody(r);
  if(keep){const root=keep.h?host.querySelector('[data-hyp="'+keep.h+'"]')||host:host;const n=root.querySelector('[data-k="'+keep.k+'"]');if(n){n.focus();try{if(keep.s!=null)n.setSelectionRange(keep.s,keep.e)}catch(e){}}}}
-function rvSig(r){const dsig=['chat','cond'].map(k=>RV.dconf[dk(r.review_id,k)]?'!':'').join(',');const lay=rvLay().panels[r.review_id]||{};return JSON.stringify([r,rvRuns(r).map(x=>[x.run_id,x.state,x.result_id,x.fingerprint,x.late_result_discarded]),RV.hold[r.review_id]||0,RV.err[r.review_id]||'',RV.note[r.review_id]||'',dsig,RV.tab[r.review_id]||'',!!RV.cdraft[r.review_id],doneRuns().length,SV().supported,lay.collapsed])}
+function rvSig(r){const dsig=['chat','cond'].map(k=>RV.dconf[dk(r.review_id,k)]?'!':'').join(',');const lay=rvLay().panels[r.review_id]||{};return JSON.stringify([r,rvRuns(r).map(x=>[x.run_id,x.state,x.result_id,x.fingerprint,x.late_result_discarded]),RV.hold[r.review_id]||0,RV.err[r.review_id]||'',RV.note[r.review_id]||'',dsig,RV.tab[r.review_id]||'',!!RV.cdraft[r.review_id],doneRuns().length,SV().supported,rvCollapsed(r.review_id)])}
 function rvCond(host){const g=k=>{const n=host.querySelector('[data-k="'+k+'"]');return n?n.value:''};const mat=g('mat'),p={load_n:g('load'),load_face:g('face')};if(mat==='custom'){p.material='steel';p.E_MPa=g('E');p.nu=g('nu')}else p.material=mat;return p}
 async function rvAct(host,rid,act,t){const r=rvById(rid);if(!r)return;const g=(root,k)=>{const n=root.querySelector('[data-k="'+k+'"]');return n?n.value:''};RV.err[rid]='';RV.note[rid]='';
  if(act==='sharedopen'){sdOpen(sharedOf(r)?'edit':'create',r);return}
@@ -433,7 +436,7 @@ async function rvLayout(panels,active){if(W.T){const L=W.T.layout=W.T.layout||{p
 function rvPlace(w,rid){const sc=$('gscene'),L=rvLay().panels[rid]||{x:.05,y:.06},SW=sc.clientWidth,SH=sc.clientHeight,ww=w.offsetWidth||300,wh=w.offsetHeight||200;w.style.left=Math.max(0,Math.min(L.x*SW,SW-ww-4))+'px';w.style.top=Math.max(0,Math.min(L.y*SH,SH-Math.min(wh,60)-4))+'px'}
 function rvMakeWin(r){const w=document.createElement('section');w.className='grw';w.dataset.review=r.review_id;w.setAttribute('role','dialog');w.setAttribute('aria-label','검토 '+r.badge);
  w.innerHTML='<header class="grwh" tabindex="0" role="group" aria-label="검토 '+esc(r.badge)+' 창 위치: 끌거나 화살표 키로 옮깁니다"><span class="grb"></span><b class="grname"></b><span class="grstate"></span><button type="button" data-act="collapse" aria-label="창 접기·펴기"></button><button type="button" data-act="close" aria-label="창 닫기(자료·계산은 그대로 보존)">✕</button></header><div class="grbody"></div>';
- w.addEventListener('pointerdown',()=>{if(rvLay().active!==r.review_id){rvLayout({}, r.review_id);rvMarkActive()}});
+ w.addEventListener('pointerdown',()=>{w._col0=rvCollapsed(r.review_id);if(rvLay().active!==r.review_id){rvLayout({}, r.review_id);rvMarkActive()}});
  const hd=w.querySelector('.grwh');let d=null;
  hd.addEventListener('pointerdown',e=>{if(e.target.closest('button'))return;RV.drag=true;d={x:e.clientX-w.offsetLeft,y:e.clientY-w.offsetTop};hd.setPointerCapture(e.pointerId)});
  hd.addEventListener('pointermove',e=>{if(!d)return;const sc=$('gscene');w.style.left=Math.max(0,Math.min(e.clientX-d.x,sc.clientWidth-w.offsetWidth-4))+'px';w.style.top=Math.max(0,Math.min(e.clientY-d.y,sc.clientHeight-40))+'px'});
@@ -441,7 +444,7 @@ function rvMakeWin(r){const w=document.createElement('section');w.className='grw
  hd.addEventListener('keydown',e=>{const st={ArrowLeft:[-.02,0],ArrowRight:[.02,0],ArrowUp:[0,-.02],ArrowDown:[0,.02]}[e.key];if(!st)return;e.preventDefault();const L=rvLay().panels[r.review_id]||{x:.05,y:.06};const x=Math.max(0,Math.min(.9,L.x+st[0])),y=Math.max(0,Math.min(.9,L.y+st[1]));rvLayout({[r.review_id]:{x,y}},r.review_id);rvPlace(w,r.review_id)});
  rvBind(w,r.review_id);return w}
 function rvBind(host,ridOf){const RID=()=>typeof ridOf==='function'?ridOf():ridOf;host.addEventListener('click',ev=>{const b=ev.target.closest('button[data-act]');if(!b)return;const rid=RID(),a=b.dataset.act;
-  if(a==='collapse'){const c=!(rvLay().panels[rid]||{}).collapsed;rvLayout({[rid]:{collapsed:c}},rid).then(()=>paintRev());paintRev();return}
+  if(a==='collapse'){const wn=b.closest('.grw'),c=!(wn&&wn._col0!==undefined?wn._col0:rvCollapsed(rid));if(wn)wn._col0=undefined;rvLayout({[rid]:{collapsed:c}},rid).then(()=>paintRev());paintRev();return}
   if(a==='close'){rvLayout({[rid]:{open:false}}).then(()=>paintRev());paintRev();return}
   if(a==='draftcmp'){const key=dk(rid,b.dataset.kind);RV.dcmp=RV.dcmp||{};RV.dcmp[key]=!RV.dcmp[key];RV.sig[rid]='';RV.sig._m='';paintRev();paintMobileDetail();return}
   if(a==='draftlocal'||a==='draftserver'){const kind=b.dataset.kind,key=dk(rid,kind),cf=RV.dconf[key];if(!cf)return;delete RV.dconf[key];
@@ -457,14 +460,14 @@ function rvBind(host,ridOf){const RID=()=>typeof ridOf==='function'?ridOf():ridO
 function paintActiveLine(){const el=document.getElementById('gactive');if(!el||!W.T)return;const a=(W.T.layout||{}).active,r=(W.T.reviews||[]).find(v=>v.review_id===a);
  el.dataset.state=!r?'none':(r.valid?'active':'broken');
  el.innerHTML=r?'활성 검토 <b>'+esc(r.badge)+'</b> · 고정된 부위 <b>'+esc(r.selection.part_name)+'</b>'+(r.valid?'':' · <span style="color:#b3261e">부위를 다시 연결해야 합니다(가까운 면에 자동으로 잇지 않습니다)</span>')+'<br>검토의 고정 부위는 장면에서 다른 곳을 눌러도, 카메라를 돌려도 바뀌지 않습니다.':'활성 검토 없음 — 부위를 고른 뒤 [이 부위 검토하기]로 만듭니다.'}
-function rvMarkActive(){paintActiveLine();const a=rvLay().active;for(const w of document.querySelectorAll('.grw'))w.dataset.active=String(w.dataset.review===a);for(const c of document.querySelectorAll('.grchip'))c.setAttribute('aria-pressed',String(c.dataset.review===a))}
+function rvMarkActive(){paintActiveLine();const a=rvLay().active;for(const w of document.querySelectorAll('.grw')){w.dataset.active=String(w.dataset.review===a);const col=rvCollapsed(w.dataset.review);w.dataset.collapsed=String(col);const cb=w.querySelector('[data-act=collapse]');if(cb){cb.textContent=col?'▢':'▁';cb.title=col?'펼치기':'접기'}}for(const c of document.querySelectorAll('.grchip'))c.setAttribute('aria-pressed',String(c.dataset.review===a))}
 function paintWins(){const layer=$('grevlayer');if(!layer)return;const L=rvList(),lay=rvLay(),on=!rvNarrow();
  for(const w of [...layer.children])if(!on||!L.some(r=>r.review_id===w.dataset.review&&(lay.panels[r.review_id]||{open:true}).open!==false)){w.remove();delete RV.sig[w.dataset.review]}
  if(!on)return;
  for(const r of L){const p=lay.panels[r.review_id]||{open:true};if(p.open===false)continue;let w=layer.querySelector('[data-review="'+r.review_id+'"]');const fresh=!w;if(fresh){w=rvMakeWin(r);layer.appendChild(w)}
   w.querySelector('.grb').textContent=r.badge;w.querySelector('.grb').style.background=rvCol(r);w.style.borderColor=rvCol(r);w.querySelector('.grname').textContent=r.name;
   const runs=rvRuns(r),last=runs[runs.length-1];w.querySelector('.grstate').textContent=(RV.hold[r.review_id]?'답 대기 · ':'')+(last&&(last.state==='running'||last.state==='cancel_requested')?(RUNL[last.state]):'');
-  w.dataset.collapsed=String(!!p.collapsed);w.querySelector('[data-act=collapse]').textContent=p.collapsed?'▢':'▁';
+  const col=rvCollapsed(r.review_id);w.dataset.collapsed=String(col);w.querySelector('[data-act=collapse]').textContent=col?'▢':'▁';w.querySelector('[data-act=collapse]').title=col?'펼치기':'접기';
   const s=rvSig(r);if(RV.sig[r.review_id]!==s||fresh){RV.sig[r.review_id]=s;rvRender(w,r)}
   if(!RV.drag)rvPlace(w,r.review_id)}
  rvMarkActive()}
