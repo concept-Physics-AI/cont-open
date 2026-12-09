@@ -9,6 +9,7 @@
 | [ARCHITECTURE.md](../ARCHITECTURE.md) | 정본 |
 | [CLAUDE.md](../CLAUDE.md) | 정본 |
 | [README.md](../README.md) | 참고 |
+| [docs/ceo_check_20261210.md](ceo_check_20261210.md) | 기록 |
 | [docs/diagnosis.md](diagnosis.md) | 보조 |
 | [docs/heat_stack.md](heat_stack.md) | 보조 |
 | [docs/diagnosis_screen.md](diagnosis_screen.md) | 보조 |
