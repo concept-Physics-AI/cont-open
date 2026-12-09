@@ -61,7 +61,8 @@ def _impact(rec: dict[str, Any], r: dict[str, Any], mat: dict[str, Any]) -> dict
     keep.setdefault("load_face", c["load_face"])
     new = gt._norm_conditions(rec, {**keep, **mat}, r["selection"]["part_id"])
     before, after = gt.current_fingerprint({**rec, "conditions": c}), _fp_of(rec, new)
-    return {"_new": new, "_keep": {**keep, **mat}, "fingerprint_before": before, "fingerprint_after": after, "changes": before != after}
+    nm = lambda m: (m or {}).get("name") if isinstance(m, dict) else m
+    return {"_new": new, "_keep": {**keep, **mat}, "fingerprint_before": before, "fingerprint_after": after, "changes": before != after, "material_before": nm(c.get("material")), "material_after": nm(new.get("material"))}
 
 
 def _base(rec: dict[str, Any], r: dict[str, Any]) -> dict[str, Any]:
