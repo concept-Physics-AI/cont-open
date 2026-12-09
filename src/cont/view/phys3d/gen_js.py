@@ -96,7 +96,7 @@ async function entry(){document.body.dataset.mode='entry';$('gentry').hidden=fal
   for(const s of (b.sessions||[]).slice(0,8)){const li=document.createElement('li'),bt=document.createElement('button');bt.type='button';bt.dataset.session=s.id;bt.textContent='해석 세션 '+(s.title||s.id)+' · '+(s.kind||'')+' · 계산 지원';bt.onclick=()=>go('session='+encodeURIComponent(s.id));li.appendChild(bt);ul.appendChild(li)}
   if(!ul.children.length)ul.innerHTML='<li class="note">저장된 작업이 없습니다. 새 작업이나 CAD 가져오기로 시작하세요.</li>'}catch(e){$('oldlist').innerHTML='<li class="note">목록을 불러오지 못했습니다(서버 연결 확인).</li>'}}
 /* ---------- 범용 본문 ---------- */
-const W={T:null,sel:null,V:null,mesh:null,seq:0,calcMsg:'',show:null,field:null,form:null,arrive:null,saveT:0};
+const W={T:null,sel:null,V:null,mesh:null,seq:0,showSeq:0,calcMsg:'',show:null,field:null,form:null,arrive:null,saveT:0};
 const MAT={steel:'강재',aluminum:'알루미늄',copper:'구리',silicon:'실리콘',unset:'미지정'};
 const CMAT={steel:'강재',aluminum:'알루미늄',copper:'구리',custom:'직접 입력(E·ν)'};
 const FACES={'edge.x0':'끝면 x0','edge.x1':'끝면 x1','edge.y0':'끝면 y0','edge.y1':'끝면 y1',top:'윗면',bottom:'아랫면'};
@@ -189,8 +189,9 @@ function paintRuns(){const R=W.T.runs||[];$('gruns').innerHTML=R.map(r=>{const d
  for(const b of $('gruns').querySelectorAll('.grunshow'))b.onclick=()=>showResult(b.dataset.res);
  $('grunsnote').textContent='대화 '+((W.T.chat||[]).length)+'건 · 메모 '+((W.T.notes||[]).length)+'건 저장됨'}
 /* 결과: 같은 중앙 장면에 색으로 입히고, 요약·조건·비교는 근거 칸에 둔다 */
-async function showResult(rid){const run=runById(rid);if(!run)return;W.show=rid;
+async function showResult(rid){const run=runById(rid);if(!run)return;W.show=rid;const tk=++W.showSeq;
  const j=await fetch(api('/api/target/result?id='+encodeURIComponent(W.T.target_id)+'&result='+encodeURIComponent(rid)+keep())).then(r=>r.json()).catch(()=>null);
+ if(tk!==W.showSeq)return;                                  // 그 사이 다른 결과를 골랐다: 늦게 도착한 이전 응답은 화면을 바꾸지 않는다
  if(!j||!j.field){W.field=null;paintResult();return}W.field={rid,f:j.field};applyField();paintResult();saveView()}
 function applyField(){const V=W.V,T=W.T;if(!V||!V.ok||!T.parts.length)return;
  const fl=W.field&&W.field.f,run=W.show&&runById(W.show);
