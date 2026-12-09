@@ -503,3 +503,75 @@ def _flow_clear_fails(gw, br, plate_file, vp, mobile):
 @pytest.mark.parametrize("vp,mobile", [((1440, 900), False), ((390, 844), True)])
 def test_condition_draft_boundaries_with_controlled_request_order(gw, br, plate_file, flow, vp, mobile):
     flow(gw, br, plate_file, vp, mobile)
+
+
+def _inside_scene(pg, sel):
+    return pg.evaluate("""(s)=>{const e=document.querySelector(s),sc=document.getElementById('gscene').getBoundingClientRect(),b=e.getBoundingClientRect();
+      const top=document.elementFromPoint(b.left+b.width/2,Math.min(b.top+16,innerHeight-2));return {inside:b.left>=sc.left-1&&b.right<=sc.right+1&&b.top>=sc.top-1,front:!!top&&(top===e||e.contains(top))}}""", sel)
+
+
+@pytest.mark.parametrize("vp", [(1440, 900), (1280, 720)])
+def test_overlapping_review_windows_are_reachable_with_real_clicks_pc(gw, br, plate_file, vp):
+    """겹친 A·B·C 검토 창에서 칩을 눌러 앞으로 가져온 뒤 각 창의 실제 버튼으로 조건 저장 → 계산 시작 → 결과를 연다(force·DOM 클릭·API 우회 없음)."""
+    pg, prov, by, errs = _open(gw, br, plate_file, vp)
+    ids = [_new(pg, by[k], False) for k in ("hole.1", "edge.x1", "top")]
+    for rid in ids[1:]:                                                                      # 사용자가 머리글을 끌어 창을 A 위에 겹친다
+        hb = pg.locator(f".grw[data-review='{rid}'] .grwh").bounding_box()
+        ha = pg.locator(f".grw[data-review='{ids[0]}'] .grwh").bounding_box()
+        pg.mouse.move(hb["x"] + 60, hb["y"] + 10); pg.mouse.down()
+        pg.mouse.move(ha["x"] + 70, ha["y"] + 30 + 22 * ids.index(rid), steps=8); pg.mouse.up()
+        pg.wait_for_function("(r)=>{const p=window.__gen.W.T.layout.panels[r];return p&&p.x!=null}", arg=rid, timeout=10000)
+    rects = pg.evaluate("(ids)=>ids.map(i=>{const r=document.querySelector(\".grw[data-review='\"+i+\"']\").getBoundingClientRect();return [r.left,r.top,r.right,r.bottom]})", ids)
+    ov = lambda p, q: min(p[2], q[2]) > max(p[0], q[0]) and min(p[3], q[3]) > max(p[1], q[1])
+    assert ov(rects[0], rects[1]) and ov(rects[1], rects[2]), rects                          # 실제로 겹친 상태에서 시험한다
+    loads = {ids[0]: "3000", ids[1]: "3100", ids[2]: "3200"}
+    for rid in ids:                                                                          # 새로 만든 창은 모두 같은 자리에서 시작해 서로 겹친다
+        pg.click(f".grchip[data-review='{rid}']")                                            # 칩 = 사용자가 쓰는 창 앞으로 가져오기
+        w = f".grw[data-review='{rid}']"
+        pg.wait_for_function("(r)=>document.querySelector(\".grw[data-review='\"+r+\"']\").dataset.active==='true'", arg=rid, timeout=10000)
+        _tab(pg, w, "cond")
+        pg.select_option(f"{w} [data-k=mat]", "steel")
+        pg.fill(f"{w} [data-k=load]", loads[rid])
+        st = _inside_scene(pg, w)
+        assert st["inside"] and st["front"], (rid, st)                                       # 화면 안에 있고 맨 앞이다
+        pg.click(f"{w} [data-act=savecond]", timeout=8000)                                   # 가려져 있으면 Playwright가 기다리다 실패한다
+        _cond_saved(pg, rid, int(loads[rid]))
+    for rid in ids:
+        pg.click(f".grchip[data-review='{rid}']")
+        w = f".grw[data-review='{rid}']"
+        _tab(pg, w, "cond")
+        pg.click(f"{w} [data-act=calc]", timeout=8000)
+        _tab(pg, w, "res")
+        pg.wait_for_selector(f"{w} .grrun[data-state=done]", timeout=180000)
+    assert pg.evaluate("window.__gen.W.T.runs.length") == 3
+    assert not errs, errs
+
+
+def test_390px_chips_reach_save_and_calc_buttons_for_each_review_with_real_clicks(gw, br, plate_file):
+    """390px: 검토 칩으로 A·B·C를 오가며 실제 버튼으로 조건 저장 → 계산 시작 → 결과, 다시 열면 3000·3100·3200이 각 조건 탭에 보인다."""
+    pg, prov, by, errs = _open(gw, br, plate_file, (390, 844))
+    ids = [_new(pg, by[k], True) for k in ("hole.1", "edge.x1", "top")]
+    loads = dict(zip(ids, ("3000", "3100", "3200")))
+    for rid in ids:
+        pg.click(f".grchip[data-review='{rid}']")
+        _tab(pg, "#grevdetail", "cond")
+        pg.select_option("#grevdetail [data-k=mat]", "steel")
+        pg.fill("#grevdetail [data-k=load]", loads[rid])
+        pg.click("#grevdetail [data-act=savecond]", timeout=8000)
+        _cond_saved(pg, rid, int(loads[rid]))
+    for rid in ids:
+        pg.click(f".grchip[data-review='{rid}']")
+        _tab(pg, "#grevdetail", "cond")
+        pg.click("#grevdetail [data-act=calc]", timeout=8000)
+        _tab(pg, "#grevdetail", "res")
+        pg.wait_for_selector("#grevdetail .grrun[data-state=done]", timeout=180000)
+    assert pg.evaluate("window.__gen.W.T.runs.length") == 3
+    pg.reload()
+    pg.wait_for_function("window.__gen && window.__gen.W.T && window.__gen.W.T.reviews.length===3", timeout=30000)
+    pg.evaluate("()=>{const b=document.querySelector('#gseg button[data-aux=rev]');if(b&&b.getAttribute('aria-pressed')!=='true')b.click()}")
+    for rid in ids:                                                                          # 재열기: 각 조건 탭에 자기 값이 있다
+        pg.wait_for_selector(f".grchip[data-review='{rid}']", timeout=20000)
+        pg.click(f".grchip[data-review='{rid}']")
+        _tab(pg, "#grevdetail", "cond")
+        assert pg.input_value("#grevdetail [data-k=load]") == loads[rid], (rid, loads)
+    assert not errs, errs
