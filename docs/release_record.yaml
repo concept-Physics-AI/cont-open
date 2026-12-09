@@ -521,8 +521,44 @@ releases:
   status: 이력(대체됨)
   code_sha: 02f59c0(전체 SHA는 미확인 기록)
   note: "자체 모델 실제 대화 최초 확인 때의 실행본(config: echo→ollama_local 전환은 이 코드 위에서 수행)"
+- release_id: cand-20261209-a-9dfd5d0
+  status: "후보(검토용, 대표 노트북 실행, 공개 아님). 공개 current(rel-20261205-bf09c65-c3)와 별개. 직전 후보 2881b53은 되돌림용으로 보존"
+  code_sha: 9dfd5d0b848adbd063f3cc22430b47ede150b5df   # PR #174 branch release/cand-a(기준 review/cand-u123b). 후보 A = #168~#172 통합 + 결과 파일 상태 화면(#174). 문서 SHA는 이 기록을 담은 docs 커밋이며 코드와 다를 수 있다
+  runtime_sha: 9dfd5d0b848adbd063f3cc22430b47ede150b5df
+  started_at: "2026-12-09T04:41:09+00:00"   # 13:41 KST, 프로세스 55692
+  runtime_identity:
+    source: "후보 서버 /api/identity 읽기(8811 내부 응답과 HTTPS 8447이 같은 code_sha, 2026-12-09 13:41~14:21 KST 노트북). 전환 스크립트가 시작 직후 코드 SHA·변경 없음·모듈 경로를 검사해 통과"
+    tree_dirty_at_start: false
+    python: "3.11.15"
+    config_fingerprint: c9d2de074e53ee35
+    module_path: "C:\\AI_Lab\\cont-release-9dfd5d0\\src\\cont (새 릴리스 폴더, 분리 작업 트리)"
+    llm_provider: ollama_local
+    cad_engine_setting: "CONT_PHYS3D_CAD_ENGINE=gmsh"
+  data:
+    candidate_data_copy: "C:\\AI_Lab\\cont-release-9dfd5d0-data (직전 후보 데이터 cont-release-2881b53-data를 복사). 전체 SHA-256 목록 대조는 하지 않았다"
+    original_preserved: "cont-release-2881b53 폴더와 2881b53-data는 변경하지 않고 보존했다"
+    rollback: "C:\\AI_Lab\\cont-candidate\\switch_candidate.ps1에 직전 ACTIVE.json으로 돌아가는 단계가 있다(이번 전환은 성공해 사용하지 않음). 수동 복귀는 ACTIVE.json을 2881b53으로 되돌린 뒤 시작"
+  switch:
+    method: "switch_candidate.ps1: 감시 작업 중지 + SWITCHING.lock → 이전 서버만 종료(다른 프로세스 종료 없음) → 데이터 복사 → 시작 → identity 검사 → 잠금 해제·감시 재개. 로그 C:\\AI_Lab\\cont-candidate\\logs\\switch.log"
+    auto_recovery_claim: "로그온 상태의 후보 자동 복구 구성과 수동 실행 시험 완료. 재부팅 후·로그온 전 동작과 감시 5분 주기의 전체 복구 시간은 확인하지 않았다"
+  access:
+    scope: "대표 노트북에서만 접속 확인(Tailscale 주소). 다른 기기 접속은 확인하지 않았다"
+    address: "https://desktop-q7et4un.tailed3aaa.ts.net:8447"
+    entry: ["/physics", "/fab", "/studio"]
+  ci:
+    run: https://github.com/concept-Physics-AI/cont-open/actions/runs/48222824265
+    state_at_record: "#174 head 9dfd5d0에서 기본 5개(pytest 3.11·3.13, browser, physics-gmsh, learn)와 trace-probe, 총 6개 성공(run attempt 2). attempt 1에서 browser가 실패했다(test_serve_scene, 이번 변경과 무관하게 보이며 로컬 통과). 실패 원인은 확정하지 않았고, 허용된 재실행 1회로 통과했다. 다른 SHA의 성공은 옮기지 않음"
+    earlier_heads: "이전 head(236f48f 등)의 실패는 해당 SHA의 이력이며 9dfd5d0의 근거가 아니다: 236f48f pytest(복구 기록이 저장 실패에도 남음→a3590a8 수정), browser(늦은 결과·초안 시험의 입력 시점 경쟁→시험 보강)"
+  operation_evidence:
+    script: "C:\\AI_Lab\\cont-candidate\\accept_a.py(Edge Playwright, 합성 구멍 판 STEP, 새 시험 프로젝트). 후보 HTTPS 주소에서 PC 1440×900·390×844 각 1회, 전(2881b53)·후(9dfd5d0)"
+    output: "C:\\AI_Lab\\cont-release-9dfd5d0-logs\\evidence (전 before_*, 후 after_*; PNG와 *_flow.json)"
+    visual_review: "생성: 전·후 PC·390px 22장 이상. 시각 검토: 이 기록 시점에는 후 PC 2장(바뀜·복구 시도)만 열어 봄. 나머지 검토는 별도 기록"
+    result_matrix: "정상=파일 확인됨 / 구형=예전 결과·파일 확인 정보 없음 / 바뀜·누락=값 숨김·이력 오류 행·비교표 제외 안내(전 2881b53은 정상 값처럼 남음) / 손상 뒤 [계산]=새 계산(재사용 안 함) / A·B·C 저장·재열기 3000·3100·3200 유지 / 페이지 오류 0"
+    recovery_screen: "미확인. 서버 재시작 없이 실행 기록만 '진행 중'으로 바꾼 시험은 서버가 복구하지 않고 '서버가 다시 시작되어 계산이 중단되었습니다'로 표시했다. 실제 프로세스 종료·재시작 복구 시험은 별도 포트·데이터 사본으로 진행 예정"
+    limits: "후보 B(MP-22 공유 조건)는 이 후보에 없다. 복구·실제 OS 프로세스 종료 시험 미완. 재부팅 미검증"
+  acceptance_state: "대표 확인 전(미인수). 공개 반영 없음. main 미병합. 후보 A 실행본과 후보 B(#175)를 섞지 않는다"
 - release_id: cand-20261207-ui-body-u123b-2881b53
-  status: "후보(검토용, 대표 노트북 실행, 공개 아님). 공개 current(rel-20261205-bf09c65-c3)와 별개. 이전 후보 72f703a·8b765b8은 되돌림용으로 보존"
+  status: "이력(후보 실행, 2026-12-09 13:41 KST 9dfd5d0으로 교체됨, 되돌림용으로 보존). 공개 current(rel-20261205-bf09c65-c3)와 별개"
   code_sha: 2881b53d45484310bf61089753a000af6837d8a7   # PR #161 branch review/cand-u123b(#164 3153b2b + #166 포함). 문서 SHA는 이 기록을 담은 docs 커밋이며 코드와 다를 수 있다
   runtime_sha: 2881b53d45484310bf61089753a000af6837d8a7
   started_at: "2026-12-07T13:25:00+00:00"

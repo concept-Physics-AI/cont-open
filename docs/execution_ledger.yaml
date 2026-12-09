@@ -4071,3 +4071,18 @@ recovery_n25_20261209:
 
 runtime_events_20261209:
   - "2026-12-09 09:17 KST 노트북 재부팅으로 후보 서버(2881b53)가 내려갔고 HTTPS 8447이 502를 돌려줌(자동 시작 설정 없음). 09:54 KST 같은 릴리스 폴더·같은 데이터(cont-release-2881b53-data)로 다시 시작: 실행 SHA 2881b53, dirty false, 시작 2026-12-09T00:54:05Z, 8811 내부와 8447 HTTPS 같은 SHA 확인. 노트북 재부팅 때 서버가 저절로 다시 뜨지 않는다는 점은 공개 전환 준비(N25-08)의 확인 항목"
+
+candidate_a_9dfd5d0_20261209:
+  what: "후보 A(#168~#172 통합 + 결과 파일 상태 화면, PR #174 release/cand-a)를 9dfd5d0으로 대표 노트북 후보 서버에 반영"
+  code: "9dfd5d0b848adbd063f3cc22430b47ede150b5df"
+  ci: "head 9dfd5d0 기본 5개 + trace-probe 6개 성공(run 48222824265, attempt 2). attempt 1 browser 실패(test_serve_scene)는 원인 미확정, 허용된 재실행 1회로 통과. 이전 head의 실패(236f48f: 복구 기록 저장 실패 시 남음, 늦은 결과·초안 시험의 입력 시점 경쟁)는 해당 SHA 이력"
+  runtime: "2026-12-09T04:41:09Z 시작, pid 55692, 8811·HTTPS 8447 identity code_sha 일치, tree_dirty_at_start=false"
+  switch_control: "감시 작업 중지·SWITCHING.lock·ACTIVE.json·시작을 한 스크립트로 처리, 실패 시 이전 실행본 복구 후 감시 재개(이번 전환은 성공)"
+  screens: "PC·390px 전·후 캡처를 후보 HTTPS 주소에서 생성. 시각 검토는 일부만 완료(검토 범위는 release_record operation_evidence.visual_review)"
+  not_verified: ["복구 화면(실제 프로세스 종료·재시작)", "재부팅 후·로그온 전 자동 복구", "감시 5분 주기 전체 복구 시간", "다른 기기 접속"]
+  acceptance: "대표 확인 전(미인수). 공식 반영 없음. 후보 B는 별도(#175)"
+
+candidate_b_mp22_20261209:
+  what: "후보 B 공유 조건(MP-22) 서버·화면. PR #175(draft, 기준 release/cand-a). 후보 A에 포함하지 않음"
+  state: "head e744385에서 기본 CI 5개·trace-probe 성공, browser 2회 실패(같은 시험: 기기 간 초안 충돌). 원인 가설: 입력 직후 상태 표시가 갱신되지 않아 시험이 수정 전 '서버 저장됨'을 새 저장 완료로 오인(수정 전 코드에서 새 시험이 이 지점에서 실패함을 로컬에서 확인). 수정 커밋 0504abb(최종 SHA 전체 CI는 아직 확인 전)"
+  not_done: ["수정 SHA의 전체 CI", "실제 후보 주소에서 미리보기→취소→적용→직접 계산→재열기", "대표 인수"]
