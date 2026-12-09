@@ -51,3 +51,45 @@ def test_typed_3000_n_reaches_request_saved_conditions_run_and_card(gw, br, plat
     card = pg.inner_text("#gresult").replace(",", "")
     assert "3000 N" in card and "5000 N" not in card, card                                        # 결과 카드의 조건
     assert not errs, errs
+
+
+@pytest.mark.parametrize("vp,mobile", [((1440, 900), False), ((390, 844), True)])
+def test_early_default_save_that_lands_after_the_calc_does_not_overwrite_the_typed_3000(gw, br, plate_file, vp, mobile):
+    """v2.9.1 3000→5000 조사(CI 최초 실패 자료 PR #176 browser, run 48342238523): 계산 요청 3000 뒤에 본문 5000(기본값)의 조건 저장 요청이 도착해 저장 조건을 덮을 수 있는 순서.
+    입력 전에 나간 기본값 저장 요청을 보류해 두고 3000을 입력·계산한 뒤 풀어, 저장 조건·실행·카드가 모두 3000인지 확인한다(고정 대기 없음)."""
+    pg, prov, by, errs = _open(gw, br, plate_file, vp)
+    pg.evaluate(_CAP)
+    pg.evaluate(_GATE)
+    pg.evaluate("()=>{window.__resp=[];const f=window.fetch;window.fetch=async function(u,o){const r=await f.apply(this,arguments);try{const b=o&&o.body?JSON.parse(o.body):null;if(b&&b.action==='conditions'){const j=await r.clone().json();window.__resp.push({status:r.status,sent:b.params.load_n,got:j.conditions&&j.conditions.load_n,err:j.error})}}catch(e){}return r}}")
+    refs = pg.evaluate("window.__gen.W.T.solver.refs")
+    pg.evaluate(f"window.__gen.select({next(int(k) for k, v in refs.items() if v == 'edge.x1')})")
+    _gate(pg, "before", "b.action==='conditions'")
+    _aux(pg, "cond", mobile)
+    pg.select_option("#gmat", "steel")
+    pg.click("#gsetface")
+    pg.wait_for_function("window.__gate.held>=1", timeout=15000)                                  # 입력 전(하중 기본값) 조건 저장 요청이 나가려다 멈춤
+    pg.evaluate("()=>{window.__gate.match=null}")                                                 # 이후 요청은 막지 않는다(보류는 첫 요청 하나)
+    pg.fill("#gload", "3000")
+    pg.wait_for_function("window.__gen.W.form.load===3000", timeout=5000)
+    pg.press("#gload", "Tab")                                                                     # 입력칸을 벗어나 change가 발생해야 조건 저장이 예약된다
+    pg.click("#gcalc")
+    pg.wait_for_function("document.getElementById('gcalc').disabled===true", timeout=5000)        # 계산 요청이 시작됨(응답 대기 중)
+    pg.wait_for_function("window.__calls.some(c=>c.action==='calc')||document.getElementById('gcalcmsg').textContent.includes('저장을 마치는')", timeout=15000)
+    if pg.evaluate("window.__calls.some(c=>c.action==='calc')"):                                   # 계산이 먼저 나간 구현: 계산이 끝난 뒤에야 오래된 요청이 도착하게 한다(이 순서가 5000 저장을 낳는다)
+        pg.wait_for_function("window.__gen.W.T.runs.filter(r=>r.state==='done').length>=1", timeout=180000)
+        pg.wait_for_function("document.getElementById('gcalc').disabled===false", timeout=30000)
+    pg.evaluate("()=>window.__gate.release()")                                                    # 오래된(기본값 5000) 저장 요청을 서버로 보낸다(저장을 기다리는 구현이면 여기서 계산이 이어진다)
+    pg.wait_for_function("window.__resp.length>=2", timeout=15000)                                # 그 응답까지 처리
+    pg.wait_for_function("window.__gen.W.T.runs.filter(r=>r.state==='done').length>=1", timeout=180000)
+    pg.wait_for_function("document.getElementById('gcalc').disabled===false", timeout=30000)
+    calls = pg.evaluate("window.__calls")
+    pg.evaluate("()=>window.__gen.reload()")                                                      # 서버에 저장된 값으로 다시 확인
+    assert pg.evaluate("window.__gen.W.T.conditions.load_n") == 3000, calls                       # 저장 조건: 오래된 5000이 마지막이 아니다
+    run = pg.evaluate("window.__gen.W.T.runs.filter(r=>r.state==='done').at(-1)")
+    assert run["inputs"]["load_n"] == 3000, calls
+    assert pg.evaluate("(id)=>window.__gen.W.T.runs.some(r=>r.result_id===id&&r.fingerprint===window.__gen.W.T.current_fingerprint)", run["result_id"]), calls
+    _aux(pg, "evid", mobile)
+    pg.wait_for_selector("#gresult[data-state=current]", state="attached", timeout=20000)
+    card = pg.inner_text("#gresult").replace(",", "")
+    assert "3000 N" in card and "5000 N" not in card, (card, calls)
+    assert not errs, errs

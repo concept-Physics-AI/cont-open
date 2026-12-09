@@ -126,7 +126,9 @@ function formKey(){const f=W.form,P=W.T.material_props||{};let E,nu,nm;if(f.mat=
 function runKey(r){const i=r.inputs;return[i.material.name,i.material.E_MPa,i.material.nu,i.load_n,i.load_face].join('|')}
 const isCurrent=r=>!!r&&r.fingerprint===W.T.current_fingerprint&&runKey(r)===formKey();
 function curRun(){const rs=doneRuns().filter(isCurrent);return rs.length?rs[rs.length-1]:null}
-async function saveForm(){if(!SV().supported||!W.form.mat)return;clearTimeout(W.saveT);W.saveT=setTimeout(async()=>{const r=await jpost({action:'conditions',id:W.T.target_id,part_id:W.sel,params:formParams()});if(r.ok){W.T=Object.assign(W.T,{conditions:r.j.conditions,current_fingerprint:r.j.current_fingerprint,revision:r.j.revision,materials:r.j.materials});syncCtx();paintResult()}else if(r.j&&r.j.error){W.calcMsg=r.j.error;paintResult()}},350)}
+/* 조건 저장은 한 번에 하나씩 순서대로 보낸다(앞선 요청이 끝난 뒤, 그때의 최신 입력으로). 오래된 기본값 요청이 늦게 도착해 나중 입력·계산을 덮는 순서를 막는다 */
+function flushSave(){W.saveN=(W.saveN||0)+1;W.saveP=(W.saveP||Promise.resolve()).then(async()=>{try{const r=await jpost({action:'conditions',id:W.T.target_id,part_id:W.sel,params:formParams()});if(r.ok){W.T=Object.assign(W.T,{conditions:r.j.conditions,current_fingerprint:r.j.current_fingerprint,revision:r.j.revision,materials:r.j.materials});syncCtx();paintResult()}else if(r.j&&r.j.error){W.calcMsg=r.j.error;paintResult()}}catch(e){}finally{W.saveN--}});return W.saveP}
+async function saveForm(){if(!SV().supported||!W.form.mat)return;clearTimeout(W.saveT);W.saveT=setTimeout(()=>{W.saveT=null;flushSave()},350)}
 /* 화면 상태 저장·복원(이 브라우저에 저장: 선택 부위·카메라·열린 보조창·선택 상자 위치·보고 있는 결과) */
 function saveView(){try{const V=W.V,bx=$('gbox');localStorage.setItem(VKEY,JSON.stringify({sel:W.sel,aux:$('gws').dataset.aux,show:W.show,cam:V&&V.cam?{az:V.cam.az,el:V.cam.el,dist:V.cam.dist,t:V.cam.t}:null,box:bx&&bx.style.left?{l:bx.style.left,t:bx.style.top}:null}))}catch(e){}}
 function loadView(){try{return JSON.parse(localStorage.getItem(VKEY)||'null')}catch(e){return null}}
@@ -181,6 +183,7 @@ function bindForm(p){const f=W.form,T=W.T;
  $('gface').onchange=()=>{f.face=$('gface').value;saveForm();paintResult()};
  $('gsetface').onclick=()=>{if(p&&/^edge\./.test(faceOf(p.id))){f.face=faceOf(p.id);$('gface').value=f.face;saveForm();paintResult()}};
  $('gcalc').onclick=async()=>{const m=$('gcalcmsg');if(!f.mat){m.textContent='재료를 먼저 고르세요. 재료 없이 계산하지 않습니다.';return}m.textContent='계산 중… (몇 초 걸립니다)';$('gcalc').disabled=true;
+  if(W.saveT!=null||(W.saveN||0)>0){m.textContent='입력한 조건 저장을 마치는 중…';if(W.saveT!=null){clearTimeout(W.saveT);W.saveT=null;flushSave()}await W.saveP;m.textContent='계산 중… (몇 초 걸립니다)'}   // 계산 요청이 아직 나가지 않은 저장 요청을 앞지르지 않는다
   const r=await jpost({action:'calc',id:T.target_id,part_id:W.sel,params:formParams(),base_revision:T.revision});$('gcalc').disabled=false;
   if(r.ok&&r.j.supported){W.calcMsg=(r.j.reused?'같은 입력의 결과가 이미 있어 그 결과를 보여 줍니다: ':'계산했습니다: ')+r.j.result_id;W.show=r.j.result_id;await reload();showResult(r.j.result_id)}
   else{W.calcMsg=(r.j.error||r.j.reason||'계산하지 못했습니다');if(r.status===409&&r.j.conflict)W.calcMsg='다른 곳에서 먼저 바뀌었습니다. 최신 내용을 불러왔습니다.';await reload()}}}
