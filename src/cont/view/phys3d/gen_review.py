@@ -497,7 +497,7 @@ def calc_start(tid: str, review_id: Any, params: dict[str, Any], request_id: str
         done = next((x for x in rec2["runs"] if x.get("state") == "done" and x.get("fingerprint") == prep["fp"]), None)
         if done:                                                                      # 같은 입력의 결과가 이미 있다: 다시 풀지 않고, 새 계산처럼 복사하지도 않고 참조로 잇는다
             run = {**base, "state": "done", "result_id": done["result_id"], "reused_from": done["run_id"], "summary": done["summary"], "equilibrium": done["equilibrium"], "mesh": done["mesh"],
-                   "reference": done["reference"], "engine": done["engine"], "result_file": done["result_file"], "scope_note": done["scope_note"], "saved_at_revision": int(rec2["revision"]) + 1, "seconds": 0}
+                   "reference": done["reference"], "engine": done["engine"], "result_file": done["result_file"], "result_sha256": done.get("result_sha256"), "scope_note": done["scope_note"], "saved_at_revision": int(rec2["revision"]) + 1, "seconds": 0}
         else:
             run = {**base, "state": "running", "started_at": gt._now()}
         rec2["runs"].append(run)
@@ -577,6 +577,7 @@ def _execute_inner(tid: str, run_id: str, prep: dict[str, Any]) -> None:
         full = gt.run_record(rec, prep, out, tid, secs)
         for k in ("summary", "equilibrium", "mesh", "reference", "engine", "seconds", "result_id", "result_file", "scope_note"):
             run[k] = full[k]
+        run["result_sha256"] = full.get("result_sha256")
         run.update(state="done", saved_at_revision=int(rec["revision"]) + 1, finished_at=gt._now())
         # 조건이 그 사이 바뀌었으면 이 결과는 '이전 조건' 결과다(최신 결과로 오인하지 않도록 표시한다)
         r = next((x for x in rec["reviews"] if x["review_id"] == run["review_id"]), None)

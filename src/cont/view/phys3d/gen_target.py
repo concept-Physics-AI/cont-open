@@ -509,14 +509,22 @@ def prepare(rec: dict[str, Any], part_id: Any, params: dict[str, Any]) -> dict[s
 def run_record(r: dict[str, Any], prep: dict[str, Any], out: dict[str, Any], tid: str, secs: float, **extra: Any) -> dict[str, Any]:
     run = {"run_id": _run_id(r), "result_id": prep["rid"], "at": _now(), "state": "done", "fingerprint": prep["fp"], "inputs": prep["inputs"], "summary": out["summary"],
            "equilibrium": out["equilibrium"], "mesh": out["mesh"], "reference": out["reference"], "engine": out["engine"], "seconds": secs,
-           "saved_at_revision": int(r["revision"]) + 1, "result_file": f"{tid}.{prep['rid']}.result.json",
+           "saved_at_revision": int(r["revision"]) + 1, "result_file": f"{tid}.{prep['rid']}.result.json", "result_sha256": out.get("_result_sha256"),
            "scope_note": "선형 탄성·정적·작은 변형·등방 재료의 계산 기반 결과입니다. 응력은 복원 응력이며 구멍 가장자리 피크는 격자에 민감합니다. 실측으로 검증된 값이 아닙니다."}
     run.update(extra)
     return run
 
 
-def save_result_file(tid: str, prep: dict[str, Any], out: dict[str, Any]) -> None:
-    _atomic(root() / f"{tid}.{prep['rid']}.result.json", json.dumps(out["grid"] | {"frame": prep["frame"], "inputs": prep["inputs"]}, ensure_ascii=False).encode())
+_BOUND = ("summary", "equilibrium", "mesh", "reference", "engine")
+
+
+def save_result_file(tid: str, prep: dict[str, Any], out: dict[str, Any]) -> str:
+    """결과 파일을 저장하고 파일 바이트의 SHA-256을 돌려준다. 파일에는 실행 기록의 요약·평형·격자·참조·엔진도 함께 넣어 기록과 파일이 어긋나면 알아볼 수 있게 한다(grid/2)."""
+    bound = {k: out.get(k) for k in _BOUND}
+    data = json.dumps(out["grid"] | {"frame": prep["frame"], "inputs": prep["inputs"], "bound": bound}, ensure_ascii=False).encode()
+    _atomic(root() / f"{tid}.{prep['rid']}.result.json", data)
+    out["_result_sha256"] = hashlib.sha256(data).hexdigest()
+    return out["_result_sha256"]
 
 
 def calc(tid: str, part_id: Any = None, params: dict[str, Any] | None = None, base: Any = None, project: Any = None) -> dict[str, Any]:
@@ -586,8 +594,17 @@ def result(tid: str, result_id: str) -> dict[str, Any]:
     run = next((r for r in rec["runs"] if r.get("result_id") == result_id and r.get("state") == "done"), None)
     if not run:
         raise TargetError("이 대상에 그 결과가 없습니다")
-    body = json.loads((root() / run["result_file"]).read_text(encoding="utf-8"))
-    return {"run": run, "field": body, "target_id": tid, "revision": rec["revision"]}
+    raw = (root() / run["result_file"]).read_bytes()
+    integrity = "unverified_legacy"                                             # 해시가 없던 때의 결과: 열람은 되지만 검증됐다고 표시하지 않는다
+    if run.get("result_sha256"):
+        body0 = json.loads(raw.decode("utf-8"))
+        if hashlib.sha256(raw).hexdigest() != run["result_sha256"]:
+            raise TargetError("결과 파일이 저장 당시와 다릅니다(변조 또는 손상). 이 결과를 열지 않습니다")
+        if any(body0.get("bound", {}).get(k) != run.get(k) for k in _BOUND):
+            raise TargetError("실행 기록의 요약과 결과 파일이 서로 다릅니다. 이 결과를 열지 않습니다")
+        integrity = "verified"
+    body = json.loads(raw.decode("utf-8"))
+    return {"run": run, "field": body, "target_id": tid, "revision": rec["revision"], "integrity": integrity}
 
 
 def current_fingerprint(rec: dict[str, Any]) -> str | None:
