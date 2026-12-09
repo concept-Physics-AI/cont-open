@@ -135,7 +135,7 @@ def test_default_layout_expands_only_active_review_and_keeps_user_choice_pc(gw, 
     pg.wait_for_function("(a)=>document.querySelector(\".grw[data-review='\"+a+\"']\").dataset.collapsed==='false'", arg=a, timeout=10000)
     assert [col(a), col(b), col(c)] == ["false", "true", "true"]
     pg.click(f".grw[data-review='{c}'] [data-act=collapse]")                                           # 요약 줄의 펼치기 버튼으로 C를 직접 펼침
-    pg.wait_for_function("(c)=>document.querySelector(\".grw[data-review='\"+c+\"']\").dataset.collapsed==='false'", arg=c, timeout=10000)
+    pg.wait_for_function("(c)=>window.__gen.W.T.layout.panels[c].collapsed===false", arg=c, timeout=10000)   # 사용자 선택이 저장될 때까지
     pg.click(f".grchip[data-review='{b}']")
     pg.wait_for_function("(b)=>document.querySelector(\".grw[data-review='\"+b+\"']\").dataset.active==='true'", arg=b, timeout=10000)
     assert col(c) == "false"                                                                           # 사용자가 편 C는 활성이 바뀌어도 유지
