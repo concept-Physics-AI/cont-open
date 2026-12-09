@@ -259,6 +259,10 @@ def _context(rec: dict[str, Any], r: dict[str, Any], refs: list[dict[str, Any]])
 
 _EV_REF = re.compile(r"(?<![A-Za-z0-9_])(?:h\d+/)?e\d+(?![A-Za-z0-9_])")      # 한글 조사가 붙어도(h1/e1은) 찾도록 ASCII 경계만 쓴다
 _NEG = ("아닙니다", "아니", "않", "없", "아닌", "대신", "구분")
+_CLAUSE_SPLIT = re.compile(r"(?<=며)\s+|(?<=지만)\s+|(?<=는데)\s+|(?<=고)\s+|[;]\s*|\s+그리고\s+|\s+하지만\s+")        # 한 문장 안의 절 경계(앞 절의 부정이 뒤 절의 주장을 가리지 않도록)
+_MEAS_CLAIM = re.compile(r"측정(?!하|해|할)")                       # '측정해 보세요' 같은 제안·방법 설명(측정하·측정해·측정할)은 사실 주장이 아니다
+_MEAS_ASK = ("하면", "하세요", "해 주", "해 보", "할 수", "필요", "예정", "권장", "제안", "싶")
+_NUM_UNIT = re.compile(r"\d+(?:\.\d+)?\s*(?:MPa|GPa|kPa|Pa|mm|um|μm|N|kN|K|℃|°C|%|mm2|mm²)")
 
 
 def _evidence_index(ctx_json: str) -> dict[str, dict[str, Any]]:
@@ -276,20 +280,43 @@ def _evidence_index(ctx_json: str) -> dict[str, dict[str, Any]]:
 
 
 def validate_reply(reply: str, ctx_json: str) -> list[dict[str, str]]:
-    """답변이 근거 ID와 출처 종류를 지키는지 본다. 없는 ID 인용과, 계산·합성·AI·출처 미상 근거를 '측정'이라 부르는 문장을 찾는다. 수치의 타당성은 이 검사의 범위가 아니다."""
+    """답변이 근거 ID와 출처 종류를 지키는지 본다(절 단위).
+    ① 없는 ID 인용 ② 두 가설에 같은 짧은 ID(e1)가 있는데 전체 ID 없이 쓴 경우 ③ 계산·합성·AI·출처 미상 근거를 '측정'이라 부르는 절
+    ④ 근거 ID 없이 '측정값은 10 MPa'처럼 측정 사실을 단정하는 절(사용자가 제공한 측정 근거의 숫자와 같으면 허용).
+    부정(아닙니다·없으며)은 같은 절 안에 있을 때만 그 절을 면제한다. 수치의 물리적 타당성과 모든 자연어 사실의 검증은 이 검사의 범위가 아니다."""
     idx = _evidence_index(ctx_json)
     full_short = {k.split("/")[-1] for k in idx}
+    counts: dict[str, int] = {}
+    meas_nums: set[str] = set()
+    for h in json.loads(ctx_json).get("이 검토의 가설", []):
+        for e in h.get("근거", []):
+            k = e["id"].split("/")[-1]
+            counts[k] = counts.get(k, 0) + 1
+            if e.get("자료 출처") == EV_ORIGIN_LABEL["user_measurement"]:
+                meas_nums.update(re.sub(r"\s+", "", m) for m in _NUM_UNIT.findall(str(e.get("설명", ""))))
+    ambiguous = {k for k, n in counts.items() if n > 1}
     issues: list[dict[str, str]] = []
     for sent in re.split(r"(?<=[.!?。])\s+|\n+", reply):
-        refs = _EV_REF.findall(sent)
-        for ref in refs:
+        for ref in _EV_REF.findall(sent):
             if ref not in idx and ref not in full_short:
                 issues.append({"kind": "unknown_evidence_id", "id": ref})
-        if "측정" in sent and not any(n in sent for n in _NEG):
-            for ref in refs:
+            elif "/" not in ref and ref in ambiguous:
+                issues.append({"kind": "ambiguous_evidence_id", "id": ref})
+        last_refs: list[str] = []
+        for clause in _CLAUSE_SPLIT.split(sent):
+            refs = _EV_REF.findall(clause)
+            if refs:
+                last_refs = refs
+            if not _MEAS_CLAIM.search(clause) or any(n in clause for n in _NEG) or any(n in clause for n in _MEAS_ASK):
+                continue
+            for ref in refs or last_refs:
                 e = idx.get(ref)
                 if e and e.get("자료 출처") != EV_ORIGIN_LABEL["user_measurement"]:
                     issues.append({"kind": "origin_mislabeled_as_measurement", "id": ref, "actual": str(e.get("자료 출처"))})
+            if not refs and not last_refs:
+                nums = [re.sub(r"\s+", "", m) for m in _NUM_UNIT.findall(clause)]
+                if nums and not all(n in meas_nums for n in nums):
+                    issues.append({"kind": "unsourced_measurement_claim", "id": nums[0]})
     seen, out = set(), []
     for i in issues:
         k = (i["kind"], i["id"])
