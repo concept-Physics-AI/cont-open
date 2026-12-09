@@ -166,6 +166,10 @@ def test_sent_draft_is_not_refilled_after_reload(u0):
         pg.click("#b")
         pg.wait_for_function("!/draft=/.test(location.search)&&document.getElementById('t').value===''", timeout=30000)
         pg.wait_for_function("document.getElementById('log').innerText.includes(%r)" % Q[:8], timeout=30000)
+        import time as _t
+        t_end = _t.time() + 30
+        while prov.calls <= before and _t.time() < t_end:                                       # 화면 로그는 질문을 먼저 보여 준다. 모델 호출이 끝날 때까지 호출 횟수를 직접 기다린다(고정 대기 아님)
+            _t.sleep(0.1)
         after_send = prov.calls
         assert after_send > before
         pg.reload(); pg.wait_for_selector("#t"); pg.wait_for_timeout(1500)
