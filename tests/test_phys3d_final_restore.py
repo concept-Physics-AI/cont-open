@@ -41,10 +41,21 @@ def browser():
         b.close()
 
 
-def _open(browser, url):
+# 카메라 복원 간헐 실패(CI 전용) 진단: 프레임 지연 없이 V1.fit·V1.preset 호출과 camRestore 변화를 호출 위치(스택)와 함께 기록한다. 시험 계측이며 운영 화면에는 없다.
+_DIAG_JS = """()=>{const t0=performance.now(),ev=window.__diag=[],lg=(n,x)=>ev.push(Object.assign({ms:Math.round(performance.now()-t0),ev:n},x));
+ const st=()=>String(new Error().stack).split('\\n').slice(3,6).map(x=>x.trim().replace(/^at /,'').slice(0,90)).join(' < ');
+ const iv=setInterval(()=>{const P=window.__phys;if(!P||!P.V1||P.__dg)return;P.__dg=1;clearInterval(iv);const S=P.S,V=P.V1;let cr=S.camRestore,tk=S.fitTk;
+  for(const n of ['fit','preset']){const f=V[n].bind(V);V[n]=function(a){lg('V1.'+n+'-called',{arg:n==='preset'?a:undefined,dist_before:+V.cam.dist.toFixed(2),fitTk:tk,stack:st()});const r=f(a);lg('V1.'+n+'-done',{dist_after:+V.cam.dist.toFixed(2),t:V.cam.t.map(x=>+x.toFixed(1))});return r}}
+  Object.defineProperty(S,'fitTk',{get(){return tk},set(v){lg('fitTk',{from:tk,to:v});tk=v}});
+  Object.defineProperty(S,'camRestore',{get(){return cr},set(v){lg('camRestore',{value:v,dist:+V.cam.dist.toFixed(2),t:V.cam.t.map(x=>+x.toFixed(1)),fitTk:tk});cr=v}})},2)}"""
+
+
+def _open(browser, url, diag=False):
     pg = browser.new_page(viewport={"width": 1440, "height": 960})
     pg.errs = []
     pg.on("pageerror", lambda e: pg.errs.append(str(e)))
+    if diag:
+        pg.add_init_script("(" + _DIAG_JS + ")()")
     pg.goto(url)
     try:
         pg.wait_for_function("window.__phys && window.__phys.ready === true", timeout=25000)
@@ -251,12 +262,13 @@ def test_heat_restore_keeps_color_range_playback_position_and_camera(browser, ba
     before = a.evaluate(CAM_JS)
     snap = a.evaluate("(()=>{const q=window.__phys;return {frame:q.S.frame,tab:q.S.tab,seek:document.getElementById('seek').value,tread:document.getElementById('tread').textContent,note:document.getElementById('lgnote').textContent,res:q.contract().work.result}})()")
     sid = _save(a)
-    b = _open(browser, f"{base}/?session={sid}")
+    b = _open(browser, f"{base}/?session={sid}", diag=True)
     _restored(b)
     after = b.evaluate(CAM_JS)
+    events = b.evaluate("window.__diag||[]")
     snap2 = b.evaluate("(()=>{const q=window.__phys;return {frame:q.S.frame,tab:q.S.tab,seek:document.getElementById('seek').value,tread:document.getElementById('tread').textContent,note:document.getElementById('lgnote').textContent,res:q.contract().work.result}})()")
     assert after["lo"] == before["lo"] and after["hi"] == before["hi"], (before, after)                  # 색 범위(범례 값)
-    assert after["cam"] == before["cam"] and (after["cw"], after["ch"]) == (before["cw"], before["ch"])  # 카메라·표시 크기
+    assert after["cam"] == before["cam"] and (after["cw"], after["ch"]) == (before["cw"], before["ch"]), ("CAMDIAG", before["cam"], after["cam"], events)   # 카메라·표시 크기(실패하면 호출 순서를 함께 남긴다)
     assert snap2["frame"] == snap["frame"] and snap2["seek"] == snap["seek"] and snap2["tread"] == snap["tread"] and snap2["tab"] == snap["tab"] and snap2["note"] == snap["note"]   # 재생 위치·시각 표기·범례 설명
     assert snap2["res"]["result_id"] == snap["res"]["result_id"] and snap2["res"]["sha256"] == snap["res"]["sha256"] and snap2["res"]["state"] == "restored"
     assert _computes(b) == [] and a.errs == [] and b.errs == []
