@@ -157,7 +157,7 @@ def draft_set(tid: str, review_id: Any, kind: str, value: Any, base: Any = None)
             raise ReviewError("질문 초안은 글이어야 합니다")
         if value and len(value) > DRAFT_MAX:
             raise ReviewError("질문 초안이 너무 깁니다")
-    elif value is not None and not isinstance(value, dict):
+    elif value not in (None, "") and not isinstance(value, dict):          # 빈 값("")도 지우기로 받는다(화면이 조건 초안을 비울 때 보냈는데 형식 오류로 거절되던 결함)
         raise ReviewError("조건 초안 형식이 올바르지 않습니다")
 
     def f(rec: dict[str, Any]) -> None:

@@ -157,7 +157,7 @@ def test_saving_conditions_right_after_typing_leaves_no_stale_server_draft(gw, b
     pg.click(f"{wa} [data-act=savecond]")                                                    # 입력 후 바로 저장(예약된 초안 저장이 아직 안 나간 때)
     pg.wait_for_function("(a)=>window.__gen.W.T.reviews.find(r=>r.review_id===a).conditions", arg=a, timeout=15000)
     pg.wait_for_timeout(1600)                                                                # 예약 시간(700ms)을 지나도
-    assert _server_draft_rev(pg, a, "cond") == [None, 0]                                     # 서버에 오래된 초안이 생기지 않았다
+    assert _server_draft_rev(pg, a, "cond")[0] is None                                       # 서버에 오래된 초안이 남지 않았다(정리 요청의 개정만 올라간다)
     pg.reload()
     pg.wait_for_function("window.__gen && window.__gen.W.T && window.__gen.W.T.reviews.length===1", timeout=30000)
     pg.wait_for_selector(wa, timeout=20000)
@@ -363,3 +363,143 @@ def test_390px_typing_across_the_late_layout_repaint_keeps_focus_caret_and_text(
         st = pg.evaluate("(()=>{const t=document.querySelector('#grevdetail textarea.grin');return [t.value.length,document.activeElement===t,t.selectionStart]})()")
         assert st == [i, True, i], (i, st)                                   # 글자 수·초점·커서 위치가 매번 이어진다(1초 안팎의 늦은 다시 그리기 구간 포함)
     assert pg.input_value("#grevdetail textarea.grin") == text and not errs, errs
+
+
+# ---- 초안 저장 경계(발송 중·응답 역전·저장 중 새 편집·실패): 요청 순서를 시험이 직접 잡는다(시간 대기로 순서를 가정하지 않는다)
+_GATE = """()=>{window.__gate={mode:null,match:null,held:0,release:null,fail:null};
+ const f=window.fetch;window.fetch=async function(u,o){let b=null;try{b=o&&o.body?JSON.parse(o.body):null}catch(e){}
+  const g=window.__gate;const hit=b&&g.match&&g.match(b);
+  if(hit&&g.fail)throw new TypeError('network down(시험)');
+  if(hit&&g.mode==='before'){g.held++;await new Promise(r=>{g.release=r});return f.apply(this,arguments)}
+  const r=await f.apply(this,arguments);
+  if(hit&&g.mode==='after'){g.held++;await new Promise(r2=>{g.release=r2})}
+  return r}}"""
+
+
+def _gate(pg, mode, match_js, fail=False):
+    pg.evaluate("([m,mj,fl])=>{const g=window.__gate;g.mode=m;g.match=new Function('b','return ('+mj+')');g.held=0;g.fail=fl}", [mode, match_js, fail])
+
+
+def _release(pg):
+    pg.wait_for_function("window.__gate.held>=1", timeout=15000)
+    pg.evaluate("()=>window.__gate.release()")
+
+
+_COND_DRAFT = "b.action==='review_draft'&&b.kind==='cond'&&b.value&&b.value.load==='%s'"
+_COND_CLEAR = "b.action==='review_draft'&&b.kind==='cond'&&!b.value"
+
+
+def _boundary_open(gw, br, plate_file, vp, mobile):
+    pg, prov, by, errs = _open(gw, br, plate_file, vp)
+    _spy(pg)
+    pg.evaluate(_GATE)
+    a = _new(pg, by["hole.1"], mobile)
+    root = "#grevdetail" if mobile else f".grw[data-review='{a}']"
+    if mobile:
+        pg.click(f".grchip[data-review='{a}']")
+    _tab(pg, root, "cond")
+    pg.select_option(f"{root} [data-k=mat]", "steel")
+    return pg, prov, a, root, errs
+
+
+def _cond_saved(pg, a, load):
+    pg.wait_for_function("([a,l])=>{const r=window.__gen.W.T.reviews.find(v=>v.review_id===a);return r&&r.conditions&&r.conditions.load_n===l}", arg=[a, load], timeout=15000)
+
+
+def _reopen(pg, a, root, mobile):
+    pg.reload()
+    pg.wait_for_function("window.__gen && window.__gen.W.T && window.__gen.W.T.reviews.length===1", timeout=30000)
+    if mobile:
+        pg.evaluate("()=>{const b=document.querySelector('#gseg button[data-aux=rev]');if(b&&b.getAttribute('aria-pressed')!=='true')b.click()}")
+        pg.wait_for_selector(f".grchip[data-review='{a}']", timeout=20000)
+        pg.click(f".grchip[data-review='{a}']")
+    pg.wait_for_selector(root, timeout=20000)
+    _tab(pg, root, "cond")
+
+
+def _settled(pg, a, root):
+    """서버 초안이 비어 있고 충돌이 없으며 화면에 저장하지 않은 변경 표시가 없다."""
+    pg.wait_for_function("(w)=>{const n=document.querySelector(w+' .grdraftnote');return !n||n.dataset.dstate!=='saving'}", arg=root, timeout=15000)
+    assert _server_draft_rev(pg, a, "cond")[0] is None, pg.evaluate("window.__dlog")
+    assert not [x for x in pg.evaluate("window.__dlog") if x["status"] == 409]
+
+
+def _flow_in_flight(gw, br, plate_file, vp, mobile):
+    """B. 초안 저장 요청이 서버에 닿기 전에 조건 저장을 누른다 → 정리 요청은 그 뒤에 순서대로 가고, 오래된 초안이 남지 않는다."""
+    pg, prov, a, root, errs = _boundary_open(gw, br, plate_file, vp, mobile)
+    _gate(pg, "before", _COND_DRAFT % "3000")
+    pg.fill(f"{root} [data-k=load]", "3000")
+    pg.wait_for_function("window.__gate.held>=1", timeout=15000)                             # 초안 저장 요청이 나가 서버 반영 전에 멈춰 있다
+    assert _server_draft_rev(pg, a, "cond") == [None, 0]
+    pg.click(f"{root} [data-act=savecond]")                                                   # 실제 [조건 저장] 버튼
+    _cond_saved(pg, a, 3000)
+    _release(pg)
+    pg.wait_for_function("window.__dlog.some(x=>x.value===''||x.value===null)", timeout=15000)   # 정리 요청이 처리됐다
+    _settled(pg, a, root)
+    log = pg.evaluate("window.__dlog")
+    assert [x["status"] for x in log] == [200, 200] and log[1]["base"] == log[0]["rev"], log   # 순서대로 처리했고 정리는 앞 요청의 개정 위에서 성공했다
+    _reopen(pg, a, root, mobile)
+    assert "저장하지 않은 변경이 있습니다" not in pg.inner_text(root)
+    assert pg.input_value(f"{root} [data-k=load]") == "3000"
+    assert not errs, errs
+
+
+def _flow_reversed_response(gw, br, plate_file, vp, mobile):
+    """C. 옛 초안은 서버가 처리했지만 응답만 늦다. 그 사이 조건을 저장해도 늦은 응답이 화면 개정·상태를 과거로 돌리지 않는다."""
+    pg, prov, a, root, errs = _boundary_open(gw, br, plate_file, vp, mobile)
+    _gate(pg, "after", _COND_DRAFT % "3000")
+    pg.fill(f"{root} [data-k=load]", "3000")
+    pg.wait_for_function("window.__gate.held>=1", timeout=15000)
+    assert _server_draft_rev(pg, a, "cond")[0]["load"] == "3000"                              # 서버는 이미 옛 초안을 반영했다(응답만 아직 못 받음)
+    pg.click(f"{root} [data-act=savecond]")
+    _cond_saved(pg, a, 3000)
+    _release(pg)
+    pg.wait_for_function("window.__dlog.some(x=>x.value===''||x.value===null)", timeout=15000)
+    _settled(pg, a, root)
+    rev = _server_draft_rev(pg, a, "cond")[1]
+    assert pg.evaluate("(a)=>window.__gen.RV?window.__gen.RV.drev[a+':cond']:null", a) in (None, rev)   # 화면이 아는 개정이 서버 개정보다 과거가 아니다
+    _reopen(pg, a, root, mobile)
+    assert "저장하지 않은 변경이 있습니다" not in pg.inner_text(root) and pg.input_value(f"{root} [data-k=load]") == "3000"
+    assert not errs, errs
+
+
+def _flow_new_edit_during_save(gw, br, plate_file, vp, mobile):
+    """D. 3000을 저장하는 동안 3200을 새로 입력한다. 저장 완료가 3200을 지우지 않고, 저장된 조건(3000)과 새 초안(3200)을 구분해 둔다."""
+    pg, prov, a, root, errs = _boundary_open(gw, br, plate_file, vp, mobile)
+    pg.fill(f"{root} [data-k=load]", "3000")
+    pg.wait_for_function("window.__dlog.some(x=>x.value&&x.value.load==='3000'&&x.status===200)", timeout=15000)
+    pg.evaluate("()=>{const g=window.__gate;g.mode='before';g.match=b=>b.action==='review_conditions';g.held=0;g.fail=false}")
+    pg.click(f"{root} [data-act=savecond]")
+    pg.wait_for_function("window.__gate.held>=1", timeout=15000)                              # 저장 요청이 서버에 닿기 전
+    pg.fill(f"{root} [data-k=load]", "3200")                                                  # 저장하는 동안 새 편집
+    _release(pg)
+    _cond_saved(pg, a, 3000)
+    assert pg.input_value(f"{root} [data-k=load]") == "3200"                                  # 저장 완료가 새 입력을 지우지 않았다
+    pg.wait_for_function("window.__dlog.some(x=>x.value&&x.value.load==='3200'&&x.status===200)", timeout=15000)
+    assert _server_draft_rev(pg, a, "cond")[0]["load"] == "3200"                              # 서버 초안은 새 입력, 저장 조건은 3000
+    assert pg.evaluate("(a)=>window.__gen.W.T.reviews.find(v=>v.review_id===a).conditions.load_n", a) == 3000
+    assert "저장하지 않은 변경이 있습니다" in pg.inner_text(root)
+    assert not [x for x in pg.evaluate("window.__dlog") if x["status"] == 409]
+    _reopen(pg, a, root, mobile)
+    assert pg.input_value(f"{root} [data-k=load]") == "3200" and "저장하지 않은 변경이 있습니다" in pg.inner_text(root)
+    assert not errs, errs
+
+
+def _flow_clear_fails(gw, br, plate_file, vp, mobile):
+    """E. 초안 정리 요청이 실패한다: 조건은 저장됐고 입력은 남으며 실패를 알리고 성공처럼 표시하지 않는다."""
+    pg, prov, a, root, errs = _boundary_open(gw, br, plate_file, vp, mobile)
+    pg.fill(f"{root} [data-k=load]", "3000")
+    pg.wait_for_function("window.__dlog.some(x=>x.value&&x.value.load==='3000'&&x.status===200)", timeout=15000)
+    _gate(pg, None, _COND_CLEAR, fail=True)
+    pg.click(f"{root} [data-act=savecond]")
+    _cond_saved(pg, a, 3000)
+    pg.wait_for_function("(w)=>/임시 저장본을 지우지 못했습니다/.test(document.querySelector(w).innerText)", arg=root, timeout=15000)
+    assert pg.input_value(f"{root} [data-k=load]") == "3000"
+    assert pg.get_attribute(f"{root} .grdraftnote", "data-dstate") != "server" if pg.query_selector(f"{root} .grdraftnote") else True
+    assert not errs, errs
+
+
+@pytest.mark.parametrize("flow", [_flow_in_flight, _flow_reversed_response, _flow_new_edit_during_save, _flow_clear_fails])
+@pytest.mark.parametrize("vp,mobile", [((1440, 900), False), ((390, 844), True)])
+def test_condition_draft_boundaries_with_controlled_request_order(gw, br, plate_file, flow, vp, mobile):
+    flow(gw, br, plate_file, vp, mobile)

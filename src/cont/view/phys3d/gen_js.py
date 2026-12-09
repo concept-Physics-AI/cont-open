@@ -253,7 +253,7 @@ async function arrival(){const tres=Q.get('tres'),tfp=Q.get('tfp'),trev=Q.get('t
 async function after(r){if(r.status===409&&r.j.current_revision!=null){const m=$('gcalcmsg');if(m)m.textContent='다른 곳에서 먼저 바꿨습니다. 최신 내용을 불러왔습니다.';W.calcMsg='다른 곳에서 먼저 바꿨습니다. 최신 내용을 불러왔습니다.'}await reload()}
 async function reload(){const seq=++W.seq;const j=await fetch(api('/api/target?id='+encodeURIComponent(TID)+keep())).then(r=>r.json());if(seq!==W.seq)return;const keepMesh=W.T&&W.T.mesh;W.T=j;if(!W.form||!document.getElementById('gform2'))initForm();paint();if(W.show&&W.field&&W.field.rid!==W.show)W.field=null;applyField()}
 /* ---------- 독립 검토 창: 같은 CAD의 위치마다 대화·조건·가설·근거·실행을 따로 가진다(창 배치는 데이터와 별개) ---------- */
-const RV={drev:{},dstate:{},dconf:{},dtimer:{},dseen:{},tab:{},note:{},hold:{},cdraft:{},sig:{},lastHit:null,seq:0,timer:0,err:{},lines:''};
+const RV={drev:{},dstate:{},dconf:{},dtimer:{},dq:{},dpend:{},dseen:{},tab:{},note:{},hold:{},cdraft:{},sig:{},lastHit:null,seq:0,timer:0,err:{},lines:''};
 const RVCOL=['#397F83','#c46a00','#6a4fb3','#a33a5b','#2f6fb0','#5b7f2a'];
 const HYPL={unverified:'미검증',reviewing:'검토 중',supported:'지지',rejected:'기각',held:'판단 보류'};
 const ROLEL={support:'지지',oppose:'반대',insufficient:'부족',reference:'참고'};
@@ -270,11 +270,16 @@ function getDraft(id){try{return localStorage.getItem(dKey(id))||''}catch(e){ret
 function setDraft(id,v){try{if(v)localStorage.setItem(dKey(id),v);else localStorage.removeItem(dKey(id))}catch(e){}}
 async function rpost(b){return jpost(Object.assign({id:TID},b))}
 const dk=(rid,k)=>rid+':'+k;
-async function rvDraftPush(rid,kind,value,force){const key=dk(rid,kind),base=force!=null?force:(RV.drev[key]||0);clearTimeout(RV.dtimer[key]);RV.dstate[key]='saving';
- const x=await rpost({action:'review_draft',review_id:rid,kind,value,base_draft_rev:base});
- if(x.ok){RV.drev[key]=x.j.draft.rev;RV.dstate[key]='server';if(RV.dconf[key])delete RV.dconf[key]}
- else if(x.status===409&&x.j.draft_conflict){RV.dconf[key]={server:x.j.current_draft,local:value};RV.dstate[key]='conflict'}
- else RV.dstate[key]='local';rvDraftPaint(rid)}
+async function rvDraftPush(rid,kind,value,force){const key=dk(rid,kind);clearTimeout(RV.dtimer[key]);RV.dstate[key]='saving';RV.dpend[key]=(RV.dpend[key]||0)+1;
+ /* 같은 초안은 한 번에 하나씩 순서대로 보낸다: 먼저 나간 요청이 끝난 뒤 최신 기준 개정으로 다음 요청을 보내므로 늦은 응답이 앞선 상태를 덮거나 409를 만들지 않는다 */
+ const run=(RV.dq[key]||Promise.resolve()).catch(()=>{}).then(async()=>{const base=force!=null?force:(RV.drev[key]||0);
+  let x;try{x=await rpost({action:'review_draft',review_id:rid,kind,value,base_draft_rev:base})}catch(e){return 'fail'}
+  if(x.ok){RV.drev[key]=Math.max(RV.drev[key]||0,x.j.draft.rev);if(RV.dconf[key])delete RV.dconf[key];return 'ok'}
+  if(x.status===409&&x.j.draft_conflict){RV.dconf[key]={server:x.j.current_draft,local:value};return 'conflict'}
+  return 'fail'});
+ RV.dq[key]=run;const out=await run;RV.dpend[key]--;
+ if(out==='conflict')RV.dstate[key]='conflict';else if(RV.dpend[key]>0){}else RV.dstate[key]=out==='ok'?'server':'local';
+ rvDraftPaint(rid);return out==='ok'}
 function rvDraftLater(rid,kind,value){clearTimeout(RV.dtimer[dk(rid,kind)]);RV.dstate[dk(rid,kind)]='local';rvDraftPaint(rid);RV.dtimer[dk(rid,kind)]=setTimeout(()=>rvDraftPush(rid,kind,value),700)}
 function rvDraftReconcile(){for(const r of(W.T.reviews||[])){const rid=r.review_id,ds=r.drafts||{};
   for(const kind of['chat','cond']){const key=dk(rid,kind),sv=ds[kind]||{rev:0,value:null};if(RV.dseen[key]){if(!RV.dconf[key]&&RV.drev[key]!=null&&sv.rev>RV.drev[key]&&!RV.dtimer[key]){/* 다른 곳에서 바뀜 */}continue}RV.dseen[key]=1;RV.drev[key]=sv.rev;
@@ -408,8 +413,8 @@ async function rvAct(host,rid,act,t){const r=rvById(rid);if(!r)return;const g=(r
  if(act==='sharedopen'){sdOpen(sharedOf(r)?'edit':'create',r);return}
  if(act==='scopeown'){sdOpen('own',r);return}
  if(act==='scopeshared'){sdOpen('back',r);return}
- if(act==='savecond'){const x=await rpost({action:'review_conditions',review_id:rid,params:rvCond(host),base_revision:W.T.revision});if(x.ok){delete RV.cdraft[rid];rvDraftPush(rid,'cond','');RV.note[rid]='조건을 저장했습니다. 계산은 시작하지 않았습니다.'}else RV.err[rid]=x.j.error||'조건을 저장하지 못했습니다. 입력한 값은 화면에 그대로 남아 있습니다.';if(x.status===409)RV.err[rid]='다른 곳에서 먼저 바꿨습니다. 최신 내용을 불러왔습니다.';await reload();return}
- if(act==='calc'){const x=await rpost({action:'review_calc',review_id:rid,request_id:'rc-'+Date.now().toString(36)+(++RV.seq),params:rvCond(host)});if(!x.ok)RV.err[rid]=x.j.error||'계산을 시작하지 못했습니다';else{delete RV.cdraft[rid];rvDraftPush(rid,'cond','')}await reload();return}
+ if(act==='savecond'){const sent=rvCond(host),snap=JSON.stringify(rvCondVals({review_id:rid}));const x=await rpost({action:'review_conditions',review_id:rid,params:sent,base_revision:W.T.revision});if(x.ok){const now=RV.cdraft[rid]?JSON.stringify(RV.cdraft[rid]):'';/* 저장하는 동안 새로 입력한 값은 지우지 않는다 */ if(now===snap||!now){delete RV.cdraft[rid];rvDraftPush(rid,'cond','').then(ok=>{if(!ok){RV.err[rid]='조건은 저장했지만 임시 저장본을 지우지 못했습니다. 입력한 값은 그대로입니다.';paintRev()}});RV.note[rid]='조건을 저장했습니다. 계산은 시작하지 않았습니다.'}else RV.note[rid]='조건을 저장했습니다. 저장하는 동안 새로 입력한 값은 저장하지 않은 변경으로 남아 있습니다.'}else RV.err[rid]=x.j.error||'조건을 저장하지 못했습니다. 입력한 값은 화면에 그대로 남아 있습니다.';if(x.status===409)RV.err[rid]='다른 곳에서 먼저 바꿨습니다. 최신 내용을 불러왔습니다.';await reload();return}
+ if(act==='calc'){const snap=JSON.stringify(rvCondVals({review_id:rid}));const x=await rpost({action:'review_calc',review_id:rid,request_id:'rc-'+Date.now().toString(36)+(++RV.seq),params:rvCond(host)});if(!x.ok)RV.err[rid]=x.j.error||'계산을 시작하지 못했습니다';else{const now=RV.cdraft[rid]?JSON.stringify(RV.cdraft[rid]):'';if(now===snap||!now){delete RV.cdraft[rid];rvDraftPush(rid,'cond','')}}await reload();return}
  if(act==='cancel'){const run=rvRuns(r).filter(x=>x.state==='running').pop();if(run)await rpost({action:'review_cancel',run_id:run.run_id});await reload();return}
  if(act==='show'){showResult(t.dataset.res);return}
  if(act==='send'){const ta=host.querySelector('textarea.grin'),text=ta.value.trim();if(!text)return;const reqid='rq-'+Date.now().toString(36)+(++RV.seq);ta.value='';setDraft(rid,'');clearTimeout(RV.dtimer[dk(rid,'chat')]);rvDraftPush(rid,'chat','');RV.hold[rid]=(RV.hold[rid]||0)+1;
