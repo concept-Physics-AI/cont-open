@@ -1,11 +1,11 @@
 updated: 2026-11-30
-# 2026-12-07 후보 관측(아래 items의 2026-11-30 기준 값을 바꾸지 않는다. 현재 후보 상태는 이 블록과 docs/execution_ledger.yaml이 정한다)
+# 2026-12-09 후보 관측(2026-12-07 22:3x KST 실행 확인 기준)(아래 items의 2026-11-30 기준 값을 바꾸지 않는다. 현재 후보 상태는 이 블록과 docs/execution_ledger.yaml이 정한다)
 candidate_observation:
   observed: '2026-12-07'
-  code_sha: 8b765b89e4c7027f7d1b265d06424a2f1762c206
+  code_sha: 2881b53d45484310bf61089753a000af6837d8a7
   branch: review/cand-u123b
   code: Physics 범용 작업 공간 + 구멍 판 계산 + 세 위치 독립 검토 창 후보 구현(미병합)
-  ci: 별도 확인(원장 integ_r_bundle8_multi_review)
+  ci: '#161 head 2881b53 run 47834679403 필수 5개 성공(원장 candidate_update_2881b53_20261207)'
   runtime: 대표 노트북 후보 서버(공개 아님)
   acceptance: 대표 인수 전
   public_runtime: rel-20261205-bf09c65-c3(재조회하지 않음)

@@ -4043,3 +4043,20 @@ candidate_update_2881b53_20261207:
   ceo_acceptance: "미인수"
   public_deploy: "미반영"
   rollback: "이전 실행본 C:\\AI_Lab\\cont-release-72f703a + 데이터 …\\cont-release-72f703a-data(교체 시점 상태 그대로 보존), 그 이전 8b765b8·u123b-data도 보존"
+
+open_issues_20261209:
+  - id: ISSUE-390-DETAIL-RACE
+    title: "390px 상세창 시험의 DOM 교체 경합"
+    state: "시험 쪽 결함 수정(3153b2b, 요소 측정·스크롤이 늦은 다시 그리기와 겹침, 10회 중 3회 실패→20/20 로컬, 2881b53 CI 통과). 제품의 입력·초점은 별도 시험으로 확인"
+    note: "이 수정은 카메라 복원 간헐 실패의 원인 해결이 아니다"
+  - id: ISSUE-CAMERA-RESTORE-8AD5C1A
+    title: "카메라 복원 간헐 실패(8ad5c1a)"
+    state: "원인 미확정. '복원 지연→사용자 회전→늦은 복원' 순서를 고정한 시험 3건이 2881b53 CI에서 통과(변이 검사로 보호 코드 제거 시 실패 확인). 과거 실패의 스택·순서와 같은지는 확인하지 못함"
+    next: "재발 시 trace(PR #169)로 정확한 순서를 수집"
+  - id: ISSUE-REPLY-VALIDATOR
+    title: "답변 출처 검사 빈틈 3건(검토창 재현)"
+    state: "수정·시험 완료(PR #168, 로컬 통과, CI 대기). 범위: 근거 ID·출처 종류·측정 단정의 연결. 수치의 물리적 타당성·모든 자연어 사실 검증은 범위 밖"
+  - id: ISSUE-LEGACY-TARGET-OPEN
+    title: "옛 형식 작업(문자열 단위·실행 번호 없는 기록) 열기 502"
+    state: "2881b53에서 수정(PR #166). 후보 서버에서 옛 작업 2개 502→200. 같은 데이터 7개 전체의 구→신→구→신 재시험은 미완(N25-04)"
+
