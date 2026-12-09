@@ -71,3 +71,43 @@ def test_reused_run_keeps_the_hash_of_the_shared_file(env, monkeypatch):
     with gt.project_scope(PROJECT):
         again = gr.calc_start(tid, r["review_id"], {}, "req-again-2")
     assert again["run"]["reused_from"] == r["run_id"] and again["run"]["result_sha256"] == r["result_sha256"]
+
+
+def _corrupt(tid, r):
+    with gt.project_scope(PROJECT):
+        p = gt.root() / r["result_file"]
+    p.write_bytes(p.read_bytes().replace(b"2.0", b"9.0"))
+
+
+@pytest.mark.parametrize("how", ["changed", "missing"])
+def test_calc_after_a_damaged_result_computes_again_instead_of_reusing_it(env, monkeypatch, how):
+    """화면이 '[계산]으로 새로 계산하세요'라고 안내하는 근거: 파일이 열리지 않는 결과는 같은 입력이어도 재사용하지 않고 새로 계산해 열 수 있는 결과로 바꾼다."""
+    tid, r = _done(env, monkeypatch)
+    with gt.project_scope(PROJECT):
+        p = gt.root() / r["result_file"]
+    if how == "changed":
+        _corrupt(tid, r)
+    else:
+        p.unlink()
+    with pytest.raises(gt.ResultUnavailable):
+        _open(tid, r)
+    captured = {}
+    monkeypatch.setattr(gr, "_execute", lambda *a, **k: captured.setdefault("args", a))
+    with gt.project_scope(PROJECT):
+        again = gr.calc_start(tid, r["review_id"], {}, "req-after-damage")
+    assert again["started"] is True and "reused_from" not in again["run"], again["run"]      # 손상된 결과를 새 계산처럼 다시 내주지 않는다
+    new_id = again["run"]["run_id"]
+    monkeypatch.setattr(gr.subprocess, "Popen", lambda *a, **k: _Proc({}, dict(OUT)))
+    with gt.project_scope(PROJECT):
+        gr._execute_inner(tid, new_id, captured["args"][2])
+    new = _run(tid, new_id)
+    assert new["state"] == "done" and new["result_id"] == r["result_id"] and new["result_sha256"]
+    got = _open(tid, r)                                                           # 같은 결과 ID가 이제 열린다(최신의 온전한 기록)
+    assert got["integrity"] == "verified" and got["run"]["run_id"] == new_id
+
+
+def test_calc_reuses_an_intact_result(env, monkeypatch):
+    tid, r = _done(env, monkeypatch)
+    with gt.project_scope(PROJECT):
+        again = gr.calc_start(tid, r["review_id"], {}, "req-intact")
+    assert again["started"] is False and again["run"]["reused_from"] == r["run_id"]

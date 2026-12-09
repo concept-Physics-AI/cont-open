@@ -5,6 +5,7 @@ import pytest
 
 pytest.importorskip("playwright.sync_api")
 pytest.importorskip("gmsh")
+from test_physics_result_consistency import _calc  # noqa: E402
 from test_physics_plate_flow import _aux, br, gw, plate_file  # noqa: F401,E402  (fixtures)
 
 
@@ -22,12 +23,7 @@ def _two_results(gw, br, plate_file, vp, mobile):
     pg.evaluate(f"window.__gen.select({end_x1})")
     ids = []
     for load in ("5000", "10000"):
-        _aux(pg, "cond", mobile)
-        pg.select_option("#gmat", "steel")
-        pg.fill("#gload", load)
-        pg.click("#gsetface")
-        pg.click("#gcalc")
-        pg.wait_for_function("(n)=>window.__gen.W.T.runs.filter(r=>r.state==='done').length>=n", arg=len(ids) + 1, timeout=120000)
+        _calc(pg, mobile, load, len(ids) + 1)
         ids.append(pg.evaluate("window.__gen.W.T.runs.filter(r=>r.state==='done').at(-1).result_id"))
     return pg, errs, ids
 

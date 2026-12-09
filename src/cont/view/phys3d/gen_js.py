@@ -26,6 +26,7 @@ label.btn{display:inline-flex;align-items:center;justify-content:center;border:1
 #glegend{position:absolute;right:10px;bottom:10px;z-index:3;background:rgba(255,255,255,.94);border:1px solid var(--line);border-radius:8px;padding:6px 8px;font-size:12px;max-width:210px}
 #glegend .gbar{height:10px;border-radius:5px;background:linear-gradient(90deg,#440154,#3b528b,#21918c,#5ec962,#fde725);margin:4px 0 2px}#glegend .gbarl{display:flex;justify-content:space-between}
 .gstalechip{background:#fdeceb;color:#b3261e;border-radius:8px;padding:0 6px}
+.gfilebad{background:#fdeceb;color:#b3261e;border-radius:8px;padding:0 6px}
 .gfilestate{border:1px solid #b3261e;border-left-width:5px;background:#fff6f5;border-radius:8px;padding:8px 10px;margin-top:6px;overflow-wrap:anywhere}.gfilerow{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0}.gfilechip{border:1px solid #08757a;color:#08757a;border-radius:8px;padding:0 6px;font-size:12px}.gfilechipold{border-style:dashed;color:#6b6b6b;border-color:#6b6b6b}
 #gstale{position:absolute;left:10px;bottom:10px;z-index:3;background:#fff3f1;border:1px solid #b3261e;color:#7a1a14;border-radius:8px;padding:6px 8px;font-size:12px;max-width:min(60%,420px)}
 .gcmp{width:100%;border-collapse:collapse;font-size:12px}.gcmp th,.gcmp td{border-bottom:1px solid var(--line);padding:3px 4px;text-align:right}.gcmp th:first-child,.gcmp th[scope=row]{text-align:left;font-weight:600}
@@ -110,6 +111,7 @@ const part=id=>W.T.parts.find(p=>String(p.id)===String(id));
 const SV=()=>(W.T&&W.T.solver)||{};
 const faceOf=id=>(SV().refs||{})[String(id)]||'';
 const doneRuns=()=>(W.T.runs||[]).filter(r=>r.state==='done');
+const fileBad=r=>!!r&&!!r.file_state&&r.file_state!=='ok'&&r.file_state!=='legacy';
 const runById=rid=>doneRuns().find(r=>r.result_id===rid)||null;
 function pick(hit){const id=hit&&hit.part>0?hit.part:null;RV.lastHit=id&&hit.p&&hit.p.length>=3?{part:id,cad:[hit.p[0],-hit.p[2],hit.p[1]]}:null;select(id)}
 function select(id){W.sel=id==null?null:Number(id);if(W.V){W.V.selPart=W.sel==null?-1:W.sel;W.V.dirty=true}paint();saveView()}
@@ -186,7 +188,7 @@ function paintEvid(p){const T=W.T,s=T.source,o=s&&s.original,u=s&&s.unit;
   +'<div>수치의 출처 <b>형상에서 잰 값</b>(크기·면적·부피)'+(doneRuns().length?'과 <b>계산기 출력</b>(아래 결과). 계산 기반 값이며 실측으로 검증된 값이 아닙니다.':'. 응력·온도·변위 등 물리 해석 값은 이 대상에 아직 없습니다.')+'</div></div>'
   +((T.notes||[]).filter(n=>p&&String(n.part_id)===String(p.id)).map(n=>'<div class="note">메모 '+esc(n.at)+' · '+esc(n.text)+'</div>').join(''))
   +'<div id="gresultbox"></div><div id="gcompare"></div>'}
-function paintRuns(){const R=W.T.runs||[];$('gruns').innerHTML=R.map(r=>{const d=r.state==='done';return '<li data-run="'+esc(r.run_id||'')+'">'+esc((r.at||'').slice(11))+' · '+(r.part_id!=null?'부위 '+esc(r.part_id):'대상')+' · <b>'+esc(d?'계산 완료':(r.reason||r.state))+'</b>'+(d?' · '+esc(r.inputs.material.name)+' '+fmt(r.inputs.load_n,0)+' N '+esc(FACES[r.inputs.load_face]||'')+' · 최대 '+fmt(r.summary.vm_max_MPa,1)+' MPa <button type="button" class="grunshow" data-res="'+esc(r.result_id)+'">보기</button>':'')+'</li>'}).join('')||'<li class="note" style="list-style:none;margin-left:-18px">계산 이력 없음</li>';
+function paintRuns(){const R=W.T.runs||[];$('gruns').innerHTML=R.map(r=>{const d=r.state==='done';return '<li data-run="'+esc(r.run_id||'')+'">'+esc((r.at||'').slice(11))+' · '+(r.part_id!=null?'부위 '+esc(r.part_id):'대상')+' · <b>'+esc(d?'계산 완료':(r.reason||r.state))+'</b>'+(d?' · '+esc(r.inputs.material.name)+' '+fmt(r.inputs.load_n,0)+' N '+esc(FACES[r.inputs.load_face]||'')+(fileBad(r)?' · <span class="gfilebad" data-filestate="'+esc(r.file_state)+'">결과 파일을 확인할 수 없습니다 · 수치는 표시하지 않습니다</span>':' · 최대 '+fmt(r.summary.vm_max_MPa,1)+' MPa')+' <button type="button" class="grunshow" data-res="'+esc(r.result_id)+'">보기</button>':'')+'</li>'}).join('')||'<li class="note" style="list-style:none;margin-left:-18px">계산 이력 없음</li>';
  for(const b of $('gruns').querySelectorAll('.grunshow'))b.onclick=()=>showResult(b.dataset.res);
  $('grunsnote').textContent='대화 '+((W.T.chat||[]).length)+'건 · 메모 '+((W.T.notes||[]).length)+'건 저장됨'}
 /* 결과: 같은 중앙 장면에 색으로 입히고, 요약·조건·비교는 근거 칸에 둔다 */
@@ -222,12 +224,12 @@ function paintResult(){const T=W.T;if(!T)return;const box=$('gresultbox'),lg=$('
   +(rf.applicable?'<div>참고식(Kt 순단면) 최대 응력 '+fmt(rf.sigma_max_ref_MPa,2)+' MPa — 2차 자료 인용, 원문 대조 미수행</div>':'<div class="note">참고식 비교 불가: '+esc((rf.reasons||[]).join(', '))+'</div>')
   +'<div class="note">격자 절점 '+run.mesh.nodes+' · 요소 '+run.mesh.tets+' · 입력 지문 '+esc(run.fingerprint.slice(0,12))+' · 저장 개정 '+run.saved_at_revision+'</div><div class="note">'+esc(run.scope_note)+'</div></div>';
  paintCompare()}
-function paintCompare(){const el=$('gcompare');if(!el)return;const R=doneRuns();if(R.length<2){el.innerHTML=R.length?'<div class="note">조건을 바꿔 다시 계산하면 이전 결과와 나란히 비교할 수 있습니다.</div>':'';return}
- const A=W.cmpA&&runById(W.cmpA)?W.cmpA:R[R.length-2].result_id,B=W.cmpB&&runById(W.cmpB)?W.cmpB:R[R.length-1].result_id,ra=runById(A),rb=runById(B);
+function paintCompare(){const el=$('gcompare');if(!el)return;const R=doneRuns().filter(r=>!fileBad(r)),nbad=doneRuns().length-R.length,badnote=nbad?'<div class="note gcmpbad" data-bad="'+nbad+'">결과 파일을 확인할 수 없는 결과 '+nbad+'건은 비교에서 뺐습니다(수치를 쓰지 않습니다).</div>':'';if(R.length<2){el.innerHTML=badnote+(R.length?'<div class="note">조건을 바꿔 다시 계산하면 이전 결과와 나란히 비교할 수 있습니다.</div>':'');return}
+ const okById=rid=>R.find(r=>r.result_id===rid)||null;const A=W.cmpA&&okById(W.cmpA)?W.cmpA:R[R.length-2].result_id,B=W.cmpB&&okById(W.cmpB)?W.cmpB:R[R.length-1].result_id,ra=okById(A),rb=okById(B);
  const opt=v=>R.map(r=>'<option value="'+esc(r.result_id)+'"'+(r.result_id===v?' selected':'')+'>'+esc(r.run_id+' · '+r.inputs.material.name+' · '+fmt(r.inputs.load_n,0)+' N · '+(FACES[r.inputs.load_face]||''))+'</option>').join('');
  const row=(l,a,b,f,u)=>{const d=(typeof a==='number'&&typeof b==='number'&&a!==0)?((b-a)/Math.abs(a)*100):null;return '<tr><th scope="row">'+l+'</th><td>'+f(a)+u+'</td><td>'+f(b)+u+'</td><td>'+(d==null?'—':(d>0?'+':'')+fmt(d,1)+' %')+'</td></tr>'};
  const sa=ra.summary,sb=rb.summary,ia=ra.inputs,ib=rb.inputs,t=v=>String(v),n1=v=>fmt(v,2);
- el.innerHTML='<h4 style="margin:8px 0 0;font-size:13px">결과 비교</h4><div class="row"><label>A <select id="gcmpa">'+opt(A)+'</select></label><label>B <select id="gcmpb">'+opt(B)+'</select></label></div>'
+ el.innerHTML=badnote+'<h4 style="margin:8px 0 0;font-size:13px">결과 비교</h4><div class="row"><label>A <select id="gcmpa">'+opt(A)+'</select></label><label>B <select id="gcmpb">'+opt(B)+'</select></label></div>'
   +'<table id="gcmptable" class="gcmp"><thead><tr><th></th><th>A</th><th>B</th><th>B−A</th></tr></thead><tbody>'
   +row('재료',ia.material.name,ib.material.name,t,'')+row('하중',ia.load_n,ib.load_n,v=>fmt(v,0),' N')+row('하중 면',FACES[ia.load_face],FACES[ib.load_face],t,'')
   +row('최대 상당 응력',sa.vm_max_MPa,sb.vm_max_MPa,n1,' MPa')+row('공칭 응력',sa.nominal_gross_stress_MPa,sb.nominal_gross_stress_MPa,n1,' MPa')+row('응력 집중 비',sa.vm_max_over_nominal,sb.vm_max_over_nominal,n1,'')+row('끝면 평균 변위',sa.end_face_mean_ux_mm,sb.end_face_mean_ux_mm,v=>fmt(v,5),' mm')
@@ -312,7 +314,7 @@ function rvBody(r){const sel=r.selection,sv=SV(),runs=rvRuns(r),last=runs[runs.l
  if(RV.note[r.review_id])q+='<div class="note grmsg grok" role="status">'+esc(RV.note[r.review_id])+'</div>';
  if(RV.err[r.review_id])q+='<div class="note grmsg" role="status">'+esc(RV.err[r.review_id])+'</div>';
  let o='<b>계산 결과</b>';
- if(last){const same=last.fingerprint&&last.fingerprint===r.current_fingerprint;o+='<div class="grrun" data-run="'+esc(last.run_id)+'" data-state="'+esc(last.state)+'"><b>'+esc(RUNL[last.state]||last.state)+'</b>'+(last.state==='done'?' · 계산 영역 전체의 최대 상당 응력 '+fmt(last.summary&&last.summary.vm_max_MPa,2)+' MPa (선택한 지점의 값이 아닙니다)'+(last.reused_from?' · 같은 입력의 기존 결과를 다시 사용했습니다(새 계산 아님)':'')+(last.recovered?' · 저장된 결과를 복구했습니다(추가 계산 없음)':'')+' · <span class="'+(same?'':'gstalechip')+'">'+(same?'현재 조건과 같은 입력':'이전 조건의 결과')+'</span> <button type="button" data-act="show" data-res="'+esc(last.result_id)+'">색으로 보기</button>':(last.reason?' · '+esc(last.reason):''))+(last.state==='cancelled'?(last.late_result_discarded?' · 늦게 끝난 결과는 쓰지 않았습니다':' · 엔진 중단 확인됨'):'')+'</div>'}
+ if(last){const same=last.fingerprint&&last.fingerprint===r.current_fingerprint;o+='<div class="grrun" data-run="'+esc(last.run_id)+'" data-state="'+esc(last.state)+'"><b>'+esc(RUNL[last.state]||last.state)+'</b>'+(last.state==='done'?(fileBad(last)?' · <span class="gfilebad" data-filestate="'+esc(last.file_state)+'">결과 파일을 확인할 수 없습니다 · 수치는 표시하지 않습니다</span>':' · 계산 영역 전체의 최대 상당 응력 '+fmt(last.summary&&last.summary.vm_max_MPa,2)+' MPa (선택한 지점의 값이 아닙니다)')+(last.reused_from?' · 같은 입력의 기존 결과를 다시 사용했습니다(새 계산 아님)':'')+(last.recovered?' · 저장된 결과를 복구했습니다(추가 계산 없음)':'')+' · <span class="'+(same?'':'gstalechip')+'">'+(same?'현재 조건과 같은 입력':'이전 조건의 결과')+'</span> <button type="button" data-act="show" data-res="'+esc(last.result_id)+'">색으로 보기</button>':(last.reason?' · '+esc(last.reason):''))+(last.state==='cancelled'?(last.late_result_discarded?' · 늦게 끝난 결과는 쓰지 않았습니다':' · 엔진 중단 확인됨'):'')+'</div>'}
  else o+='<div class="note">아직 계산한 결과가 없습니다.</div>';
  const hs=r.hypotheses||[];
  let y='<b>가설</b> <span class="note">가설을 근거와 비교해 검토 결론을 정리하세요. 판정은 사용자가 하며 시스템은 원인을 확정하지 않습니다.</span>'

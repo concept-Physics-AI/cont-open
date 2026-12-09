@@ -522,8 +522,8 @@ def calc_start(tid: str, review_id: Any, params: dict[str, Any], request_id: str
         r2["conditions"] = _cond(c, use, int(rec2["revision"]) + 1)
         base = {"run_id": gt._run_id(rec2), "review_id": review_id, "request_id": request_id, "at": gt._now(), "part_id": r2["selection"]["part_id"], "fingerprint": prep["fp"],
                 "inputs": prep["inputs"], "input_rev": r2["rev"], "selection_ref": r2["selection"]["ref_id"], "target_revision_at_start": int(rec2["revision"]) + 1}
-        done = next((x for x in rec2["runs"] if x.get("state") == "done" and x.get("fingerprint") == prep["fp"]), None)
-        if done:                                                                      # 같은 입력의 결과가 이미 있다: 다시 풀지 않고, 새 계산처럼 복사하지도 않고 참조로 잇는다
+        done = gt.reusable_run(rec2, prep["fp"])
+        if done:                                                                      # 같은 입력의 결과가 이미 있고 파일이 온전하다: 다시 풀지 않고, 새 계산처럼 복사하지도 않고 참조로 잇는다
             run = {**base, "state": "done", "result_id": done["result_id"], "reused_from": done["run_id"], "summary": done["summary"], "equilibrium": done["equilibrium"], "mesh": done["mesh"],
                    "reference": done["reference"], "engine": done["engine"], "result_file": done["result_file"], "result_sha256": done.get("result_sha256"), "scope_note": done["scope_note"], "saved_at_revision": int(rec2["revision"]) + 1, "seconds": 0}
         else:
