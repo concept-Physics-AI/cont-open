@@ -4149,11 +4149,13 @@ candidate_d_running_cb1690f_20261210:
   acceptance: "대표 확인 전(미인수). 공식 반영 없음. main 미병합"
 
 defect_camera_restore_slow_frames_20261210:
-  status: "원인 재현·로컬 수정 완료 / CI·후보 검증 전"
+  status: "느린 프레임 경로는 원인 재현·로컬 수정 완료. 그러나 수정 포함 CI에서 같은 카메라 시험이 다시 실패해 남은 경로는 원인 미확정(진단 수집 중)"
   repro: "requestAnimationFrame을 450ms 지연하면 저장 카메라 dist 410, t [50,10,25]가 기본 맞춤 dist 195.05, t [50,5,30]으로 덮임(CI 실패 값과 같음). 수정 전 2개 시험 실패, 수정 후 통과"
   cause: "복원 카메라 단계(rsFrames)가 400ms 뒤 시간 초과로 끝난 뒤, setTab이 앞서 예약한 맞춤이 늦게 실행되어 덮음"
   fix: "setTab의 맞춤 예약에 번호(S.fitTk)를 붙이고 복원이 카메라를 정하는 시점에 번호를 올려 오래된 예약을 무시"
   trace: "이벤트 추적 시험 확보(예약 → camRestore saved(fitTk 2→3) → 늦은 예약 작업 시도 2건 → V1.fit 호출 없음 → 사용자 맞춤은 정상 적용). 시험 계측만 사용"
   scope_checked: "복원 후 사용자 '맞춤' 정상, 복원 중 사용자 회전·확대는 기존 시험 3건이 확인, 450ms 지연+사용자 조작 조합 시험은 없음"
+  ci_result_20261210: "수정 포함 head 8548c60 browser run 48342238523: attempt 1은 카메라가 아닌 3000 N 연결 시험 1건 실패, 재실행(attempt 2)에서 tests/test_phys3d_final_restore.py::test_heat_restore_keeps_color_range_playback_position_and_camera[field-first]가 수정 포함 상태로 같은 값(dist 195.05, t [50,5,30])으로 실패. 따라서 이 수정은 CI에서 관측된 카메라 실패 전부를 막지 못한다(느린 프레임 경로 외에 복원 뒤 카메라를 기본 맞춤으로 되돌리는 다른 경로가 남음). 로그 보존: 개발 작업 공간 /tmp/ci176/browser_attempt2.log"
+  next: "진단 커밋 453bc75(시험 실패 시 V1.fit·preset 호출 스택·fitTk·camRestore 순서 출력)로 다음 CI 실패에서 호출 위치를 수집. 필수 시험 제외·허용 오차 확대 없음"
   limits: "과거 모든 카메라 실패가 같은 원인이라는 증거는 아님. 별도 CI(PR #176)·후보 반영 전"
   branch: "fix/camera-restore-fit-token (PR #176, base feat/mp22-ui)"
