@@ -275,7 +275,7 @@ async function rvDraftPush(rid,kind,value,force){const key=dk(rid,kind),base=for
  if(x.ok){RV.drev[key]=x.j.draft.rev;RV.dstate[key]='server';if(RV.dconf[key])delete RV.dconf[key]}
  else if(x.status===409&&x.j.draft_conflict){RV.dconf[key]={server:x.j.current_draft,local:value};RV.dstate[key]='conflict'}
  else RV.dstate[key]='local';rvDraftPaint(rid)}
-function rvDraftLater(rid,kind,value){clearTimeout(RV.dtimer[dk(rid,kind)]);RV.dstate[dk(rid,kind)]='local';RV.dtimer[dk(rid,kind)]=setTimeout(()=>rvDraftPush(rid,kind,value),700)}
+function rvDraftLater(rid,kind,value){clearTimeout(RV.dtimer[dk(rid,kind)]);RV.dstate[dk(rid,kind)]='local';rvDraftPaint(rid);RV.dtimer[dk(rid,kind)]=setTimeout(()=>rvDraftPush(rid,kind,value),700)}
 function rvDraftReconcile(){for(const r of(W.T.reviews||[])){const rid=r.review_id,ds=r.drafts||{};
   for(const kind of['chat','cond']){const key=dk(rid,kind),sv=ds[kind]||{rev:0,value:null};if(RV.dseen[key]){if(!RV.dconf[key]&&RV.drev[key]!=null&&sv.rev>RV.drev[key]&&!RV.dtimer[key]){/* 다른 곳에서 바뀜 */}continue}RV.dseen[key]=1;RV.drev[key]=sv.rev;
    const loc=kind==='chat'?getDraft(rid):(RV.cdraft[rid]?JSON.stringify(RV.cdraft[rid]):''),srv=sv.value==null?'':(kind==='chat'?sv.value:JSON.stringify(sv.value));

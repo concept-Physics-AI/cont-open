@@ -87,13 +87,36 @@ def _server_draft(pg, rid, kind="chat"):
     return pg.evaluate("""async ([t,r,k])=>{const j=await (await fetch('/physics-api/api/target?id='+t+'&project=prj-rv')).json();const x=j.reviews.find(v=>v.review_id===r);return x&&x.drafts&&x.drafts[k]?x.drafts[k].value:null}""", [pg.evaluate("window.__gen.W.T.target_id"), rid, kind])
 
 
+_SPY = """()=>{if(window.__dlog)return;window.__dlog=[];const f=window.fetch;window.fetch=async function(u,o){let b=null;try{b=o&&o.body?JSON.parse(o.body):null}catch(e){}
+ const r=await f.apply(this,arguments);if(b&&b.action==='review_draft'){let j=null;try{j=await r.clone().json()}catch(e){}
+ window.__dlog.push({value:b.value,base:b.base_draft_rev,status:r.status,rev:j&&j.draft?j.draft.rev:null,conflict:!!(j&&j.draft_conflict)})}return r}}"""
+
+
+def _spy(pg):
+    pg.evaluate(_SPY)
+
+
+def _await_draft(pg, value, status, timeout=15000):
+    """해당 내용의 초안 저장 요청이 끝나 응답 상태가 status일 때까지 기다리고 그 기록을 돌려준다(화면 배지는 보지 않는다)."""
+    pg.wait_for_function("([v,s])=>window.__dlog.some(x=>x.value===v&&x.status===s)", arg=[value, status], timeout=timeout)
+    return pg.evaluate("([v,s])=>window.__dlog.filter(x=>x.value===v&&x.status===s).pop()", [value, status])
+
+
+def _server_draft_rev(pg, rid, kind="chat"):
+    return pg.evaluate("""async ([t,r,k])=>{const j=await (await fetch('/physics-api/api/target?id='+t+'&project=prj-rv')).json();const x=j.reviews.find(v=>v.review_id===r);return x&&x.drafts&&x.drafts[k]?[x.drafts[k].value,x.drafts[k].rev]:[null,0]}""", [pg.evaluate("window.__gen.W.T.target_id"), rid, kind])
+
+
 def test_question_draft_follows_to_a_fresh_browser_context_and_conflict_is_never_silent(gw, br, plate_file):
     pg, prov, by, errs = _open(gw, br, plate_file, (1440, 900))
+    _spy(pg)
     a = _new(pg, by["hole.1"], False)
     wa = f".grw[data-review='{a}']"
     tid = pg.evaluate("window.__gen.W.T.target_id")
-    pg.fill(f"{wa} textarea.grin", "서버 초안 글")
-    pg.wait_for_function("(w)=>document.querySelector(w+' .grdraftnote').dataset.dstate==='server'", arg=wa, timeout=15000)
+    first = "서버 초안 글"
+    pg.fill(f"{wa} textarea.grin", first)
+    assert pg.get_attribute(f"{wa} .grdraftnote", "data-dstate") == "local"                 # 입력 직후에는 서버 저장 전이라고 표시한다
+    ok1 = _await_draft(pg, first, 200)                                                       # 이 내용의 저장 요청이 성공했다
+    assert _server_draft_rev(pg, a) == [first, ok1["rev"]]                                   # 서버 값과 개정 번호가 그 요청의 결과다
     assert "서버에 임시 저장" in pg.inner_text(f"{wa} .grdraftnote")
     # 저장소가 없는 새 컨텍스트(다른 기기와 같음)에서 이어 쓴다
     ctx2 = br.new_context(viewport={"width": 1440, "height": 900})
@@ -102,16 +125,24 @@ def test_question_draft_follows_to_a_fresh_browser_context_and_conflict_is_never
     p2.wait_for_function("window.__gen && window.__gen.W.T && window.__gen.W.T.reviews.length===1", timeout=30000)
     w2 = f".grw[data-review='{a}']"
     p2.wait_for_selector(w2 + " textarea.grin", timeout=20000)
-    assert p2.input_value(w2 + " textarea.grin") == "서버 초안 글" and prov.seen == []                    # 질문은 보내지 않았고 모델 호출도 없다
-    p2.fill(w2 + " textarea.grin", "다른 기기에서 고친 글")
-    p2.wait_for_function("(w)=>document.querySelector(w+' .grdraftnote').dataset.dstate==='server'", arg=w2, timeout=15000)
-    # 첫 화면은 오래된 기준으로 쓰려다 충돌을 본다: 서버 글을 조용히 덮어쓰지 않는다
-    pg.fill(f"{wa} textarea.grin", "서버 초안 글에 이어 쓴 내용")
-    pg.wait_for_selector(f"{wa} .grdconf", timeout=15000)
-    assert _server_draft(pg, a) == "다른 기기에서 고친 글"
-    assert "다른 기기에서 고친 글" in pg.inner_text(f"{wa} .grdconf") and "서버 초안 글에 이어 쓴 내용" in pg.inner_text(f"{wa} .grdconf")
+    _spy(p2)
+    assert p2.input_value(w2 + " textarea.grin") == first and prov.seen == []               # 질문은 보내지 않았고 모델 호출도 없다
+    second = "다른 기기에서 고친 글"
+    p2.fill(w2 + " textarea.grin", second)
+    assert p2.get_attribute(f"{w2} .grdraftnote", "data-dstate") == "local"                 # 수정 전의 '서버 저장됨'이 남아 있지 않다
+    ok2 = _await_draft(p2, second, 200)
+    assert ok2["base"] == ok1["rev"] and ok2["rev"] > ok1["rev"]                             # 두 번째 화면은 첫 화면이 저장한 개정 위에 저장했다
+    assert _server_draft_rev(pg, a) == [second, ok2["rev"]]
+    # 첫 화면은 오래된 기준(ok1 개정)으로 쓰려다 충돌을 본다: 서버 글을 조용히 덮어쓰지 않는다
+    third = "서버 초안 글에 이어 쓴 내용"
+    pg.fill(f"{wa} textarea.grin", third)
+    stale = _await_draft(pg, third, 409)                                                     # 서버가 409로 거절했다
+    assert stale["base"] == ok1["rev"] and stale["conflict"] is True and stale["base"] < ok2["rev"]
+    pg.wait_for_selector(f"{wa} .grdconf", timeout=15000)                                    # 화면에 충돌 안내가 나타났다(요청 응답과 따로 검사)
+    assert _server_draft_rev(pg, a) == [second, ok2["rev"]]
+    assert second in pg.inner_text(f"{wa} .grdconf") and third in pg.inner_text(f"{wa} .grdconf")
     pg.click(f"{wa} [data-act=draftserver]")
-    assert pg.input_value(f"{wa} textarea.grin") == "다른 기기에서 고친 글"
+    assert pg.input_value(f"{wa} textarea.grin") == second
     assert pg.evaluate("window.__gen.W.T.reviews[0].thread.length") == 0
     ctx2.close()
 
