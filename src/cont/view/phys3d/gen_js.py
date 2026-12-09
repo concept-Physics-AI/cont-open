@@ -137,7 +137,7 @@ function syncCtx(){try{const T=W.T;let o={};try{o=JSON.parse(sessionStorage.getI
 function paint(){const T=W.T;if(!T)return;const p=W.sel==null?null:part(W.sel),tag=T.target_id+(p?' · 부위 '+p.id:''),fr=p?faceOf(p.id):'';
  document.title='ConT Physics · '+T.name;
  $('gwho').dataset.target=T.target_id;$('gwho').dataset.part=p?p.id:'';
- $('gwho').innerHTML='<b>'+esc(T.name)+'</b> <span class="tag">'+esc(T.kind==='cad'?'CAD':'빈 작업')+'</span> <span class="tag">개정 '+T.revision+'</span><div id="gtarget">선택: <b id="gselname">'+(p?esc(p.name):'없음')+'</b> <span class="note">'+esc(tag)+(fr?' · '+esc(FACES[fr]||fr):'')+'</span></div>'+(PJ?'<div><a id="gback" href="/studio?project='+encodeURIComponent(PJ)+'">Studio로 돌아가기</a></div>':'');
+ $('gwho').innerHTML='<b>'+esc(T.name)+'</b> <span class="tag">'+esc(T.kind==='cad'?'CAD':'빈 작업')+'</span> <span class="tag">개정 '+T.revision+'</span><div id="gtarget">장면에서 새로 고른 부위: <b id="gselname">'+(p?esc(p.name):'없음')+'</b> <span class="note">'+esc(tag)+(fr?' · '+esc(FACES[fr]||fr):'')+'</span></div>'+'<div id="gactive" class="note"></div>'+(PJ?'<div><a id="gback" href="/studio?project='+encodeURIComponent(PJ)+'">Studio로 돌아가기</a></div>':'');paintActiveLine();
  let h='<h3 style="margin:0 0 4px;font-size:13px">'+esc(T.name)+'</h3>';
  if(!T.parts.length)h+='<p class="note">부위가 없습니다. 이 작업에는 아직 CAD가 연결되지 않았습니다. 아래 조건 칸에서 CAD를 붙일 수 있고, 메모와 대화는 지금도 쓸 수 있습니다.</p>';
  h+='<ul class="tree" role="tree">'+T.parts.map(q=>'<li role="none"><button type="button" role="treeitem" data-part="'+q.id+'" aria-selected="'+(String(W.sel)===String(q.id))+'">'+esc(q.name)+' <span class="note">'+esc(faceOf(q.id)?(FACES[faceOf(q.id)]||faceOf(q.id)):(q.kind==='body'?'부품':'면'))+'</span></button></li>').join('')+'</ul>';
@@ -222,22 +222,28 @@ function paintResult(){const T=W.T;if(!T)return;const box=$('gresultbox'),lg=$('
  const s=run.summary,i=run.inputs,rf=run.reference||{};
  box.innerHTML='<div class="kv" id="gresult" data-result="'+esc(run.result_id)+'" data-fp="'+esc(run.fingerprint)+'" data-state="'+(stale?'stale':'current')+'"><h4 style="margin:6px 0 0;font-size:13px">결과 '+esc(run.result_id)+(stale?' <span class="tag" style="background:#fdeceb;color:#b3261e">이전 조건</span>':' <span class="tag">현재 조건</span>')+'</h4><div class="gfilerow">'+fchip+rchip+'</div>'
   +'<div>조건 <b>'+esc(i.material.name)+' (E '+fmt(i.material.E_MPa,0)+' MPa, ν '+i.material.nu+') · '+fmt(i.load_n,0)+' N · '+esc(FACES[i.load_face])+' 당김 / '+esc(FACES[i.fixed_face])+' 고정</b></div>'
-  +'<div>최대 상당 응력 <b id="gvm">'+fmt(s.vm_max_MPa,2)+' MPa</b> · 판 공칭 응력 '+fmt(s.nominal_gross_stress_MPa,2)+' MPa · 비 <b>'+fmt(s.vm_max_over_nominal,2)+'</b></div>'
+  +'<div>최대 상당 응력 <b id="gvm">'+fmt(s.vm_max_MPa,2)+' MPa</b> <span class="note">(계산 영역 전체의 최대값이며 선택한 지점의 값이 아닙니다)</span></div>'
+  +'<div class="note">'+(stale?'지금 입력한 조건과 다른 이전 조건의 결과입니다. 새 조건은 [계산]으로 다시 풉니다.':'조건을 바꾸면 [계산]으로 다시 풉니다. 이전 결과는 그대로 남아 비교할 수 있습니다.')+'</div>'
+  +'<details class="gdetail" id="gdetail"><summary>계산 조건과 상세 정보</summary>'
+  +'<div>판 공칭 응력 '+fmt(s.nominal_gross_stress_MPa,2)+' MPa · 응력 집중 비 <b>'+fmt(s.vm_max_over_nominal,2)+'</b></div>'
   +'<div>하중 끝면 평균 변위 <b>'+fmt(s.end_face_mean_ux_mm,5)+' mm</b> · 평형 잔차 '+(run.equilibrium.residual_rel).toExponential(1)+'</div>'
   +(rf.applicable?'<div>참고식(Kt 순단면) 최대 응력 '+fmt(rf.sigma_max_ref_MPa,2)+' MPa — 2차 자료 인용, 원문 대조 미수행</div>':'<div class="note">참고식 비교 불가: '+esc((rf.reasons||[]).join(', '))+'</div>')
-  +'<div class="note">격자 절점 '+run.mesh.nodes+' · 요소 '+run.mesh.tets+' · 입력 지문 '+esc(run.fingerprint.slice(0,12))+' · 저장 개정 '+run.saved_at_revision+'</div><div class="note">'+esc(run.scope_note)+'</div></div>';
+  +'<div class="note">격자 절점 '+run.mesh.nodes+' · 요소 '+run.mesh.tets+' · 입력 지문 '+esc(run.fingerprint.slice(0,12))+' · 저장 개정 '+run.saved_at_revision+'</div><div class="note">'+esc(run.scope_note)+'</div></details></div>';
  paintCompare()}
 function paintCompare(){const el=$('gcompare');if(!el)return;const R=doneRuns().filter(r=>!fileBad(r)),nbad=doneRuns().length-R.length,badnote=nbad?'<div class="note gcmpbad" data-bad="'+nbad+'">결과 파일을 확인할 수 없는 결과 '+nbad+'건은 비교에서 뺐습니다(수치를 쓰지 않습니다).</div>':'';if(R.length<2){el.innerHTML=badnote+(R.length?'<div class="note">조건을 바꿔 다시 계산하면 이전 결과와 나란히 비교할 수 있습니다.</div>':'');return}
  const okById=rid=>R.find(r=>r.result_id===rid)||null;const A=W.cmpA&&okById(W.cmpA)?W.cmpA:R[R.length-2].result_id,B=W.cmpB&&okById(W.cmpB)?W.cmpB:R[R.length-1].result_id,ra=okById(A),rb=okById(B);
- const opt=v=>R.map(r=>'<option value="'+esc(r.result_id)+'"'+(r.result_id===v?' selected':'')+'>'+esc(r.run_id+' · '+r.inputs.material.name+' · '+fmt(r.inputs.load_n,0)+' N · '+(FACES[r.inputs.load_face]||''))+'</option>').join('');
+ const sa=ra.summary,sb=rb.summary,ia=ra.inputs,ib=rb.inputs,t=v=>String(v),n1=v=>fmt(v,2),same=A===B;
+ const rvn=r=>{const v=(W.T.reviews||[]).find(x=>x.review_id===r.review_id);return v?v.name+' · ':''};
+ const opt=v=>R.map(r=>'<option value="'+esc(r.result_id)+'"'+(r.result_id===v?' selected':'')+'>'+esc(rvn(r)+r.run_id+' · '+r.inputs.material.name+' · '+fmt(r.inputs.load_n,0)+' N · '+(FACES[r.inputs.load_face]||''))+'</option>').join('');
  const row=(l,a,b,f,u)=>{const d=(typeof a==='number'&&typeof b==='number'&&a!==0)?((b-a)/Math.abs(a)*100):null;return '<tr><th scope="row">'+l+'</th><td>'+f(a)+u+'</td><td>'+f(b)+u+'</td><td>'+(d==null?'—':(d>0?'+':'')+fmt(d,1)+' %')+'</td></tr>'};
- const sa=ra.summary,sb=rb.summary,ia=ra.inputs,ib=rb.inputs,t=v=>String(v),n1=v=>fmt(v,2);
- el.innerHTML=badnote+'<h4 style="margin:8px 0 0;font-size:13px">결과 비교</h4><div class="row"><label>A <select id="gcmpa">'+opt(A)+'</select></label><label>B <select id="gcmpb">'+opt(B)+'</select></label></div>'
-  +'<table id="gcmptable" class="gcmp"><thead><tr><th></th><th>A</th><th>B</th><th>B−A</th></tr></thead><tbody>'
+ const table='<table id="gcmptable" class="gcmp"><thead><tr><th></th><th>기준</th><th>비교</th><th>비교−기준</th></tr></thead><tbody>'
   +row('재료',ia.material.name,ib.material.name,t,'')+row('하중',ia.load_n,ib.load_n,v=>fmt(v,0),' N')+row('하중 면',FACES[ia.load_face],FACES[ib.load_face],t,'')
   +row('최대 상당 응력',sa.vm_max_MPa,sb.vm_max_MPa,n1,' MPa')+row('공칭 응력',sa.nominal_gross_stress_MPa,sb.nominal_gross_stress_MPa,n1,' MPa')+row('응력 집중 비',sa.vm_max_over_nominal,sb.vm_max_over_nominal,n1,'')+row('끝면 평균 변위',sa.end_face_mean_ux_mm,sb.end_face_mean_ux_mm,v=>fmt(v,5),' mm')
-  +'</tbody></table><div class="row"><button type="button" id="gshowa">A를 색으로</button><button type="button" id="gshowb">B를 색으로</button><button type="button" id="gshowab">같은 색 눈금(A↔B 번갈아)</button></div>';
+  +'</tbody></table><div class="note">비교는 같은 단위·같은 물리량의 값을 나란히 놓은 것입니다. 차이 0은 두 계산의 값이 같다는 뜻이며 개선·악화를 뜻하지 않습니다.</div><div class="row"><button type="button" id="gshowa">기준을 색으로</button><button type="button" id="gshowb">비교를 색으로</button><button type="button" id="gshowab">같은 색 눈금(번갈아)</button></div>';
+ el.innerHTML=badnote+'<h4 style="margin:8px 0 0;font-size:13px">결과 비교</h4><div class="row"><label>기준 결과 <select id="gcmpa">'+opt(A)+'</select></label><label>비교 결과 <select id="gcmpb">'+opt(B)+'</select></label></div>'
+  +(same?'<div class="note gcmpsame" id="gcmpsame" role="alert" data-state="same">같은 결과를 선택했습니다. 다른 결과를 골라 주세요.</div>':table);
  $('gcmpa').onchange=()=>{W.cmpA=$('gcmpa').value;paintCompare()};$('gcmpb').onchange=()=>{W.cmpB=$('gcmpb').value;paintCompare()};
+ if(same)return;
  $('gshowa').onclick=()=>{W.cmpHi=0;showResult(A)};$('gshowb').onclick=()=>{W.cmpHi=0;showResult(B)};
  $('gshowab').onclick=()=>{W.cmpHi=Math.max(sa.vm_max_MPa,sb.vm_max_MPa);showResult(W.show===A?B:A)}}
 /* Studio·FAB에서 돌아왔을 때: 넘겨 받은 ID로 같은 결과인지 확인한다 */
@@ -447,7 +453,10 @@ function rvBind(host,ridOf){const RID=()=>typeof ridOf==='function'?ridOf():ridO
   if(['mat','E','nu','load','face'].includes(n.dataset.k)){RV.cdraft[rid]=(()=>{const g=k=>{const q=host.querySelector('[data-k="'+k+'"]');return q?q.value:''};return{mat:g('mat'),E:g('E'),nu:g('nu'),load:g('load'),face:g('face')||'edge.x1'}})();rvDraftLater(rid,'cond',RV.cdraft[rid]);if(n.dataset.k==='mat'){const r=rvById(rid);if(r){RV.sig[rid]='';paintRev()}}}});
  host.addEventListener('input',ev=>{const n=ev.target,rid=RID();if(!rid)return;if(n.dataset&&n.dataset.k==='chat'){setDraft(rid,n.value);rvDraftLater(rid,'chat',n.value)}if(n.dataset&&['load','E','nu'].includes(n.dataset.k)){const g=k=>{const q=host.querySelector('[data-k="'+k+'"]');return q?q.value:''};RV.cdraft[rid]={mat:g('mat'),E:g('E'),nu:g('nu'),load:g('load'),face:g('face')||'edge.x1'};rvDraftLater(rid,'cond',RV.cdraft[rid])}});
  host.addEventListener('keydown',ev=>{if(ev.key==='Enter'&&!ev.shiftKey&&!ev.isComposing&&ev.target.dataset&&ev.target.dataset.k==='chat'){ev.preventDefault();rvAct(host,RID(),'send',ev.target)}})}
-function rvMarkActive(){const a=rvLay().active;for(const w of document.querySelectorAll('.grw'))w.dataset.active=String(w.dataset.review===a);for(const c of document.querySelectorAll('.grchip'))c.setAttribute('aria-pressed',String(c.dataset.review===a))}
+function paintActiveLine(){const el=document.getElementById('gactive');if(!el||!W.T)return;const a=(W.T.layout||{}).active,r=(W.T.reviews||[]).find(v=>v.review_id===a);
+ el.dataset.state=!r?'none':(r.valid?'active':'broken');
+ el.innerHTML=r?'활성 검토 <b>'+esc(r.name)+'</b> · 고정된 부위 <b>'+esc(r.selection.part_name)+'</b>'+(r.valid?'':' · <span style="color:#b3261e">부위를 다시 연결해야 합니다(가까운 면에 자동으로 잇지 않습니다)</span>')+'<br>검토의 고정 부위는 장면에서 다른 곳을 눌러도, 카메라를 돌려도 바뀌지 않습니다.':'활성 검토 없음 — 부위를 고른 뒤 [이 부위 검토하기]로 만듭니다.'}
+function rvMarkActive(){paintActiveLine();const a=rvLay().active;for(const w of document.querySelectorAll('.grw'))w.dataset.active=String(w.dataset.review===a);for(const c of document.querySelectorAll('.grchip'))c.setAttribute('aria-pressed',String(c.dataset.review===a))}
 function paintWins(){const layer=$('grevlayer');if(!layer)return;const L=rvList(),lay=rvLay(),on=!rvNarrow();
  for(const w of [...layer.children])if(!on||!L.some(r=>r.review_id===w.dataset.review&&(lay.panels[r.review_id]||{open:true}).open!==false)){w.remove();delete RV.sig[w.dataset.review]}
  if(!on)return;
@@ -500,7 +509,7 @@ async function workspace(){document.body.dataset.mode='gen';$('gws').hidden=fals
  if(!W.show){const c=curRun();if(c&&!Q.get('noresult'))W.show=c.result_id}
  paint();if(W.show)await showResult(W.show);
  setInterval(()=>{if(W.V&&W.V.cam){const k=JSON.stringify(W.V.cam);if(k!==W.camK){W.camK=k;saveView()}}},600);
- window.__gen={W,select,reload,showResult,RV};}
+ window.__gen={W,select,reload,showResult,RV,paint};}
 addEventListener('DOMContentLoaded',()=>{if(TID)workspace();else if(ENTRY)entry()});
 window.__genEntry=ENTRY;
 })();
