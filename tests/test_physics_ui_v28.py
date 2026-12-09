@@ -40,9 +40,10 @@ def _gcalc(pg, mobile, load, first=False):
         pg.evaluate(f"window.__gen.select({next(int(k) for k, v in refs.items() if v == 'edge.x1')})")
     _aux(pg, "cond", mobile)
     pg.select_option("#gmat", "steel")
-    pg.fill("#gload", load)
     if first:
         pg.click("#gsetface")
+    pg.fill("#gload", load)
+    pg.wait_for_function("(v)=>document.getElementById('gload').value===v", arg=load, timeout=5000)   # 값이 입력된 것을 확인한 뒤 계산(느린 실행 환경에서 다시 그려져도 같은 값으로 계산)
     n = pg.evaluate("window.__gen.W.T.runs.filter(r=>r.state==='done').length")
     pg.click("#gcalc")
     pg.wait_for_function("(n)=>window.__gen.W.T.runs.filter(r=>r.state==='done').length>n", arg=n, timeout=180000)
