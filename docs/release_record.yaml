@@ -5,7 +5,7 @@
 schema_version: 1
 kind: release_record
 current: rel-20261205-bf09c65-c3
-candidate_current: cand-20261209-b-234bbad   # 검토 후보의 현재 실행본(공개 current와 별개). 개발 head·마지막 관측 실행 head·공개 head는 서로 다른 필드이며 같을 필요가 없다
+candidate_current: cand-20261209-c-55fb4b7   # 검토 후보의 현재 실행본(공개 current와 별개). 개발 head·마지막 관측 실행 head·공개 head는 서로 다른 필드이며 같을 필요가 없다
 releases:
 - release_id: rel-20261205-bf09c65-c3
   recorded_at: "2026-12-05T13:50+09:00"
@@ -522,8 +522,37 @@ releases:
   status: 이력(대체됨)
   code_sha: 02f59c0(전체 SHA는 미확인 기록)
   note: "자체 모델 실제 대화 최초 확인 때의 실행본(config: echo→ollama_local 전환은 이 코드 위에서 수행)"
+- release_id: cand-20261209-c-55fb4b7
+  status: "후보(검토용, 대표 노트북 실행, 공개 아님). 공개 current(rel-20261205-bf09c65-c3)와 별개. 직전 후보 B 234bbad 릴리스·데이터는 보존(이력)"
+  code_sha: 55fb4b78334ebf7f38a9fc5536a0dc6953317d00   # PR #175 branch feat/mp22-ui. 후보 B + 결과 요약·활성 검토 표시·비교 안내·기본 접기 배치(V28) + 하중 연결 시험
+  runtime_sha: 55fb4b78334ebf7f38a9fc5536a0dc6953317d00
+  started_at: "2026-12-09T14:50:28+00:00"   # 23:50:28 KST, 프로세스 24944 (출처: 전환 로그·/api/identity)
+  development_head:
+    sha: 55fb4b78334ebf7f38a9fc5536a0dc6953317d00
+    note: "전환 시점에 개발 head와 실행본이 같다. 이후 푸시로 달라질 수 있으며 그때는 이 필드만 갱신한다"
+  runtime_identity:
+    source: "후보 서버 /api/identity: 내부(8811) 전환 로그 VERIFIED, HTTPS 8447 응답 code_sha 일치(2026-12-09 23:51 KST 노트북에서 직접 호출)"
+    tree_dirty_at_start: false
+    module_path: "C:\\AI_Lab\\cont-release-55fb4b7\\src\\cont"
+    config_fingerprint: 028a0d725cc9203e
+    llm_provider: ollama_local   # 설정 값이며 이 후보의 실제 모델 호출은 확인하지 않았다
+  data:
+    candidate_data_copy: "C:\\AI_Lab\\cont-release-55fb4b7-data (234bbad 데이터 사본)"
+    original_preserved: "cont-release-234bbad·cont-release-9dfd5d0과 각 데이터 폴더는 변경하지 않고 보존했다"
+    rollback: "switch_candidate.ps1의 이전 ACTIVE.json 복귀 단계(이전 릴리스 234bbad로 복귀)"
+  access:
+    scope: "대표 노트북에서만 접속 확인(Tailscale 주소). 다른 기기 접속은 확인하지 않았다"
+    address: "https://desktop-q7et4un.tailed3aaa.ts.net:8447"
+  ci:
+    run: https://github.com/concept-Physics-AI/cont-open/actions/runs/48321133767
+    state_at_record: "#175 head 55fb4b7(attempt 1) 기본 5개 + trace-probe 6개 작업 모두 성공. 이 SHA 전의 4d57225는 브라우저 첫 실행이 카메라 복원 시험으로 실패해 1회 재실행 성공, 92fc292는 Studio 초안 시험 경쟁 조건(시험 결함)으로 실패해 55fb4b7에서 수정. 이전 SHA 성공은 승계하지 않음"
+  operation_evidence:
+    real_address_checks: "HTTPS 8447에서 저장소 시험 26건 모두 통과(2026-12-09 23:51~23:54 KST, 합성 프로젝트): 3000 N 연결 시험 8건(요청 보류 4가지 순서×PC·390px), V28 화면 6건(결과 카드·장면/활성 구분·같은 결과 비교), 기본 배치 1건, 초안 경계 8건, 겹친 창 실제 클릭 2건, 390px 칩 저장→계산→재열기 1건. 근거: C:\\AI_Lab\\cont-release-55fb4b7-logs\\evidence_c\\(run_c.log, c_checks.json, identity_https.log)"
+    captures: "화면 캡처는 대표 노트북이 아니라 개발 작업 공간에서 같은 제품 코드(55fb4b7과 src 차이 0줄인 4d57225)로 만들어 직접 열어 검토했다: abc_default_pc1440(f8936fd1…), abc_default_pc1280(b851a44f…), result_pc1440(bcb182ee…), result_m390(32fd2241…) 외 4장. 실제 HTTPS 주소의 캡처는 아직 만들지 않았다"
+  limits: "대표 인수 전. 3000→5000 원인 미확정(연결 시험은 통과, 원인 규명 아님). 카메라 복원 간헐 실패 원인 미확정. 실제 모델 호출 미확인. 다른 기기 접속·재부팅·감시 5분 자연 주기 미확인. 실제 HTTPS 주소 캡처 미생성"
+  acceptance_state: "대표 확인 전(미인수). 공개 반영 없음. main 미병합"
 - release_id: cand-20261209-b-234bbad
-  status: "후보(검토용, 대표 노트북 실행, 공개 아님). 공개 current(rel-20261205-bf09c65-c3)와 별개. 직전 후보 A 9dfd5d0 릴리스·데이터는 보존"
+  status: "이력(2026-12-09 23:50 KST에 c-55fb4b7로 대체됨). 당시: 후보(검토용, 대표 노트북 실행, 공개 아님). 공개 current(rel-20261205-bf09c65-c3)와 별개. 직전 후보 A 9dfd5d0 릴리스·데이터는 보존"
   code_sha: 234bbadcd0af6bc01679afafd7a0cc70046645d1   # PR #175 branch feat/mp22-ui(기준 release/cand-a). 후보 B = 후보 A + 공유 재료(MP-22) + 조건 초안 저장 수정 + 실제 프로세스 종료 시험
   runtime_sha: 234bbadcd0af6bc01679afafd7a0cc70046645d1
   started_at: "2026-12-09T08:23:38+00:00"   # 17:23:38 KST, 프로세스 37700 (출처: 전환 로그·/api/identity, 개발창 보고)

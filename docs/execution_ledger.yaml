@@ -4091,6 +4091,7 @@ candidate_b_mp22_20261209:
   not_done: ["수정 SHA의 전체 CI", "실제 후보 주소에서 미리보기→취소→적용→직접 계산→재열기", "대표 인수"]
 
 candidate_b_running_234bbad_20261209:
+  superseded: "이력(2026-12-09 23:50 KST 후보 c-55fb4b7로 대체). 현재는 candidate_c_running_55fb4b7_20261209"
   what: "후보 B(#175, 기준 release/cand-a)를 234bbadcd0af6bc01679afafd7a0cc70046645d1로 대표 노트북 후보 서버에 한 번 전환(v2.7.1 항목 5). 이전 9dfd5d0 릴리스·데이터 폴더는 보존, 새 데이터 폴더는 9dfd5d0 데이터 사본"
   ci: "#175 head 234bbad 기본 5개 + trace-probe 6개 모두 성공(이전 SHA 성공은 승계하지 않음)"
   runtime: "2026-12-09T08:23:38Z 시작, pid 37700, 내부·HTTPS(8447) identity code_sha 일치, tree_dirty_at_start=false. 대표 노트북에서만 접속 확인, 다른 기기 미확인"
@@ -4100,9 +4101,9 @@ candidate_b_running_234bbad_20261209:
   acceptance: "대표 확인 전(미인수). 공식 반영 없음"
 
 candidate_current_pointer:
-  release_id: cand-20261209-b-234bbad
-  running_ledger_key: candidate_b_running_234bbad_20261209
-  runtime_sha: 234bbadcd0af6bc01679afafd7a0cc70046645d1
+  release_id: cand-20261209-c-55fb4b7
+  running_ledger_key: candidate_c_running_55fb4b7_20261209
+  runtime_sha: 55fb4b78334ebf7f38a9fc5536a0dc6953317d00
   note: "docs/release_record.yaml의 candidate_current와 같은 값을 가리킨다. 공개 current는 별도"
 
 defect_load_3000_5000_20261209:
@@ -4116,3 +4117,11 @@ defect_camera_restore_intermittent_20261209:
   status: "원인 미확정, 간헐 실패(필수 시험에서 제외하지 않음)"
   observed: "tests/test_phys3d_final_restore.py::test_heat_restore_keeps_color_range_playback_position_and_camera[field-last]가 CI에서 6574db9·5df8747·4d57225(첫 실행)에서 실패, 다른 SHA에서는 통과. 복원된 카메라 목표점(t)이 저장값이 아닌 기본값과 같음. 로컬 반복(각 4건×3회)은 모두 통과"
   note: "이 시험은 기존 phys3d 화면 경로이며 이번 PR의 Physics 검토 창 코드와 직접 관련이 있는지 확인하지 못했다. '변경과 무관'으로 단정하지 않는다. 같은 실패가 4d57225에서도 반복돼 진단 변경(복원 순서 기록)으로 넘어간다"
+
+candidate_c_running_55fb4b7_20261209:
+  what: "후보 C(#175 head 55fb4b7)로 대표 노트북 후보 서버를 한 번 전환(v2.8). 이전 234bbad·9dfd5d0 릴리스·데이터 보존, 새 데이터 폴더는 234bbad 데이터 사본"
+  ci: "#175 head 55fb4b7 run 48321133767 attempt 1 기본 5개 + trace-probe 6개 작업 성공(이전 SHA 성공 승계 안 함)"
+  runtime: "2026-12-09T14:50:28Z 시작, pid 24944, 내부 전환 로그 VERIFIED + HTTPS 8447 identity code_sha 일치, tree_dirty_at_start=false. 대표 노트북에서만 확인"
+  real_address_checks: "HTTPS 8447에서 저장소 시험 26건 통과(3000 N 연결 8, V28 화면 6, 기본 배치 1, 초안 경계 8, 겹친 창 2, 390px 칩 재열기 1). 합성 프로젝트"
+  not_verified: ["3000→5000 원인(연결 시험 통과는 규명이 아님)", "카메라 복원 간헐 실패 원인", "실제 HTTPS 주소 캡처와 시각 검수", "실제 모델 호출", "다른 기기 접속", "재부팅", "감시 5분 자연 주기"]
+  acceptance: "대표 확인 전(미인수). 공식 반영 없음. main 미병합"
