@@ -67,7 +67,8 @@ jobs:
       - name: 브라우저 시험 본 실행(로그는 파일로 받고 끝에 출력한다. 파이프가 끊겨 종료코드 141로 끝난 실행의 진짜 종료 원인을 남기기 위함)
         run: |
           set +e
-          PYTHONFAULTHANDLER=1 pytest -v -rfEs -m browser --ignore=tests/test_physics_flow_capture.py --junitxml=evidence/junit-browser.xml > evidence/pytest-browser.log 2>&1
+          mkdir -p evidence/traces
+          CONT_TRACE_DIR=$PWD/evidence/traces PYTHONFAULTHANDLER=1 pytest -v -rfEs -m browser --ignore=tests/test_physics_flow_capture.py --junitxml=evidence/junit-browser.xml > evidence/pytest-browser.log 2>&1
           rc=$?
           echo "pytest 종료코드=$rc"; grep -n "passed\|failed" evidence/pytest-browser.log | tail -3; tail -40 evidence/pytest-browser.log
           exit $rc
@@ -78,6 +79,33 @@ jobs:
         if: always()
         with:
           name: evidence-browser-${{ github.sha }}
+          path: evidence/
+  # 추적 진단 전용 작업: 일부러 실패하는 시험(tests/test_trace_probe.py)을 돌려, 그 실패가 trace·JUnit·서버 로그에 같은 모양으로 남는지 열어서 확인한다.
+  # 의도한 실패(종료코드 1, 실패 1건)만 허용하고 다른 오류는 이 작업을 실패시킨다. 필수 브라우저 작업의 통과 판정과 섞지 않는다.
+  trace-probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install -e .[dev] playwright
+      - run: python -m playwright install --with-deps chromium
+      - name: 의도적 실패 실행(종료코드 1과 실패 1건만 허용)
+        run: |
+          mkdir -p evidence/traces
+          set +e
+          CONT_TRACE_DIR=$PWD/evidence/traces CONT_TRACE_PROBE=1 pytest tests/test_trace_probe.py tests/test_trace_real_server.py -q -p no:cacheprovider --junitxml=evidence/junit-probe.xml > evidence/pytest-probe.log 2>&1
+          rc=$?
+          echo "pytest 종료코드=$rc"; tail -5 evidence/pytest-probe.log
+          [ "$rc" -eq 1 ] || { echo "의도한 실패(종료코드 1, 실패 2건)가 아니다"; exit 1; }
+      - name: 증거 열어 확인(trace 동작·네트워크, JUnit, 서버 로그)
+        run: python tools/check_trace_probe.py evidence/traces evidence/junit-probe.xml | tee evidence/trace-probe-check.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: trace-probe-${{ github.sha }}
           path: evidence/
   # 학습 전용 작업: PyTorch(CPU)가 필요한 시험만 따로 돈다. 위 작업은 torch 없이 돌아 학습 시험을 건너뛴다.
   learn:
