@@ -2,11 +2,11 @@
 C01,구형 무해시 결과 열람,부분,현재 코드는 모든 결과 파일에 해시가 없어 '무해시'와 '해시 있음'의 구분 자체가 없다. 열람은 되고 자동 재사용도 입력 지문(fingerprint)으로만 한다.,gen_target.py save_result_file/result,"C03 해시 도입 때 함께 구현(구형 파일은 읽되 '미검증'으로 표시, 덮어쓰기 없음)"
 C02,기존 grid/1 해시 결과 읽기 계약,해당 없음(현재 해시 형식 없음),현재 저장 형식에는 grid/1·grid/2 구분이 없다. 해시 도입 시 현재 형식을 '무해시 구형'으로 취급해야 한다.,gen_target.py save_result_file,C03과 같은 PR
 C03,grid/2 해시가 요약·평형·격자·참조·엔진까지 보호,필요,결과 파일은 임의 바이트로 읽히고 요약(run 기록)과 파일의 일치를 확인하지 않는다. result()는 파일을 그대로 JSON 해석한다. 변조·손상된 파일도 열린다.,"gen_target.py result(), gen_review.py _execute_inner","구현 대상(1순위): 저장 때 해시 기록, 열람 때 검증, 불일치는 '검증 실패'로 거절"
-C04,실행별 선택(run_id) · 복수 파일,부분,결과 ID는 입력 지문에서 정해져(res-<지문16>) 같은 입력은 같은 ID·같은 파일을 쓴다. 같은 ID에 서로 다른 파일은 현재 만들어지지 않는다. 재사용 실행은 같은 result_file을 가리킨다. API는 result_id로만 선택한다.,"gen_target.py prepare/result, gen_review.py calc_start",C05(강제 재계산)를 만들 때만 필요. 지금은 구현하지 않음
-C05,명시적 재계산(force_recompute),범위 밖(현재 요구 없음),같은 입력은 항상 기존 결과를 재사용한다. 계산기는 결정적이라 같은 입력의 재계산은 같은 값이다. 강제 재계산은 불변 파일·run_id 선택(C04)이 먼저 필요하다.,gen_review.py calc_start,대표 결정 전까지 보류
-C06,중복 요청(request_id) 완료 결과 읽기 검증,부분,같은 request_id의 중복은 기존 실행을 돌려주고 다시 계산하지 않는다(충족). 완료 결과 파일의 읽기 검증은 C03 없이는 불가.,gen_review.py calc_start,C03 이후 열람 때 검증으로 충족
+C04,실행별 선택(run_id) · 복수 파일,요구 유지·다음 묶음,result_id는 지문에서 정해져 같은 입력은 같은 파일을 쓴다(현재). 실행별 선택(run_id)·복수 파일은 C05와 함께 필요한 v2.5 요구다. 의존: C05(새 run·불변 파일)→C04. 완료 기준: 같은 조건을 두 번 계산하면 각 실행이 자기 파일을 열고 원본 바이트 불변; 모호한 result_id는 재선택.,"gen_target.py prepare/result, gen_review.py calc_start",C05 설계 뒤
+C05,명시적 재계산(force_recompute),요구 유지·다음 묶음(정정),"v2.6에서 '현재 요구 없음' 판정을 정정한다. 계산기가 결정적이라는 것은 캐시 재사용의 근거이지, 사용자가 새 실행을 요구하거나 다른 실행의 이력·엔진 버전·파일 손상 대응을 보존할 요구를 없애지 않는다. 사용자 메뉴는 '저장된 결과 보기'와 '새로 계산하기'로 구분하고, 새로 계산하기는 새 run과 이전 파일을 보존한다. 파일 검증 실패 시 사용자의 명시적 요청 없이 자동 재계산하지 않는다.",gen_review.py calc_start,후보 A·B 뒤 첫 묶음
+C06,중복 요청(request_id) 완료 결과 읽기 검증,부분·요구 유지,조회 API 검증(C03)만으로 완료가 아니다. 중복 요청·재사용 경로(calc_start/calc의 done 재사용)에서 손상된 결과를 새 정상 실행으로 취급하지 않는지 확인하는 시험이 필요하다(현재 없음).,gen_review.py calc_start,후보 A 뒤 바로
 C07,늦은 응답 폐기,필요(확인됨),"showResult는 응답이 돌아오면 요청 시점의 선택과 무관하게 W.field를 덮어쓴다. A 선택 응답이 B 선택 뒤에 도착하면 화면이 A 결과로 바뀐다(코드 읽기로 확인, 브라우저 재현 시험은 아직 없음).",gen_js.py showResult,구현 대상(2순위): 요청 번호가 현재 선택과 같을 때만 반영
-C08,화면 이동·복원에서 실행 보존,부분,화면 복원은 result_id(W.show)를 저장하고 Studio/FAB 왕복은 tres(result_id)·tfp·trev로 넘긴다. run_id는 쓰지 않는다. 재사용 실행은 같은 result_id를 공유하므로 run을 구분하지 못한다.,"gen_js.py syncCtx/saveView/arrival, switcher.py",C04 결정과 함께 판단. 지금은 결과 ID 기준으로 일관
+C08,화면 이동·복원에서 실행 보존,요구 유지·다음 묶음,화면 복원과 Studio/FAB 왕복은 결과 ID(tres) 기준이다. 실행(run) 선택 왕복은 C04와 함께. 현재 run별 왕복 미구현이라는 제한을 유지한다.,"gen_js.py syncCtx/saveView/arrival, switcher.py",C04 뒤
 C09,새 프로세스 복구(결과+복구 기록 검증 후 done 게시),필요,결과 파일을 쓴 뒤 최종 상태 저장 전에 서버가 죽으면 실행은 interrupted로 남고 파일은 어느 실행에도 연결되지 않는다. reconcile은 파일을 보지 않는다. 계산을 다시 하게 된다.,gen_review.py _execute_inner/reconcile,구현 대상(3순위): C03 해시가 먼저 있어야 검증 가능
 C10,취소 우선,충족,취소 요청이 늦은 성공보다 우선하고(late_result_discarded) 결과를 성공으로 연결하지 않는다. 취소 뒤 파일 보존·미연결도 같다.,gen_review.py _execute_inner/cancel,변경 없음
 C11,손상·누락 복구 기록 처리,해당 없음(C09 선행),복구 기록(journal) 자체가 없다.,—,C09와 함께
