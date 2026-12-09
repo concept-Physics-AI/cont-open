@@ -5,7 +5,7 @@
 schema_version: 1
 kind: release_record
 current: rel-20261205-bf09c65-c3
-candidate_current: cand-20261209-c-55fb4b7   # 검토 후보의 현재 실행본(공개 current와 별개). 개발 head·마지막 관측 실행 head·공개 head는 서로 다른 필드이며 같을 필요가 없다
+candidate_current: cand-20261210-d-cb1690f   # 검토 후보의 현재 실행본(공개 current와 별개). 개발 head·마지막 관측 실행 head·공개 head는 서로 다른 필드이며 같을 필요가 없다
 releases:
 - release_id: rel-20261205-bf09c65-c3
   recorded_at: "2026-12-05T13:50+09:00"
@@ -522,8 +522,38 @@ releases:
   status: 이력(대체됨)
   code_sha: 02f59c0(전체 SHA는 미확인 기록)
   note: "자체 모델 실제 대화 최초 확인 때의 실행본(config: echo→ollama_local 전환은 이 코드 위에서 수행)"
+- release_id: cand-20261210-d-cb1690f
+  status: "후보(검토용, 대표 노트북 실행, 공개 아님). 공개 current(rel-20261205-bf09c65-c3)와 별개. 직전 후보 C 55fb4b7 릴리스·데이터는 보존(이력)"
+  code_sha: cb1690f1e937951daa59e3993a41e38034cddce7   # PR #175 branch feat/mp22-ui. 후보 C + v2.9 패치 01(늦은 재료 저장 응답이 입력 중인 하중 입력창을 다시 만들지 않음) + 입력창·실제 계산 연결 시험. 카메라 수정(PR #176)은 포함하지 않음
+  runtime_sha: cb1690f1e937951daa59e3993a41e38034cddce7
+  started_at: "2026-12-09T15:59:06+00:00"   # 00:59:06 KST(12-10), 프로세스 5116 (출처: 전환 로그·/api/identity)
+  development_head:
+    sha: cb1690f1e937951daa59e3993a41e38034cddce7
+    note: "전환 시점에 개발 head와 실행본이 같다. 카메라 수정 브랜치(fix/camera-restore-fit-token, PR #176)는 이 코드 위에 쌓은 별도 변경이며 실행본에 없다"
+  runtime_identity:
+    source: "후보 서버 /api/identity: 내부(8811) 전환 로그 VERIFIED, HTTPS 8447 응답 code_sha 일치(시험 시작·종료 시점 모두 동일, 노트북에서 직접 호출)"
+    tree_dirty_at_start: false
+    module_path: "C:\\AI_Lab\\cont-release-cb1690f\\src\\cont"
+    config_fingerprint: 3dc0d7058b3bd1f9
+    llm_provider: ollama_local   # 설정 값이며 이 후보의 실제 모델 호출은 확인하지 않았다
+  data:
+    candidate_data_copy: "C:\\AI_Lab\\cont-release-cb1690f-data (55fb4b7 데이터 사본)"
+    original_preserved: "cont-release-55fb4b7·234bbad·9dfd5d0과 각 데이터 폴더는 변경하지 않고 보존했다"
+    rollback: "switch_candidate.ps1의 이전 ACTIVE.json 복귀 단계(이전 릴리스 55fb4b7로 복귀)"
+  access:
+    scope: "대표 노트북에서만 접속 확인(Tailscale 주소). 다른 기기 접속은 확인하지 않았다"
+    address: "https://desktop-q7et4un.tailed3aaa.ts.net:8447"
+  ci:
+    run: https://github.com/concept-Physics-AI/cont-open/actions/runs/48336087170
+    state_at_record: "#175 head cb1690f run 48336087170 attempt 1 기본 5개 + trace-probe 6개 작업 모두 성공(시험 checkout은 merge SHA ab4f645 = cb1690f + base 9dfd5d0). 다른 SHA·문서 PR(#163)의 CI는 대체 근거로 쓰지 않음"
+  operation_evidence:
+    real_address_checks: "HTTPS 8447에서 저장소 시험 28건 모두 통과(2026-12-10 01:03~01:06 KST 2차 실행(1차는 01:00~01:03), 합성 프로젝트): 3000 N 연결 8, 늦은 재료 응답 입력 유지 2, V28 화면 6, 기본 배치 1, 초안 경계 8, 겹친 창 실제 클릭 2, 390px 칩 재열기 1. 1차 실행(01:00~01:03 KST)에서는 늦은 재료 응답 시험 2건이 원격에 없는 시험용 공급자 기록(prov.seen)을 읽다 실패했고 시험 구조 보완 후 재실행해 통과(1차 결과 보존, 그 시험의 'AI 호출 없음' 확인은 증거에서 제외). 브라우저 요청 541건이 모두 후보 HTTPS 주소 origin. 근거: C:\\AI_Lab\\cont-release-cb1690f-logs\\evidence_d (c_checks.json, c_checks_run1.json, identity_https_start/end.log)"
+    result_files: "전환 후 새로 생긴 결과 파일 46개의 입력 하중은 3000/3100/3200 N뿐(5000 N 없음). 계산기 인자는 원격에서 직접 관찰하지 못함"
+    captures: "실제 HTTPS 주소에서 3개 크기(1440×900, 1280×720, 390×844)의 진입·계산 후·A/B/C 기본·활성 A 캡처를 만들어 일부를 직접 열어 판독(C:\\AI_Lab\\cont-release-cb1690f-logs\\shots_d, shots_measure.json). 가림(합성 CAD 1종, DOM 사각형 합집합, 중복 제외): ABC 기본 1440 25.5%(검토창 20.9%·범례 3.6%), 1280 32.9%(검토창 25.7%·범례 5.8%), 390px 56.6%(범례 16.7%). 개선 대상: 1280에서 A 요약 줄이 부위 라벨 카드를 가려 글이 잘림, 활성 C 창이 판 오른쪽 끝(하중 면 쪽)을 덮음, 1280 C 창에서 '질문 보내기'가 창 안에서 보이지 않음(내부 스크롤 필요 여부 미확인), 390px 가림이 55% 초과·범례가 장면의 16.7%. 하중 면·지지 면 투영 좌표 측정 미구현. 캡처 12장 중 직접 열어 본 것은 6장 미만(전부 판독하지 않음)"
+  limits: "대표 인수 전. 3000→5000 원인 미확정(연결 시험은 통과, 원인 규명 아님). 카메라 복원 간헐 실패는 원인 재현·로컬 수정 완료(PR #176)이나 이 후보에는 미포함. 실제 모델 호출 미확인. 다른 기기 접속·재부팅·감시 5분 자연 주기 미확인"
+  acceptance_state: "대표 확인 전(미인수). 공개 반영 없음. main 미병합"
 - release_id: cand-20261209-c-55fb4b7
-  status: "후보(검토용, 대표 노트북 실행, 공개 아님). 공개 current(rel-20261205-bf09c65-c3)와 별개. 직전 후보 B 234bbad 릴리스·데이터는 보존(이력)"
+  status: "이력(2026-12-10 00:59 KST에 d-cb1690f로 대체됨). 당시: 후보(검토용, 대표 노트북 실행, 공개 아님). 공개 current(rel-20261205-bf09c65-c3)와 별개. 직전 후보 B 234bbad 릴리스·데이터는 보존"
   code_sha: 55fb4b78334ebf7f38a9fc5536a0dc6953317d00   # PR #175 branch feat/mp22-ui. 후보 B + 결과 요약·활성 검토 표시·비교 안내·기본 접기 배치(V28) + 하중 연결 시험
   runtime_sha: 55fb4b78334ebf7f38a9fc5536a0dc6953317d00
   started_at: "2026-12-09T14:50:28+00:00"   # 23:50:28 KST, 프로세스 24944 (출처: 전환 로그·/api/identity)
