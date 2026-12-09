@@ -436,7 +436,10 @@ def make_server(port: int = 8801, build: str = "", provider=None) -> ThreadingHT
 
         def log_request(self, code: Any = "-", size: Any = "-") -> None:
             """요청 한 건의 접근 기록(시각·방법·경로·상태·요청/실행 ID)을 데이터 폴더의 runs/access.jsonl에 남긴다. 본문·질의 문장은 쓰지 않고 경로는 200자까지만 쓴다.
-            화면의 요청(trace 네트워크 기록)과 서버 쪽 처리를 같은 ID로 맞춰 보기 위한 진단 기록이다. 쓰지 못해도 요청 처리에는 영향이 없다."""
+            화면의 요청(trace 네트워크 기록)과 서버 쪽 처리를 같은 ID로 맞춰 보기 위한 진단 기록이다. 쓰지 못해도 요청 처리에는 영향이 없다.
+            환경 변수 CONT_ACCESS_LOG=1일 때만 쓴다(기본은 끔): 읽기 요청이 데이터 폴더를 바꾸지 않는다는 계약을 지키기 위해서다."""
+            if os.environ.get("CONT_ACCESS_LOG") != "1":
+                return
             try:
                 ex, rq = getattr(runlog._TL, "exec", (None, None))
                 d = session.data_dir().parent / "runs"

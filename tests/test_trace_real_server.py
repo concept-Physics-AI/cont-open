@@ -19,6 +19,7 @@ def env(tmp_path, monkeypatch):
     """gmsh 없이도 도는 실제 Physics 서버(격리된 임시 데이터 폴더). 이 진단은 CAD 계산이 아니라 요청 연결만 본다."""
     from cont.view.phys3d.server import make_server
     monkeypatch.setenv("CONT_PHYS3D_DATA", str(tmp_path / "d"))
+    monkeypatch.setenv("CONT_ACCESS_LOG", "1")                              # 접근 기록은 기본 꺼짐: 이 진단에서만 켠다
     s = make_server(0, "trace-real", None)
     threading.Thread(target=s.serve_forever, daemon=True).start()
     try:
