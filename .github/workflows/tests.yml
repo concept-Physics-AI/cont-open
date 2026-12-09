@@ -96,10 +96,10 @@ jobs:
         run: |
           mkdir -p evidence/traces
           set +e
-          CONT_TRACE_DIR=$PWD/evidence/traces CONT_TRACE_PROBE=1 pytest tests/test_trace_probe.py -q -p no:cacheprovider --junitxml=evidence/junit-probe.xml > evidence/pytest-probe.log 2>&1
+          CONT_TRACE_DIR=$PWD/evidence/traces CONT_TRACE_PROBE=1 pytest tests/test_trace_probe.py tests/test_trace_real_server.py -q -p no:cacheprovider --junitxml=evidence/junit-probe.xml > evidence/pytest-probe.log 2>&1
           rc=$?
           echo "pytest 종료코드=$rc"; tail -5 evidence/pytest-probe.log
-          [ "$rc" -eq 1 ] || { echo "의도한 실패(종료코드 1)가 아니다"; exit 1; }
+          [ "$rc" -eq 1 ] || { echo "의도한 실패(종료코드 1, 실패 2건)가 아니다"; exit 1; }
       - name: 증거 열어 확인(trace 동작·네트워크, JUnit, 서버 로그)
         run: python tools/check_trace_probe.py evidence/traces evidence/junit-probe.xml | tee evidence/trace-probe-check.json
       - uses: actions/upload-artifact@v4
