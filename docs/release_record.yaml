@@ -5,6 +5,7 @@
 schema_version: 1
 kind: release_record
 current: rel-20261205-bf09c65-c3
+candidate_current: cand-20261209-b-234bbad   # 검토 후보의 현재 실행본(공개 current와 별개). 개발 head·마지막 관측 실행 head·공개 head는 서로 다른 필드이며 같을 필요가 없다
 releases:
 - release_id: rel-20261205-bf09c65-c3
   recorded_at: "2026-12-05T13:50+09:00"
@@ -521,8 +522,38 @@ releases:
   status: 이력(대체됨)
   code_sha: 02f59c0(전체 SHA는 미확인 기록)
   note: "자체 모델 실제 대화 최초 확인 때의 실행본(config: echo→ollama_local 전환은 이 코드 위에서 수행)"
+- release_id: cand-20261209-b-234bbad
+  status: "후보(검토용, 대표 노트북 실행, 공개 아님). 공개 current(rel-20261205-bf09c65-c3)와 별개. 직전 후보 A 9dfd5d0 릴리스·데이터는 보존"
+  code_sha: 234bbadcd0af6bc01679afafd7a0cc70046645d1   # PR #175 branch feat/mp22-ui(기준 release/cand-a). 후보 B = 후보 A + 공유 재료(MP-22) + 조건 초안 저장 수정 + 실제 프로세스 종료 시험
+  runtime_sha: 234bbadcd0af6bc01679afafd7a0cc70046645d1
+  started_at: "2026-12-09T08:23:38+00:00"   # 17:23:38 KST, 프로세스 37700 (출처: 전환 로그·/api/identity, 개발창 보고)
+  development_head:
+    sha: 42003052420cd2bbbb004e2b3d7e9d15e6cfbedb
+    note: "이후 개발 head(결과 카드 상세 접기·활성 검토 표시·비교 안내). 후보 실행본이 아니며 이 SHA의 CI는 기록 시점에 확인 전. 실행본과 같지 않아도 된다"
+  runtime_identity:
+    source: "후보 서버 /api/identity: 내부(8811)와 HTTPS 8447이 같은 code_sha(2026-12-09 17:23~17:25 KST 노트북, 개발창 보고)"
+    tree_dirty_at_start: false
+    module_path: "C:\\AI_Lab\\cont-release-234bbad\\src\\cont"
+    config_fingerprint: 4782596bbf60c05a
+    llm_provider: ollama_local   # 설정 값이며 이 후보의 실제 모델 호출은 확인하지 않았다
+  data:
+    candidate_data_copy: "C:\\AI_Lab\\cont-release-234bbad-data (9dfd5d0 데이터 사본)"
+    original_preserved: "cont-release-9dfd5d0과 9dfd5d0-data는 변경하지 않고 보존했다"
+    rollback: "switch_candidate.ps1의 이전 ACTIVE.json 복귀 단계. 후보 A로 돌아가면 B에서 만든 공유 조건·서버 초안은 A가 읽지 못할 수 있다(복귀 시 자료 보존 방식은 별도 시험 필요)"
+  access:
+    scope: "대표 노트북에서만 접속 확인(Tailscale 주소). 다른 기기 접속은 확인하지 않았다"
+    address: "https://desktop-q7et4un.tailed3aaa.ts.net:8447"
+  ci:
+    run: https://github.com/concept-Physics-AI/cont-open/actions/runs/48253181419
+    state_at_record: "#175 head 234bbad에서 6개 작업 모두 성공. CI 체크아웃은 PR 병합 참조를 시험한다(head와 구분). 이전 SHA(0504abb·2e802bc) 성공은 승계하지 않음. 중간 SHA 6574db9의 browser 실패(test_restore_keeps_saved_camera_scale_legend_and_viewport)는 원인 미확정이며 이후 head에서는 통과했다"
+  operation_evidence:
+    real_address_checks: "HTTPS 8447 PC 1440·390px: 공유 재료 미리보기→취소→적용→직접 계산→재열기, 조건 초안 경계 4종×2, 겹친 창 실제 클릭 2개 크기, 390px 칩 저장→계산→3000/3100/3200 재열기 통과(개발창 보고, 합성 프로젝트). 저장소 시험 본문을 실제 주소에 돌린 것이다"
+    captures: "B 캡처 4장은 2026-12-09 저녁 직접 열어 검토했다: shared_preview_pc(be71661980c9…, 1440x900), shared_applied_pc(606ab7750599…, 1440x900), shared_preview_m390(f3ff763ca8aa…, 390x844), shared_applied_m390(9d1b61fcc477…, 390x844). 발견: PC 적용 화면에서 세 창이 CAD를 대부분 가리고 창 안 글이 잘림, '선택: 평면 3'이 A의 고정 부위(원통면 7)와 함께 보여 혼동(→ 4200305에서 라벨 분리), 390px 미리보기·적용 버튼은 화면 안에서 읽힘. 캡처는 생성과 검토를 구분하며 해시는 노트북 evidence_b/sha256.txt"
+    process_kill_tests: "시험 전용 자식 서버를 4개 경계(실행 중·결과 파일 후·복구 기록 후·취소 요청 후)에서 os._exit(99)로 끝내고 새 프로세스가 판정(솔버 호출 0, 파일 해시 불변, 중복 게시 0). 대표 사용 후보 종료·전원 차단·재부팅은 아님. solver_running은 작업자 생성 1초 뒤 종료이며 내부 계산 단계 신호는 받지 않음"
+  limits: "대표 인수 전. 실제 모델 호출 미확인. 다른 기기 접속·감시 5분 자연 주기 복구·재부팅 미확인. 창 기본 배치(A·B·C가 CAD를 가림)는 개선 전"
+  acceptance_state: "대표 확인 전(미인수). 공개 반영 없음. main 미병합"
 - release_id: cand-20261209-a-9dfd5d0
-  status: "후보(검토용, 대표 노트북 실행, 공개 아님). 공개 current(rel-20261205-bf09c65-c3)와 별개. 직전 후보 2881b53은 되돌림용으로 보존"
+  status: "이력(후보 실행, 2026-12-09 17:23 KST 후보 B 234bbad로 교체됨, 보존본). 알려진 조건 초안 저장 결함이 있어 '저장 결함 없음'으로 인수·공식 배포하지 않는다. 공개 current와 별개"
   code_sha: 9dfd5d0b848adbd063f3cc22430b47ede150b5df   # PR #174 branch release/cand-a(기준 review/cand-u123b). 후보 A = #168~#172 통합 + 결과 파일 상태 화면(#174). 문서 SHA는 이 기록을 담은 docs 커밋이며 코드와 다를 수 있다
   runtime_sha: 9dfd5d0b848adbd063f3cc22430b47ede150b5df
   started_at: "2026-12-09T04:41:09+00:00"   # 13:41 KST, 프로세스 55692

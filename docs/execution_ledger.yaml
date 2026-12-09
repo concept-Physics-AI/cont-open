@@ -4085,6 +4085,7 @@ candidate_a_9dfd5d0_20261209:
   acceptance: "대표 확인 전(미인수). 공식 반영 없음. 후보 B는 별도(#175)"
 
 candidate_b_mp22_20261209:
+  superseded: "이력(2026-12-09 후반 대체): 아래 항목은 head e744385 시점이며 현재 상태는 candidate_b_running_234bbad_20261209를 본다"
   what: "후보 B 공유 조건(MP-22) 서버·화면. PR #175(draft, 기준 release/cand-a). 후보 A에 포함하지 않음"
   state: "head e744385에서 기본 CI 5개·trace-probe 성공, browser 2회 실패(같은 시험: 기기 간 초안 충돌). 원인 가설: 입력 직후 상태 표시가 갱신되지 않아 시험이 수정 전 '서버 저장됨'을 새 저장 완료로 오인(수정 전 코드에서 새 시험이 이 지점에서 실패함을 로컬에서 확인). 수정 커밋 0504abb: 기본 5개 + trace-probe 6개 성공(browser 포함). 2e802bc(입력 직후 조건 저장 시 타이머 취소)도 기본 5개 + trace-probe 6개 성공(browser 포함). 이후 defe35b(조건 초안 빈 값 거절 수정·요청 순서 고정·저장 중 새 입력 보호, 경계 시험 PC·390px 8건), 6574db9(겹친 창 실제 버튼·390px 3000/3100/3200 재열기 시험), 234bbad(실제 프로세스 종료 4개 경계 시험)는 푸시했고 최종 SHA의 CI는 확인 전. 이전 SHA의 성공은 승계하지 않음"
   not_done: ["수정 SHA의 전체 CI", "실제 후보 주소에서 미리보기→취소→적용→직접 계산→재열기", "대표 인수"]
@@ -4094,6 +4095,12 @@ candidate_b_running_234bbad_20261209:
   ci: "#175 head 234bbad 기본 5개 + trace-probe 6개 모두 성공(이전 SHA 성공은 승계하지 않음)"
   runtime: "2026-12-09T08:23:38Z 시작, pid 37700, 내부·HTTPS(8447) identity code_sha 일치, tree_dirty_at_start=false. 대표 노트북에서만 접속 확인, 다른 기기 미확인"
   real_address_checks: "HTTPS 8447에서 PC 1440·390px: 공유 재료 미리보기→취소→적용→직접 계산→재열기 통과(17:24:47~17:25:09 KST); 조건 초안 경계 4종×PC·390px 8건, 겹친 창 실제 클릭 2개 크기, 390px 칩으로 저장→계산→3000/3100/3200 재열기 모두 통과. 시험 본문은 저장소 시험을 실제 주소에 돌린 것이며 합성 프로젝트다"
-  evidence_dir: "C:\\AI_Lab\\cont-release-234bbad-logs\\evidence_b (b_flow_pc/m390.json, b_checks2.json, 캡처 4장). 시각 검토는 아직 하지 않음(생성만)"
-  not_verified: ["대표 사용 후보 강제 종료·재부팅", "감시 5분 자연 주기 복구 시간", "다른 기기 접속", "실제 모델 호출", "캡처 시각 검토"]
+  evidence_dir: "C:\\AI_Lab\\cont-release-234bbad-logs\\evidence_b (b_flow_pc/m390.json, b_checks2.json, 캡처 4장). 캡처 4장은 이후 직접 열어 검토했다(release_record.operation_evidence.captures)"
+  not_verified: ["대표 사용 후보 강제 종료·재부팅", "감시 5분 자연 주기 복구 시간", "다른 기기 접속", "실제 모델 호출", "창 기본 배치 개선"]
   acceptance: "대표 확인 전(미인수). 공식 반영 없음"
+
+candidate_current_pointer:
+  release_id: cand-20261209-b-234bbad
+  running_ledger_key: candidate_b_running_234bbad_20261209
+  runtime_sha: 234bbadcd0af6bc01679afafd7a0cc70046645d1
+  note: "docs/release_record.yaml의 candidate_current와 같은 값을 가리킨다. 공개 current는 별도"
