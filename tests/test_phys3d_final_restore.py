@@ -382,3 +382,63 @@ def test_fit_button_pressed_after_a_slow_restore_still_fits(browser, base):
     b.click("#fitbtn")
     b.wait_for_function("(()=>{const c=window.__phys.V1.cam;return Math.abs(c.dist-410)>1})()", timeout=10000)   # 맞춤이 실제로 카메라를 바꿨다
     assert abs(b.evaluate(CAM_JS)["cam"]["dist"] - 195.05) < 1
+
+
+# ---- v2.9.1 추적: 자동 맞춤 예약·복원 카메라 적용·예약 작업 실행 시도의 시각 순서를 시험 계측으로 기록한다(운영 화면에는 계측 없음) ----
+_TRACE_JS = """()=>{const t0=performance.now(),ev=window.__ev=[],lg=(n,x)=>ev.push({ms:Math.round(performance.now()-t0),ev:n,...x});
+ const raf=window.requestAnimationFrame.bind(window);
+ window.requestAnimationFrame=cb=>{const src=String(cb),isFit=src.includes('fitTk'),S=window.__phys&&window.__phys.S;
+  if(isFit)lg('fit-scheduled',{fitTk:S&&S.fitTk,cause:'setTab'});
+  return setTimeout(()=>{if(isFit)lg('fit-task-attempt',{scheduled_tk:'(closure)',current_tk:S&&S.fitTk});raf(cb)},%d)};
+ const iv=setInterval(()=>{const P=window.__phys;if(!P||!P.V1||P.__tr)return;P.__tr=1;clearInterval(iv);
+  const S=P.S,V=P.V1,f=V.fit.bind(V);let tk=S.fitTk,cr=S.camRestore;
+  V.fit=function(bb){lg('V1.fit-called',{fitTk:S.fitTk,dist_before:+V.cam.dist.toFixed(2)});const r=f(bb);lg('V1.fit-done',{dist_after:+V.cam.dist.toFixed(2)});return r};
+  Object.defineProperty(S,'fitTk',{get(){return tk},set(v){lg('fitTk-change',{from:tk,to:v});tk=v}});
+  Object.defineProperty(S,'camRestore',{get(){return cr},set(v){lg('camRestore',{value:v,dist:+V.cam.dist.toFixed(2),t:V.cam.t.map(x=>+x.toFixed(1)),fitTk:tk});cr=v}})},5);
+ window.__lg=lg}"""
+
+
+def _trace_page(browser, base, sid, delay=450):
+    b = browser.new_page(viewport={"width": 1440, "height": 960})
+    b.add_init_script("(" + (_TRACE_JS % delay) + ")()")
+    b.goto(f"{base}/?session={sid}")
+    b.wait_for_function("window.__phys && window.__phys.ready === true", timeout=30000)
+    b.wait_for_function("document.getElementById('msgs').innerText.includes('복원했습니다')", timeout=60000)
+    b.evaluate("new Promise(r=>{let n=0;const f=()=>{if(++n>=4)r();else requestAnimationFrame(f)};requestAnimationFrame(f)})")
+    return b
+
+
+def test_trace_orders_stale_fit_after_the_restore_camera_and_ignores_it(browser, base):
+    a = _open(browser, base + "/?example=beam")
+    _heat_scenario(a, "field", "last")
+    _set_cam(a, {"az": -1.1, "el": 0.5, "dist": 410.0, "fov": 0.62, "t": [50.0, 10.0, 25.0]})
+    sid = _save(a)
+    b = _trace_page(browser, base, sid)
+    ev = b.evaluate("window.__ev")
+    print("TRACE_RESTORE", json.dumps(ev, ensure_ascii=False))
+    names = [e["ev"] for e in ev]
+    assert names, "계측 이벤트가 비어 있다(후크가 호출 경로에 붙지 않음)"
+    assert "fit-scheduled" in names and "camRestore" in names and "fit-task-attempt" in names
+    cam_i = next(i for i, e in enumerate(ev) if e["ev"] == "camRestore" and e["value"] == "saved")
+    sched = [i for i, e in enumerate(ev) if e["ev"] == "fit-scheduled"]
+    assert sched and min(sched) < cam_i                                                          # 맞춤은 복원 카메라 적용보다 먼저 예약됐다
+    late = [e for e in ev[cam_i:] if e["ev"] == "fit-task-attempt"]
+    assert late, "예약 작업이 복원 카메라 적용 뒤에 실행을 시도하지 않았다(지연 조건 미충족)"
+    assert not [e for e in ev[cam_i:] if e["ev"] == "V1.fit-called"]                           # 오래된 맞춤은 실행되어도 V1.fit을 부르지 않는다
+    assert b.evaluate(CAM_JS)["cam"]["dist"] == 410
+
+
+def test_trace_user_fit_button_after_restore_is_applied_after_the_stale_task(browser, base):
+    a = _open(browser, base + "/?example=beam")
+    _heat_scenario(a, "field", "last")
+    _set_cam(a, {"az": -1.1, "el": 0.5, "dist": 410.0, "fov": 0.62, "t": [50.0, 10.0, 25.0]})
+    sid = _save(a)
+    b = _trace_page(browser, base, sid)
+    b.evaluate("window.__lg('user-fit-click',{})")
+    b.click("#fitbtn")
+    b.wait_for_function("window.__ev.some(e=>e.ev==='V1.fit-done')", timeout=10000)
+    ev = b.evaluate("window.__ev")
+    print("TRACE_FITBTN", json.dumps(ev[-4:], ensure_ascii=False))
+    u = next(i for i, e in enumerate(ev) if e["ev"] == "user-fit-click")
+    assert [e["ev"] for e in ev[u:]][:3] == ["user-fit-click", "V1.fit-called", "V1.fit-done"]
+    assert abs(ev[u + 2]["dist_after"] - 195.05) < 1
