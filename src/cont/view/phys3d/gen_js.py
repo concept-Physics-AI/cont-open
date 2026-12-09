@@ -171,7 +171,11 @@ function calcForm(p){const f=W.form,sv=SV(),P=W.T.material_props||{},isEnd=p&&/^
  +'<div class="row"><button type="button" id="gsetface"'+(isEnd?'':' disabled')+'>선택한 면을 하중 면으로</button><button type="button" id="gcalc">계산</button></div>'
  +'<div id="gcalcmsg" class="note" role="status">'+esc(W.calcMsg||'')+'</div></form>'}
 function bindForm(p){const f=W.form,T=W.T;
- $('gmat').onchange=async()=>{f.mat=$('gmat').value;if(f.mat==='steel'||f.mat==='aluminum'||f.mat==='copper'){const P=T.material_props[f.mat];f.E=P[1];f.nu=P[2];if(p){const r=await jpost({action:'material',id:T.target_id,part_id:p.id,material:f.mat});if(r.ok){T.materials=r.j.materials;T.revision=r.j.revision}}}paintCond(p);saveForm()};
+ $('gmat').onchange=async()=>{const mat=$('gmat').value;f.mat=mat;const preset=mat==='steel'||mat==='aluminum'||mat==='copper';if(preset){const P=T.material_props[mat];f.E=P[1];f.nu=P[2]}
+  /* 재료 선택으로 필요한 필드 변경은 응답을 기다리기 전에 끝낸다. 늦은 응답이 입력 중인 하중 DOM과 포커스를 없애지 않는다. */
+  paintCond(p);
+  if(preset&&p){const r=await jpost({action:'material',id:T.target_id,part_id:p.id,material:mat});if(r.ok){T.materials=r.j.materials;T.revision=r.j.revision}}
+  saveForm()};
  if($('gE'))$('gE').onchange=()=>{f.E=Number($('gE').value);saveForm();paintResult()};if($('gnu'))$('gnu').onchange=()=>{f.nu=Number($('gnu').value);saveForm();paintResult()};
  $('gload').oninput=()=>{f.load=Number($('gload').value);paintResult()};$('gload').onchange=()=>{f.load=Number($('gload').value);saveForm();paintResult()};
  $('gface').onchange=()=>{f.face=$('gface').value;saveForm();paintResult()};
