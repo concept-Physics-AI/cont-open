@@ -13,6 +13,7 @@
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -560,6 +561,8 @@ def _execute_inner(tid: str, run_id: str, prep: dict[str, Any]) -> None:
             gt.save_result_file(tid, prep, out)
         except Exception as e:
             out = {"ok": False, "error": "결과 파일을 저장하지 못했습니다(" + type(e).__name__ + ")"}
+        else:
+            _write_journal(tid, run_id, prep, out, secs)
 
     def f(rec: dict[str, Any]) -> None:
         run = next((x for x in rec["runs"] if x.get("run_id") == run_id), None)
@@ -584,6 +587,43 @@ def _execute_inner(tid: str, run_id: str, prep: dict[str, Any]) -> None:
         cur = gt.current_fingerprint({**rec, "conditions": r.get("conditions")}) if r and r.get("conditions") else None
         run["current_when_finished"] = cur == run["fingerprint"]
     _finalize(tid, key, f)
+
+
+def _journal_path(tid: str, run_id: str) -> Any:
+    return gt.root() / f"{tid}.{run_id}.recovery.json"
+
+
+def _write_journal(tid: str, run_id: str, prep: dict[str, Any], out: dict[str, Any], secs: float) -> None:
+    """결과 파일을 쓴 직후, 최종 상태를 저장하기 전에 복구 기록을 남긴다. 서버가 그 사이에 죽어도 같은 결과를 솔버 없이 게시할 수 있게 한다. 쓰지 못해도 계산은 계속된다."""
+    try:
+        rec = {"run_id": run_id, "fingerprint": prep["fp"], "rid": prep["rid"], "inputs": prep["inputs"], "secs": secs, "result_sha256": out.get("_result_sha256"),
+               "out": {k: out.get(k) for k in gt._BOUND}}
+        gt._atomic(_journal_path(tid, run_id), json.dumps(rec, ensure_ascii=False).encode())
+    except Exception:
+        pass
+
+
+def _recover_from_journal(tid: str, rec: dict[str, Any], x: dict[str, Any]) -> bool:
+    """최종 상태 없이 남은 running 실행을 복구 기록으로 done에 올린다. 결과 파일의 해시·요약·입력 지문이 모두 맞을 때만. 솔버는 부르지 않는다."""
+    try:
+        j = json.loads(_journal_path(tid, x["run_id"]).read_text(encoding="utf-8"))
+        if j.get("run_id") != x["run_id"] or j.get("fingerprint") != x.get("fingerprint") or gt._fp(j["inputs"]) != x["fingerprint"] or not j.get("result_sha256"):
+            return False
+        raw = (gt.root() / f"{tid}.{j['rid']}.result.json").read_bytes()
+        if hashlib.sha256(raw).hexdigest() != j["result_sha256"]:
+            return False
+        body = json.loads(raw.decode("utf-8"))
+        if any(body.get("bound", {}).get(k) != j["out"].get(k) for k in gt._BOUND):
+            return False
+        full = gt.run_record(rec, {"rid": j["rid"], "fp": j["fingerprint"], "inputs": j["inputs"]}, {**j["out"], "_result_sha256": j["result_sha256"]}, tid, j["secs"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+    for k in ("summary", "equilibrium", "mesh", "reference", "engine", "seconds", "result_id", "result_file", "result_sha256", "scope_note"):
+        x[k] = full[k]
+    r = next((q for q in rec["reviews"] if q["review_id"] == x.get("review_id")), None)
+    cur = gt.current_fingerprint({**rec, "conditions": r.get("conditions")}) if r and r.get("conditions") else None
+    x.update(state="done", saved_at_revision=int(rec["revision"]) + 1, finished_at=gt._now(), recovered=True, current_when_finished=cur == x["fingerprint"])
+    return True
 
 
 def _finalize(tid: str, key: str, fn: Any) -> None:
@@ -639,6 +679,9 @@ def reconcile(tid: str) -> None:
             if not x.get("run_id"):
                 continue                                    # 실행 번호가 생기기 전의 옛 기록(실패·미지원 표시뿐): 진행 중 실행이 아니므로 건드리지 않는다
             k = f"{tid}/{x['run_id']}"
+            if x.get("state") == "running" and k not in _STARTED and _recover_from_journal(tid, rec, x):
+                ch = True                                   # 결과 파일이 온전히 남아 있으면 같은 결과를 게시한다(취소를 요청한 실행은 제외: 취소가 먼저)
+                continue
             if x.get("state") in ("running", "cancel_requested") and k not in _STARTED:
                 was_cancel = x["state"] == "cancel_requested"
                 x["state"] = "interrupted"
