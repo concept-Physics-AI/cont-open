@@ -337,3 +337,30 @@ def test_rotation_after_the_restore_finished_is_not_reverted_and_is_not_reported
     final = _cam(b)
     assert abs(final["az"] - SAVED_CAM["az"]) > 1e-3 or abs(final["el"] - SAVED_CAM["el"]) > 1e-3
     assert _computes(b) == [] and b.errs == []
+
+
+# ---- v2.9.1: 카메라 복원 간헐 실패의 가설을 결정적으로 재현한다 ----
+# 가설: rsFrames는 프레임 3개를 기다리다 400ms 뒤 타임아웃으로 끝낸다. 프레임이 느리면 저장 카메라를 먼저 적용하고,
+# 그 뒤에 setTab이 예약해 둔 자동 맞춤(fit)이 도착해 기본 시점으로 덮어쓴다(CI 실패 값: dist 195.05, t [50,5,30] = 기본 맞춤).
+_SLOW_RAF = """()=>{window.__rafPending=0;const r=window.requestAnimationFrame.bind(window);
+ window.requestAnimationFrame=cb=>{window.__rafPending++;return setTimeout(()=>{window.__rafPending--;r(cb)},%d)}}"""
+
+
+@pytest.mark.parametrize("delay_ms", [450])
+def test_restore_keeps_saved_camera_when_frames_are_slower_than_the_restore_wait(browser, base, delay_ms):
+    a = _open(browser, base + "/?example=beam")
+    _heat_scenario(a, "field", "last")
+    _set_cam(a, {"az": -1.1, "el": 0.5, "dist": 410.0, "fov": 0.62, "t": [50.0, 10.0, 25.0]})
+    before = a.evaluate(CAM_JS)
+    sid = _save(a)
+    b = browser.new_page(viewport={"width": 1440, "height": 960})
+    b.errs = []
+    b.on("pageerror", lambda e: b.errs.append(str(e)))
+    b.add_init_script("(" + (_SLOW_RAF % delay_ms) + ")()")                                       # 모든 프레임 예약을 늦춘다
+    b.goto(f"{base}/?session={sid}")
+    b.wait_for_function("window.__phys && window.__phys.ready === true", timeout=30000)
+    b.wait_for_function("document.getElementById('msgs').innerText.includes('복원했습니다')", timeout=60000)
+    b.evaluate("new Promise(r=>{let n=0;const f=()=>{if(++n>=4)r();else requestAnimationFrame(f)};requestAnimationFrame(f)})")   # 같은 지연의 프레임 4개가 지나면 그 전에 예약된 맞춤은 모두 실행됐다(고정 대기 아님)
+    after = b.evaluate(CAM_JS)
+    assert after["cam"] == before["cam"], (before["cam"], after["cam"])                          # 저장한 카메라가 늦은 자동 맞춤에 덮이지 않는다
+    assert b.errs == []
