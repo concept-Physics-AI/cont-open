@@ -5,13 +5,27 @@ from __future__ import annotations
 
 import os
 import shutil
+import threading
 
 import pytest
 
-from test_physics_review import env  # noqa: F401  (fixture)
 
 pytestmark = pytest.mark.browser
 EXEC_ID = "trace-real-7f3a"
+
+
+@pytest.fixture()
+def env(tmp_path, monkeypatch):
+    """gmsh 없이도 도는 실제 Physics 서버(격리된 임시 데이터 폴더). 이 진단은 CAD 계산이 아니라 요청 연결만 본다."""
+    from cont.view.phys3d.server import make_server
+    monkeypatch.setenv("CONT_PHYS3D_DATA", str(tmp_path / "d"))
+    s = make_server(0, "trace-real", None)
+    threading.Thread(target=s.serve_forever, daemon=True).start()
+    try:
+        yield f"http://127.0.0.1:{s.server_address[1]}", None, None
+    finally:
+        s.shutdown()
+        s.server_close()
 
 
 @pytest.fixture(scope="module")
