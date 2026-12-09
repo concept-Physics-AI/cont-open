@@ -147,6 +147,26 @@ def test_question_draft_follows_to_a_fresh_browser_context_and_conflict_is_never
     ctx2.close()
 
 
+def test_saving_conditions_right_after_typing_leaves_no_stale_server_draft(gw, br, plate_file):
+    """입력 직후 [조건 저장]을 누르면 700ms 뒤에 예약된 초안 저장이 저장 결과 뒤에 서버 초안을 되살리면 안 된다."""
+    pg, prov, by, errs = _open(gw, br, plate_file, (1440, 900))
+    a = _new(pg, by["hole.1"], False)
+    wa = f".grw[data-review='{a}']"
+    _tab(pg, wa, "cond")
+    pg.select_option(f"{wa} [data-k=mat]", "steel"); pg.fill(f"{wa} [data-k=load]", "3000")
+    pg.click(f"{wa} [data-act=savecond]")                                                    # 입력 후 바로 저장(예약된 초안 저장이 아직 안 나간 때)
+    pg.wait_for_function("(a)=>window.__gen.W.T.reviews.find(r=>r.review_id===a).conditions", arg=a, timeout=15000)
+    pg.wait_for_timeout(1600)                                                                # 예약 시간(700ms)을 지나도
+    assert _server_draft_rev(pg, a, "cond") == [None, 0]                                     # 서버에 오래된 초안이 생기지 않았다
+    pg.reload()
+    pg.wait_for_function("window.__gen && window.__gen.W.T && window.__gen.W.T.reviews.length===1", timeout=30000)
+    pg.wait_for_selector(wa, timeout=20000)
+    _tab(pg, wa, "cond")
+    assert "저장하지 않은 변경이 있습니다" not in pg.inner_text(wa)                          # 저장한 조건을 저장 안 한 것처럼 보이지 않는다
+    assert pg.input_value(f"{wa} [data-k=load]") == "3000"
+    assert not errs, errs
+
+
 def _alt_flow(gw, br, plate_file, vp, mobile):
     pg, prov, by, errs = _open(gw, br, plate_file, vp)
     a = _new(pg, by["hole.1"], mobile)

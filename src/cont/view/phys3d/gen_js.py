@@ -270,7 +270,7 @@ function getDraft(id){try{return localStorage.getItem(dKey(id))||''}catch(e){ret
 function setDraft(id,v){try{if(v)localStorage.setItem(dKey(id),v);else localStorage.removeItem(dKey(id))}catch(e){}}
 async function rpost(b){return jpost(Object.assign({id:TID},b))}
 const dk=(rid,k)=>rid+':'+k;
-async function rvDraftPush(rid,kind,value,force){const key=dk(rid,kind),base=force!=null?force:(RV.drev[key]||0);RV.dstate[key]='saving';
+async function rvDraftPush(rid,kind,value,force){const key=dk(rid,kind),base=force!=null?force:(RV.drev[key]||0);clearTimeout(RV.dtimer[key]);RV.dstate[key]='saving';
  const x=await rpost({action:'review_draft',review_id:rid,kind,value,base_draft_rev:base});
  if(x.ok){RV.drev[key]=x.j.draft.rev;RV.dstate[key]='server';if(RV.dconf[key])delete RV.dconf[key]}
  else if(x.status===409&&x.j.draft_conflict){RV.dconf[key]={server:x.j.current_draft,local:value};RV.dstate[key]='conflict'}
