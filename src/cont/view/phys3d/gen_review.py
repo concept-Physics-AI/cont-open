@@ -585,11 +585,12 @@ def _execute_inner(tid: str, run_id: str, prep: dict[str, Any]) -> None:
     secs = round(time.time() - t0, 2)
     if out.get("ok"):
         try:
-            gt.save_result_file(tid, prep, out)
+            saved_sha = gt.save_result_file(tid, prep, out)
         except Exception as e:
             out = {"ok": False, "error": "결과 파일을 저장하지 못했습니다(" + type(e).__name__ + ")"}
         else:
-            _write_journal(tid, run_id, prep, out, secs)
+            if saved_sha:                                   # 실제로 파일 해시를 돌려받은 경우에만 복구 기록을 남긴다(파일이 없는데 기록만 있는 상태를 만들지 않는다)
+                _write_journal(tid, run_id, prep, out, secs)
 
     def f(rec: dict[str, Any]) -> None:
         run = next((x for x in rec["runs"] if x.get("run_id") == run_id), None)
