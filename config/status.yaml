@@ -7,7 +7,7 @@ candidate_observation:
   code: 후보 A(결과 무결성·늦은 응답·복구 게시·출처 검사·추적 통합 + 결과 파일 상태 화면) 구현(미병합). 직전 후보 2881b53은 이력
   ci: '#174 head 9dfd5d0 run 48222824265 기본 5개 + trace-probe 6개 성공(attempt 2; attempt 1 browser 실패는 원인 미확정, 재실행 1회)'
   runtime: 대표 노트북 후보 서버 pid 55692, 2026-12-09T04:41:09Z 시작, 8811·HTTPS 8447 identity 일치(공개 아님, 대표 노트북에서만 접속 확인)
-  recovery_screen: 미확인(실제 프로세스 종료·재시작 시험 예정)
+  recovery_screen: 격리 시험 서버(포트 8821)에서 실제 종료·재시작으로 확인, 대표 사용 후보 종료 시험 미실시
   acceptance: 대표 인수 전
   public_runtime: rel-20261205-bf09c65-c3(재조회하지 않음)
 # Physics 정합 점검: main b30c92c / 검토본 cf438ea. 다른 영역의 상태를 재인수한 날짜가 아니다.
