@@ -26,6 +26,9 @@ label.btn{display:inline-flex;align-items:center;justify-content:center;border:1
 #glegend{position:absolute;right:10px;bottom:10px;z-index:3;background:rgba(255,255,255,.94);border:1px solid var(--line);border-radius:8px;padding:6px 8px;font-size:12px;max-width:210px}
 #glegend .gbar{height:10px;border-radius:5px;background:linear-gradient(90deg,#440154,#3b528b,#21918c,#5ec962,#fde725);margin:4px 0 2px}#glegend .gbarl{display:flex;justify-content:space-between}
 .gstalechip{background:#fdeceb;color:#b3261e;border-radius:8px;padding:0 6px}
+.grscope{border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin:6px 0}.gscopechip{display:inline-block;border:1px solid var(--line);border-radius:8px;padding:0 6px;background:#f3f6fa}
+#gshdlg{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center}.gshbox{background:#fff;border-radius:10px;width:min(560px,92vw);max-height:90vh;display:flex;flex-direction:column}.gshhead{padding:10px 14px;border-bottom:1px solid var(--line)}.gshhead h3{margin:0;font-size:16px}.gshbody{padding:10px 14px;overflow:auto;display:grid;gap:8px}.gshfoot{position:sticky;bottom:0;background:#fff;border-top:1px solid var(--line);padding:8px 14px;display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}.gshrow{border:1px solid var(--line);border-radius:8px;padding:6px 8px;margin:4px 0}.gshcheck{display:block;min-height:36px}
+@media(max-width:1000px){#gshdlg{align-items:flex-end}.gshbox{width:100vw;max-height:100vh;height:100vh;border-radius:0}.gshfoot button,.gshbody select,.gshbody input{min-height:44px}.gshfoot{justify-content:stretch}.gshfoot button{flex:1 1 40%}}
 .gfilebad{background:#fdeceb;color:#b3261e;border-radius:8px;padding:0 6px}
 .gfilestate{border:1px solid #b3261e;border-left-width:5px;background:#fff6f5;border-radius:8px;padding:8px 10px;margin-top:6px;overflow-wrap:anywhere}.gfilerow{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0}.gfilechip{border:1px solid #08757a;color:#08757a;border-radius:8px;padding:0 6px;font-size:12px}.gfilechipold{border-style:dashed;color:#6b6b6b;border-color:#6b6b6b}
 #gstale{position:absolute;left:10px;bottom:10px;z-index:3;background:#fff3f1;border:1px solid #b3261e;color:#7a1a14;border-radius:8px;padding:6px 8px;font-size:12px;max-width:min(60%,420px)}
@@ -34,7 +37,7 @@ label.btn{display:inline-flex;align-items:center;justify-content:center;border:1
 .grw{position:absolute;z-index:4;width:clamp(230px,31%,340px);max-height:58%;overflow:auto;background:#fff;border:2px solid var(--teal);border-radius:10px;box-shadow:0 6px 18px rgba(24,44,64,.22);font-size:12.5px;pointer-events:auto}
 .grw[data-active=true]{z-index:5;box-shadow:0 0 0 3px rgba(224,138,0,.55),0 6px 18px rgba(24,44,64,.22)}.grw[data-collapsed=true] .grbody{display:none}
 .grwh{display:flex;align-items:center;gap:6px;padding:4px 6px;cursor:grab;background:#f4f7fa;position:sticky;top:0;z-index:1;touch-action:none}.grwh button{min-height:28px;min-width:28px}
-.grb{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px;border-radius:11px;color:#fff;font-weight:700;font-size:12px}.grname{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.grstate{font-size:11px;color:#7a5a00}
+.grb{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px;border-radius:11px;color:#fff;font-weight:700;font-size:12px}.grname{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.grstate{font-size:11px;color:#7a5a00;max-width:72px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.grw[data-collapsed=true]{width:min(204px,31%)}
 .grtabs{display:flex;gap:4px;flex-wrap:wrap}.grtabs button{padding:4px 10px;border:1px solid var(--line);border-radius:8px;background:#fff;color:#1d3a4a}.grtabs button[aria-selected=true]{background:#e4f1f1;border-color:#397F83;font-weight:600}.grpane[hidden]{display:none}.grdet{border-top:1px solid var(--line);padding-top:6px}.grhelp{margin:4px 0}.grbody{padding:6px 8px;display:grid;gap:8px}.grsec{display:grid;gap:4px;border-top:1px solid var(--line);padding-top:6px}.grsec:first-of-type{border-top:0}
 .grthread{display:grid;gap:4px;max-height:150px;overflow:auto}.grthread .u{justify-self:end;background:#e4f1f2;border-radius:10px;padding:3px 7px}.grthread .a{background:#f3f5f8;border-radius:10px;padding:3px 7px}
 .grin{width:100%;box-sizing:border-box}.grhyp{border:1px solid var(--line);border-radius:8px;padding:5px;display:grid;gap:4px}.grev{margin:0;padding-left:16px}
@@ -134,7 +137,7 @@ function syncCtx(){try{const T=W.T;let o={};try{o=JSON.parse(sessionStorage.getI
 function paint(){const T=W.T;if(!T)return;const p=W.sel==null?null:part(W.sel),tag=T.target_id+(p?' · 부위 '+p.id:''),fr=p?faceOf(p.id):'';
  document.title='ConT Physics · '+T.name;
  $('gwho').dataset.target=T.target_id;$('gwho').dataset.part=p?p.id:'';
- $('gwho').innerHTML='<b>'+esc(T.name)+'</b> <span class="tag">'+esc(T.kind==='cad'?'CAD':'빈 작업')+'</span> <span class="tag">개정 '+T.revision+'</span><div id="gtarget">선택: <b id="gselname">'+(p?esc(p.name):'없음')+'</b> <span class="note">'+esc(tag)+(fr?' · '+esc(FACES[fr]||fr):'')+'</span></div>'+(PJ?'<div><a id="gback" href="/studio?project='+encodeURIComponent(PJ)+'">Studio로 돌아가기</a></div>':'');
+ $('gwho').innerHTML='<b>'+esc(T.name)+'</b> <span class="tag">'+esc(T.kind==='cad'?'CAD':'빈 작업')+'</span> <span class="tag">개정 '+T.revision+'</span><div id="gtarget">장면에서 새로 고른 부위: <b id="gselname">'+(p?esc(p.name):'없음')+'</b> <span class="note">'+esc(tag)+(fr?' · '+esc(FACES[fr]||fr):'')+'</span></div>'+'<div id="gactive" class="note"></div>'+(PJ?'<div><a id="gback" href="/studio?project='+encodeURIComponent(PJ)+'">Studio로 돌아가기</a></div>':'');paintActiveLine();
  let h='<h3 style="margin:0 0 4px;font-size:13px">'+esc(T.name)+'</h3>';
  if(!T.parts.length)h+='<p class="note">부위가 없습니다. 이 작업에는 아직 CAD가 연결되지 않았습니다. 아래 조건 칸에서 CAD를 붙일 수 있고, 메모와 대화는 지금도 쓸 수 있습니다.</p>';
  h+='<ul class="tree" role="tree">'+T.parts.map(q=>'<li role="none"><button type="button" role="treeitem" data-part="'+q.id+'" aria-selected="'+(String(W.sel)===String(q.id))+'">'+esc(q.name)+' <span class="note">'+esc(faceOf(q.id)?(FACES[faceOf(q.id)]||faceOf(q.id)):(q.kind==='body'?'부품':'면'))+'</span></button></li>').join('')+'</ul>';
@@ -168,7 +171,11 @@ function calcForm(p){const f=W.form,sv=SV(),P=W.T.material_props||{},isEnd=p&&/^
  +'<div class="row"><button type="button" id="gsetface"'+(isEnd?'':' disabled')+'>선택한 면을 하중 면으로</button><button type="button" id="gcalc">계산</button></div>'
  +'<div id="gcalcmsg" class="note" role="status">'+esc(W.calcMsg||'')+'</div></form>'}
 function bindForm(p){const f=W.form,T=W.T;
- $('gmat').onchange=async()=>{f.mat=$('gmat').value;if(f.mat==='steel'||f.mat==='aluminum'||f.mat==='copper'){const P=T.material_props[f.mat];f.E=P[1];f.nu=P[2];if(p){const r=await jpost({action:'material',id:T.target_id,part_id:p.id,material:f.mat});if(r.ok){T.materials=r.j.materials;T.revision=r.j.revision}}}paintCond(p);saveForm()};
+ $('gmat').onchange=async()=>{const mat=$('gmat').value;f.mat=mat;const preset=mat==='steel'||mat==='aluminum'||mat==='copper';if(preset){const P=T.material_props[mat];f.E=P[1];f.nu=P[2]}
+  /* 재료 선택으로 필요한 필드 변경은 응답을 기다리기 전에 끝낸다. 늦은 응답이 입력 중인 하중 DOM과 포커스를 없애지 않는다. */
+  paintCond(p);
+  if(preset&&p){const r=await jpost({action:'material',id:T.target_id,part_id:p.id,material:mat});if(r.ok){T.materials=r.j.materials;T.revision=r.j.revision}}
+  saveForm()};
  if($('gE'))$('gE').onchange=()=>{f.E=Number($('gE').value);saveForm();paintResult()};if($('gnu'))$('gnu').onchange=()=>{f.nu=Number($('gnu').value);saveForm();paintResult()};
  $('gload').oninput=()=>{f.load=Number($('gload').value);paintResult()};$('gload').onchange=()=>{f.load=Number($('gload').value);saveForm();paintResult()};
  $('gface').onchange=()=>{f.face=$('gface').value;saveForm();paintResult()};
@@ -184,7 +191,8 @@ function paintChat(p){const T=W.T;
  $('gin').placeholder=p?'예: 이 부위의 크기를 알려줘':'부위를 고르면 그 부위에 대해 말할 수 있습니다';}
 function paintEvid(p){const T=W.T,s=T.source,o=s&&s.original,u=s&&s.unit;
  $('gevidbody').innerHTML='<div class="kv"><div>대상 <b>'+esc(T.target_id)+'</b></div><div>선택 부위 <b>'+(p?esc(p.id+' · '+p.name+(p.key?' · 식별 '+p.key:'')):'없음')+'</b></div><div>저장 개정 <b>'+T.revision+'</b></div>'
-  +(s?'<div>원본 파일 <b>'+esc(s.filename)+'</b> ('+esc(s.format)+', '+s.bytes+' B)</div><div>파일 지문 sha256 <b style="word-break:break-all">'+esc(s.sha256)+'</b></div>'+(o?'<div>보관된 원본 <b>'+esc(o.artifact_id)+'</b> · 가져온 개정 '+o.linked.revision_at_import+' · <a id="goriglink" href="'+api('/api/target/original?id='+encodeURIComponent(T.target_id))+'" download>원본 내려받기</a></div>':'')+'<div>읽은 방식 <b>'+esc(s.reader||'')+'</b></div><div>단위 <b>'+esc(u?(u.status==='unconfirmed'?'미확정':u.value+' ('+(u.status==='declared'?'파일에 선언됨':'사용자 확인')+')'):'')+'</b></div>':'<div>원본 파일 <b>없음</b></div>')
+  +(s?'<div>원본 파일 <b>'+esc(s.filename)+'</b> ('+esc(s.format)+')</div><div>단위 <b>'+esc(u?(u.status==='unconfirmed'?'미확정':u.value+' ('+(u.status==='declared'?'파일에 선언됨':'사용자 확인')+')'):'')+'</b></div>'
+   +'<details class="gdetail" id="gsrcdetail"><summary>원본 파일 상세 정보</summary><div class="note">크기 '+s.bytes+' B</div><div>파일 지문 sha256 <b style="word-break:break-all">'+esc(s.sha256)+'</b></div>'+(o?'<div>보관된 원본 <b>'+esc(o.artifact_id)+'</b> · 가져온 개정 '+o.linked.revision_at_import+'</div>':'')+'<div>읽은 방식 <b>'+esc(s.reader||'')+'</b></div></details>'+(o?'<div><a id="goriglink" href="'+api('/api/target/original?id='+encodeURIComponent(T.target_id))+'" download>원본 내려받기</a></div>':''):'<div>원본 파일 <b>없음</b></div>')
   +'<div>수치의 출처 <b>형상에서 잰 값</b>(크기·면적·부피)'+(doneRuns().length?'과 <b>계산기 출력</b>(아래 결과). 계산 기반 값이며 실측으로 검증된 값이 아닙니다.':'. 응력·온도·변위 등 물리 해석 값은 이 대상에 아직 없습니다.')+'</div></div>'
   +((T.notes||[]).filter(n=>p&&String(n.part_id)===String(p.id)).map(n=>'<div class="note">메모 '+esc(n.at)+' · '+esc(n.text)+'</div>').join(''))
   +'<div id="gresultbox"></div><div id="gcompare"></div>'}
@@ -219,22 +227,28 @@ function paintResult(){const T=W.T;if(!T)return;const box=$('gresultbox'),lg=$('
  const s=run.summary,i=run.inputs,rf=run.reference||{};
  box.innerHTML='<div class="kv" id="gresult" data-result="'+esc(run.result_id)+'" data-fp="'+esc(run.fingerprint)+'" data-state="'+(stale?'stale':'current')+'"><h4 style="margin:6px 0 0;font-size:13px">결과 '+esc(run.result_id)+(stale?' <span class="tag" style="background:#fdeceb;color:#b3261e">이전 조건</span>':' <span class="tag">현재 조건</span>')+'</h4><div class="gfilerow">'+fchip+rchip+'</div>'
   +'<div>조건 <b>'+esc(i.material.name)+' (E '+fmt(i.material.E_MPa,0)+' MPa, ν '+i.material.nu+') · '+fmt(i.load_n,0)+' N · '+esc(FACES[i.load_face])+' 당김 / '+esc(FACES[i.fixed_face])+' 고정</b></div>'
-  +'<div>최대 상당 응력 <b id="gvm">'+fmt(s.vm_max_MPa,2)+' MPa</b> · 판 공칭 응력 '+fmt(s.nominal_gross_stress_MPa,2)+' MPa · 비 <b>'+fmt(s.vm_max_over_nominal,2)+'</b></div>'
+  +'<div>최대 상당 응력 <b id="gvm">'+fmt(s.vm_max_MPa,2)+' MPa</b> <span class="note">(계산 영역 전체의 최대값이며 선택한 지점의 값이 아닙니다)</span></div>'
+  +'<div class="note">'+(stale?'지금 입력한 조건과 다른 이전 조건의 결과입니다. 새 조건은 [계산]으로 다시 풉니다.':'조건을 바꾸면 [계산]으로 다시 풉니다. 이전 결과는 그대로 남아 비교할 수 있습니다.')+'</div>'
+  +'<details class="gdetail" id="gdetail"><summary>계산 조건과 상세 정보</summary>'
+  +'<div>판 공칭 응력 '+fmt(s.nominal_gross_stress_MPa,2)+' MPa · 응력 집중 비 <b>'+fmt(s.vm_max_over_nominal,2)+'</b></div>'
   +'<div>하중 끝면 평균 변위 <b>'+fmt(s.end_face_mean_ux_mm,5)+' mm</b> · 평형 잔차 '+(run.equilibrium.residual_rel).toExponential(1)+'</div>'
   +(rf.applicable?'<div>참고식(Kt 순단면) 최대 응력 '+fmt(rf.sigma_max_ref_MPa,2)+' MPa — 2차 자료 인용, 원문 대조 미수행</div>':'<div class="note">참고식 비교 불가: '+esc((rf.reasons||[]).join(', '))+'</div>')
-  +'<div class="note">격자 절점 '+run.mesh.nodes+' · 요소 '+run.mesh.tets+' · 입력 지문 '+esc(run.fingerprint.slice(0,12))+' · 저장 개정 '+run.saved_at_revision+'</div><div class="note">'+esc(run.scope_note)+'</div></div>';
+  +'<div class="note">격자 절점 '+run.mesh.nodes+' · 요소 '+run.mesh.tets+' · 입력 지문 '+esc(run.fingerprint.slice(0,12))+' · 저장 개정 '+run.saved_at_revision+'</div><div class="note">'+esc(run.scope_note)+'</div></details></div>';
  paintCompare()}
 function paintCompare(){const el=$('gcompare');if(!el)return;const R=doneRuns().filter(r=>!fileBad(r)),nbad=doneRuns().length-R.length,badnote=nbad?'<div class="note gcmpbad" data-bad="'+nbad+'">결과 파일을 확인할 수 없는 결과 '+nbad+'건은 비교에서 뺐습니다(수치를 쓰지 않습니다).</div>':'';if(R.length<2){el.innerHTML=badnote+(R.length?'<div class="note">조건을 바꿔 다시 계산하면 이전 결과와 나란히 비교할 수 있습니다.</div>':'');return}
  const okById=rid=>R.find(r=>r.result_id===rid)||null;const A=W.cmpA&&okById(W.cmpA)?W.cmpA:R[R.length-2].result_id,B=W.cmpB&&okById(W.cmpB)?W.cmpB:R[R.length-1].result_id,ra=okById(A),rb=okById(B);
- const opt=v=>R.map(r=>'<option value="'+esc(r.result_id)+'"'+(r.result_id===v?' selected':'')+'>'+esc(r.run_id+' · '+r.inputs.material.name+' · '+fmt(r.inputs.load_n,0)+' N · '+(FACES[r.inputs.load_face]||''))+'</option>').join('');
+ const sa=ra.summary,sb=rb.summary,ia=ra.inputs,ib=rb.inputs,t=v=>String(v),n1=v=>fmt(v,2),same=A===B;
+ const rvn=r=>{const v=(W.T.reviews||[]).find(x=>x.review_id===r.review_id);return v?v.name+' · ':''};
+ const opt=v=>R.map(r=>'<option value="'+esc(r.result_id)+'"'+(r.result_id===v?' selected':'')+'>'+esc(rvn(r)+r.run_id+' · '+r.inputs.material.name+' · '+fmt(r.inputs.load_n,0)+' N · '+(FACES[r.inputs.load_face]||''))+'</option>').join('');
  const row=(l,a,b,f,u)=>{const d=(typeof a==='number'&&typeof b==='number'&&a!==0)?((b-a)/Math.abs(a)*100):null;return '<tr><th scope="row">'+l+'</th><td>'+f(a)+u+'</td><td>'+f(b)+u+'</td><td>'+(d==null?'—':(d>0?'+':'')+fmt(d,1)+' %')+'</td></tr>'};
- const sa=ra.summary,sb=rb.summary,ia=ra.inputs,ib=rb.inputs,t=v=>String(v),n1=v=>fmt(v,2);
- el.innerHTML=badnote+'<h4 style="margin:8px 0 0;font-size:13px">결과 비교</h4><div class="row"><label>A <select id="gcmpa">'+opt(A)+'</select></label><label>B <select id="gcmpb">'+opt(B)+'</select></label></div>'
-  +'<table id="gcmptable" class="gcmp"><thead><tr><th></th><th>A</th><th>B</th><th>B−A</th></tr></thead><tbody>'
+ const table='<table id="gcmptable" class="gcmp"><thead><tr><th></th><th>기준</th><th>비교</th><th>비교−기준</th></tr></thead><tbody>'
   +row('재료',ia.material.name,ib.material.name,t,'')+row('하중',ia.load_n,ib.load_n,v=>fmt(v,0),' N')+row('하중 면',FACES[ia.load_face],FACES[ib.load_face],t,'')
   +row('최대 상당 응력',sa.vm_max_MPa,sb.vm_max_MPa,n1,' MPa')+row('공칭 응력',sa.nominal_gross_stress_MPa,sb.nominal_gross_stress_MPa,n1,' MPa')+row('응력 집중 비',sa.vm_max_over_nominal,sb.vm_max_over_nominal,n1,'')+row('끝면 평균 변위',sa.end_face_mean_ux_mm,sb.end_face_mean_ux_mm,v=>fmt(v,5),' mm')
-  +'</tbody></table><div class="row"><button type="button" id="gshowa">A를 색으로</button><button type="button" id="gshowb">B를 색으로</button><button type="button" id="gshowab">같은 색 눈금(A↔B 번갈아)</button></div>';
+  +'</tbody></table><div class="note">비교는 같은 단위·같은 물리량의 값을 나란히 놓은 것입니다. 차이 0은 두 계산의 값이 같다는 뜻이며 개선·악화를 뜻하지 않습니다.</div><div class="row"><button type="button" id="gshowa">기준을 색으로</button><button type="button" id="gshowb">비교를 색으로</button><button type="button" id="gshowab">같은 색 눈금(번갈아)</button></div>';
+ el.innerHTML=badnote+'<h4 style="margin:8px 0 0;font-size:13px">결과 비교</h4><div class="row"><label>기준 결과 <select id="gcmpa">'+opt(A)+'</select></label><label>비교 결과 <select id="gcmpb">'+opt(B)+'</select></label></div>'
+  +(same?'<div class="note gcmpsame" id="gcmpsame" role="alert" data-state="same">같은 결과를 선택했습니다. 다른 결과를 골라 주세요.</div>':table);
  $('gcmpa').onchange=()=>{W.cmpA=$('gcmpa').value;paintCompare()};$('gcmpb').onchange=()=>{W.cmpB=$('gcmpb').value;paintCompare()};
+ if(same)return;
  $('gshowa').onclick=()=>{W.cmpHi=0;showResult(A)};$('gshowb').onclick=()=>{W.cmpHi=0;showResult(B)};
  $('gshowab').onclick=()=>{W.cmpHi=Math.max(sa.vm_max_MPa,sb.vm_max_MPa);showResult(W.show===A?B:A)}}
 /* Studio·FAB에서 돌아왔을 때: 넘겨 받은 ID로 같은 결과인지 확인한다 */
@@ -250,13 +264,16 @@ async function arrival(){const tres=Q.get('tres'),tfp=Q.get('tfp'),trev=Q.get('t
 async function after(r){if(r.status===409&&r.j.current_revision!=null){const m=$('gcalcmsg');if(m)m.textContent='다른 곳에서 먼저 바꿨습니다. 최신 내용을 불러왔습니다.';W.calcMsg='다른 곳에서 먼저 바꿨습니다. 최신 내용을 불러왔습니다.'}await reload()}
 async function reload(){const seq=++W.seq;const j=await fetch(api('/api/target?id='+encodeURIComponent(TID)+keep())).then(r=>r.json());if(seq!==W.seq)return;const keepMesh=W.T&&W.T.mesh;W.T=j;if(!W.form||!document.getElementById('gform2'))initForm();paint();if(W.show&&W.field&&W.field.rid!==W.show)W.field=null;applyField()}
 /* ---------- 독립 검토 창: 같은 CAD의 위치마다 대화·조건·가설·근거·실행을 따로 가진다(창 배치는 데이터와 별개) ---------- */
-const RV={drev:{},dstate:{},dconf:{},dtimer:{},dseen:{},tab:{},note:{},hold:{},cdraft:{},sig:{},lastHit:null,seq:0,timer:0,err:{},lines:''};
+const RV={drev:{},dstate:{},dconf:{},dtimer:{},dq:{},dpend:{},dseen:{},tab:{},note:{},hold:{},cdraft:{},sig:{},lastHit:null,seq:0,timer:0,err:{},lines:''};
 const RVCOL=['#397F83','#c46a00','#6a4fb3','#a33a5b','#2f6fb0','#5b7f2a'];
 const HYPL={unverified:'미검증',reviewing:'검토 중',supported:'지지',rejected:'기각',held:'판단 보류'};
 const ROLEL={support:'지지',oppose:'반대',insufficient:'부족',reference:'참고'};
 const KINDL={observation:'관찰',measurement:'측정(사용자 제공)',ai:'AI',calc:'계산 결과',synthetic:'시험용 합성(실제 관측 아님)'};
 const RUNL={running:'계산 중…',cancel_requested:'취소 요청 중(엔진 중단 확인 중)',cancelled:'취소됨',failed:'계산을 완료하지 못했습니다.',interrupted:'서버 재시작으로 중단됨(자동으로 다시 계산하지 않았습니다)',done:'계산 완료',unsupported:'이 형상은 현재 계산을 지원하지 않습니다.'};
 const rvList=()=>(W.T&&W.T.reviews)||[];
+const rvOpenN=()=>{const lay=rvLay();return rvList().filter(r=>(lay.panels[r.review_id]||{open:true}).open!==false).length};
+/* 기본 배치: 사용자가 접거나 펴 둔 창은 그대로, 정하지 않은 창은 활성 검토만 펼치고 나머지는 요약 줄로 둔다(큰 장면을 가리지 않게) */
+const rvCollapsed=rid=>{const lay=rvLay(),p=lay.panels[rid]||{};if(p.collapsed!==undefined&&p.collapsed!==null)return!!p.collapsed;return rvOpenN()>1&&lay.active!==rid};
 const rvLay=()=>(W.T&&W.T.layout)||{panels:{},active:null,rev:0};
 const rvById=id=>rvList().find(r=>r.review_id===id)||null;
 const rvNarrow=()=>matchMedia('(max-width:1000px)').matches;
@@ -267,12 +284,17 @@ function getDraft(id){try{return localStorage.getItem(dKey(id))||''}catch(e){ret
 function setDraft(id,v){try{if(v)localStorage.setItem(dKey(id),v);else localStorage.removeItem(dKey(id))}catch(e){}}
 async function rpost(b){return jpost(Object.assign({id:TID},b))}
 const dk=(rid,k)=>rid+':'+k;
-async function rvDraftPush(rid,kind,value,force){const key=dk(rid,kind),base=force!=null?force:(RV.drev[key]||0);RV.dstate[key]='saving';
- const x=await rpost({action:'review_draft',review_id:rid,kind,value,base_draft_rev:base});
- if(x.ok){RV.drev[key]=x.j.draft.rev;RV.dstate[key]='server';if(RV.dconf[key])delete RV.dconf[key]}
- else if(x.status===409&&x.j.draft_conflict){RV.dconf[key]={server:x.j.current_draft,local:value};RV.dstate[key]='conflict'}
- else RV.dstate[key]='local';rvDraftPaint(rid)}
-function rvDraftLater(rid,kind,value){clearTimeout(RV.dtimer[dk(rid,kind)]);RV.dstate[dk(rid,kind)]='local';RV.dtimer[dk(rid,kind)]=setTimeout(()=>rvDraftPush(rid,kind,value),700)}
+async function rvDraftPush(rid,kind,value,force){const key=dk(rid,kind);clearTimeout(RV.dtimer[key]);RV.dstate[key]='saving';RV.dpend[key]=(RV.dpend[key]||0)+1;
+ /* 같은 초안은 한 번에 하나씩 순서대로 보낸다: 먼저 나간 요청이 끝난 뒤 최신 기준 개정으로 다음 요청을 보내므로 늦은 응답이 앞선 상태를 덮거나 409를 만들지 않는다 */
+ const run=(RV.dq[key]||Promise.resolve()).catch(()=>{}).then(async()=>{const base=force!=null?force:(RV.drev[key]||0);
+  let x;try{x=await rpost({action:'review_draft',review_id:rid,kind,value,base_draft_rev:base})}catch(e){return 'fail'}
+  if(x.ok){RV.drev[key]=Math.max(RV.drev[key]||0,x.j.draft.rev);if(RV.dconf[key])delete RV.dconf[key];return 'ok'}
+  if(x.status===409&&x.j.draft_conflict){RV.dconf[key]={server:x.j.current_draft,local:value};return 'conflict'}
+  return 'fail'});
+ RV.dq[key]=run;const out=await run;RV.dpend[key]--;
+ if(out==='conflict')RV.dstate[key]='conflict';else if(RV.dpend[key]>0){}else RV.dstate[key]=out==='ok'?'server':'local';
+ rvDraftPaint(rid);return out==='ok'}
+function rvDraftLater(rid,kind,value){clearTimeout(RV.dtimer[dk(rid,kind)]);RV.dstate[dk(rid,kind)]='local';rvDraftPaint(rid);RV.dtimer[dk(rid,kind)]=setTimeout(()=>rvDraftPush(rid,kind,value),700)}
 function rvDraftReconcile(){for(const r of(W.T.reviews||[])){const rid=r.review_id,ds=r.drafts||{};
   for(const kind of['chat','cond']){const key=dk(rid,kind),sv=ds[kind]||{rev:0,value:null};if(RV.dseen[key]){if(!RV.dconf[key]&&RV.drev[key]!=null&&sv.rev>RV.drev[key]&&!RV.dtimer[key]){/* 다른 곳에서 바뀜 */}continue}RV.dseen[key]=1;RV.drev[key]=sv.rev;
    const loc=kind==='chat'?getDraft(rid):(RV.cdraft[rid]?JSON.stringify(RV.cdraft[rid]):''),srv=sv.value==null?'':(kind==='chat'?sv.value:JSON.stringify(sv.value));
@@ -293,6 +315,73 @@ function rvDiffParts(a,b){a=String(a),b=String(b);let i=0;while(i<a.length&&i<b.
 function rvDraftConf(rid,kind){const key=dk(rid,kind),cf=RV.dconf[key];if(!cf)return '';const show=v=>esc(typeof v==='string'?v:JSON.stringify(v)),txt=v=>typeof v==='string'?v:JSON.stringify(v==null?'':v);
  let cmp='';if((RV.dcmp||(RV.dcmp={}))[key]){const d=rvDiffParts(txt(cf.local),txt(cf.server.value));cmp='<div class="note grcmp" data-cmp="1">같은 앞부분: '+esc(d.same_head||'(없음)')+'<br>이 기기에서만 다른 부분: <b>'+esc(d.a||'(없음)')+'</b><br>서버에서만 다른 부분: <b>'+esc(d.b||'(없음)')+'</b>'+(d.same_tail?'<br>같은 끝부분: '+esc(d.same_tail):'')+'</div>'}
  return '<div class="gunsup grdconf" role="alert"><b>다른 곳에서 먼저 수정했습니다</b><div class="note">이 기기에서 쓴 내용: '+show(cf.local)+'</div><div class="note">서버 내용: '+show(cf.server.value)+'</div>'+cmp+'<div class="row"><button type="button" data-act="draftserver" data-kind="'+kind+'">서버 내용 사용</button><button type="button" data-act="draftlocal" data-kind="'+kind+'">내 내용으로 저장</button><button type="button" data-act="draftcmp" data-kind="'+kind+'">두 내용 비교</button></div></div>'}
+/* ---------- MP-22 공유 재료: 조건 적용 범위 · 공유 설정 보조창(미리보기 → 취소/적용) ---------- */
+const SD={open:false,mode:'create',rid:'',sid:'',sel:{},mat:'steel',name:'공유 재료',pv:null,err:'',stale:false,busy:false,done:''};
+const sharedOf=r=>{const l=r&&r.cond_link;return l&&l.shared_id?((W.T.shared_conditions||{})[l.shared_id]||null):null};
+function rvScope(r){const sc=sharedOf(r),nr=r.needs_recalc,ov=!!(r.cond_link&&r.cond_link.override);
+ let h='<div class="grscope" data-scope="'+(sc?(ov?'own':'shared'):'solo')+'"><b>조건 적용 범위</b> ';
+ h+=sc?(ov?'<span class="gscopechip" data-chip="own">이 검토만 정한 재료</span>':'<span class="gscopechip" data-chip="shared">공유 재료 · '+esc(sc.name)+' r'+esc(sc.rev)+'</span>'):'<span class="gscopechip" data-chip="solo">독립 조건</span>';
+ if(nr)h+=' <span class="gstalechip" data-recalc="1">다시 계산 필요</span><div class="note grrecalc">'+esc(nr.reason)+' 이전 결과는 그대로 남고 \'이전 조건\'으로 표시됩니다. 계산은 자동으로 시작하지 않습니다.</div>';
+ h+='<div class="note">공유하는 것은 재료뿐입니다. 하중·힘을 가할 면은 이 검토만의 값입니다.'+(sc&&!ov?' 이 검토는 공유 재료를 따르므로 재료 칸은 잠겨 있습니다.':'')+'</div><div class="row">';
+ if(sc&&!ov)h+='<button type="button" data-act="scopeown">이 검토만 바꾸기</button>';
+ if(sc&&ov)h+='<button type="button" data-act="scopeshared">공유 재료 사용</button>';
+ h+='<button type="button" data-act="sharedopen">공유 설정</button></div></div>';return h}
+const sdEligible=()=>(W.T.reviews||[]).filter(r=>r.valid&&r.conditions&&!(r.cond_link&&r.cond_link.shared_id));
+function sdOpen(mode,r){SD.open=true;SD.mode=mode;SD.rid=r.review_id;SD.pv=null;SD.err='';SD.stale=false;SD.busy=false;SD.done='';
+ const sc=sharedOf(r);SD.sid=sc?sc.id:'';SD.mat=sc?(sc.value.material||'steel'):(r.conditions&&r.conditions.params&&r.conditions.params.material)||'steel';SD.name='공유 재료';SD.sel={};
+ if(mode==='create'){for(const x of sdEligible())SD.sel[x.review_id]=true}
+ if(mode==='own')SD.mat=(r.conditions&&r.conditions.params&&r.conditions.params.material)||SD.mat;
+ paintSD()}
+function sdClose(){SD.open=false;paintSD();const b=document.querySelector('[data-act=sharedopen]');if(b)try{b.focus()}catch(e){}}
+function sdTitle(){return {create:'재료 공유 만들기',edit:'공유 재료 바꾸기',own:'이 검토만 재료 바꾸기',back:'공유 재료 사용으로 되돌리기'}[SD.mode]}
+function sdImpactHtml(pv){const im=pv.impact,aff=im.affected||[],rel=im.relink||[],un=im.unaffected||[];
+ const chip=x=>'<span class="gscopechip">'+esc(x.badge||'')+'</span>';
+ let h='<div class="gshpv" id="gshpv" data-nochange="'+(pv.no_change?'1':'0')+'"><b>변경 내용</b>';
+ if(pv.no_change)h+='<div class="note gshnochange" role="status"><b>변경 없음</b> — 이 재료는 이미 같아서 저장하지 않고 다시 계산 표시도 만들지 않습니다.</div>';
+ h+='<div class="gshgrp" data-g="affected"><div class="note">영향 받는 검토 '+aff.length+'개</div>'+aff.map(a=>'<div class="gshrow" data-rid="'+esc(a.review_id)+'" data-kind="affected" data-changes="'+(a.changes?1:0)+'">'+chip(a)+' <b>'+esc(a.name||'')+'</b> · 재료 '+esc(a.material_before||'')+(a.changes?' → <b>'+esc(a.material_after||'')+'</b>':' (바뀌지 않음)')+'<div class="note">'+(a.changes?'다시 계산이 필요해집니다. ':'')+'계산 결과 '+esc(a.done_runs)+'건은 그대로 남고 \'이전 조건\'으로 표시됩니다.'+(a.running?' 지금 계산 중인 실행은 옛 조건의 결과로 끝납니다.':'')+' 하중·면은 바뀌지 않습니다.</div></div>').join('')+'</div>';
+ if(rel.length)h+='<div class="gshgrp" data-g="relink"><div class="note">건너뜀 '+rel.length+'개</div>'+rel.map(a=>'<div class="gshrow" data-rid="'+esc(a.review_id)+'" data-kind="relink">'+chip(a)+' <b>'+esc(a.name||'')+'</b><div class="note">'+esc(a.reason)+'</div></div>').join('')+'</div>';
+ if(un.length)h+='<div class="gshgrp" data-g="unaffected"><div class="note">바뀌지 않는 검토 '+un.length+'개</div>'+un.map(a=>'<div class="gshrow" data-rid="'+esc(a.review_id)+'" data-kind="unaffected">'+chip(a)+' <b>'+esc(a.name||'')+'</b><div class="note">'+esc(a.reason)+'</div></div>').join('')+'</div>';
+ return h+'<div class="note">적용해도 계산이나 AI 호출은 시작하지 않습니다. 취소하면 아무것도 저장하지 않습니다.</div></div>'}
+function paintSD(){let d=document.getElementById('gshdlg');if(!SD.open){if(d)d.remove();return}
+ if(!d){d=document.createElement('div');d.id='gshdlg';d.setAttribute('role','dialog');d.setAttribute('aria-modal','true');d.setAttribute('aria-label','공유 설정');document.body.appendChild(d);d.addEventListener('click',sdClick);d.addEventListener('change',sdChange);d.addEventListener('input',sdChange);d.addEventListener('keydown',ev=>{if(ev.key==='Escape')sdClose()})}
+ const m=SD.mode,r=rvById(SD.rid),sc=SD.sid?(W.T.shared_conditions||{})[SD.sid]:null;
+ let b='<div class="gshbox"><div class="gshhead"><h3>'+esc(sdTitle())+'</h3></div><div class="gshbody">';
+ b+='<div class="note">공유하는 것은 재료뿐입니다. 하중·힘을 가할 면은 검토마다 따로 정합니다.</div>';
+ if(m==='back'){b+='<div class="note">이 검토를 다시 공유 재료 <b>'+esc(sc?sc.name:'')+'</b>(r'+esc(sc?sc.rev:'')+')로 되돌립니다.</div>'}
+ else b+='<label>재료 <select id="gshmat" aria-label="공유할 재료">'+Object.keys(CMAT).filter(k=>k!=='custom').map(k=>'<option value="'+k+'"'+(SD.mat===k?' selected':'')+'>'+CMAT[k]+'</option>').join('')+'</select></label>';
+ if(m==='create'){b+='<label>이름 <input id="gshname" maxlength="60" value="'+esc(SD.name)+'" aria-label="공유 이름"></label><div class="gshlist" role="group" aria-label="함께 따를 검토">'+sdEligible().map(x=>'<label class="gshcheck"><input type="checkbox" data-rid="'+esc(x.review_id)+'"'+(SD.sel[x.review_id]?' checked':'')+'> <span class="gscopechip">'+esc(x.badge)+'</span> '+esc(x.name)+'</label>').join('')+'</div>';
+  if(sdEligible().length<2)b+='<div class="note">공유하려면 조건이 있고 다른 공유에 속하지 않은 검토가 둘 이상 필요합니다.</div>'}
+ if(m==='edit'&&sc){b+='<div class="note">따르는 검토: '+(W.T.reviews||[]).filter(x=>x.cond_link&&x.cond_link.shared_id===sc.id).map(x=>esc(x.badge)+(x.cond_link.override?'(이 검토만)':'')).join(' · ')+' · 지금 재료 '+esc(CMAT[sc.value.material]||sc.value.material)+' · r'+esc(sc.rev)+'</div>'}
+ if(SD.err)b+='<div class="gunsup gsherr" role="alert" id="gsherr">'+esc(SD.err)+(SD.stale?' <button type="button" data-sd="refresh">최신 내용 확인</button>':'')+'</div>';
+ if(SD.pv)b+=sdImpactHtml(SD.pv);
+ b+='</div><div class="gshfoot"><button type="button" data-sd="cancel">취소</button><button type="button" data-sd="preview"'+(SD.busy?' disabled':'')+'>변경 내용 확인</button>';
+ if(SD.pv&&!SD.pv.no_change&&!SD.stale)b+='<button type="button" data-sd="apply" class="gshapply"'+(SD.busy?' disabled':'')+'>'+({create:'공유 만들기',edit:'재료 변경 적용',own:'이 검토만 적용',back:'공유 재료로 되돌리기'}[m])+'</button>';
+ b+='</div></div>';d.innerHTML=b}
+function sdChange(ev){const n=ev.target;if(!n)return;let dirty=false;
+ if(n.id==='gshmat'){SD.mat=n.value;dirty=true}
+ if(n.id==='gshname'){SD.name=n.value;return}
+ if(n.dataset&&n.dataset.rid&&n.type==='checkbox'){SD.sel[n.dataset.rid]=n.checked;dirty=true}
+ if(dirty){SD.pv=null;SD.err='';SD.stale=false;paintSD()}}
+function sdReq(dry){const P={material:SD.mat},m=SD.mode;
+ if(m==='create')return dry?{action:'shared_create_preview',review_ids:Object.keys(SD.sel).filter(k=>SD.sel[k]),params:P}:{action:'shared_create',name:SD.name,review_ids:Object.keys(SD.sel).filter(k=>SD.sel[k]),params:P,plan_fp:SD.pv.plan_fp};
+ if(m==='edit')return dry?{action:'shared_preview',shared_id:SD.sid,params:P}:{action:'shared_apply',shared_id:SD.sid,shared_rev:SD.pv.shared.rev,params:P,plan_fp:SD.pv.plan_fp};
+ return {action:'shared_scope',review_id:SD.rid,mode:m==='own'?'own':'shared',params:m==='own'?P:{},dry_run:!!dry}}
+async function sdPreview(){SD.busy=true;SD.err='';paintSD();const x=await rpost(sdReq(true));SD.busy=false;
+ if(!x.ok){SD.pv=null;SD.err=x.j.error||'변경 내용을 확인하지 못했습니다';SD.stale=!!(x.j.shared_conflict||x.j.plan_changed);paintSD();return}
+ const j=x.j;if(j.impact&&!j.impact.affected){const one=j.impact;j.impact={affected:[one],relink:[],unaffected:[]};j.no_change=!one.changes;j.plan_fp=''}
+ SD.pv=j;paintSD()}
+async function sdApply(){if(!SD.pv||SD.busy)return;SD.busy=true;paintSD();const x=await rpost(sdReq(false));SD.busy=false;
+ if(!x.ok){SD.err=x.j.error||'적용하지 못했습니다';SD.stale=!!(x.j.shared_conflict||x.j.plan_changed);if(SD.stale)SD.err='다른 곳에서 조건을 바꿨습니다. 최신 내용을 확인해 주세요.';paintSD();return}
+ const aff=((x.j.impact&&x.j.impact.affected)||(x.j.impact?[x.j.impact]:[])).filter(a=>a.changes);
+ for(const a of aff)RV.note[a.review_id]='재료를 바꿨습니다. 다시 계산이 필요합니다. 계산은 시작하지 않았습니다.';
+ W.sharedMsg=aff.length?'적용했습니다 — '+aff.map(a=>a.badge).join('·')+'만 다시 계산이 필요합니다. 계산은 시작하지 않았습니다.':'변경 없음';
+ await reload();for(const r of (W.T.reviews||[])){RV.sig[r.review_id]=''}RV.sig._m='';paintRev();paintMobileDetail();
+ SD.open=false;paintSD()}
+async function sdClick(ev){const t=ev.target.closest('button[data-sd]');if(!t)return;const a=t.dataset.sd;
+ if(a==='cancel'){sdClose();return}
+ if(a==='preview'){await sdPreview();return}
+ if(a==='apply'){await sdApply();return}
+ if(a==='refresh'){await reload();SD.stale=false;SD.err='';await sdPreview();return}}
 function rvBody(r){const sel=r.selection,sv=SV(),runs=rvRuns(r),last=runs[runs.length-1],cv=rvCondVals(r),hold=RV.hold[r.review_id]||0,inFlight=runs.some(x=>x.state==='running'||x.state==='cancel_requested'),tab=RV.tab[r.review_id]||'chat';
  const kindL=sel.kind==='point'?'면 위의 점':(sel.kind==='face'?'면':'부품');
  const sec=(k,inner)=>'<div class="grsec grpane" role="tabpanel" data-tab="'+k+'"'+(tab===k?'':' hidden')+'>'+inner+'</div>';
@@ -303,9 +392,10 @@ function rvBody(r){const sel=r.selection,sv=SV(),runs=rvRuns(r),last=runs[runs.l
  let c=rvDraftConf(r.review_id,'chat')+'<b>대화</b> <span class="note">이 대화는 검토 '+esc(r.badge)+'의 부위와 조건을 기준으로 합니다.</span><div class="grthread" role="log" aria-live="polite">'+((r.thread||[]).map(m=>'<div class="'+(m.role==='user'?'u':'a')+'" data-role="'+m.role+'">'+esc(m.text)+(m.stale_input?' <span class="gstalechip">답하는 동안 조건이 바뀜</span>':'')+'</div>').join('')||'<div class="note">이 부위에서 확인할 내용을 질문해 보세요.</div>')+(hold?'<div class="note grwait" role="status">답을 기다리는 중입니다. 다른 창을 써도 이 창으로 돌아옵니다.</div>':'')+'</div>'
   +'<form class="grchat" onsubmit="return false"><label class="note" for="grq-'+esc(r.review_id)+'">이 부위에 대해 궁금한 내용을 입력하세요.</label><textarea class="grin" id="grq-'+esc(r.review_id)+'" data-k="chat" rows="2" maxlength="500" aria-label="'+esc(r.badge)+' 검토에 질문하기">'+esc(getDraft(r.review_id))+'</textarea>'+rvDraftNote(r.review_id,'chat')+'<div class="row"><button type="button" data-act="send">질문 보내기</button></div></form>';
  if(RV.err[r.review_id])c+='<div class="note grmsg" role="status">'+esc(RV.err[r.review_id])+'</div>';
- let q='<b>계산 조건</b>'+rvDraftConf(r.review_id,'cond');
+ const shLock=!!(r.cond_link&&r.cond_link.shared_id&&!r.cond_link.override&&sharedOf(r));
+ let q='<b>계산 조건</b>'+rvDraftConf(r.review_id,'cond')+rvScope(r);
  if(!sv.supported)q+='<div class="note grunsup">이 형상은 현재 계산을 지원하지 않습니다. 부위 선택, 대화, 가설·근거는 이용할 수 있습니다. <span class="note">('+esc(sv.detail||'')+')</span></div>';
- else q+='<div class="kv"><label>재료 <select data-k="mat" aria-label="이 검토의 재료"><option value="">재료 선택</option>'+Object.keys(CMAT).map(k=>'<option value="'+k+'"'+(cv.mat===k?' selected':'')+'>'+CMAT[k]+'</option>').join('')+'</select></label>'
+ else q+='<div class="kv"><label>재료 <select data-k="mat" aria-label="이 검토의 재료"'+(shLock?' disabled title="공유 재료를 따릅니다"':'')+'><option value="">재료 선택</option>'+Object.keys(CMAT).map(k=>'<option value="'+k+'"'+(cv.mat===k?' selected':'')+'>'+CMAT[k]+'</option>').join('')+'</select></label>'
   +(cv.mat==='custom'?'<label>E (MPa) <input data-k="E" type="number" step="any" value="'+esc(cv.E)+'"></label><label>ν <input data-k="nu" type="number" step="any" value="'+esc(cv.nu)+'"></label>':'')
   +'<label>하중 (N) <input data-k="load" type="number" min="1" step="any" value="'+esc(cv.load)+'" aria-label="이 검토의 하중 N"></label>'
   +'<label>힘을 가할 면 <select data-k="face" aria-label="힘을 가할 면">'+['edge.x0','edge.x1','edge.y0','edge.y1'].map(k=>'<option value="'+k+'"'+(cv.face===k?' selected':'')+'>'+FACES[k]+'</option>').join('')+'</select></label>'
@@ -331,11 +421,14 @@ function rvBody(r){const sel=r.selection,sv=SV(),runs=rvRuns(r),last=runs[runs.l
 function rvRender(host,r){const act=document.activeElement;let keep=null;if(act&&host.contains(act)&&act.dataset&&act.dataset.k)keep={k:act.dataset.k,s:act.selectionStart,e:act.selectionEnd,h:(act.closest('[data-hyp]')||{dataset:{}}).dataset.hyp};
  host.querySelector('.grbody').innerHTML=rvBody(r);
  if(keep){const root=keep.h?host.querySelector('[data-hyp="'+keep.h+'"]')||host:host;const n=root.querySelector('[data-k="'+keep.k+'"]');if(n){n.focus();try{if(keep.s!=null)n.setSelectionRange(keep.s,keep.e)}catch(e){}}}}
-function rvSig(r){const dsig=['chat','cond'].map(k=>RV.dconf[dk(r.review_id,k)]?'!':'').join(',');const lay=rvLay().panels[r.review_id]||{};return JSON.stringify([r,rvRuns(r).map(x=>[x.run_id,x.state,x.result_id,x.fingerprint,x.late_result_discarded]),RV.hold[r.review_id]||0,RV.err[r.review_id]||'',RV.note[r.review_id]||'',dsig,RV.tab[r.review_id]||'',!!RV.cdraft[r.review_id],doneRuns().length,SV().supported,lay.collapsed])}
+function rvSig(r){const dsig=['chat','cond'].map(k=>RV.dconf[dk(r.review_id,k)]?'!':'').join(',');const lay=rvLay().panels[r.review_id]||{};return JSON.stringify([r,rvRuns(r).map(x=>[x.run_id,x.state,x.result_id,x.fingerprint,x.late_result_discarded]),RV.hold[r.review_id]||0,RV.err[r.review_id]||'',RV.note[r.review_id]||'',dsig,RV.tab[r.review_id]||'',!!RV.cdraft[r.review_id],doneRuns().length,SV().supported,rvCollapsed(r.review_id)])}
 function rvCond(host){const g=k=>{const n=host.querySelector('[data-k="'+k+'"]');return n?n.value:''};const mat=g('mat'),p={load_n:g('load'),load_face:g('face')};if(mat==='custom'){p.material='steel';p.E_MPa=g('E');p.nu=g('nu')}else p.material=mat;return p}
 async function rvAct(host,rid,act,t){const r=rvById(rid);if(!r)return;const g=(root,k)=>{const n=root.querySelector('[data-k="'+k+'"]');return n?n.value:''};RV.err[rid]='';RV.note[rid]='';
- if(act==='savecond'){const x=await rpost({action:'review_conditions',review_id:rid,params:rvCond(host),base_revision:W.T.revision});if(x.ok){delete RV.cdraft[rid];rvDraftPush(rid,'cond','');RV.note[rid]='조건을 저장했습니다. 계산은 시작하지 않았습니다.'}else RV.err[rid]=x.j.error||'조건을 저장하지 못했습니다. 입력한 값은 화면에 그대로 남아 있습니다.';if(x.status===409)RV.err[rid]='다른 곳에서 먼저 바꿨습니다. 최신 내용을 불러왔습니다.';await reload();return}
- if(act==='calc'){const x=await rpost({action:'review_calc',review_id:rid,request_id:'rc-'+Date.now().toString(36)+(++RV.seq),params:rvCond(host)});if(!x.ok)RV.err[rid]=x.j.error||'계산을 시작하지 못했습니다';else{delete RV.cdraft[rid];rvDraftPush(rid,'cond','')}await reload();return}
+ if(act==='sharedopen'){sdOpen(sharedOf(r)?'edit':'create',r);return}
+ if(act==='scopeown'){sdOpen('own',r);return}
+ if(act==='scopeshared'){sdOpen('back',r);return}
+ if(act==='savecond'){const sent=rvCond(host),snap=JSON.stringify(rvCondVals({review_id:rid}));const x=await rpost({action:'review_conditions',review_id:rid,params:sent,base_revision:W.T.revision});if(x.ok){const now=RV.cdraft[rid]?JSON.stringify(RV.cdraft[rid]):'';/* 저장하는 동안 새로 입력한 값은 지우지 않는다 */ if(now===snap||!now){delete RV.cdraft[rid];rvDraftPush(rid,'cond','').then(ok=>{if(!ok){RV.err[rid]='조건은 저장했지만 임시 저장본을 지우지 못했습니다. 입력한 값은 그대로입니다.';paintRev()}});RV.note[rid]='조건을 저장했습니다. 계산은 시작하지 않았습니다.'}else RV.note[rid]='조건을 저장했습니다. 저장하는 동안 새로 입력한 값은 저장하지 않은 변경으로 남아 있습니다.'}else RV.err[rid]=x.j.error||'조건을 저장하지 못했습니다. 입력한 값은 화면에 그대로 남아 있습니다.';if(x.status===409)RV.err[rid]='다른 곳에서 먼저 바꿨습니다. 최신 내용을 불러왔습니다.';await reload();return}
+ if(act==='calc'){const snap=JSON.stringify(rvCondVals({review_id:rid}));const x=await rpost({action:'review_calc',review_id:rid,request_id:'rc-'+Date.now().toString(36)+(++RV.seq),params:rvCond(host)});if(!x.ok)RV.err[rid]=x.j.error||'계산을 시작하지 못했습니다';else{const now=RV.cdraft[rid]?JSON.stringify(RV.cdraft[rid]):'';if(now===snap||!now){delete RV.cdraft[rid];rvDraftPush(rid,'cond','')}}await reload();return}
  if(act==='cancel'){const run=rvRuns(r).filter(x=>x.state==='running').pop();if(run)await rpost({action:'review_cancel',run_id:run.run_id});await reload();return}
  if(act==='show'){showResult(t.dataset.res);return}
  if(act==='send'){const ta=host.querySelector('textarea.grin'),text=ta.value.trim();if(!text)return;const reqid='rq-'+Date.now().toString(36)+(++RV.seq);ta.value='';setDraft(rid,'');clearTimeout(RV.dtimer[dk(rid,'chat')]);rvDraftPush(rid,'chat','');RV.hold[rid]=(RV.hold[rid]||0)+1;
@@ -347,7 +440,7 @@ async function rvLayout(panels,active){if(W.T){const L=W.T.layout=W.T.layout||{p
 function rvPlace(w,rid){const sc=$('gscene'),L=rvLay().panels[rid]||{x:.05,y:.06},SW=sc.clientWidth,SH=sc.clientHeight,ww=w.offsetWidth||300,wh=w.offsetHeight||200;w.style.left=Math.max(0,Math.min(L.x*SW,SW-ww-4))+'px';w.style.top=Math.max(0,Math.min(L.y*SH,SH-Math.min(wh,60)-4))+'px'}
 function rvMakeWin(r){const w=document.createElement('section');w.className='grw';w.dataset.review=r.review_id;w.setAttribute('role','dialog');w.setAttribute('aria-label','검토 '+r.badge);
  w.innerHTML='<header class="grwh" tabindex="0" role="group" aria-label="검토 '+esc(r.badge)+' 창 위치: 끌거나 화살표 키로 옮깁니다"><span class="grb"></span><b class="grname"></b><span class="grstate"></span><button type="button" data-act="collapse" aria-label="창 접기·펴기"></button><button type="button" data-act="close" aria-label="창 닫기(자료·계산은 그대로 보존)">✕</button></header><div class="grbody"></div>';
- w.addEventListener('pointerdown',()=>{if(rvLay().active!==r.review_id){rvLayout({}, r.review_id);rvMarkActive()}});
+ w.addEventListener('pointerdown',ev=>{if(ev.target.closest&&ev.target.closest('button[data-act=collapse]'))return;/* 펼치기·접기 버튼은 누르는 동안 창 크기가 바뀌지 않게 활성화를 클릭 처리에 맡긴다 */if(rvLay().active!==r.review_id){rvLayout({}, r.review_id);rvMarkActive()}});
  const hd=w.querySelector('.grwh');let d=null;
  hd.addEventListener('pointerdown',e=>{if(e.target.closest('button'))return;RV.drag=true;d={x:e.clientX-w.offsetLeft,y:e.clientY-w.offsetTop};hd.setPointerCapture(e.pointerId)});
  hd.addEventListener('pointermove',e=>{if(!d)return;const sc=$('gscene');w.style.left=Math.max(0,Math.min(e.clientX-d.x,sc.clientWidth-w.offsetWidth-4))+'px';w.style.top=Math.max(0,Math.min(e.clientY-d.y,sc.clientHeight-40))+'px'});
@@ -355,7 +448,7 @@ function rvMakeWin(r){const w=document.createElement('section');w.className='grw
  hd.addEventListener('keydown',e=>{const st={ArrowLeft:[-.02,0],ArrowRight:[.02,0],ArrowUp:[0,-.02],ArrowDown:[0,.02]}[e.key];if(!st)return;e.preventDefault();const L=rvLay().panels[r.review_id]||{x:.05,y:.06};const x=Math.max(0,Math.min(.9,L.x+st[0])),y=Math.max(0,Math.min(.9,L.y+st[1]));rvLayout({[r.review_id]:{x,y}},r.review_id);rvPlace(w,r.review_id)});
  rvBind(w,r.review_id);return w}
 function rvBind(host,ridOf){const RID=()=>typeof ridOf==='function'?ridOf():ridOf;host.addEventListener('click',ev=>{const b=ev.target.closest('button[data-act]');if(!b)return;const rid=RID(),a=b.dataset.act;
-  if(a==='collapse'){const c=!(rvLay().panels[rid]||{}).collapsed;rvLayout({[rid]:{collapsed:c}},rid).then(()=>paintRev());paintRev();return}
+  if(a==='collapse'){const c=!rvCollapsed(rid);rvLayout({[rid]:{collapsed:c}},rid).then(()=>paintRev());paintRev();return}
   if(a==='close'){rvLayout({[rid]:{open:false}}).then(()=>paintRev());paintRev();return}
   if(a==='draftcmp'){const key=dk(rid,b.dataset.kind);RV.dcmp=RV.dcmp||{};RV.dcmp[key]=!RV.dcmp[key];RV.sig[rid]='';RV.sig._m='';paintRev();paintMobileDetail();return}
   if(a==='draftlocal'||a==='draftserver'){const kind=b.dataset.kind,key=dk(rid,kind),cf=RV.dconf[key];if(!cf)return;delete RV.dconf[key];
@@ -368,14 +461,17 @@ function rvBind(host,ridOf){const RID=()=>typeof ridOf==='function'?ridOf():ridO
   if(['mat','E','nu','load','face'].includes(n.dataset.k)){RV.cdraft[rid]=(()=>{const g=k=>{const q=host.querySelector('[data-k="'+k+'"]');return q?q.value:''};return{mat:g('mat'),E:g('E'),nu:g('nu'),load:g('load'),face:g('face')||'edge.x1'}})();rvDraftLater(rid,'cond',RV.cdraft[rid]);if(n.dataset.k==='mat'){const r=rvById(rid);if(r){RV.sig[rid]='';paintRev()}}}});
  host.addEventListener('input',ev=>{const n=ev.target,rid=RID();if(!rid)return;if(n.dataset&&n.dataset.k==='chat'){setDraft(rid,n.value);rvDraftLater(rid,'chat',n.value)}if(n.dataset&&['load','E','nu'].includes(n.dataset.k)){const g=k=>{const q=host.querySelector('[data-k="'+k+'"]');return q?q.value:''};RV.cdraft[rid]={mat:g('mat'),E:g('E'),nu:g('nu'),load:g('load'),face:g('face')||'edge.x1'};rvDraftLater(rid,'cond',RV.cdraft[rid])}});
  host.addEventListener('keydown',ev=>{if(ev.key==='Enter'&&!ev.shiftKey&&!ev.isComposing&&ev.target.dataset&&ev.target.dataset.k==='chat'){ev.preventDefault();rvAct(host,RID(),'send',ev.target)}})}
-function rvMarkActive(){const a=rvLay().active;for(const w of document.querySelectorAll('.grw'))w.dataset.active=String(w.dataset.review===a);for(const c of document.querySelectorAll('.grchip'))c.setAttribute('aria-pressed',String(c.dataset.review===a))}
+function paintActiveLine(){const el=document.getElementById('gactive');if(!el||!W.T)return;const a=(W.T.layout||{}).active,r=(W.T.reviews||[]).find(v=>v.review_id===a);
+ el.dataset.state=!r?'none':(r.valid?'active':'broken');
+ el.innerHTML=r?'활성 검토 <b>'+esc(r.badge)+'</b> · 고정된 부위 <b>'+esc(r.selection.part_name)+'</b>'+(r.valid?'':' · <span style="color:#b3261e">부위를 다시 연결해야 합니다(가까운 면에 자동으로 잇지 않습니다)</span>')+'<br>검토의 고정 부위는 장면에서 다른 곳을 눌러도, 카메라를 돌려도 바뀌지 않습니다.':'활성 검토 없음 — 부위를 고른 뒤 [이 부위 검토하기]로 만듭니다.'}
+function rvMarkActive(){paintActiveLine();const a=rvLay().active;for(const w of document.querySelectorAll('.grw')){w.dataset.active=String(w.dataset.review===a);const col=rvCollapsed(w.dataset.review);w.dataset.collapsed=String(col);const cb=w.querySelector('[data-act=collapse]');if(cb){cb.textContent=col?'▢':'▁';cb.title=col?'펼치기':'접기'}}for(const c of document.querySelectorAll('.grchip'))c.setAttribute('aria-pressed',String(c.dataset.review===a))}
 function paintWins(){const layer=$('grevlayer');if(!layer)return;const L=rvList(),lay=rvLay(),on=!rvNarrow();
  for(const w of [...layer.children])if(!on||!L.some(r=>r.review_id===w.dataset.review&&(lay.panels[r.review_id]||{open:true}).open!==false)){w.remove();delete RV.sig[w.dataset.review]}
  if(!on)return;
  for(const r of L){const p=lay.panels[r.review_id]||{open:true};if(p.open===false)continue;let w=layer.querySelector('[data-review="'+r.review_id+'"]');const fresh=!w;if(fresh){w=rvMakeWin(r);layer.appendChild(w)}
   w.querySelector('.grb').textContent=r.badge;w.querySelector('.grb').style.background=rvCol(r);w.style.borderColor=rvCol(r);w.querySelector('.grname').textContent=r.name;
   const runs=rvRuns(r),last=runs[runs.length-1];w.querySelector('.grstate').textContent=(RV.hold[r.review_id]?'답 대기 · ':'')+(last&&(last.state==='running'||last.state==='cancel_requested')?(RUNL[last.state]):'');
-  w.dataset.collapsed=String(!!p.collapsed);w.querySelector('[data-act=collapse]').textContent=p.collapsed?'▢':'▁';
+  const col=rvCollapsed(r.review_id);w.dataset.collapsed=String(col);w.querySelector('[data-act=collapse]').textContent=col?'▢':'▁';w.querySelector('[data-act=collapse]').title=col?'펼치기':'접기';
   const s=rvSig(r);if(RV.sig[r.review_id]!==s||fresh){RV.sig[r.review_id]=s;rvRender(w,r)}
   if(!RV.drag)rvPlace(w,r.review_id)}
  rvMarkActive()}
@@ -421,7 +517,7 @@ async function workspace(){document.body.dataset.mode='gen';$('gws').hidden=fals
  if(!W.show){const c=curRun();if(c&&!Q.get('noresult'))W.show=c.result_id}
  paint();if(W.show)await showResult(W.show);
  setInterval(()=>{if(W.V&&W.V.cam){const k=JSON.stringify(W.V.cam);if(k!==W.camK){W.camK=k;saveView()}}},600);
- window.__gen={W,select,reload,showResult,RV};}
+ window.__gen={W,select,reload,showResult,RV,paint};}
 addEventListener('DOMContentLoaded',()=>{if(TID)workspace();else if(ENTRY)entry()});
 window.__genEntry=ENTRY;
 })();

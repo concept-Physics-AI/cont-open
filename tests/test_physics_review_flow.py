@@ -134,6 +134,9 @@ def _new(pg, part, mobile):
 
 def _tab(pg, root, name):
     """검토 창의 네 메뉴(대화·조건·가설·근거·결과) 중 하나를 연다. 화면만 바뀌며 서버 호출은 없다."""
+    if root.startswith(".grw[data-review='") and not pg.is_visible(f"{root} .grbody"):                   # 요약 줄로 접힌 창은 칩으로 가져와 펼친 뒤 쓴다(사용자와 같은 경로)
+        pg.click(f".grchip[data-review='{root.split(chr(39))[1]}']")
+        pg.wait_for_selector(f"{root} .grbody", state="visible", timeout=10000)
     pg.click(f"{root} [data-act=tab][data-tab={name}]")
 
 
@@ -230,7 +233,9 @@ def test_pc_three_independent_windows_pin_late_reply_camera_layout_close_reload(
     pg.mouse.move(box["x"] + 60, box["y"] + 10); pg.mouse.down(); pg.mouse.move(box["x"] + 200, box["y"] + 90, steps=6); pg.mouse.up()
     pg.wait_for_function("(c)=>{const p=window.__gen.W.T.layout.panels[c];return p&&p.x>0.1}", arg=c, timeout=10000)
     pos_c = pg.evaluate("(s)=>{const e=document.querySelector(s);return [e.offsetLeft,e.offsetTop]}", wc)
-    pg.click(f"{wb} [data-act=collapse]")
+    pg.click(f".grchip[data-review='{b}']")                                                              # B를 활성으로 가져와 펼친 뒤
+    pg.wait_for_selector(f"{wb} .grbody", state="visible", timeout=10000)
+    pg.click(f"{wb} [data-act=collapse]")                                                                # 직접 접는다
     pg.wait_for_function("b=>window.__gen.W.T.layout.panels[b].collapsed===true", arg=b)
     assert not pg.is_visible(f"{wb} .grbody")
     pg.click(f"{wb} [data-act=close]")

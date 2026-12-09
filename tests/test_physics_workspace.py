@@ -174,7 +174,10 @@ def test_open_non_beam_cad_select_part_and_everything_points_at_it(srv, step_fil
         assert pg.get_attribute("#gwho", "data-target") == tid and pg.get_attribute("#gwho", "data-part") == pid
         name = pg.inner_text("#gselname")
         assert name in pg.inner_text("#gcondbody") and name in pg.inner_text("#gchatfor") and tid in pg.inner_text("#gchatfor")
-        assert pid + " · " + name in pg.inner_text("#gevidbody") and "sha256" in pg.inner_text("#gevidbody")
+        assert pid + " · " + name in pg.inner_text("#gevidbody")
+        assert "sha256" not in pg.inner_text("#gevidbody")                                                    # 파일 지문은 상세 안에 접혀 있다
+        pg.click("#gsrcdetail summary")
+        assert "sha256" in pg.inner_text("#gevidbody")                                                       # 펼치면 근거가 그대로 있다
         assert name in pg.inner_text("#gbox") and pg.get_attribute("#gtreebody button[aria-selected=true]", "data-part") == pid
         # 계산 미지원: 요청해도 숫자 대신 미지원이 이력에 남고 보 계산은 일어나지 않는다
         pg.click("#gcalc")

@@ -146,6 +146,18 @@ def make_server(port: int = 8801, build: str = "", provider=None) -> ThreadingHT
                 return self._json(200, gr.create(tid, b.get("part_id"), b.get("name", ""), b.get("point"), b.get("parent_id"), b.get("purpose", "")))
             if act == "review_chat":
                 return self._json(200, gr.chat(tid, b.get("review_id"), b.get("text", ""), provider, b.get("request_id", ""), b.get("refs")))
+            if act in ("shared_create_preview", "shared_create", "shared_preview", "shared_apply", "shared_scope"):
+                from cont.view.phys3d import gen_shared as gsh
+                P = b.get("params") or {}
+                if act == "shared_create_preview":
+                    return self._json(200, gsh.create_preview(tid, list(b.get("review_ids") or []), P))
+                if act == "shared_create":
+                    return self._json(200, gsh.create(tid, b.get("name", ""), list(b.get("review_ids") or []), P, b.get("plan_fp")))
+                if act == "shared_preview":
+                    return self._json(200, gsh.preview(tid, b.get("shared_id"), P))
+                if act == "shared_scope":
+                    return self._json(200, gsh.set_scope(tid, b.get("review_id"), str(b.get("mode") or ""), P, bool(b.get("dry_run"))))
+                return self._json(200, gsh.apply(tid, b.get("shared_id"), P, b.get("shared_rev"), b.get("plan_fp")))
             if act == "review_conditions":
                 return self._json(200, gr.set_conditions(tid, b.get("review_id"), b.get("params") or {}, base))
             if act == "review_hyp":
@@ -373,7 +385,7 @@ def make_server(port: int = 8801, build: str = "", provider=None) -> ThreadingHT
                 except Exception as e:  # 계산기 오류는 기존 결과를 건드리지 않고 알린다
                     return self._json(500, {"error": f"다시 계산하지 못했습니다: {type(e).__name__}: {str(e)[:200]}"})
             if u.path == "/api/target":                        # 범용 작업 공간 쓰기: 만들기·CAD 가져오기·메모·재료 연결·대화·계산 요청(계산 엔진이 없으면 '계산 미지원')
-                from cont.view.phys3d import gen_target as gt, gen_review as gr
+                from cont.view.phys3d import gen_target as gt, gen_review as gr, gen_shared as gsh
                 try:
                     n = int(self.headers.get("Content-Length") or 0)
                     if n > 12_000_000:
@@ -386,6 +398,10 @@ def make_server(port: int = 8801, build: str = "", provider=None) -> ThreadingHT
                     return self._json(403, {"error": str(e), "project_mismatch": True})
                 except gt.TargetConflict as e:
                     return self._json(409, {"error": str(e), "current_revision": e.current, "conflict": True})
+                except gsh.SharedConflict as e:
+                    return self._json(409, {"error": str(e), "shared_conflict": True, "current_shared_rev": e.current})
+                except gsh.PlanChanged as e:
+                    return self._json(409, {"error": str(e), "plan_changed": True})
                 except gr.DraftConflict as e:
                     return self._json(409, {"error": str(e), "draft_conflict": True, "current_draft": e.current})
                 except gt.UnitUnconfirmed as e:
