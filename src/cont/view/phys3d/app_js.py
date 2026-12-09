@@ -131,7 +131,7 @@ function onHover(hit,e){pdHover(hit);const tip=$('tip');if(!hit){tip.hidden=true
 function setTab(t){S.tab=t;for(const b of document.querySelectorAll('#tabs button'))b.setAttribute('aria-pressed',String(b.dataset.tab===t));
  if(t==='section'){S.clip.on=true}else if(S.tab!=='section'){S.clip.on=$('clipon').checked&&t!=='struct'?S.clip.on:(t==='section')}
  if(t!=='section'&&!$('clipon').checked)S.clip.on=false;if(t==='section'){$('clipon').checked=true}
- layout();if(S.kind==='heat'&&t==='compare'&&!S.dataB&&!S.fromSaved)loadB();rebuild(true);requestAnimationFrame(()=>{V1.fit(V1.bb);if(V2){V2.cam=Object.assign({},V1.cam);V2.dirty=true}})}
+ layout();if(S.kind==='heat'&&t==='compare'&&!S.dataB&&!S.fromSaved)loadB();rebuild(true);const tk=S.fitTk=(S.fitTk||0)+1;requestAnimationFrame(()=>{if(S.fitTk!==tk)return;/* 복원이 카메라를 정한 뒤에는 그 전에 예약된 맞춤이 늦게 도착해도 덮어쓰지 않는다 */V1.fit(V1.bb);if(V2){V2.cam=Object.assign({},V1.cam);V2.dirty=true}})}
 function layout(){const two=S.kind==='heat'&&S.tab==='compare';$('vp').classList.toggle('two',two);$('cv2wrap').hidden=!two;if(two&&!V2){V2=new window.PhysViewer($('cv2'),{onCamera:()=>{}});applyLookSet()}
  if(V1)V1.o.onCamera=()=>{if(V2&&two){V2.cam=Object.assign({},V1.cam);V2.dirty=true}};requestAnimationFrame(()=>{V1&&(V1.dirty=true);V2&&(V2.dirty=true)})}
 async function loadB(){try{const p=Object.assign({},P.heat,{material:S.B.material});const d=await solve('heat',p,'B');S.dataB=d;S.dataBAt=new Date().toISOString();S.dataBCond=p;S.bPrior=null;rebuild(true);paintBPrior();return true}catch(e){if(!e.stale){setStatus(e.message,'err');if(S.dataB){S.bPrior=bPriorNow();paintBPrior()}}return false}}
@@ -338,7 +338,7 @@ async function rsView(R){   // ④ 결과 표시 상태(비교 대상·배율·�
 async function rsCamera(R){   // ④(마지막) 카메라: 앞 단계가 예약한 맞춤(fit)이 끝난 뒤 한 번만 적용. 사용자가 그 사이 돌리거나 확대했으면 그 조작이 우선
  const cm=R.st.view&&R.st.view.cam;S.camRestore=null;if(!V1||S.noResult)return rsLive(R);
  if(window.__restoreGate)await window.__restoreGate;   // 시험용 지점: 복원이 카메라 단계 앞에서 멈춰 사용자의 조작을 기다리게 한다(제품 동작에는 영향 없음)
- await rsFrames(3);if(!rsLive(R))return false;
+ await rsFrames(3);if(!rsLive(R))return false;S.fitTk=(S.fitTk||0)+1;   // 프레임이 느려 rsFrames가 시간 초과로 끝났어도, 앞서 예약된 자동 맞춤(setTab)이 이 카메라를 덮지 못하게 한다
  if(R.cw.moved()){const uc=R.cw.cam();if(camValid(uc)){Object.assign(V1.cam,uc);if(V2)V2.cam=Object.assign({},V1.cam);V1.dirty=true}S.camRestore='user';return true}   // 복원이 끝나기 전에 사용자가 조작했으면 저장된 카메라가 아니라 사용자의 마지막 카메라를 둔다
  if(camValid(cm)){Object.assign(V1.cam,{az:cm.az,el:cm.el,dist:cm.dist,fov:cm.fov,t:cm.t.slice()});if(V2)V2.cam=Object.assign({},V1.cam);V1.dirty=true;S.camRestore='saved'}
  else{V1.fit(V1.bb);V1.preset('iso');if(V2)V2.cam=Object.assign({},V1.cam);V1.dirty=true;S.camRestore='default-fit'}
