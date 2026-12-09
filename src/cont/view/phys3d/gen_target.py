@@ -204,6 +204,7 @@ def _public(rec: dict[str, Any], mesh: bool = False) -> dict[str, Any]:
                 q.update(bbox=[v * s for v in p["bbox"]], area_mm2=p["area_mm2"] * s * s, volume_mm3=None if p["volume_mm3"] is None else p["volume_mm3"] * s ** 3, dims_confirmed=True)
         parts.append(q)
     out["parts"] = parts
+    out["runs"] = [({**x, "file_state": _file_state(x)} if x.get("state") == "done" else x) for x in rec.get("runs", [])]     # 화면이 열 수 없는 결과의 수치를 카드·이력·비교표에 정상 값처럼 쓰지 않도록 실행마다 파일 상태를 붙인다
     out["material_props"] = {k: list(v) for k, v in MATERIAL_PROPS.items()}
     out["current_fingerprint"] = current_fingerprint(rec) if rec.get("kind") == "cad" else None
     if rec.get("kind") == "cad":
@@ -509,14 +510,22 @@ def prepare(rec: dict[str, Any], part_id: Any, params: dict[str, Any]) -> dict[s
 def run_record(r: dict[str, Any], prep: dict[str, Any], out: dict[str, Any], tid: str, secs: float, **extra: Any) -> dict[str, Any]:
     run = {"run_id": _run_id(r), "result_id": prep["rid"], "at": _now(), "state": "done", "fingerprint": prep["fp"], "inputs": prep["inputs"], "summary": out["summary"],
            "equilibrium": out["equilibrium"], "mesh": out["mesh"], "reference": out["reference"], "engine": out["engine"], "seconds": secs,
-           "saved_at_revision": int(r["revision"]) + 1, "result_file": f"{tid}.{prep['rid']}.result.json",
+           "saved_at_revision": int(r["revision"]) + 1, "result_file": f"{tid}.{prep['rid']}.result.json", "result_sha256": out.get("_result_sha256"),
            "scope_note": "선형 탄성·정적·작은 변형·등방 재료의 계산 기반 결과입니다. 응력은 복원 응력이며 구멍 가장자리 피크는 격자에 민감합니다. 실측으로 검증된 값이 아닙니다."}
     run.update(extra)
     return run
 
 
-def save_result_file(tid: str, prep: dict[str, Any], out: dict[str, Any]) -> None:
-    _atomic(root() / f"{tid}.{prep['rid']}.result.json", json.dumps(out["grid"] | {"frame": prep["frame"], "inputs": prep["inputs"]}, ensure_ascii=False).encode())
+_BOUND = ("summary", "equilibrium", "mesh", "reference", "engine")
+
+
+def save_result_file(tid: str, prep: dict[str, Any], out: dict[str, Any]) -> str:
+    """결과 파일을 저장하고 파일 바이트의 SHA-256을 돌려준다. 파일에는 실행 기록의 요약·평형·격자·참조·엔진도 함께 넣어 기록과 파일이 어긋나면 알아볼 수 있게 한다(grid/2)."""
+    bound = {k: out.get(k) for k in _BOUND}
+    data = json.dumps(out["grid"] | {"frame": prep["frame"], "inputs": prep["inputs"], "bound": bound}, ensure_ascii=False).encode()
+    _atomic(root() / f"{tid}.{prep['rid']}.result.json", data)
+    out["_result_sha256"] = hashlib.sha256(data).hexdigest()
+    return out["_result_sha256"]
 
 
 def calc(tid: str, part_id: Any = None, params: dict[str, Any] | None = None, base: Any = None, project: Any = None) -> dict[str, Any]:
@@ -531,8 +540,8 @@ def calc(tid: str, part_id: Any = None, params: dict[str, Any] | None = None, ba
         return {"supported": False, "reason": "계산 미지원", "target_id": tid, "part_id": part_id, "detail": sv.get("detail", "")}
     prep = prepare(rec, part_id, params)
     c, fp, rid, inp = prep["c"], prep["fp"], prep["rid"], prep["inputs"]
-    done = next((r for r in rec["runs"] if r.get("state") == "done" and r.get("fingerprint") == fp), None)
-    if done:                                                                   # 같은 입력의 결과가 이미 있으면 다시 풀지 않고 그 결과를 돌려준다
+    done = reusable_run(rec, fp)
+    if done:                                                                   # 같은 입력의 결과가 이미 있고 파일이 온전하면 다시 풀지 않고 그 결과를 돌려준다
         _save_conditions(tid, c, base)
         return {"supported": True, "reused": True, "run": done, "target_id": tid, "result_id": rid, "fingerprint": fp}
     t0 = time.time()
@@ -581,13 +590,85 @@ def set_conditions(tid: str, params: dict[str, Any], part_id: Any = None, base: 
     return _public(rec)
 
 
+class ResultUnavailable(TargetError):
+    """저장된 결과 파일을 믿고 열 수 없다. code: missing(파일 없음) · unreadable(읽거나 해석할 수 없음) · changed(저장 당시와 다름) · ledger(실행 기록의 요약과 다름)."""
+
+    def __init__(self, code: str, msg: str) -> None:
+        super().__init__(msg)
+        self.code = code
+
+
+def _open_run_file(run: dict[str, Any]) -> tuple[Any, str]:
+    """실행 기록 하나의 결과 파일을 열어 (본문, 확인 상태)를 돌려준다. 열 수 없으면 ResultUnavailable."""
+    try:
+        raw = (root() / run["result_file"]).read_bytes()
+    except OSError:
+        raise ResultUnavailable("missing", "결과 파일이 없습니다. 이 결과를 열지 않습니다")
+    integrity = "unverified_legacy"                                             # 해시가 없던 때의 결과: 열람은 되지만 검증됐다고 표시하지 않는다
+    if run.get("result_sha256") and hashlib.sha256(raw).hexdigest() != run["result_sha256"]:
+        raise ResultUnavailable("changed", "결과 파일이 저장 당시와 다릅니다(변조 또는 손상). 이 결과를 열지 않습니다")
+    try:
+        body = json.loads(raw.decode("utf-8"))
+    except (ValueError, UnicodeDecodeError):
+        raise ResultUnavailable("unreadable", "결과 파일을 읽을 수 없습니다. 이 결과를 열지 않습니다")
+    if run.get("result_sha256"):
+        if not isinstance(body, dict) or any((body.get("bound") or {}).get(k) != run.get(k) for k in _BOUND):
+            raise ResultUnavailable("ledger", "실행 기록의 요약과 결과 파일이 서로 다릅니다. 이 결과를 열지 않습니다")
+        integrity = "verified"
+    return body, integrity
+
+
+_FS_CACHE: dict[tuple[str, int, int, str], str] = {}
+
+
+def _file_state(run: dict[str, Any]) -> str:
+    """'ok'(해시·묶음 확인됨) · 'legacy'(해시 없던 예전 결과, 열림) · 열 수 없으면 분류(missing·changed·unreadable·ledger)."""
+    try:
+        path = root() / run["result_file"]
+        st = path.stat()
+        key = (str(path), st.st_mtime_ns, st.st_size, json.dumps([run.get("result_sha256")] + [run.get(k) for k in _BOUND], sort_keys=True, default=str))
+    except (OSError, KeyError):
+        return "missing"
+    if key in _FS_CACHE:
+        return _FS_CACHE[key]
+    try:
+        _, integ = _open_run_file(run)
+        v = "ok" if integ == "verified" else "legacy"
+    except ResultUnavailable as e:
+        v = e.code
+    if len(_FS_CACHE) > 2000:
+        _FS_CACHE.clear()
+    _FS_CACHE[key] = v
+    return v
+
+
+def reusable_run(rec: dict[str, Any], fp: str) -> dict[str, Any] | None:
+    """같은 입력 지문의 완료 실행 중 결과 파일이 지금도 열리는 것(최신 우선). 없으면 None: 이때는 저장된 결과를 재사용하지 않고 새로 계산한다."""
+    for x in reversed(rec["runs"]):
+        if x.get("state") == "done" and x.get("fingerprint") == fp:
+            try:
+                _open_run_file(x)
+            except ResultUnavailable:
+                continue
+            return x
+    return None
+
+
 def result(tid: str, result_id: str) -> dict[str, Any]:
     rec = _read(tid)
-    run = next((r for r in rec["runs"] if r.get("result_id") == result_id and r.get("state") == "done"), None)
-    if not run:
+    runs = [r for r in rec["runs"] if r.get("result_id") == result_id and r.get("state") == "done"]
+    if not runs:
         raise TargetError("이 대상에 그 결과가 없습니다")
-    body = json.loads((root() / run["result_file"]).read_text(encoding="utf-8"))
-    return {"run": run, "field": body, "target_id": tid, "revision": rec["revision"]}
+    first_err: ResultUnavailable | None = None
+    for run in reversed(runs):                                                  # 같은 결과를 다시 계산해 새로 저장한 경우, 지금 열리는 최신 기록을 쓴다
+        try:
+            body, integrity = _open_run_file(run)
+        except ResultUnavailable as e:
+            first_err = first_err or e
+            continue
+        return {"run": run, "field": body, "target_id": tid, "revision": rec["revision"], "integrity": integrity}
+    assert first_err is not None
+    raise first_err
 
 
 def current_fingerprint(rec: dict[str, Any]) -> str | None:

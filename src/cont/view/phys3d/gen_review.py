@@ -13,6 +13,7 @@
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -259,6 +260,10 @@ def _context(rec: dict[str, Any], r: dict[str, Any], refs: list[dict[str, Any]])
 
 _EV_REF = re.compile(r"(?<![A-Za-z0-9_])(?:h\d+/)?e\d+(?![A-Za-z0-9_])")      # 한글 조사가 붙어도(h1/e1은) 찾도록 ASCII 경계만 쓴다
 _NEG = ("아닙니다", "아니", "않", "없", "아닌", "대신", "구분")
+_CLAUSE_SPLIT = re.compile(r"(?<=며)\s+|(?<=지만)\s+|(?<=는데)\s+|(?<=고)\s+|[;]\s*|\s+그리고\s+|\s+하지만\s+")        # 한 문장 안의 절 경계(앞 절의 부정이 뒤 절의 주장을 가리지 않도록)
+_MEAS_CLAIM = re.compile(r"측정(?!하|해|할)")                       # '측정해 보세요' 같은 제안·방법 설명(측정하·측정해·측정할)은 사실 주장이 아니다
+_MEAS_ASK = ("하면", "하세요", "해 주", "해 보", "할 수", "필요", "예정", "권장", "제안", "싶")
+_NUM_UNIT = re.compile(r"\d+(?:\.\d+)?\s*(?:MPa|GPa|kPa|Pa|mm|um|μm|N|kN|K|℃|°C|%|mm2|mm²)")
 
 
 def _evidence_index(ctx_json: str) -> dict[str, dict[str, Any]]:
@@ -276,20 +281,43 @@ def _evidence_index(ctx_json: str) -> dict[str, dict[str, Any]]:
 
 
 def validate_reply(reply: str, ctx_json: str) -> list[dict[str, str]]:
-    """답변이 근거 ID와 출처 종류를 지키는지 본다. 없는 ID 인용과, 계산·합성·AI·출처 미상 근거를 '측정'이라 부르는 문장을 찾는다. 수치의 타당성은 이 검사의 범위가 아니다."""
+    """답변이 근거 ID와 출처 종류를 지키는지 본다(절 단위).
+    ① 없는 ID 인용 ② 두 가설에 같은 짧은 ID(e1)가 있는데 전체 ID 없이 쓴 경우 ③ 계산·합성·AI·출처 미상 근거를 '측정'이라 부르는 절
+    ④ 근거 ID 없이 '측정값은 10 MPa'처럼 측정 사실을 단정하는 절(사용자가 제공한 측정 근거의 숫자와 같으면 허용).
+    부정(아닙니다·없으며)은 같은 절 안에 있을 때만 그 절을 면제한다. 수치의 물리적 타당성과 모든 자연어 사실의 검증은 이 검사의 범위가 아니다."""
     idx = _evidence_index(ctx_json)
     full_short = {k.split("/")[-1] for k in idx}
+    counts: dict[str, int] = {}
+    meas_nums: set[str] = set()
+    for h in json.loads(ctx_json).get("이 검토의 가설", []):
+        for e in h.get("근거", []):
+            k = e["id"].split("/")[-1]
+            counts[k] = counts.get(k, 0) + 1
+            if e.get("자료 출처") == EV_ORIGIN_LABEL["user_measurement"]:
+                meas_nums.update(re.sub(r"\s+", "", m) for m in _NUM_UNIT.findall(str(e.get("설명", ""))))
+    ambiguous = {k for k, n in counts.items() if n > 1}
     issues: list[dict[str, str]] = []
     for sent in re.split(r"(?<=[.!?。])\s+|\n+", reply):
-        refs = _EV_REF.findall(sent)
-        for ref in refs:
+        for ref in _EV_REF.findall(sent):
             if ref not in idx and ref not in full_short:
                 issues.append({"kind": "unknown_evidence_id", "id": ref})
-        if "측정" in sent and not any(n in sent for n in _NEG):
-            for ref in refs:
+            elif "/" not in ref and ref in ambiguous:
+                issues.append({"kind": "ambiguous_evidence_id", "id": ref})
+        last_refs: list[str] = []
+        for clause in _CLAUSE_SPLIT.split(sent):
+            refs = _EV_REF.findall(clause)
+            if refs:
+                last_refs = refs
+            if not _MEAS_CLAIM.search(clause) or any(n in clause for n in _NEG) or any(n in clause for n in _MEAS_ASK):
+                continue
+            for ref in refs or last_refs:
                 e = idx.get(ref)
                 if e and e.get("자료 출처") != EV_ORIGIN_LABEL["user_measurement"]:
                     issues.append({"kind": "origin_mislabeled_as_measurement", "id": ref, "actual": str(e.get("자료 출처"))})
+            if not refs and not last_refs:
+                nums = [re.sub(r"\s+", "", m) for m in _NUM_UNIT.findall(clause)]
+                if nums and not all(n in meas_nums for n in nums):
+                    issues.append({"kind": "unsourced_measurement_claim", "id": nums[0]})
     seen, out = set(), []
     for i in issues:
         k = (i["kind"], i["id"])
@@ -494,10 +522,10 @@ def calc_start(tid: str, review_id: Any, params: dict[str, Any], request_id: str
         r2["conditions"] = _cond(c, use, int(rec2["revision"]) + 1)
         base = {"run_id": gt._run_id(rec2), "review_id": review_id, "request_id": request_id, "at": gt._now(), "part_id": r2["selection"]["part_id"], "fingerprint": prep["fp"],
                 "inputs": prep["inputs"], "input_rev": r2["rev"], "selection_ref": r2["selection"]["ref_id"], "target_revision_at_start": int(rec2["revision"]) + 1}
-        done = next((x for x in rec2["runs"] if x.get("state") == "done" and x.get("fingerprint") == prep["fp"]), None)
-        if done:                                                                      # 같은 입력의 결과가 이미 있다: 다시 풀지 않고, 새 계산처럼 복사하지도 않고 참조로 잇는다
+        done = gt.reusable_run(rec2, prep["fp"])
+        if done:                                                                      # 같은 입력의 결과가 이미 있고 파일이 온전하다: 다시 풀지 않고, 새 계산처럼 복사하지도 않고 참조로 잇는다
             run = {**base, "state": "done", "result_id": done["result_id"], "reused_from": done["run_id"], "summary": done["summary"], "equilibrium": done["equilibrium"], "mesh": done["mesh"],
-                   "reference": done["reference"], "engine": done["engine"], "result_file": done["result_file"], "scope_note": done["scope_note"], "saved_at_revision": int(rec2["revision"]) + 1, "seconds": 0}
+                   "reference": done["reference"], "engine": done["engine"], "result_file": done["result_file"], "result_sha256": done.get("result_sha256"), "scope_note": done["scope_note"], "saved_at_revision": int(rec2["revision"]) + 1, "seconds": 0}
         else:
             run = {**base, "state": "running", "started_at": gt._now()}
         rec2["runs"].append(run)
@@ -557,9 +585,12 @@ def _execute_inner(tid: str, run_id: str, prep: dict[str, Any]) -> None:
     secs = round(time.time() - t0, 2)
     if out.get("ok"):
         try:
-            gt.save_result_file(tid, prep, out)
+            saved_sha = gt.save_result_file(tid, prep, out)
         except Exception as e:
             out = {"ok": False, "error": "결과 파일을 저장하지 못했습니다(" + type(e).__name__ + ")"}
+        else:
+            if saved_sha:                                   # 실제로 파일 해시를 돌려받은 경우에만 복구 기록을 남긴다(파일이 없는데 기록만 있는 상태를 만들지 않는다)
+                _write_journal(tid, run_id, prep, out, secs)
 
     def f(rec: dict[str, Any]) -> None:
         run = next((x for x in rec["runs"] if x.get("run_id") == run_id), None)
@@ -577,12 +608,63 @@ def _execute_inner(tid: str, run_id: str, prep: dict[str, Any]) -> None:
         full = gt.run_record(rec, prep, out, tid, secs)
         for k in ("summary", "equilibrium", "mesh", "reference", "engine", "seconds", "result_id", "result_file", "scope_note"):
             run[k] = full[k]
+        run["result_sha256"] = full.get("result_sha256")
         run.update(state="done", saved_at_revision=int(rec["revision"]) + 1, finished_at=gt._now())
         # 조건이 그 사이 바뀌었으면 이 결과는 '이전 조건' 결과다(최신 결과로 오인하지 않도록 표시한다)
         r = next((x for x in rec["reviews"] if x["review_id"] == run["review_id"]), None)
         cur = gt.current_fingerprint({**rec, "conditions": r.get("conditions")}) if r and r.get("conditions") else None
         run["current_when_finished"] = cur == run["fingerprint"]
     _finalize(tid, key, f)
+
+
+def _journal_path(tid: str, run_id: str) -> Any:
+    return gt.root() / f"{tid}.{run_id}.recovery.json"
+
+
+def _write_journal(tid: str, run_id: str, prep: dict[str, Any], out: dict[str, Any], secs: float) -> None:
+    """결과 파일을 쓴 직후, 최종 상태를 저장하기 전에 복구 기록을 남긴다. 서버가 그 사이에 죽어도 같은 결과를 솔버 없이 게시할 수 있게 한다. 쓰지 못해도 계산은 계속된다."""
+    try:
+        rec = {"run_id": run_id, "fingerprint": prep["fp"], "rid": prep["rid"], "inputs": prep["inputs"], "secs": secs, "result_sha256": out.get("_result_sha256"),
+               "out": {k: out.get(k) for k in gt._BOUND}}
+        gt._atomic(_journal_path(tid, run_id), json.dumps(rec, ensure_ascii=False).encode())
+    except Exception:
+        pass
+
+
+def _recover_from_journal(tid: str, rec: dict[str, Any], x: dict[str, Any]) -> str:
+    """최종 상태 없이 남은 running 실행을 복구 기록으로 done에 올린다. 결과 파일의 해시·요약·입력 지문이 모두 맞을 때만. 솔버는 부르지 않는다.
+    성공이면 빈 문자열, 아니면 이유 분류: no_journal · journal_unreadable · fingerprint_mismatch · file_missing · file_changed · ledger_mismatch."""
+    try:
+        j = json.loads(_journal_path(tid, x["run_id"]).read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return "no_journal"
+    except (OSError, ValueError):
+        return "journal_unreadable"
+    try:
+        if j.get("run_id") != x["run_id"] or j.get("fingerprint") != x.get("fingerprint") or gt._fp(j["inputs"]) != x["fingerprint"] or not j.get("result_sha256"):
+            return "fingerprint_mismatch"
+        try:
+            raw = (gt.root() / f"{tid}.{j['rid']}.result.json").read_bytes()
+        except OSError:
+            return "file_missing"
+        if hashlib.sha256(raw).hexdigest() != j["result_sha256"]:
+            return "file_changed"
+        body = json.loads(raw.decode("utf-8"))
+        if any(body.get("bound", {}).get(k) != j["out"].get(k) for k in gt._BOUND):
+            return "ledger_mismatch"
+        full = gt.run_record(rec, {"rid": j["rid"], "fp": j["fingerprint"], "inputs": j["inputs"]}, {**j["out"], "_result_sha256": j["result_sha256"]}, tid, j["secs"])
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return "journal_unreadable"
+    for k in ("summary", "equilibrium", "mesh", "reference", "engine", "seconds", "result_id", "result_file", "result_sha256", "scope_note"):
+        x[k] = full[k]
+    r = next((q for q in rec["reviews"] if q["review_id"] == x.get("review_id")), None)
+    cur = gt.current_fingerprint({**rec, "conditions": r.get("conditions")}) if r and r.get("conditions") else None
+    x.update(state="done", saved_at_revision=int(rec["revision"]) + 1, finished_at=gt._now(), recovered=True, current_when_finished=cur == x["fingerprint"])
+    return ""
+
+
+_RECOVER_WHY = {"journal_unreadable": "복구 기록을 읽을 수 없음", "fingerprint_mismatch": "복구 기록의 입력이 실행과 맞지 않음", "file_missing": "결과 파일이 없음",
+                "file_changed": "결과 파일이 저장 당시와 다름", "ledger_mismatch": "결과 파일과 실행 기록의 요약이 다름"}
 
 
 def _finalize(tid: str, key: str, fn: Any) -> None:
@@ -638,10 +720,19 @@ def reconcile(tid: str) -> None:
             if not x.get("run_id"):
                 continue                                    # 실행 번호가 생기기 전의 옛 기록(실패·미지원 표시뿐): 진행 중 실행이 아니므로 건드리지 않는다
             k = f"{tid}/{x['run_id']}"
+            why = ""
+            if x.get("state") == "running" and k not in _STARTED:
+                why = _recover_from_journal(tid, rec, x)
+                if not why:
+                    ch = True                               # 결과 파일이 온전히 남아 있으면 같은 결과를 게시한다(취소를 요청한 실행은 제외: 취소가 먼저)
+                    continue
             if x.get("state") in ("running", "cancel_requested") and k not in _STARTED:
                 was_cancel = x["state"] == "cancel_requested"
                 x["state"] = "interrupted"
                 x["reason"] = ("최종 상태를 저장하지 못해 계산이 마무리되지 않았습니다(" + _FINAL_ERR[k] + ", 결과 없음)") if k in _FINAL_ERR else "서버가 다시 시작되어 계산이 중단되었습니다(결과 없음)"
+                if why in _RECOVER_WHY:
+                    x["reason"] = "완료된 결과를 복구하지 못했습니다(" + _RECOVER_WHY[why] + "). 자동으로 다시 계산하지 않습니다"
+                    x["recover_failed"] = why
                 if was_cancel:
                     x["reason"] += " · 취소를 요청한 뒤였습니다"
                 ch = True

@@ -83,6 +83,7 @@ def _run_diag() -> str:
 def pytest_runtest_makereport(item, call):
     out = yield
     rep = out.get_result()
+    setattr(item, "rep_" + rep.when, rep)                                                         # 추적 보존 여부를 시험 끝에서 판단하려고 단계별 결과를 붙인다
     if rep.when in ("call", "teardown"):
         d = _run_diag()
         leak = rep.when == "teardown" and (("running=[]" not in d) or ("compute_locked=True" in d) or ("hooks=[]" not in d))   # 정리(teardown)가 끝났는데도 남은 것만 누수로 본다
@@ -173,3 +174,68 @@ def pytest_runtest_setup(item):
     _PROBE["node"] = item.nodeid
 
 
+
+
+# --- 브라우저 추적(trace): 실패한 화면 시험의 원인을 노트북·CI에서 다시 볼 수 있게 한다 ---
+# CONT_TRACE_DIR가 있을 때만 켠다(폴더는 미리 있어야 한다). 시험이 만든 모든 Playwright 컨텍스트(br/gw 등)에 추적을 걸고, 시험이 실패하면 trace zip을 증거 폴더에 남기고 통과하면 지운다.
+@pytest.fixture(autouse=True)
+def _trace_browser_contexts(request):
+    ev = os.environ.get("CONT_TRACE_DIR")                                                           # 증거 폴더 계측(CONT_EVIDENCE_DIR)과 따로 둔다: 그 변수는 일부 시험의 실행 조건이다
+    if not ev or request.node.get_closest_marker("browser") is None:
+        yield
+        return
+    try:
+        from playwright.sync_api import Browser
+    except ImportError:
+        yield
+        return
+    import tempfile
+    tmpdir = tempfile.mkdtemp(prefix="cont-trace-")
+    saved, live = [], []
+    orig = Browser.new_context
+
+    def new_context(self, *a, **kw):
+        ctx = orig(self, *a, **kw)
+        try:
+            ctx.tracing.start(screenshots=True, snapshots=True, sources=False)
+        except Exception:
+            return ctx
+        live.append(ctx)
+        oclose = ctx.close
+
+        def close(*ca, **ckw):
+            if ctx in live:
+                live.remove(ctx)
+                path = os.path.join(tmpdir, f"ctx{len(saved)}.zip")
+                try:
+                    ctx.tracing.stop(path=path)
+                    saved.append(path)
+                except Exception:
+                    pass
+            return oclose(*ca, **ckw)
+        ctx.close = close
+        return ctx
+
+    Browser.new_context = new_context
+    try:
+        yield
+    finally:
+        Browser.new_context = orig
+        for c in list(live):                                                                        # 시험이 닫지 않은 컨텍스트도 추적을 닫는다
+            try:
+                path = os.path.join(tmpdir, f"ctx{len(saved)}.zip")
+                c.tracing.stop(path=path)
+                saved.append(path)
+            except Exception:
+                pass
+        rep = getattr(request.node, "rep_call", None)
+        if rep is not None and rep.failed:
+            import shutil
+            base = re.sub(r"[^A-Za-z0-9_]+", "_", request.node.nodeid)[-80:]
+            for i, pth in enumerate(saved):
+                try:
+                    shutil.copyfile(pth, os.path.join(ev, f"trace-{base}-{i}.zip"))
+                except OSError:
+                    pass
+        import shutil as _sh
+        _sh.rmtree(tmpdir, ignore_errors=True)
