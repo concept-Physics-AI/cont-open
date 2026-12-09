@@ -364,3 +364,21 @@ def test_restore_keeps_saved_camera_when_frames_are_slower_than_the_restore_wait
     after = b.evaluate(CAM_JS)
     assert after["cam"] == before["cam"], (before["cam"], after["cam"])                          # 저장한 카메라가 늦은 자동 맞춤에 덮이지 않는다
     assert b.errs == []
+
+
+def test_fit_button_pressed_after_a_slow_restore_still_fits(browser, base):
+    """수정 범위 확인: 복원 전에 예약된 맞춤만 무효화되고, 복원 뒤 사용자가 누른 '맞춤'은 정상 동작한다."""
+    a = _open(browser, base + "/?example=beam")
+    _heat_scenario(a, "field", "last")
+    _set_cam(a, {"az": -1.1, "el": 0.5, "dist": 410.0, "fov": 0.62, "t": [50.0, 10.0, 25.0]})
+    sid = _save(a)
+    b = browser.new_page(viewport={"width": 1440, "height": 960})
+    b.add_init_script("(" + (_SLOW_RAF % 450) + ")()")
+    b.goto(f"{base}/?session={sid}")
+    b.wait_for_function("window.__phys && window.__phys.ready === true", timeout=30000)
+    b.wait_for_function("document.getElementById('msgs').innerText.includes('복원했습니다')", timeout=60000)
+    b.evaluate("new Promise(r=>{let n=0;const f=()=>{if(++n>=4)r();else requestAnimationFrame(f)};requestAnimationFrame(f)})")
+    assert b.evaluate(CAM_JS)["cam"]["dist"] == 410
+    b.click("#fitbtn")
+    b.wait_for_function("(()=>{const c=window.__phys.V1.cam;return Math.abs(c.dist-410)>1})()", timeout=10000)   # 맞춤이 실제로 카메라를 바꿨다
+    assert abs(b.evaluate(CAM_JS)["cam"]["dist"] - 195.05) < 1
