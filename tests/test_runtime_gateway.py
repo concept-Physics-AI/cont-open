@@ -51,3 +51,18 @@ def test_proxy_post_and_origin_protection():
         assert len(seen)==49
     finally:
         gate.shutdown();gate.server_close();backend.shutdown();backend.server_close()
+
+
+def test_storage_scope_is_local_only_when_started_without_the_login_front(monkeypatch):
+    """브라우저 임시 보관의 사용자 범위: 로그인 앞단 없이 직접 띄운 실행만 'local'을 답한다. 앞단 뒤의 작업 프로세스는 답하지 않아(404) 화면이 보관하지 않는 쪽으로 닫힌다."""
+    gate=make_gateway(0,{'studio':1,'physics':1,'fab':1},{'/fab':b'FAB'},'https://cont.test')
+    threading.Thread(target=gate.serve_forever,daemon=True).start()
+    def get():
+        c=http.client.HTTPConnection('127.0.0.1',gate.server_port);c.request('GET','/__scope',None,{'Host':'cont.test'});r=c.getresponse();v=(r.status,r.read());c.close();return v
+    try:
+        monkeypatch.delenv('CONT_BEHIND_FRONT',raising=False)
+        assert get()==(200,b'{"scope":"local"}')
+        monkeypatch.setenv('CONT_BEHIND_FRONT','1')
+        assert get()[0]==404
+    finally:
+        gate.shutdown();gate.server_close()

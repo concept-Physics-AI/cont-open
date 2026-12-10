@@ -234,7 +234,7 @@ class Workers:
             studio, phys = self.dirs(uid)
             port = free_port()
             log = open(self.data / "users" / uid / "worker.log", "ab")
-            proc = subprocess.Popen(self.cmd(uid, port, studio, phys), stdout=log, stderr=subprocess.STDOUT, env={**os.environ, **self.env})
+            proc = subprocess.Popen(self.cmd(uid, port, studio, phys), stdout=log, stderr=subprocess.STDOUT, env={**os.environ, **self.env, "CONT_BEHIND_FRONT": "1"})
             self._w[uid] = {"proc": proc, "port": port, "last": _now(), "inflight": 0}
         end = _now() + 60
         while _now() < end:
@@ -479,6 +479,10 @@ def make_front(port: int, store: AuthStore, workers: Workers, public_base: str, 
                     email = next((x["email"] for x in store.users() if x["uid"] == uid), "")
                     return self.send(200 if email.lower() in legacy_admins else 403, b"")
                 return self.send(200, b"")
+            if u.path == "/__scope":                               # 브라우저 임시 보관의 사용자 범위(불투명 값). 사용자 ID·이메일은 내보내지 않고, 작업 프로세스로 넘기지 않는다
+                if not uid:
+                    return self.send(401, b'{"error":"login required"}')
+                return self.send(200, json.dumps({"scope": _h("cont-storage-scope:" + uid)[:16]}).encode(), extra=[("Cache-Control", "no-store")])
             if u.path == "/join":
                 return self.join(u, body)
             if u.path == "/login":

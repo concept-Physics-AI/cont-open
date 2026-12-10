@@ -1,5 +1,6 @@
 """공개 실행 앞단: 초대 로그인·세션·사용자별 작업 공간 격리·재시작 뒤 데이터 유지. 워커는 시험용 작은 서버(실제 Studio가 아님)."""
 import http.client
+import re
 import urllib.parse
 import json
 import sys
@@ -22,7 +23,7 @@ class H(BaseHTTPRequestHandler):
         elif self.path == "/api/activity": out = {"jobs_active": 1 if __import__("os").path.exists(root + "/busy.flag") else 0, "s8_active": 0}
         else:
             if self.command == "POST": open(root + "/note.txt", "wb").write(b)
-            out = {"root": root, "path": self.path, "cookie": self.headers.get("Cookie"), "note": open(root + "/note.txt", "rb").read().decode() if __import__("os").path.exists(root + "/note.txt") else None}
+            out = {"root": root, "path": self.path, "behind_front": __import__("os").environ.get("CONT_BEHIND_FRONT"), "cookie": self.headers.get("Cookie"), "note": open(root + "/note.txt", "rb").read().decode() if __import__("os").path.exists(root + "/note.txt") else None}
         raw = json.dumps(out).encode(); self.send_response(200); self.send_header("Content-Length", str(len(raw))); self.end_headers(); self.wfile.write(raw)
     do_GET = do_POST = go
 ThreadingHTTPServer(("127.0.0.1", port), H).serve_forever()
@@ -211,3 +212,20 @@ def test_entry_flow_from_general_address(front):
     c.request("GET", "/physics", headers={"Host": "cont.test", "Accept": "text/html"})
     r = c.getresponse(); r.read()
     assert r.status == 303 and r.getheader("Location") == "/login?expired=1"
+
+
+def test_storage_scope_is_opaque_per_user_and_never_for_anonymous(front):
+    """브라우저 임시 보관의 사용자 범위: 로그인한 사용자마다 다른 불투명 값, 로그인 없이는 주지 않는다(작업 프로세스로 넘기지 않고 앞단이 답한다)."""
+    store, w, port = front
+    st, body, _ = req(port, "GET", "/__scope")
+    assert st == 401 and b"scope" not in body
+    a, _ = login(store, port, "a@example.com")
+    b, _ = login(store, port, "b@example.com")
+    sa = json.loads(req(port, "GET", "/__scope", cookie=a)[1])["scope"]
+    sb = json.loads(req(port, "GET", "/__scope", cookie=b)[1])["scope"]
+    assert re.fullmatch(r"[0-9a-f]{16}", sa) and re.fullmatch(r"[0-9a-f]{16}", sb) and sa != sb
+    assert json.loads(req(port, "GET", "/__scope", cookie=a)[1])["scope"] == sa
+    uids = [x["uid"] for x in store.users()]
+    assert all(sa not in u and u[2:] != sa for u in uids)                                           # 사용자 ID 자체를 내보내지 않는다
+    assert w.live_count() == 0                                                                      # 이 조회로 작업 프로세스를 띄우지 않는다
+    assert json.loads(req(port, "GET", "/anything", cookie=a)[1])["behind_front"] == "1"            # 앞단이 띄운 작업 프로세스는 표시를 받아 스스로 'local'을 답하지 않는다

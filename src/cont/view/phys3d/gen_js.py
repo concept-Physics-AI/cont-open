@@ -138,25 +138,34 @@ function paintCondSave(){const e=$('gcondsaveerror'),m=$('gcondsavetext'),b=$('g
    충돌이 열려 있는 동안 자동 저장과 계산은 보내지 않는다. '내 값으로 다시 저장'은 보여 준 개정(rev)으로 보내고, 그 사이 또 바뀌었으면 다시 409로 이 안내를 갱신한다(자동 재시도 없음). */
 /* 충돌 임시 보관(FB-102): 거절된 값·지금 입력·그때 본 서버 값과 개정을 이 브라우저에 둔다. 새로고침 뒤 복원만 하고 서버에는 쓰지 않는다. 충돌을 닫으면 지운다.
    보관하지 못하면(저장소 차단 등) 안내에 그 사실을 적는다. 다른 브라우저·기기로는 옮겨지지 않는다. */
-const CKEY='cont.gen.condconf.'+TID;
-function condKeep(){try{if(W.conf)localStorage.setItem(CKEY,JSON.stringify({conf:W.conf,form:W.form}));else localStorage.removeItem(CKEY);W.confKept=true}catch(e){W.confKept=false}}
-function condRestore(){let k=null;try{k=JSON.parse(localStorage.getItem(CKEY)||'null')}catch(e){}if(!k||!k.conf||!k.conf.mine||!k.form)return;
- W.conf=Object.assign(k.conf,{restored:true});if(W.conf.rev==null){W.conf.server=W.T.conditions||null;W.conf.rev=W.T.revision}W.form=k.form;W.confKept=true;W.confReveal=true;$('gws').dataset.aux='cond'}
+const CKEY='cont.gen.condconf.'+TID,CVER=1;
+/* 사용자 범위(/__scope): 로그인 앞단은 사용자별 불투명 값을, 로그인 없이 직접 띄운 실행은 'local'을 준다. 그 밖(404·로그인 만료·연결 실패)은 null이며 그때는 보관도 복원도 하지 않는다.
+   보관분은 형식 버전·사용자 범위·프로젝트·대상이 모두 같을 때만 복원한다. 맞지 않는 보관분은 읽지도 지우지도 않는다(다른 사용자의 것일 수 있다). */
+async function condScope(){try{const r=await fetch('/__scope',{cache:'no-store'});if(!r.ok)return null;const j=await r.json();return /^([0-9a-f]{16}|local)$/.test(j.scope||'')?j.scope:null}catch(e){return null}}
+function condKeep(){if(!W.conf)return;try{if(!W.scope)throw new Error('no scope');localStorage.setItem(CKEY,JSON.stringify({v:CVER,scope:W.scope,project:PJ,target:TID,conf:W.conf,form:W.form}));W.confKept=true}catch(e){W.confKept=false}}
+function condDrop(){try{localStorage.removeItem(CKEY)}catch(e){}}
+function condResolved(){condDrop();W.matLater=null;if(W.calcMsgConf){W.calcMsg='';W.calcMsgConf=false}}
+function condRestore(){let k=null;try{k=JSON.parse(localStorage.getItem(CKEY)||'null')}catch(e){}
+ if(!k||k.v!==CVER||!W.scope||k.scope!==W.scope||k.project!==PJ||k.target!==TID||!k.conf||!k.conf.mine||!k.form)return;
+ const c=W.conf=Object.assign(k.conf,{restored:true});
+ if(c.rev!==W.T.revision){if(c.rev!=null)c.seen={server:c.server,rev:c.rev};c.server=W.T.conditions||null;c.rev=W.T.revision}   // 그 사이 서버가 바뀌었으면 지금 읽은 최신 값을 보여 주고, 전에 본 값은 과거 값으로 따로 둔다(복원은 읽기만 한다)
+ W.form=k.form;W.confKept=true;W.confReveal=true;$('gws').dataset.aux='cond'}
 function condDesc(f){return (f.mat==='custom'?'직접 입력(E '+f.E+' MPa, ν '+f.nu+')':(CMAT[f.mat]||'재료 미선택'))+' · 하중 '+f.load+' N · '+(FACES[f.face]||f.face)}
 function paintCondConf(){const e=$('gcondconflict'),m=$('gcondconftext'),c=W.conf,gc=$('gcalc');condKeep();if(!e)return;e.hidden=!c;
  if(!c){if(m)m.textContent='';if(gc&&gc.dataset.conf){gc.disabled=false;delete gc.dataset.conf}return}
  if(gc){gc.disabled=true;gc.dataset.conf='1'}
  const mine=condDesc(c.mine),now=condDesc(W.form),L=['다른 곳에서 먼저 조건을 바꿔 내 입력을 저장하지 않았습니다. 입력은 지워지지 않았습니다.','저장하지 못한 내 값: '+mine];
  if(now!==mine)L.push('그 뒤 고친 지금 입력: '+now);
- L.push('서버 값(개정 '+c.rev+'): '+(c.server?condDesc(formOf(c.server)):'저장된 조건 없음'));
+ L.push('서버 최신 값(개정 '+c.rev+'): '+(c.server?condDesc(formOf(c.server)):'저장된 조건 없음'));
+ if(c.seen)L.push('이전에 본 서버 값(개정 '+c.seen.rev+', 과거 값): '+(c.seen.server?condDesc(formOf(c.seen.server)):'저장된 조건 없음'));
  L.push('‘내 값으로 다시 저장’은 지금 입력을 위 서버 개정 기준으로 보냅니다. 그 사이 또 바뀌면 덮어쓰지 않고 다시 알려 드립니다. 고르기 전에는 계산을 시작하지 않습니다.');
- if(c.restored)L.unshift('새로고침 전에 저장하지 못한 입력을 이 브라우저에서 복원했습니다. 아래 서버 값은 그때 본 값입니다.');
- if(W.confKept===false)L.push('이 브라우저에 임시 보관하지 못했습니다. 새로고침하거나 창을 닫으면 이 입력은 사라집니다.');
- m.innerHTML=L.map(esc).join('<br>');const busy=(W.saveN||0)>0||c.rev==null;$('gcondkeepmine').disabled=busy;$('gconduseserver').disabled=busy;if(W.confReveal){W.confReveal=false;e.scrollIntoView({block:'nearest'})}}   // 충돌이 새로 생기거나 갱신되면 안내와 두 버튼을 화면 안으로 옮긴다(FB-103)
+ if(c.restored)L.unshift('새로고침 전에 저장하지 못한 입력을 이 브라우저에서 복원했습니다. 복원하면서 서버에 저장하거나 계산하지 않았습니다.');
+ L.push(W.confKept===false?'이 브라우저에 임시 보관하지 못했습니다. 새로고침하거나 창을 닫으면 이 입력은 사라집니다.':'이 입력은 이 브라우저에만 임시 보관됩니다. 다른 기기나 브라우저에서는 보이지 않습니다.');
+ m.innerHTML=L.map(esc).join('<br>');const busy=(W.saveN||0)>0||c.rev==null;$('gcondkeepmine').disabled=busy;$('gconduseserver').disabled=busy;if(W.confReveal){W.confReveal=false;e.scrollIntoView({block:'nearest'});e.tabIndex=-1;try{e.focus({preventScroll:true})}catch(x){}}}   // 충돌이 새로 생기거나 갱신되면 안내와 두 버튼을 화면 안으로 옮긴다(FB-103)
 async function condUseServer(){const c=W.conf;if(!c)return;await reload();if(W.conf!==c)return;
  if(W.T.revision!==c.rev){W.conf=Object.assign({},c,{server:W.T.conditions||null,rev:W.T.revision});W.confReveal=true;paintCondConf();return}   // 고르는 사이 서버가 또 바뀜: 보지 않은 값을 적용하지 않고 새 값을 먼저 보여 준다
- W.conf=null;W.saveErr='';W.form=formOf(c.server);paint()}
-function flushSave(base){W.saveN=(W.saveN||0)+1;paintCondSave();W.saveP=(W.saveP||Promise.resolve()).then(async()=>{try{const sentForm=Object.assign({},W.form),b=base!=null?base:W.T.revision;const r=await jpost({action:'conditions',id:W.T.target_id,part_id:W.sel,params:formParams(),base_revision:b});if(r.status===409){W.saveErr='';const cf=W.conf={mine:sentForm,base:b,server:null,rev:null};await reload();cf.server=W.T.conditions||null;cf.rev=W.T.revision;W.confReveal=true;paint();return}if(r.ok){W.saveErr='';W.conf=null;W.T=Object.assign(W.T,{conditions:r.j.conditions,current_fingerprint:r.j.current_fingerprint,revision:r.j.revision,materials:r.j.materials});syncCtx();paintResult()}else{W.saveErr=(r.j&&r.j.error)||'서버가 저장 요청을 처리하지 못했습니다.'}}catch(e){W.saveErr='서버 연결을 확인하세요. 입력한 내용은 화면에 남아 있습니다.'}finally{W.saveN--;paintCondSave();paintCondConf()}});return W.saveP}
+ W.conf=null;W.saveErr='';condResolved();W.form=formOf(c.server);paint()}
+function flushSave(base){W.saveN=(W.saveN||0)+1;paintCondSave();W.saveP=(W.saveP||Promise.resolve()).then(async()=>{try{const sentForm=Object.assign({},W.form),b=base!=null?base:W.T.revision;const r=await jpost({action:'conditions',id:W.T.target_id,part_id:W.sel,params:formParams(),base_revision:b});if(r.status===409){W.saveErr='';const cf=W.conf={mine:sentForm,base:b,server:null,rev:null};await reload();cf.server=W.T.conditions||null;cf.rev=W.T.revision;W.confReveal=true;paint();return}if(r.ok){W.saveErr='';const had=W.conf,ml=W.matLater;W.conf=null;W.T=Object.assign(W.T,{conditions:r.j.conditions,current_fingerprint:r.j.current_fingerprint,revision:r.j.revision,materials:r.j.materials});syncCtx();paintResult();if(had){condResolved();/* 충돌 해결: 성공한 저장분의 보관만 정리한다. 미뤄 둔 재료 연결을 보내고, 저장을 기다리는 동안 고친 입력은 평소 자동 저장으로 잇는다 */if(ml){const x=await jpost({action:'material',id:W.T.target_id,part_id:ml.part_id,material:ml.material});if(x.ok){W.T.materials=x.j.materials;W.T.revision=x.j.revision}}if(JSON.stringify(W.form)!==JSON.stringify(sentForm))saveForm()}}else{W.saveErr=(r.j&&r.j.error)||'서버가 저장 요청을 처리하지 못했습니다.'}}catch(e){W.saveErr='서버 연결을 확인하세요. 입력한 내용은 화면에 남아 있습니다.'}finally{W.saveN--;paintCondSave();paintCondConf()}});return W.saveP}
 async function saveForm(){if(!SV().supported||!W.form.mat)return;if(W.conf){paintCondConf();return}clearTimeout(W.saveT);W.saveT=setTimeout(()=>{W.saveT=null;flushSave()},350)}
 /* 화면 상태 저장·복원(이 브라우저에 저장: 선택 부위·카메라·열린 보조창·선택 상자 위치·보고 있는 결과) */
 function saveView(){try{const V=W.V,bx=$('gbox');localStorage.setItem(VKEY,JSON.stringify({sel:W.sel,aux:$('gws').dataset.aux,show:W.show,cam:V&&V.cam?{az:V.cam.az,el:V.cam.el,dist:V.cam.dist,t:V.cam.t}:null,box:bx&&bx.style.left?{l:bx.style.left,t:bx.style.top}:null}))}catch(e){}}
@@ -208,14 +217,15 @@ function bindForm(p){const f=W.form,T=W.T;
  $('gmat').onchange=async()=>{const mat=$('gmat').value;f.mat=mat;const preset=mat==='steel'||mat==='aluminum'||mat==='copper';if(preset){const P=T.material_props[mat];f.E=P[1];f.nu=P[2]}
   /* 재료 선택으로 필요한 필드 변경은 응답을 기다리기 전에 끝낸다. 늦은 응답이 입력 중인 하중 DOM과 포커스를 없애지 않는다. */
   paintCond(p);
-  if(preset&&p){const r=await jpost({action:'material',id:T.target_id,part_id:p.id,material:mat});if(r.ok){T.materials=r.j.materials;T.revision=r.j.revision}}
+  if(preset&&p){if(W.conf)W.matLater={part_id:p.id,material:mat};   // 충돌 중에는 재료 연결 요청도 보내지 않고 해결 뒤로 미룬다
+   else{const r=await jpost({action:'material',id:T.target_id,part_id:p.id,material:mat});if(r.ok){T.materials=r.j.materials;T.revision=r.j.revision}}}
   saveForm()};
  if($('gE'))$('gE').onchange=()=>{f.E=Number($('gE').value);saveForm();paintResult()};if($('gnu'))$('gnu').onchange=()=>{f.nu=Number($('gnu').value);saveForm();paintResult()};
  $('gload').oninput=()=>{f.load=Number($('gload').value);if(W.conf)condKeep();paintResult()};$('gload').onchange=()=>{f.load=Number($('gload').value);saveForm();paintResult()};
  $('gface').onchange=()=>{f.face=$('gface').value;saveForm();paintResult()};
  $('gsetface').onclick=()=>{if(p&&/^edge\./.test(faceOf(p.id))){f.face=faceOf(p.id);$('gface').value=f.face;saveForm();paintResult()}};
  $('gcalc').onclick=async()=>{const m=$('gcalcmsg');if(!f.mat){m.textContent='재료를 먼저 고르세요. 재료 없이 계산하지 않습니다.';return}if(W.conf){m.textContent='조건 저장 충돌을 먼저 정리해 주세요. 아래에서 내 값과 서버 값 중 하나를 고르면 계산할 수 있습니다.';return}const snapP=formParams(),snapSel=W.sel,snapTid=T.target_id;/* 클릭 시점의 입력·부위를 고정한다. 저장을 기다리는 동안 바꾼 입력은 계산에 섞지 않고 별도 입력으로 남는다 */ m.textContent='계산 중… (몇 초 걸립니다)';$('gcalc').disabled=true;
-  if(W.saveT!=null||(W.saveN||0)>0){m.textContent='입력한 조건 저장을 마치는 중…';if(W.saveT!=null){clearTimeout(W.saveT);W.saveT=null;flushSave()}await W.saveP;m.textContent='계산 중… (몇 초 걸립니다)'}   // 계산 요청이 아직 나가지 않은 저장 요청을 앞지르지 않는다
+  if(W.saveT!=null||(W.saveN||0)>0){m.textContent='입력한 조건 저장을 마치는 중…';if(W.saveT!=null){clearTimeout(W.saveT);W.saveT=null;flushSave()}await W.saveP;if(W.conf){W.calcMsg='조건 저장이 충돌로 끝나 계산을 시작하지 않았습니다. 아래에서 내 값과 서버 값 중 하나를 고르면 계산할 수 있습니다.';W.calcMsgConf=true;const m2=$('gcalcmsg');if(m2)m2.textContent=W.calcMsg;return}m.textContent='계산 중… (몇 초 걸립니다)'}   // 계산 요청이 아직 나가지 않은 저장 요청을 앞지르지 않는다
   const r=await jpost({action:'calc',id:snapTid,part_id:snapSel,params:snapP,base_revision:T.revision});$('gcalc').disabled=false;
   if(r.ok&&r.j.supported){W.calcMsg=(r.j.reused?'같은 입력의 결과가 이미 있어 그 결과를 보여 줍니다: ':'계산했습니다: ')+r.j.result_id;W.show=r.j.result_id;await reload();showResult(r.j.result_id)}
   else{W.calcMsg=(r.j.error||r.j.reason||'계산하지 못했습니다');if(r.status===409&&r.j.conflict)W.calcMsg='다른 곳에서 먼저 바뀌었습니다. 최신 내용을 불러왔습니다.';await reload()}}}
@@ -569,7 +579,7 @@ async function workspace(){document.body.dataset.mode='gen';$('gws').hidden=fals
  const arr=await arrival();
  if(!W.show&&sv0&&sv0.show&&runById(sv0.show))W.show=sv0.show;
  if(!W.show){const c=curRun();if(c&&!Q.get('noresult'))W.show=c.result_id}
- condRestore();paint();if(W.show)await showResult(W.show);
+ W.scope=await condScope();condRestore();paint();if(W.show)await showResult(W.show);
  setInterval(()=>{if(W.V&&W.V.cam){const k=JSON.stringify(W.V.cam);if(k!==W.camK){W.camK=k;saveView()}}},600);
  window.__gen={W,select,reload,showResult,RV,paint};}
 addEventListener('DOMContentLoaded',()=>{if(TID)workspace();else if(ENTRY)entry()});

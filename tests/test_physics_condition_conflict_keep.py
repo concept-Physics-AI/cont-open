@@ -20,6 +20,13 @@ from test_physics_ui_v28 import _aux
 
 pytestmark = pytest.mark.browser
 
+# 이 화면이 /api/target으로 보낸 모든 쓰기 요청(동작 이름·상태)을 기록하고, window.__hold가 있으면 조건 저장 요청을 그 약속이 풀릴 때까지 붙잡는다(늦게 도착하는 응답 재현용)
+_ACTS = """()=>{window.__acts=[];const f=window.fetch;window.fetch=async function(u,o){let b=null;try{b=o&&o.body?JSON.parse(o.body):null}catch(e){}
+ if(b&&b.action==='conditions'&&window.__hold)await window.__hold;const r=await f.apply(this,arguments);
+ if(b&&b.action)window.__acts.push({action:b.action,status:r.status,load:b.params&&b.params.load_n,material:(b.params&&b.params.material)||b.material,base:b.base_revision});return r}}"""
+_KEYS = "Object.keys(localStorage).filter(k=>k.includes('condconf'))"
+_READY = "window.__gen && window.__gen.W.T && window.__gen.W.T.conditions"
+
 
 def _two(gw, br, plate_file, vp2=(1440, 900), mobile=False):
     """p1이 3000을 저장한 대상을 p2(다른 context)가 열고, p1이 3100을 저장한 뒤 p2가 3200을 입력해 409를 받은 상태."""
@@ -44,6 +51,7 @@ def _two(gw, br, plate_file, vp2=(1440, 900), mobile=False):
     pg1.wait_for_function("window.__cond.some(c=>c.load===3100&&c.status===200)", timeout=15000)
     _type_load(pg2, 3200)
     pg2.wait_for_function("window.__cond.some(c=>c.load===3200&&c.status===409)", timeout=15000)
+    _two.by = by
     return pg1, pg2, ctx2, errs1, errs2
 
 
@@ -151,6 +159,195 @@ def test_conflict_buttons_are_inside_the_viewport_and_not_covered(gw, br, plate_
         pg2.click("#gconduseserver")
         pg2.wait_for_selector("#gcondconflict", state="hidden", timeout=10000)
         assert pg2.input_value("#gload") == "3100" and not pg2.is_disabled("#gcalc")
+        assert not errs1 and not errs2, (errs1, errs2)
+    finally:
+        ctx2.close()
+
+
+def test_reload_after_server_moved_on_separates_rejected_mine_latest_and_past(gw, br, plate_file):
+    """v1.6 §2-2: 3100 저장 → 3200 거절 → 3300 저장 → 재시도 409 → 새 편집 3250 → 3400 저장 → 새로고침."""
+    pg1, pg2, ctx2, errs1, errs2 = _two(gw, br, plate_file)
+    try:
+        pg2.wait_for_selector("#gcondconflict:not([hidden])", timeout=10000)
+        _type_load(pg1, 3300)
+        pg1.wait_for_function("window.__cond.some(c=>c.load===3300&&c.status===200)", timeout=15000)
+        pg2.click("#gcondkeepmine")
+        pg2.wait_for_function("window.__cond.filter(c=>c.load===3200&&c.status===409).length===2", timeout=15000)
+        pg2.wait_for_function("document.getElementById('gcondconflict').innerText.includes('3300')", timeout=10000)
+        _type_load(pg2, 3250)
+        pg2.wait_for_function("document.getElementById('gcondconflict').innerText.includes('3250')", timeout=10000)
+        _type_load(pg1, 3400)
+        pg1.wait_for_function("window.__cond.some(c=>c.load===3400&&c.status===200)", timeout=15000)
+        latest = pg1.evaluate("window.__gen.W.T.revision")
+
+        pg2.reload()
+        pg2.wait_for_function(_READY, timeout=30000)
+        pg2.evaluate(_ACTS)
+        pg2.wait_for_selector("#gcondconflict:not([hidden])", timeout=10000)
+        lines = pg2.inner_text("#gcondconftext").splitlines()
+        pick = lambda word: [l for l in lines if word in l]
+        assert any("3200" in l for l in pick("저장하지 못한 내 값")), lines                          # 거절된 3200
+        assert any("3250" in l for l in pick("지금 입력")), lines                                  # 내 최신 3250
+        assert any("3400" in l and "최신" in l for l in lines), lines                              # 서버 최신 3400
+        assert any("3300" in l and "이전에 본" in l for l in lines), lines                          # 과거 비교값은 과거 값임을 밝힌다
+        assert pg2.input_value("#gload") == "3250"
+        assert pg2.evaluate("window.__gen.W.conf.rev") == latest                                   # 화면에 보여 준 최신 개정이 다시 저장의 기준
+        pg2.wait_for_timeout(1500)
+        assert pg2.evaluate("window.__acts.length") == 0                                           # 복원 중 쓰기·계산 0
+        assert _server_load(pg1) == 3400
+        pg2.click("#gcondkeepmine")
+        pg2.wait_for_function("window.__acts.some(a=>a.action==='conditions'&&a.load===3250&&a.status===200)", timeout=15000)
+        assert pg2.evaluate("window.__acts.find(a=>a.action==='conditions').base") == latest
+        assert _server_load(pg1) == 3250
+        assert not errs1 and not errs2, (errs1, errs2)
+    finally:
+        ctx2.close()
+
+
+def test_edit_made_while_resave_is_in_flight_is_kept_and_saved_after(gw, br, plate_file):
+    pg1, pg2, ctx2, errs1, errs2 = _two(gw, br, plate_file)
+    try:
+        pg2.wait_for_selector("#gcondconflict:not([hidden])", timeout=10000)
+        pg2.evaluate(_ACTS)
+        pg2.evaluate("()=>{window.__hold=new Promise(r=>window.__release=r)}")
+        pg2.click("#gcondkeepmine")                                                                # 3200 다시 저장(응답을 붙잡아 둔다)
+        _type_load(pg2, 3260)                                                                      # 그 사이 새 편집
+        pg2.evaluate("()=>{window.__hold=null;window.__release()}")
+        pg2.wait_for_function("window.__acts.some(a=>a.action==='conditions'&&a.load===3200&&a.status===200)", timeout=15000)
+        pg2.wait_for_selector("#gcondconflict", state="hidden", timeout=10000)
+        assert pg2.input_value("#gload") == "3260"                                                 # 성공한 3200만 정리, 그 뒤 입력은 남는다
+        pg2.wait_for_function("window.__acts.some(a=>a.action==='conditions'&&a.load===3260&&a.status===200)", timeout=15000)   # 남은 입력은 평소 자동 저장으로 이어진다
+        assert _server_load(pg1) == 3260
+        assert not errs1 and not errs2, (errs1, errs2)
+    finally:
+        ctx2.close()
+
+
+def test_calc_waiting_on_a_save_that_ends_in_409_does_not_start(gw, br, plate_file):
+    """저장 대기 중 계산을 눌렀는데 그 저장이 늦게 409로 끝나면 계산 요청은 나가지 않는다."""
+    pg1, prov, by, errs1 = _open(gw, br, plate_file, (1440, 900))
+    pg1.evaluate(_CAP)
+    pg1.evaluate(f"window.__gen.select({by['edge.x1']})")
+    _aux(pg1, "cond", False)
+    pg1.select_option("#gmat", "steel")
+    pg1.click("#gsetface")
+    _type_load(pg1, 3000)
+    pg1.wait_for_function("window.__cond.some(c=>c.load===3000&&c.status===200)", timeout=15000)
+    tid = pg1.evaluate("window.__gen.W.T.target_id")
+    ctx2 = br.new_context(viewport={"width": 1440, "height": 900})
+    try:
+        pg2 = ctx2.new_page()
+        errs2 = []
+        pg2.on("pageerror", lambda e: errs2.append(str(e)))
+        pg2.goto(gw[0] + f"/physics?target={tid}&project=prj-rv")
+        pg2.wait_for_function(_READY, timeout=30000)
+        pg2.evaluate(_ACTS)
+        _aux(pg2, "cond", False)
+        runs0 = pg2.evaluate("window.__gen.W.T.runs.length")
+        _type_load(pg1, 3100)
+        pg1.wait_for_function("window.__cond.some(c=>c.load===3100&&c.status===200)", timeout=15000)
+        pg2.evaluate("()=>{window.__hold=new Promise(r=>window.__release=r)}")
+        _type_load(pg2, 3200)                                                                      # 저장 예약(낡은 기준) → 요청을 붙잡아 둔다
+        pg2.click("#gcalc")                                                                        # 저장을 기다리는 계산
+        pg2.wait_for_timeout(800)
+        pg2.evaluate("()=>{window.__hold=null;window.__release()}")
+        pg2.wait_for_function("window.__acts.some(a=>a.action==='conditions'&&a.status===409)", timeout=15000)
+        pg2.wait_for_selector("#gcondconflict:not([hidden])", timeout=10000)
+        pg2.wait_for_timeout(2000)
+        assert pg2.evaluate("window.__acts.filter(a=>a.action==='calc').length") == 0               # 계산 요청 0
+        assert "충돌" in pg2.inner_text("#gcalcmsg")
+        assert pg1.evaluate("fetch('/physics-api/api/target?id='+window.__gen.W.T.target_id+'&project=prj-rv').then(r=>r.json()).then(j=>j.runs.length)") == runs0
+        assert _server_load(pg1) == 3100 and pg2.input_value("#gload") == "3200"
+        assert not errs1 and not errs2, (errs1, errs2)
+    finally:
+        ctx2.close()
+
+
+def test_material_change_during_conflict_sends_nothing_until_resolved(gw, br, plate_file):
+    pg1, pg2, ctx2, errs1, errs2 = _two(gw, br, plate_file)
+    try:
+        pg2.wait_for_selector("#gcondconflict:not([hidden])", timeout=10000)
+        pg2.evaluate(f"window.__gen.select({_two.by['edge.x1']})")                                 # 부위를 고른 상태(재료 연결 요청이 생기는 조건)
+        pg2.wait_for_selector("#gcondconflict:not([hidden])", timeout=10000)
+        pg2.evaluate(_ACTS)
+        pg2.select_option("#gmat", "aluminum")
+        pg2.wait_for_timeout(1500)
+        assert pg2.evaluate("window.__acts.length") == 0                                           # 충돌 중 재료 연결·조건 저장 요청 0
+        assert "알루미늄" in pg2.inner_text("#gcondconftext")
+        pg2.click("#gcondkeepmine")
+        pg2.wait_for_function("window.__acts.some(a=>a.action==='conditions'&&a.status===200)", timeout=15000)
+        pg2.wait_for_function("window.__acts.some(a=>a.action==='material'&&a.status===200)", timeout=15000)   # 해결 뒤 밀린 재료 연결이 나간다
+        acts = pg2.evaluate("window.__acts")
+        assert [a["action"] for a in acts][0] == "conditions" and acts[0]["material"] == "aluminum", acts
+        assert pg1.evaluate("(()=>window.__gen.reload().then(()=>window.__gen.W.T.conditions.material.name))()")
+        assert not errs1 and not errs2, (errs1, errs2)
+    finally:
+        ctx2.close()
+
+
+def test_conflict_is_reachable_by_keyboard_and_says_where_it_is_kept(gw, br, plate_file):
+    pg1, pg2, ctx2, errs1, errs2 = _two(gw, br, plate_file)
+    try:
+        pg2.wait_for_selector("#gcondconflict:not([hidden])", timeout=10000)
+        assert "이 브라우저에만" in pg2.inner_text("#gcondconftext")                                # 같은 브라우저 임시 보관임을 밝힌다
+        assert pg2.evaluate("document.getElementById('gcondconflict').contains(document.activeElement)")   # 안내로 초점이 온다
+        pg2.keyboard.press("Tab")
+        assert pg2.evaluate("document.activeElement.id") == "gcondkeepmine"
+        pg2.keyboard.press("Tab")
+        assert pg2.evaluate("document.activeElement.id") == "gconduseserver"
+        pg2.keyboard.press("Enter")
+        pg2.wait_for_selector("#gcondconflict", state="hidden", timeout=10000)
+        assert pg2.input_value("#gload") == "3100"
+        assert not errs1 and not errs2, (errs1, errs2)
+    finally:
+        ctx2.close()
+
+
+def test_keep_failure_is_said_on_screen(gw, br, plate_file):
+    pg1, prov, by, errs1 = _open(gw, br, plate_file, (1440, 900))
+    pg1.evaluate(_CAP)
+    pg1.evaluate(f"window.__gen.select({by['edge.x1']})")
+    _aux(pg1, "cond", False)
+    pg1.select_option("#gmat", "steel")
+    pg1.click("#gsetface")
+    _type_load(pg1, 3000)
+    pg1.wait_for_function("window.__cond.some(c=>c.load===3000&&c.status===200)", timeout=15000)
+    tid = pg1.evaluate("window.__gen.W.T.target_id")
+    ctx2 = br.new_context(viewport={"width": 1440, "height": 900})
+    try:
+        pg2 = ctx2.new_page()
+        pg2.add_init_script("(()=>{const s=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(String(k).includes('condconf'))throw new Error('blocked');return s.apply(this,arguments)}})()")
+        pg2.goto(gw[0] + f"/physics?target={tid}&project=prj-rv")
+        pg2.wait_for_function(_READY, timeout=30000)
+        pg2.evaluate(_CAP)
+        _aux(pg2, "cond", False)
+        _type_load(pg1, 3100)
+        pg1.wait_for_function("window.__cond.some(c=>c.load===3100&&c.status===200)", timeout=15000)
+        _type_load(pg2, 3200)
+        pg2.wait_for_selector("#gcondconflict:not([hidden])", timeout=15000)
+        assert "임시 보관하지 못했습니다" in pg2.inner_text("#gcondconftext")
+        assert pg2.input_value("#gload") == "3200"
+    finally:
+        ctx2.close()
+
+
+@pytest.mark.parametrize("field,value", [("project", "prj-other"), ("v", 0), ("scope", "0123456789abcdef"), ("target", "tgt-000000000000")])
+def test_kept_conflict_is_restored_only_for_the_same_user_project_target_and_format(gw, br, plate_file, field, value):
+    pg1, pg2, ctx2, errs1, errs2 = _two(gw, br, plate_file)
+    try:
+        pg2.wait_for_selector("#gcondconflict:not([hidden])", timeout=10000)
+        key = pg2.evaluate(_KEYS)
+        assert len(key) == 1
+        rec = pg2.evaluate("(k)=>JSON.parse(localStorage.getItem(k))", key[0])
+        assert rec["v"] >= 1 and rec["project"] == "prj-rv" and rec["target"] and rec["scope"], rec   # 보관분에 형식 버전·프로젝트·대상·사용자 범위가 있다
+        pg2.evaluate("(a)=>{const r=JSON.parse(localStorage.getItem(a[0]));r[a[1]]=a[2];localStorage.setItem(a[0],JSON.stringify(r))}", [key[0], field, value])
+        pg2.reload()
+        pg2.wait_for_function(_READY, timeout=30000)
+        pg2.evaluate(_ACTS)
+        pg2.wait_for_timeout(1500)
+        assert pg2.evaluate("window.__gen.W.conf") is None                                         # 범위가 다르면 복원하지 않는다
+        assert pg2.evaluate("window.__gen.W.T.conditions.load_n") == 3100 and pg2.evaluate("window.__acts.length") == 0
+        assert pg2.evaluate(_KEYS) == key                                                          # 남의 보관분을 지우지도 않는다
         assert not errs1 and not errs2, (errs1, errs2)
     finally:
         ctx2.close()

@@ -52,6 +52,8 @@ def make_gateway(port: int, backends: dict[str,int], pages: dict[str,bytes], pub
             if self.command=='GET' and path=='/' and '/studio' in route_targets and 'project=' in urlsplit(self.path).query:   # 예전 Studio 링크(/?project=…, /?draft=…)는 새 시작 화면이 아니라 Studio에서 그 프로젝트를 연다
                 self.send_response(302);self.send_header('Location','/studio?'+urlsplit(self.path).query);self.send_header('Content-Length','0');self.send_header('Cache-Control','no-store');self.end_headers();return
             if self.command=='GET' and path in pages:return self.send(200,pages[path],'text/html; charset=utf-8')
+            if self.command=='GET' and path=='/__scope':   # 브라우저 임시 보관의 사용자 범위. 로그인 앞단 뒤에서 뜬 작업 프로세스는 답하지 않는다(앞단이 사용자별 값을 준다). 로그인 없이 직접 띄운 실행만 'local'
+                return self.send(404,b'{"error":"not here"}') if os.environ.get('CONT_BEHIND_FRONT') else self.send(200,b'{"scope":"local"}')
             if self.command=='GET' and path=='/healthz':return self.send(200,b'{"gateway":"ready","authentication":"tailnet","scope":"UI routing; not full roundtrip acceptance"}')
             body=self.rfile.read(size) if size else None
             headers={k:v for k,v in self.headers.items() if k.lower() not in HOP and not k.lower().startswith('x-forwarded-')}
