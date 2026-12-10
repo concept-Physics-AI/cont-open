@@ -104,3 +104,37 @@ def test_resolved_unknowns_are_not_left_in_the_current_ci_rows():
         if line.startswith(("MP-13,", "MP-16,", "MP-23,", "MP-32,")):
             cur = line.split("[이력]")[0]
             assert "미열람" not in cur and "읽지 못" not in cur, line[:80]
+
+
+def test_mp32_current_markers_name_the_running_candidate_not_an_older_sha():
+    """MP-32 행의 '[현재…]' 구간이 실행 후보 SHA 앞 7자리를 포함하고, 이전 후보 SHA를 '현재'로 적지 않는다(과거 증거는 '[이력…]'으로 보존)."""
+    import csv
+    rec, items, status, ledger, road = _load()
+    short = status["code_sha"][:7]
+    row = next(r for r in csv.reader((ROOT / "docs/mp_acceptance_20261207.csv").read_text(encoding="utf-8").splitlines()) if r and r[0] == "MP-32")
+    cur_parts = [m.group(1) for f in row for m in re.finditer(r"\[현재[^\]]*\](.*?)(?=\s\|\s|\[이력|$)", f)]
+    assert cur_parts, "MP-32 행에 현재 구간이 없다"
+    for cur in cur_parts:
+        assert short in cur, ("현재 구간에 실행 후보 SHA가 없다", short, cur[:120])
+        assert "2881b53" not in cur, ("옛 SHA가 현재 구간에 남아 있다", cur[:120])
+
+
+def test_ledger_status_and_not_done_do_not_contradict_each_other():
+    """원장의 한 항목이 '후보 반영·실제 HTTPS 시험 통과'를 status에 적으면서 not_done에 전체 CI·후보 전환·HTTPS 확인을 남기면 안 된다."""
+    _, _, _, ledger, _ = _load()
+    bad = []
+    for key, v in (ledger or {}).items():
+        if not isinstance(v, dict):
+            continue
+        st = str(v.get("status", ""))
+        nd = " ".join(str(x) for x in (v.get("not_done") or []))
+        if ("후보 D" in st or "후보 반영" in st or "HTTPS 시험 통과" in st) and any(w in nd for w in ("전체 CI", "후보 서버 전환", "HTTPS 확인")):
+            bad.append(key)
+    assert not bad, bad
+
+
+def test_contradiction_check_catches_a_planted_conflict():
+    ledger = {"x": {"status": "후보 반영·실제 HTTPS 시험 통과", "not_done": ["전체 CI", "대표 인수"]}}
+    v = ledger["x"]
+    st, nd = str(v["status"]), " ".join(v["not_done"])
+    assert ("후보 반영" in st) and any(w in nd for w in ("전체 CI", "후보 서버 전환", "HTTPS 확인"))

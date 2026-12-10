@@ -4101,9 +4101,9 @@ candidate_b_running_234bbad_20261209:
   acceptance: "대표 확인 전(미인수). 공식 반영 없음"
 
 candidate_current_pointer:
-  release_id: cand-20261210-d-cb1690f
-  running_ledger_key: candidate_d_running_cb1690f_20261210
-  runtime_sha: cb1690f1e937951daa59e3993a41e38034cddce7
+  release_id: cand-20261210-e-aafbb4d
+  running_ledger_key: candidate_e_running_aafbb4d_20261210
+  runtime_sha: aafbb4d7c0d9c84ccca41f337a92b6341ffea8c7
   note: "docs/release_record.yaml의 candidate_current와 같은 값을 가리킨다. 공개 current는 별도"
 
 defect_load_3000_5000_20261209:
@@ -4113,7 +4113,7 @@ defect_load_3000_5000_20261209:
   not_checked: ["CI 환경과 같은 부하·병렬도에서의 재현", "서버 측 계산기 직전 값(trace 필드 미구현)", "두 context 충돌·검토 A/B/C 전환 경로(D05·D06)의 전역 조건 패널 영향"]
   ci_first_failure_20261210: "PR #176 head 8548c60 browser run 48342238523 attempt 1 (checkout merge SHA 미기록): tests/test_physics_load_chain.py::...[conditions_before-vp0-False] 실패. 요청 순서 material(load 없음) → calc(load 3000, rev 2) → conditions(load 5000, rev 없음). 로그 보존(개발 작업 공간 /tmp/ci176/browser_attempt1.log, 810줄). 같은 SHA의 전체 CI 중 이 시험만 실패(464 통과·5 건너뜀·1 실패)"
   reproduced_risk_path_20261210: "입력 전에 나간 기본값(5000) 조건 저장 요청이 계산이 끝난 뒤 서버에 도착하면 저장 조건이 5000이 되고 3000 실행은 현재 지문과 불일치(서버 값 재조회에도 5000). 결정적 재현 시험 tests/test_physics_load_chain.py::test_early_default_save_that_lands_after_the_calc_does_not_overwrite_the_typed_3000(PR #178 브랜치 fix/conditions-save-order aafbb4d). 수정 전 실패·수정 후 통과(PC·390px). 이것이 과거 3000→5000(5df8747 카드 5000 N)의 원인이라는 증거는 아니다. 시험 도구의 보류 해제가 한 슬롯뿐이라는 시험 쪽 요인도 CI 실패에 겹쳐 있어 실패 원인을 제품 결함 하나로 단정하지 않는다"
-  fix_state_20261210: "PR #178(draft): 조건 저장을 순서대로 보내고 계산이 앞선 저장을 기다림. 로컬 관련 시험 82개 통과. CI: head aafbb4d run 48358080626 attempt 1 기본 5개 + trace-probe 6개 작업 모두 성공(이 SHA만, #175 cb1690f 기반). 후보 검증 전(실제 HTTPS·통합 SHA 미정). defect 상태는 원인 미확정 유지"
+  fix_state_20261210: "PR #178(draft): 조건 저장을 순서대로 보내고 계산이 앞선 저장을 기다림. 로컬 관련 시험 82개 통과. CI: head aafbb4d run 48358080626 attempt 1 기본 5개 + trace-probe 6개 작업 모두 성공(이 SHA만, #175 cb1690f 기반). 후보 E로 반영(2026-12-10 09:15 KST, 내부·HTTPS identity aafbb4d 일치)·실제 HTTPS 시험 30건 통과(3000 N 연결·입력 전 기본값 저장 순서 포함), 새 결과 파일 25개 입력 하중 3000/3100/3200 N. 대표 인수 전. defect 상태는 원인 미확정 유지(재현된 위험 경로 수정이며 과거 모든 현상의 원인이라는 증거 아님)"
   next: "입력→요청→저장 응답→실행 스냅샷→계산기 인자→결과 파일→카드를 request_id/run_id로 잇는 진단 기록(합성 데이터 전용 옵션)을 추가하고 D05~D07을 시험으로 고정. 재현 전까지 시험 보강(입력 반영 확인 후 계산)만 한 상태이며 제품 원인 해결로 쓰지 않는다"
 
 defect_camera_restore_intermittent_20261209:
@@ -4131,15 +4131,26 @@ candidate_c_running_55fb4b7_20261209:
   acceptance: "대표 확인 전(미인수). 공식 반영 없음. main 미병합"
 
 defect_material_reply_replaces_load_input_20261210:
-  status: "수정 후보 반영·실제 HTTPS 시험 통과(cb1690f, CI 6개 성공). 대표 인수 전"
+  status: "후보 D cb1690f에 반영·실제 HTTPS 시험 통과(CI 6개 성공). 현재 후보 E aafbb4d는 이 수정을 포함한다. 대표 인수 전"
   found: "v2.9 독립 검토(별도 사본 재현): 재료 저장 응답이 늦게 오면 전역 조건 편집기(bindForm)의 하중 입력창이 다시 만들어져 입력 도중 포커스·연속 입력이 끊길 수 있다. A·B·C 검토 편집기 전체의 결함이라는 뜻은 아니다"
   fix: "#175 head cb1690f(v2.9 패치 01 대조 후 적용): 재료 선택에 필요한 화면 변경을 응답 대기 전에 끝낸다"
   before_after: "개발창 로컬에서 시험만 먼저 적용해 수정 전 PC·390px 2건 실패를 직접 확인, 제품 코드 적용 후 통과. 관련 시험 29건 통과(입력창 2, 실제 계산 연결 2, 하중 연결 8, v2.8 화면·배치 7, 흐름·워크스페이스 10). 시험 환경은 Linux 샌드박스이며 CI(3.11·3.13)·대표 Windows를 대체하지 않는다"
   new_tests: ["tests/test_physics_material_reply_focus.py(#175 브랜치)", "tests/test_physics_load_worker_chain.py(#175 브랜치): 계산 작업자 표준 입력·결과 파일·카드까지 3000 N"]
   relation_to_3000_5000: "이 결함이 과거 3000→5000의 원인이라는 증거는 없다. defect_load_3000_5000_20261209는 원인 미확정으로 유지한다"
-  not_done: ["cb1690f의 전체 CI", "후보 서버 전환과 실제 HTTPS 확인", "대표 인수"]
+  not_done: ["대표 인수"]   # cb1690f의 전체 CI·후보 전환·실제 HTTPS 확인은 완료(release_record 참조)
+
+candidate_e_running_aafbb4d_20261210:
+  what: "후보 E(#178 head aafbb4d)로 대표 노트북 후보 서버를 한 번 전환(2026-12-10). cb1690f에 커밋 1개(파일 2개)만 더한 좁은 갱신이다. 이전 cb1690f·55fb4b7·234bbad·9dfd5d0 릴리스·데이터 보존, 새 데이터 폴더는 cb1690f 데이터 사본. 기존 switch_candidate.ps1(잠금·감시 중지·이 후보만 종료·ACTIVE.json·실패 시 복귀) 재사용"
+  ci: "#178 head aafbb4d run 48358080626 attempt 1 기본 5개 + trace-probe 6개 작업 성공(시험 checkout 병합 참조 5be40f1, aafbb4d가 cb1690f의 직계 자식이므로 코드 트리 동일)"
+  runtime: "2026-12-10T00:15:31Z(09:15:31 KST) 시작, pid 18156, 내부 전환 로그 VERIFIED + HTTPS 8447 identity code_sha 일치(실제 HTTPS 시험 시작·종료 모두), tree_dirty_at_start=false. 대표 노트북에서만 확인"
+  real_address_checks: "HTTPS 8447에서 저장소 시험 30건 통과(1회, 09:15~09:19 KST): 3000 N 연결 8·늦은 재료 응답 2·V28 화면 7·초안 경계 8·겹친 창 실제 클릭 2·390px 칩 재열기 1·입력 전 기본값 저장이 계산 뒤 도착하는 순서 2. 요청 572건 모두 후보 origin. 새 결과 파일 25개 입력 하중 3000 N 17·3100 N 3·3200 N 5(5000 없음, 계산기 인자는 미관찰)"
+  save_failure_review: "코드 대조까지만 수행(실제 실패 조작 안 함): 계산 요청이 자체 입력값을 보내므로 저장 실패가 오래된 값 계산을 일으키지는 않음. 저장 실패 안내가 계산 메시지에 덮이는 점은 미해결 개선 대상"
+  not_included: ["카메라 수정(PR #176)", "UI 정리(PR #179: 활성 창 질문 버튼·탭 한 줄·접힌 창 위치)"]
+  not_verified: ["3000→5000 원인(재현된 위험 경로 수정 외 규명 아님)", "카메라 남은 경로", "실제 모델 호출", "다른 기기·실제 휴대폰 접속", "재부팅", "감시 5분 자연 주기", "대표 확인"]
+  acceptance: "대표 확인 전(미인수). 공식 반영 없음. main 미병합"
 
 candidate_d_running_cb1690f_20261210:
+  superseded: "이력(2026-12-10 09:15 KST 후보 e-aafbb4d로 대체). 현재는 candidate_e_running_aafbb4d_20261210. 09:02 KST 읽기 전용 점검에서 같은 코드의 재기동(pid 34332, 02:43:16 KST)이 관측됐으나 이 개발창의 작업이 아니며 이유는 미확인"
   what: "후보 D(#175 head cb1690f)로 대표 노트북 후보 서버를 한 번 전환(v2.9.1). 이전 55fb4b7·234bbad·9dfd5d0 릴리스·데이터 보존, 새 데이터 폴더는 55fb4b7 데이터 사본. 전환 범위는 패치 01과 그 시험으로 고정(카메라 수정 미포함)"
   ci: "#175 head cb1690f run 48336087170 attempt 1 기본 5개 + trace-probe 6개 작업 성공(시험 checkout merge SHA ab4f645)"
   runtime: "2026-12-09T15:59:06Z 시작, pid 5116, 내부 전환 로그 VERIFIED + HTTPS 8447 identity code_sha 일치(시험 시작·종료 모두), tree_dirty_at_start=false. 대표 노트북에서만 확인"
@@ -4156,6 +4167,7 @@ defect_camera_restore_slow_frames_20261210:
   trace: "이벤트 추적 시험 확보(예약 → camRestore saved(fitTk 2→3) → 늦은 예약 작업 시도 2건 → V1.fit 호출 없음 → 사용자 맞춤은 정상 적용). 시험 계측만 사용"
   scope_checked: "복원 후 사용자 '맞춤' 정상, 복원 중 사용자 회전·확대는 기존 시험 3건이 확인, 450ms 지연+사용자 조작 조합 시험은 없음"
   ci_result_20261210: "수정 포함 head 8548c60 browser run 48342238523: attempt 1은 카메라가 아닌 3000 N 연결 시험 1건 실패, 재실행(attempt 2)에서 tests/test_phys3d_final_restore.py::test_heat_restore_keeps_color_range_playback_position_and_camera[field-first]가 수정 포함 상태로 같은 값(dist 195.05, t [50,5,30])으로 실패. 따라서 이 수정은 CI에서 관측된 카메라 실패 전부를 막지 못한다(느린 프레임 경로 외에 복원 뒤 카메라를 기본 맞춤으로 되돌리는 다른 경로가 남음). 로그 보존: 개발 작업 공간 /tmp/ci176/browser_attempt2.log"
+  ci_result_453bc75_20261210: "진단 head 453bc75 run 48363940894 attempt 1 6개 작업 성공(browser 465 통과·5 건너뜀). 진단 출력(CAMDIAG)은 한 번도 실패하지 않아 나오지 않음. 같은 시험이 8548c60에서 재실패한 이력이 있으므로 이 한 번의 통과를 해결로 기록하지 않음(간헐 여부 미확인)"
   next: "진단 커밋 453bc75(시험 실패 시 V1.fit·preset 호출 스택·fitTk·camRestore 순서 출력)로 다음 CI 실패에서 호출 위치를 수집. 필수 시험 제외·허용 오차 확대 없음"
   limits: "과거 모든 카메라 실패가 같은 원인이라는 증거는 아님. 별도 CI(PR #176)·후보 반영 전"
   branch: "fix/camera-restore-fit-token (PR #176, base feat/mp22-ui)"
