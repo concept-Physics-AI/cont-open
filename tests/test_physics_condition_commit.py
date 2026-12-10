@@ -125,3 +125,14 @@ def test_calc_with_stale_base_is_rejected_before_worker(store, monkeypatch):
     with pytest.raises(gt.TargetConflict):
         gt.calc(TID, params=_params(5000), base=base)                            # 내가 본 개정 뒤에 조건이 바뀜 → 접수 거절
     assert seen == [] and gt._read(TID)["conditions"]["load_n"] == 3000.0
+
+
+def test_legacy_call_without_base_is_last_write_wins_documented(store):
+    """LC-02 문서화: base_revision을 보내지 않는 옛 클라이언트의 조건 저장은 거절되지 않고 마지막 저장이 이긴다.
+    새 화면은 base를 보내 보호된다. base 없는 모든 클라이언트가 보호된다고 말하지 않는다."""
+    base = gt._read(TID)["revision"]
+    gt.set_conditions(TID, _params(3000), base=base)
+    gt.set_conditions(TID, _params(5000), base=None)
+    assert gt._read(TID)["conditions"]["load_n"] == 5000.0
+    with pytest.raises(gt.TargetConflict):
+        gt.set_conditions(TID, _params(4000), base=base)                             # base가 있으면 같은 낡은 상태는 거절된다
