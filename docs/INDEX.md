@@ -9,6 +9,7 @@
 | [ARCHITECTURE.md](../ARCHITECTURE.md) | 정본 |
 | [CLAUDE.md](../CLAUDE.md) | 정본 |
 | [README.md](../README.md) | 참고 |
+| [docs/ceo_check_20261210.md](ceo_check_20261210.md) | 기록 |
 | [docs/diagnosis.md](diagnosis.md) | 보조 |
 | [docs/heat_stack.md](heat_stack.md) | 보조 |
 | [docs/diagnosis_screen.md](diagnosis_screen.md) | 보조 |
@@ -56,6 +57,9 @@
 | [docs/ui_overhaul_20261204.md](ui_overhaul_20261204.md) | 보조 |
 | [docs/public_release_plan_u1.md](public_release_plan_u1.md) | 보조 |
 | [docs/ci_evidence_plan.md](ci_evidence_plan.md) | 보조 |
+| [docs/mp22_shared_condition_design_20261209.md](mp22_shared_condition_design_20261209.md) | 보조 |
+| [docs/ui_language_integration_20261207.md](ui_language_integration_20261207.md) | 보조 |
+| [docs/ui_quick_start_20261207.md](ui_quick_start_20261207.md) | 보조 |
 | [docs/differentiation.md](differentiation.md) | 참고 |
 | [docs/integration_control_plan.md](integration_control_plan.md) | 정본 |
 | [docs/model_development.md](model_development.md) | 보조 |
@@ -74,3 +78,30 @@
 | [docs/s8_connection.md](s8_connection.md) | 보조 |
 | [docs/public_deploy.md](public_deploy.md) | 보조 |
 | [docs/ops_backup_restore.md](ops_backup_restore.md) | 보조 |
+
+## 제품·기반 계약 보완 (2026-12-06)
+
+코드 검토 기준 `b03f72a1022463128dd77e13c0cf6873712cffdc`. 정본/보조는 문서의 역할이며 기능 인수 상태가 아니다.
+
+| 문서 | 상태 |
+|---|---|
+| [docs/product_foundation.md](product_foundation.md) | 보조 |
+| [docs/command_contract.md](command_contract.md) | 보조 |
+| [docs/snapshot_restore_contract.md](snapshot_restore_contract.md) | 보조 |
+| [docs/screen_implementation_spec.md](screen_implementation_spec.md) | 보조 |
+| [docs/canonical_update_20261206.md](canonical_update_20261206.md) | 기록 |
+
+기계 판독 표(모두 보조 자료; 행 수는 완료 수가 아님):
+
+- [요구 대응표 321행](requirements_crosswalk_20261206.csv)
+- [화면 대응표 59행](screen_correspondence_20261206.csv)
+- [기존 미연결 18건의 보존/연결 제안](requirements_legacy_coverage.csv)
+- [현행 HTTP와 제안 오류 계약](command_errors.csv)
+- [작업표 90행: 기존 84 + 하위 작업 6](worklist_20261206.csv)
+- [실행 원장](execution_ledger.yaml)의 `canonical_product_foundation_20261206`
+
+## 다지점 검토 화면 언어 보완 (적용안)
+
+- [화면 언어 적용안](ui_language_integration_20261207.md) · [문구표](ui_copy_deck_20261207.csv) · [언어 인수표](ui_language_acceptance_20261207.csv) · [사용 설명서 초안](ui_quick_start_20261207.md)
+- 문서 등록은 UI 반영 완료가 아니다. 기존 MP 표·원장·실행 기록과 함께 확인한다.
+- [#157 요구 보존 대조표](pr157_preservation_20261207.csv): #157 변경 14개 파일의 #163 수용 위치(동일 9·추가만 4·값 갱신 1, 삭제 행 0). 대조 보조표이며 별도 정본 아님.

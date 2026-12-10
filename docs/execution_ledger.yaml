@@ -2,6 +2,8 @@
 schema_version: 1
 kind: execution_ledger
 as_of_sha: cf438eadf9041e62b1810ce288d009338589dbad
+# 위 as_of_sha는 기존 실행 항목의 역사 기준. 최신 문서/후보 대조는 아래 current_documentation_snapshot 참조.
+current_documentation_snapshot: canonical_product_foundation_20261206
 runtime_release:
   record: docs/release_record.yaml
   current: rel-20261205-bf09c65-c3
@@ -3896,3 +3898,302 @@ integ_r_bundle7_ui_body_candidate:   # 통합 책임자(2026-12-07 지시: 새 U
   not_done:
     - "Studio로 돌아가기는 프로젝트 단위 이동(Studio가 Physics 결과·개정 ID를 받지 않음). 개정 이름 저장은 /api/reviews 재사용 연결 미구현"
     - "PC 후보 서버 기동·접속 주소 확인은 같은 SHA의 필수 CI 5개 통과 뒤. 정식 배포·main 병합 미수행"
+
+
+# 문서 정본화는 기능 인수나 공개 배포를 올리지 않는다. 이전 항목/시험 SHA를 보존한다.
+canonical_product_foundation_20261206:
+  date: '2026-12-06'
+  baseline_sha: b03f72a1022463128dd77e13c0cf6873712cffdc
+  baseline_branch: review/integ-rt-s8
+  scope: public_documentation_only
+  source_versions:
+    product: v1.22
+    screen_guide: v1.18
+    foundation: v1.0
+    review_package: received_C1_plus_reported_C_corrections_checked_against_code
+  documents:
+    - ARCHITECTURE.md
+    - docs/product_foundation.md
+    - docs/command_contract.md
+    - docs/command_errors.csv
+    - docs/snapshot_restore_contract.md
+    - docs/screen_implementation_spec.md
+    - docs/requirements_crosswalk_20261206.csv
+    - docs/requirements_legacy_coverage.csv
+    - docs/screen_correspondence_20261206.csv
+    - docs/worklist_20261206.csv
+    - docs/canonical_update_20261206.md
+  inventory:
+    requirement_rows: 321
+    screen_rows: 59
+    original_work_rows: 84
+    added_subtasks: 6
+    total_work_rows: 90
+    meaning: 요구·화면·작업의 행 수이며 완료 수가 아님
+  code_review:
+    state: implemented_in_candidate_with_limits
+    basis:
+      - src/cont/view/phys3d/review_runs.py
+      - src/cont/view/phys3d/session.py
+      - src/cont/view/phys3d/reviews_js.py
+      - src/cont/view/phys3d/fem_store.py
+      - src/cont/service/runs.py
+      - src/cont/service/ledger.py
+    corrections:
+      - request_id 형식 오류는 HTTP 400; API는 error 문장이며 제안 코드 필드는 미구현
+      - 요청 색인은 최대 5000; 기록과 색인에서 사라진 ID의 영구 중복 방지를 보장하지 않음
+      - reconcile은 상태 참조를 비교하며 산출물 바이트를 검사하지 않음
+      - 새 결과 저장과 참조 채택은 읽기 검증이 있음; 기존 손상 참조 보존은 별도 규칙
+    next_contracts:
+      - command_fingerprint_and_expiry_policy
+      - common_selection_and_layout_revision
+      - snapshot_manifest_restore_and_catalog
+    next_contracts_state: proposed_not_implemented
+  result_reflection:
+    implementation_sha: b03f72a1022463128dd77e13c0cf6873712cffdc
+    basis: tests/test_review_result_reflect.py
+    fact: first_done_and_reordered_responses_have_code_and_regression_test_sources
+    verification: test_sources_reviewed_only_no_product_test_run_in_documentation_bundle
+    timeout_closure: not_verified
+  historical_full_suite:
+    tested_sha: b6ae334
+    collected: 1929
+    passed: 1926
+    failed: 2
+    skipped: 1
+    exit_code: 1
+    scope: developer_evidence_package_for_that_fixed_tree_only
+    failures:
+      - test_restart_marks_unfinished_run_interrupted_not_success
+      - test_shelf_full_browser_flow
+    carry_to_baseline: false
+  latest_candidate_full_suite: not_verified
+  latest_candidate_clean_ci: not_verified
+  public_runtime:
+    recorded_sha: bf09c6547d9ff8291b7a183bd7ed55180e3abb98
+    record: docs/release_record.yaml
+    server_sha_rechecked: false
+    deployed_by_this_bundle: false
+  acceptance:
+    screen_59: not_verified
+    real_model: not_run
+    refresh: not_verified_on_baseline
+    relogin: not_verified_on_baseline
+    server_restart: not_run
+    independent_backup_restore: not_run
+    main_merge: not_performed
+  note: Documentation review only; previous evidence remains on its own SHA. No product source, settings or runtime release changes.
+integ_r_bundle8_multi_review:   # 통합 책임자(2026-12-07 14:34·15:08 지시: 같은 CAD의 세 위치 독립 검토). 후보이며 공개 실행본(rel-20261205-bf09c65-c3)에는 반영하지 않았다
+  definition_ids: "MP-01~MP-32(docs/mp_acceptance_20261207.csv). 작업표 기존 84개 ID 보존 + 하위 6(SUB-F07, SUB-F08, SUB-DRAG, SUB-LAYOUT-REV, SUB-REQID, SUB-SNAPSHOT). 행 수는 완료 수가 아니다"
+  next_acceptance_goal: "같은 CAD의 A·B·C 세 지점에 독립 검토 창을 열고, 각각 대화·가설·조건·근거를 유지하며 저장 후 다시 이어 쓴다."
+  code_candidate:
+    pr: "#161(초안) review/cand-u123b"
+    commits: [{sha: 733fb7c, what: "검토 계층 서버(대상 기록 안의 reviews·layout, 실행 review_id·request_id, 프로젝트 범위)"}, {sha: 8b765b89e4c7027f7d1b265d06424a2f1762c206, what: "검토 창 화면(PC·390px), 연결선, 칩, 저장 복원"}]
+    reuse: "기존 대상 기록·실행·취소·결과 지문 코드를 재사용(gen_target, gen_calc, gen_chat). 새 코드는 gen_review.py와 화면 블록"
+  stages:   # 단계를 따로 적는다
+    implemented: "세 위치 독립 검토(위치·조건·대화·가설·근거·계산 상태가 review_id별), 늦은 응답은 원래 창에 저장, 배치·닫기는 계산 0건, 취소 뒤 늦은 결과 폐기, 조건이 바뀐 결과는 '이전 조건', CAD 지문이 바뀌면 재연결 필요로 계산 차단"
+    local_tests_on_8b765b8: "tests/test_physics_review.py 6건(API), tests/test_physics_review_flow.py(PC 1440·390px 브라우저). 로컬 실행 결과이며 이 SHA에만 연결"
+    ci_on_8b765b8: "https://github.com/concept-Physics-AI/cont-open/actions/runs/47761139736 — learn·physics-gmsh·pytest(3.11)·pytest(3.13) 성공, browser 실패(2건: tests/test_physics_workspace.py 프로젝트 문맥 없이 다시 열기 — 8b765b8의 프로젝트 범위 도입으로 403이 되는데 시험이 갱신되지 않았던 것, tests/test_ui_selection_u1.py[vp0] 저장 경합 — 로컬 반복 통과). 8b765b8은 통합 CI 성공이 아니다. 시험 두 개만 고친 후속 커밋 0129ba54ce560510c0e45c2ef05af3a9cad5d5bb(제품 코드 동일)의 CI는 5개 작업(pytest 3.11·3.13, browser, learn, physics-gmsh) 모두 성공(2026-12-07 확인). 이는 0129ba5 SHA의 결과이며 이후 코드 51f8106에 옮기지 않는다"
+    candidate_run: "대표 노트북 후보 서버(대표 노트북에서만 접속 가능). 실행 SHA 8b765b8 전체, 시작 2026-12-07T06:13:27Z, tree_dirty false. 실제 브라우저 검증 2026-12-07 15:17 KST(release_record cand-20261207-ui-body-u123b)"
+    ceo_acceptance: "미인수"
+    public_reflection: "없음(공개 current rel-20261205-bf09c65-c3 불변)"
+  f7268d4:
+    ci: https://github.com/concept-Physics-AI/cont-open/actions/runs/47747101414
+    candidate_run: "13:36 시작·13:38 조작 확인(노트북 data 폴더 verify.out.log). 이번 문서 갱신에서 다시 조회하지 않음"
+  providers_and_limits:
+    chat: "ollama_local(실제 공급자) 응답 수신 확인. 테스트 모드 응답이 아님"
+    cad: "합성 구멍 판 STEP만. 실제 고객 CAD·여러 계산 경로는 미검증. 지원 계산은 직사각형 판+관통 원형 구멍 한 경로"
+    environment: "이 노트북은 OCP DLL이 응용 프로그램 제어 정책으로 막혀 CONT_PHYS3D_CAD_ENGINE=gmsh로 실행"
+  not_done:
+    - "창 크기 조절·도킹 완성(SUB-LAYOUT-REV 일부), 공유 조건 변경 영향 목록(MP-22), 관측 정렬(MP-27), 검토별 결과 비교(MP-29)"
+    - "검토 ID의 Studio(MP-30)·FAB(MP-31) 왕복, CAD 개정 재연결 화면(현재는 감지·차단만)"
+    - "점 선택 경로의 브라우저 시험, 프로세스 간 잠금, 실제 고객 CAD, 390px 실기기 확인"
+    - "복원 경로 독립 시험(독립 백업·복원)은 이 묶음에서 실행하지 않음"
+    - "공개 전환: 호환·되돌림 시험을 포함한 별도 계획 전에는 하지 않는다. main 병합 없음"
+  unresolved_observation: "카메라 복원 시험 test_user_rotation_while_restore_is_still_settling_is_kept가 샤드 실행에서 한 번 실패하고 단독 실행에서 통과(원인 미확인, 부하 의존 추정)"
+integ_r_bundle9_language_drafts:   # 통합 책임자(2026-12-07 15:41 지시 v2.0 P1~P3 일부). 후보이며 공개 실행본에는 반영하지 않았다
+  code_candidate: {pr: "#161", branch: review/cand-u123b, sha: 51f8106431242c5837fafb2d1b00ad1482c641ac, steps: ["e04f186 네 메뉴·문구·상세 분리", "2ad51aa 면 면적 우선", "2134fee 서버 초안과 충돌 선택", "51f8106 근거 문맥·A2 시험"]}
+  implemented: "검토 창 네 메뉴(대화/조건/가설·근거/결과), 상세 정보 분리, 문구표 UXW 20행 적용·4행 부분(docs/ui_copy_deck_20261207.csv), 질문·조건 서버 초안(review_draft, 충돌 시 선택), 가설별 근거 문맥 전달·used_evidence 기록, A2 PC·390px"
+  local_tests_on_51f8106: "tests/test_physics_review_language.py 6, test_physics_review.py 8, test_physics_review_flow.py 2, test_physics_plate_flow.py·test_physics_workspace.py·test_phys3d_redesign_ui.py·test_ui_selection_u1.py 포함 51건(직전 SHA 2134fee 기준 실행), 이후 review 시험 10건 재실행. 전체 스위트 아님"
+  ci: "51f8106의 CI는 기록 시점 확인 전. 8b765b8 browser 실패 2건은 시험 갱신 누락·저장 경합으로 0129ba5에서 정리(같은 SHA 증거 아님)"
+  ci_correction_20261207_v21: "eddd614(PR #161 head) CI 5/5 성공: run 47773004596 attempt 1, 시험 대상은 PR 병합 참조 3811a78(head eddd614를 base b30c92c에 병합). 원인 두 가지: ① 취소·완료 최종 상태 저장 전에 실행 표시를 먼저 지워 상태 조회가 살아 있는 실행을 중단으로 오인(8ad5c1a pytest 3.13 실패, 가짜 작업자 시험으로 수정 전 8건 중 4건 실패 재현) ② 브라우저 시험 10건(language 6 + static_to_server_state 4)이 자동 분류에서 빠져 일반 작업에서 건너뜀·브라우저 작업에서 미수집. 수정 뒤 브라우저 수집 399→409, 통과 406·건너뜀 3(torch)·실패 0. 51f8106·8ad5c1a의 해당 시험 CI 통과는 분류 누락 때문에 근거로 쓰지 않는다. 8ad5c1a 브라우저 1건 실패는 test_phys3d_final_restore 카메라 복원(원인 미규명 간헐 시험, eddd614에서는 통과) — 해결로 쓰지 않는다"
+  candidate_run_after_eddd614: "후보 서버는 8b765b8 그대로(교체 승인 전). 후보 화면 갱신·PC/390px 캡처·서버 초안 복원·실제 모델 근거 답변은 승인 뒤 단계로 미실시"
+  candidate_run: "노트북 후보 서버는 여전히 8b765b8(무단 교체하지 않음). 51f8106은 아직 실행하지 않았다"
+  real_provider: "근거 문맥을 실제 로컬 모델이 활용한 응답은 51f8106에서 확인하지 않음(payload는 테스트 공급자로 시험)"
+  not_done: ["Studio·FAB 왕복 검토 ID(MP-30·31)", "공유 변경 영향 목록(MP-22)", "CAD 면 재연결 화면(MP-25)", "결과 비교(MP-29)·관측 정합(MP-27)", "사용자 식별 기반 초안 소유 검증", "여러 서버 프로세스용 프로세스 간 잠금", "카메라 복원 불안정 시험 원인(실패 로그 보존 필요)", "공식 주소 전환 준비 기록", "Studio·FAB 문구 적용"]
+
+# v2.2 후보 갱신 기록 (2026-12-07 20:44~21:0x KST). 코드·CI·후보 실행·대표 인수는 따로 적는다.
+candidate_update_72f703a_20261207:
+  code: "72f703ab0bbb6dc3ad0ddeb222cd25dce7b6431e — 저장 오류 두 경로(결과 파일 저장 실패, 최종 상태 저장 2회 구간의 잠금·표지 유지) 보완, 390px 검토 칩 전환 시 입력이 다른 검토로 저장되던 결함 수정, 시험 4건 추가"
+  ci: "run 47808867824 attempt 1, 필수 5개 성공, 병합 참조 45dacb4. 브라우저 411 수집·408 통과·3 건너뜀(torch). 개별 JUnit은 읽지 못함"
+  candidate_run: "https://desktop-q7et4un.tailed3aaa.ts.net:8447 → 8811, 실행 SHA 72f703ab…, 시작 2026-12-07T11:44:06Z, dirty false, python 3.11.15, ollama_local. 21:09 KST 노트북에서 재확인. 다른 기기는 미확인"
+  candidate_acceptance_run: "후보 HTTPS 주소에서 PC(1440×900)·390px 각 1회: A·B·C 생성(계산 0·AI 호출 0), 네 탭 초안 유지, 실제 모델(ollama_local)이 e1 지지·e2 반대 근거를 모두 인용해 응답, A2는 같은 위치·조건 복사에 새 계산 없음, 지원 계산 완료(vm_max 39.47 MPa, 공칭 12.5 MPa), 취소→cancelled·늦은 결과 폐기, 새 컨텍스트 서버 초안 복원, 저장 오류 주입 시 입력 유지, 다른 프로젝트 403"
+  not_confirmed: ["390px 흐름에서 서로 다른 기기 충돌 안내 표시(PC에서만 표시 확인)", "다른 기기 접속", "모델 답변 문장과 근거 원문의 전수 대조(인용 e1·e2 확인, 합성 계산 관측을 '측정'이라 부른 사례 1건)", "카메라 복원 간헐 실패(8ad5c1a) 원인"]
+  ceo_acceptance: "미인수"
+  public_deploy: "미반영"
+  rollback: "이전 실행본 C:\\AI_Lab\\cont-release-8b765b8 + 원본 데이터 …\\cont-release-u123b-data(변경 없음)"
+
+candidate_update_2881b53_20261207:
+  code: "2881b53d45484310bf61089753a000af6837d8a7 (PR #166, #164 위에 쌓음, 3153b2b 포함) — W1 기기 간 초안 충돌 비교·선택, W2 근거 출처 구분과 답변 검증, W3 카메라 복원 순서 시험, 390px 시험 경쟁 상태 수정, 옛 형식 작업(문자열 단위·실행 번호 없는 기록) 열기 502 수정"
+  ci: "#164 head 3153b2b 5/5 성공, #166 head 2881b53 5/5 성공(브라우저 포함), #165 a7ea965 6/6 성공(trace-probe 포함). 각 SHA에만 해당. trace·JUnit 산출물은 프록시 차단으로 열어 보지 못해 작업 로그의 checker 출력(오류 [])만 근거"
+  candidate_run: "https://desktop-q7et4un.tailed3aaa.ts.net:8447 → 8811, 실행 SHA 2881b53d…, 2026-12-07T13:25Z 시작, dirty false, python 3.11.15, ollama_local, 데이터 C:\\AI_Lab\\cont-release-2881b53-data(72f703a 데이터 사본, 149파일 일치). 노트북에서만 확인, 다른 기기 미확인"
+  candidate_acceptance_run: "후보 HTTPS 주소에서 PC·390px 각 1회, 직전 72f703a 실행(acc_live)과 같은 시나리오·조건: A·B·C 생성, 네 탭 초안 유지, 실제 모델 근거 인용 응답, A2 새 계산 없음, 계산 완료(vm_max 39.47 MPa), 취소→cancelled, 저장 오류 주입 시 입력 유지, 다른 프로젝트 403, 새 컨텍스트 초안 복원. 달라진 점: 390px에서 기기 간 충돌 안내가 72f703a 때 미표시(스크립트 타이밍)였고 이번에는 표시. 페이지 오류는 주입한 저장 오류에서 나온 Failed to fetch 2~3건으로 이전과 같음. 옛 형식 작업 2개(tgt-56b4…, tgt-77b8…) 열기 502→200"
+  recovery_checked: "노트북 데이터 사본 시험(run3): 옛 코드(8b765b8)+옛 데이터 사본, 새 후보 데이터 사본을 옛 코드로 열기. 열린 5개는 옛·새 코드 모두 열리고 검토 ID 동일, 옛 코드가 바꾼 파일 없음, 새 코드로 다시 열었을 때 손실 없음, 실행 결과 참조 오류 없음. 옛 형식 작업 2개는 옛 코드와 72f703a 모두 502였고 #166으로 수정(수정 전 시험 3개 실패 확인)"
+  not_confirmed: ["새 후보 데이터에 synthetic 증거가 없어 옛 코드의 새 필드 읽기 실패는 실제로 확인하지 못함", "서버가 쓰는 중에 복사한 경우", "실제 휴대폰 확인", "다른 기기 접속", "카메라 복원 간헐 실패(8ad5c1a) 원인", "모델 답변 문장과 근거 원문의 전수 대조"]
+  ceo_acceptance: "미인수"
+  public_deploy: "미반영"
+  rollback: "이전 실행본 C:\\AI_Lab\\cont-release-72f703a + 데이터 …\\cont-release-72f703a-data(교체 시점 상태 그대로 보존), 그 이전 8b765b8·u123b-data도 보존"
+
+open_issues_20261209:
+  - id: ISSUE-390-DETAIL-RACE
+    title: "390px 상세창 시험의 DOM 교체 경합"
+    state: "시험 쪽 결함 수정(3153b2b, 요소 측정·스크롤이 늦은 다시 그리기와 겹침, 10회 중 3회 실패→20/20 로컬, 2881b53 CI 통과). 제품의 입력·초점은 별도 시험으로 확인"
+    note: "이 수정은 카메라 복원 간헐 실패의 원인 해결이 아니다"
+  - id: ISSUE-CAMERA-RESTORE-8AD5C1A
+    title: "카메라 복원 간헐 실패(8ad5c1a)"
+    state: "원인 미확정. '복원 지연→사용자 회전→늦은 복원' 순서를 고정한 시험 3건이 2881b53 CI에서 통과(변이 검사로 보호 코드 제거 시 실패 확인). 과거 실패의 스택·순서와 같은지는 확인하지 못함"
+    next: "재발 시 trace(PR #169)로 정확한 순서를 수집"
+  - id: ISSUE-REPLY-VALIDATOR
+    title: "답변 출처 검사 빈틈 3건(검토창 재현)"
+    state: "수정·시험 완료(PR #168, 로컬 통과, CI 대기). 범위: 근거 ID·출처 종류·측정 단정의 연결. 수치의 물리적 타당성·모든 자연어 사실 검증은 범위 밖"
+  - id: ISSUE-LEGACY-TARGET-OPEN
+    title: "옛 형식 작업(문자열 단위·실행 번호 없는 기록) 열기 502"
+    state: "2881b53에서 수정(PR #166). 후보 서버에서 옛 작업 2개 502→200. 같은 데이터 7개 전체의 구→신→구→신 재시험은 미완(N25-04)"
+
+recovery_n25_20261209:
+  what: "복귀 시험 N25-04. 후보 데이터 사본 10개 작업(기존 7 + 인수 시험으로 생긴 3 포함)에 새 코드(2881b53)로 실제 API를 통해 표본을 저장한 뒤, 옛 코드(8b765b8)로 읽기만 한 사본과 쓰기까지 한 사본을 따로 시험하고 새 코드로 되돌아와 대조. 모든 단계는 사본, 원본 데이터 SHA-256 목록 변화 없음. 스크립트 C:\\AI_Lab\\rollback-test\\rollback_n25.py, 출력 …\\n25a\\rollback_n25_result.json (run1·run2는 스크립트 오류로 폐기, run3은 5개 호환 결과로 보존)"
+  sample_saved_by_new_code: "synthetic/관찰/측정(사용자 제공)/AI 근거 4종과 origin_kind·verification_state·unit·observed_at, 질문 서버 초안, 계산 완료 1건(done), 작업 단위 확정 시도"
+  old_code_read_only: "10개 중 8개 열림(200), 2개(bracket_demo 옛 형식)는 옛 코드에서 502(같은 코드가 이미 가진 결함, 2881b53에서 수정됨). 읽기만 했을 때 변경된 파일 0개"
+  old_code_write_then_return_to_new_code: "옛 코드에서 근거 추가(200)·질문 보내기(200)는 저장됨. 옛 코드는 서버 초안 동작을 몰라 초안 수정은 400으로 거절(초안은 그대로 남음). 새 코드로 돌아와 10개 모두 열림(200). 표본의 검토 이름·조건·질문과 답변·근거 4개(종류·출처 구분·확인 수준·단위)·실행·결과 파일 해시는 모두 같음(차이 0). 옛 코드가 추가한 근거 1건은 출처 필드가 없어 새 코드가 종류(측정)로 읽어 '사용자 제공 측정, 확인 전'으로 표시한다(문장에 측정이라는 말이 있어서가 아님)"
+  policy: "옛 코드로 돌아가면 옛 형식 작업 2개는 열리지 않으므로 새 코드 데이터는 원본과 분리해 보존한다. 옛 코드로 쓴 근거는 출처 구분이 비어 있어 새 코드가 종류로만 해석한다"
+  not_exercised: ["작업 단위 확정(표본 STEP은 단위가 선언되어 있어 400으로 거절되어 확정 경로를 타지 않음)", "취소된 실행(요청이 계산 종료 뒤에 도착해 done으로 끝남)", "서버가 쓰는 도중의 사본", "여러 서버 프로세스 동시 사용", "표본 외 작업의 내용 전체 해시 대조(비교한 필드는 검토 이름·조건·질문·근거·실행·결과 파일)"]
+
+
+runtime_events_20261209:
+  - "2026-12-09 09:17 KST 노트북 재부팅으로 후보 서버(2881b53)가 내려갔고 HTTPS 8447이 502를 돌려줌(자동 시작 설정 없음). 09:54 KST 같은 릴리스 폴더·같은 데이터(cont-release-2881b53-data)로 다시 시작: 실행 SHA 2881b53, dirty false, 시작 2026-12-09T00:54:05Z, 8811 내부와 8447 HTTPS 같은 SHA 확인. 노트북 재부팅 때 서버가 저절로 다시 뜨지 않는다는 점은 공개 전환 준비(N25-08)의 확인 항목"
+
+candidate_a_9dfd5d0_20261209:
+  what: "후보 A(#168~#172 통합 + 결과 파일 상태 화면, PR #174 release/cand-a)를 9dfd5d0으로 대표 노트북 후보 서버에 반영"
+  code: "9dfd5d0b848adbd063f3cc22430b47ede150b5df"
+  ci: "head 9dfd5d0 기본 5개 + trace-probe 6개 성공(run 48222824265, attempt 2). attempt 1 browser 실패(test_serve_scene)는 원인 미확정, 허용된 재실행 1회로 통과. 이전 head의 실패(236f48f: 복구 기록 저장 실패 시 남음, 늦은 결과·초안 시험의 입력 시점 경쟁)는 해당 SHA 이력"
+  runtime: "2026-12-09T04:41:09Z 시작, pid 55692, 8811·HTTPS 8447 identity code_sha 일치, tree_dirty_at_start=false"
+  switch_control: "감시 작업 중지·SWITCHING.lock·ACTIVE.json·시작을 한 스크립트로 처리, 실패 시 이전 실행본 복구 후 감시 재개(이번 전환은 성공)"
+  screens: "PC·390px 전·후 캡처를 후보 HTTPS 주소에서 생성. 8개 이미지를 모두 열어 시각 검토(여러 화면을 나란히 놓은 합성 캡처; 파일 수를 독립 시나리오 수로 세지 않음). 390px 재열기에서 A/B/C 조건값 3개가 한 이미지에 모두 보이지 않아 3값 복원은 이 캡처로 확인하지 않음(B의 시험 후 추가 근거로 보완)"
+  recovery_isolated_test: "부분 검증(구성 상태에서 새 프로세스 재시작). 별도 포트 8821·데이터 사본·시험 프로세스 실제 종료·재시작(9dfd5d0): A 복구(추가 계산 0, 파일 동일), B 바뀜·C 누락 복구 거절, D 취소 요청 뒤 중단, 초안·조건 보존. PC·390px 결과 탭 시각 확인. 상태 일부는 서버 정지 중 파일에서 구성(저장 직전 중단 모사). 실제 계산·기록 경계 종료는 이 시험으로 입증하지 않음(후속: #175 tests/test_physics_real_process_kill.py, 4개 경계)"
+  known_defect: "조건 초안이 서버에 한 번 저장된 뒤 [조건 저장]을 누르면 초안 정리 요청이 형식 오류(400)로 거절되어 서버에 오래된 초안이 남고 재열기 때 '저장하지 않은 변경'으로 되살아날 수 있음(요청 순서를 고정한 시험으로 원인 확인, #175 defe35b). 실제 조건 값 손실은 입증되지 않음. 2e802bc의 타이머 취소는 발송 전 경우만 막아 이 원인을 닫지 못함. 후보 A 9dfd5d0에는 미반영이며 '저장 결함 없음'으로 인수·공식 배포하지 않음. 전환 정책: B 검증 시 B로 한 번 전환, B 지연 시 A 유지보수 릴리스(F271-02)"
+  not_verified: ["계산 중(저장 전) 실제 프로세스 종료", "대표 사용 후보(8811) 종료 시험", "재부팅 후·로그온 전 자동 복구", "감시 5분 주기 전체 복구 시간", "다른 기기 접속"]
+  acceptance: "대표 확인 전(미인수). 공식 반영 없음. 후보 B는 별도(#175)"
+
+candidate_b_mp22_20261209:
+  superseded: "이력(2026-12-09 후반 대체): 아래 항목은 head e744385 시점이며 현재 상태는 candidate_b_running_234bbad_20261209를 본다"
+  what: "후보 B 공유 조건(MP-22) 서버·화면. PR #175(draft, 기준 release/cand-a). 후보 A에 포함하지 않음"
+  state: "head e744385에서 기본 CI 5개·trace-probe 성공, browser 2회 실패(같은 시험: 기기 간 초안 충돌). 원인 가설: 입력 직후 상태 표시가 갱신되지 않아 시험이 수정 전 '서버 저장됨'을 새 저장 완료로 오인(수정 전 코드에서 새 시험이 이 지점에서 실패함을 로컬에서 확인). 수정 커밋 0504abb: 기본 5개 + trace-probe 6개 성공(browser 포함). 2e802bc(입력 직후 조건 저장 시 타이머 취소)도 기본 5개 + trace-probe 6개 성공(browser 포함). 이후 defe35b(조건 초안 빈 값 거절 수정·요청 순서 고정·저장 중 새 입력 보호, 경계 시험 PC·390px 8건), 6574db9(겹친 창 실제 버튼·390px 3000/3100/3200 재열기 시험), 234bbad(실제 프로세스 종료 4개 경계 시험)는 푸시했고 최종 SHA의 CI는 확인 전. 이전 SHA의 성공은 승계하지 않음"
+  not_done: ["수정 SHA의 전체 CI", "실제 후보 주소에서 미리보기→취소→적용→직접 계산→재열기", "대표 인수"]
+
+candidate_b_running_234bbad_20261209:
+  superseded: "이력(2026-12-09 23:50 KST 후보 c-55fb4b7로 대체). 현재는 candidate_c_running_55fb4b7_20261209"
+  what: "후보 B(#175, 기준 release/cand-a)를 234bbadcd0af6bc01679afafd7a0cc70046645d1로 대표 노트북 후보 서버에 한 번 전환(v2.7.1 항목 5). 이전 9dfd5d0 릴리스·데이터 폴더는 보존, 새 데이터 폴더는 9dfd5d0 데이터 사본"
+  ci: "#175 head 234bbad 기본 5개 + trace-probe 6개 모두 성공(이전 SHA 성공은 승계하지 않음)"
+  runtime: "2026-12-09T08:23:38Z 시작, pid 37700, 내부·HTTPS(8447) identity code_sha 일치, tree_dirty_at_start=false. 대표 노트북에서만 접속 확인, 다른 기기 미확인"
+  real_address_checks: "HTTPS 8447에서 PC 1440·390px: 공유 재료 미리보기→취소→적용→직접 계산→재열기 통과(17:24:47~17:25:09 KST); 조건 초안 경계 4종×PC·390px 8건, 겹친 창 실제 클릭 2개 크기, 390px 칩으로 저장→계산→3000/3100/3200 재열기 모두 통과. 시험 본문은 저장소 시험을 실제 주소에 돌린 것이며 합성 프로젝트다"
+  evidence_dir: "C:\\AI_Lab\\cont-release-234bbad-logs\\evidence_b (b_flow_pc/m390.json, b_checks2.json, 캡처 4장). 캡처 4장은 이후 직접 열어 검토했다(release_record.operation_evidence.captures)"
+  not_verified: ["대표 사용 후보 강제 종료·재부팅", "감시 5분 자연 주기 복구 시간", "다른 기기 접속", "실제 모델 호출", "창 기본 배치 개선"]
+  acceptance: "대표 확인 전(미인수). 공식 반영 없음"
+
+candidate_current_pointer:
+  release_id: cand-20261210-g-8660c93
+  running_ledger_key: candidate_g_running_8660c93_20261210
+  runtime_sha: 8660c935526112bfa12773b0f4fba2553d6aebd9
+  note: "docs/release_record.yaml의 candidate_current와 같은 값을 가리킨다. 공개 current는 별도"
+
+defect_load_3000_5000_20261209:
+  status: "원인 미확정(해결·인수 아님)"
+  first_observed: "#175 head 5df8747 브라우저 CI: 결과 카드 시험이 입력 3000 N을 기대했으나 카드가 5000 N(현재 조건)을 표시. 같은 시험은 이후 SHA(9ff0946·5f3e090·4d57225 첫 실행)에서 통과하거나 다른 시험이 실패해 재현되지 않음"
+  checked: "로컬에서 요청 보류·해제 4가지 순서(보류 없음, 재료 저장 응답 보류 전·후, 조건 저장 요청 보류)로 입력창→폼 상태→계산 요청 본문→저장 조건→결과 카드가 모두 3000 N임을 확인(tests/test_physics_load_chain.py, 4건 통과, 푸시 92fc292). 최초 불일치 구간은 찾지 못함"
+  not_checked: ["CI 환경과 같은 부하·병렬도에서의 재현", "서버 측 계산기 직전 값(trace 필드 미구현)", "두 context 충돌·검토 A/B/C 전환 경로(D05·D06)의 전역 조건 패널 영향"]
+  ci_first_failure_20261210: "PR #176 head 8548c60 browser run 48342238523 attempt 1 (checkout merge SHA 미기록): tests/test_physics_load_chain.py::...[conditions_before-vp0-False] 실패. 요청 순서 material(load 없음) → calc(load 3000, rev 2) → conditions(load 5000, rev 없음). 로그 보존(개발 작업 공간 /tmp/ci176/browser_attempt1.log, 810줄). 같은 SHA의 전체 CI 중 이 시험만 실패(464 통과·5 건너뜀·1 실패)"
+  reproduced_risk_path_20261210: "입력 전에 나간 기본값(5000) 조건 저장 요청이 계산이 끝난 뒤 서버에 도착하면 저장 조건이 5000이 되고 3000 실행은 현재 지문과 불일치(서버 값 재조회에도 5000). 결정적 재현 시험 tests/test_physics_load_chain.py::test_early_default_save_that_lands_after_the_calc_does_not_overwrite_the_typed_3000(PR #178 브랜치 fix/conditions-save-order aafbb4d). 수정 전 실패·수정 후 통과(PC·390px). 이것이 과거 3000→5000(5df8747 카드 5000 N)의 원인이라는 증거는 아니다. 시험 도구의 보류 해제가 한 슬롯뿐이라는 시험 쪽 요인도 CI 실패에 겹쳐 있어 실패 원인을 제품 결함 하나로 단정하지 않는다"
+  fix_state_20261210: "PR #178(draft): 조건 저장을 순서대로 보내고 계산이 앞선 저장을 기다림. 로컬 관련 시험 82개 통과. CI: head aafbb4d run 48358080626 attempt 1 기본 5개 + trace-probe 6개 작업 모두 성공(이 SHA만, #175 cb1690f 기반). 후보 E로 반영(2026-12-10 09:15 KST, 내부·HTTPS identity aafbb4d 일치)·실제 HTTPS 시험 30건 통과(3000 N 연결·입력 전 기본값 저장 순서 포함), 새 결과 파일 25개 입력 하중 3000/3100/3200 N. 대표 인수 전. defect 상태는 원인 미확정 유지(재현된 위험 경로 수정이며 과거 모든 현상의 원인이라는 증거 아님)"
+  next: "입력→요청→저장 응답→실행 스냅샷→계산기 인자→결과 파일→카드를 request_id/run_id로 잇는 진단 기록(합성 데이터 전용 옵션)을 추가하고 D05~D07을 시험으로 고정. 재현 전까지 시험 보강(입력 반영 확인 후 계산)만 한 상태이며 제품 원인 해결로 쓰지 않는다"
+
+defect_camera_restore_intermittent_20261209:
+  status: "느린 프레임 경로는 원인 재현·로컬 수정 완료(PR #176, fix/camera-restore-fit-token). CI·후보 검증 전, 이 후보(cb1690f)에는 미포함. 과거 모든 실패가 같은 원인이라고 단정하지 않음(필수 시험에서 제외하지 않음)"
+  observed: "tests/test_phys3d_final_restore.py::test_heat_restore_keeps_color_range_playback_position_and_camera[field-last]가 CI에서 6574db9·5df8747·4d57225(첫 실행)에서 실패, 다른 SHA에서는 통과. 복원된 카메라 목표점(t)이 저장값이 아닌 기본값과 같음. 로컬 반복(각 4건×3회)은 모두 통과"
+  note: "이 시험은 기존 phys3d 화면 경로이며 이번 PR의 Physics 검토 창 코드와 직접 관련이 있는지 확인하지 못했다. '변경과 무관'으로 단정하지 않는다. 같은 실패가 4d57225에서도 반복돼 진단 변경(복원 순서 기록)으로 넘어간다"
+
+candidate_c_running_55fb4b7_20261209:
+  superseded: "이력(2026-12-10 00:59 KST 후보 d-cb1690f로 대체). 현재는 candidate_d_running_cb1690f_20261210"
+  what: "후보 C(#175 head 55fb4b7)로 대표 노트북 후보 서버를 한 번 전환(v2.8). 이전 234bbad·9dfd5d0 릴리스·데이터 보존, 새 데이터 폴더는 234bbad 데이터 사본"
+  ci: "#175 head 55fb4b7 run 48321133767 attempt 1 기본 5개 + trace-probe 6개 작업 성공(이전 SHA 성공 승계 안 함)"
+  runtime: "2026-12-09T14:50:28Z 시작, pid 24944, 내부 전환 로그 VERIFIED + HTTPS 8447 identity code_sha 일치, tree_dirty_at_start=false. 대표 노트북에서만 확인"
+  real_address_checks: "HTTPS 8447에서 저장소 시험 26건 통과(3000 N 연결 8, V28 화면 6, 기본 배치 1, 초안 경계 8, 겹친 창 2, 390px 칩 재열기 1). 합성 프로젝트"
+  not_verified: ["3000→5000 원인(연결 시험 통과는 규명이 아님)", "카메라 복원 간헐 실패 원인", "실제 HTTPS 주소 캡처와 시각 검수", "실제 모델 호출", "다른 기기 접속", "재부팅", "감시 5분 자연 주기"]
+  acceptance: "대표 확인 전(미인수). 공식 반영 없음. main 미병합"
+
+defect_material_reply_replaces_load_input_20261210:
+  status: "후보 D cb1690f에 반영·실제 HTTPS 시험 통과(CI 6개 성공). 현재 후보 E aafbb4d는 이 수정을 포함한다. 대표 인수 전"
+  found: "v2.9 독립 검토(별도 사본 재현): 재료 저장 응답이 늦게 오면 전역 조건 편집기(bindForm)의 하중 입력창이 다시 만들어져 입력 도중 포커스·연속 입력이 끊길 수 있다. A·B·C 검토 편집기 전체의 결함이라는 뜻은 아니다"
+  fix: "#175 head cb1690f(v2.9 패치 01 대조 후 적용): 재료 선택에 필요한 화면 변경을 응답 대기 전에 끝낸다"
+  before_after: "개발창 로컬에서 시험만 먼저 적용해 수정 전 PC·390px 2건 실패를 직접 확인, 제품 코드 적용 후 통과. 관련 시험 29건 통과(입력창 2, 실제 계산 연결 2, 하중 연결 8, v2.8 화면·배치 7, 흐름·워크스페이스 10). 시험 환경은 Linux 샌드박스이며 CI(3.11·3.13)·대표 Windows를 대체하지 않는다"
+  new_tests: ["tests/test_physics_material_reply_focus.py(#175 브랜치)", "tests/test_physics_load_worker_chain.py(#175 브랜치): 계산 작업자 표준 입력·결과 파일·카드까지 3000 N"]
+  relation_to_3000_5000: "이 결함이 과거 3000→5000의 원인이라는 증거는 없다. defect_load_3000_5000_20261209는 원인 미확정으로 유지한다"
+  not_done: ["대표 인수"]   # cb1690f의 전체 CI·후보 전환·실제 HTTPS 확인은 완료(release_record 참조)
+
+candidate_g_running_8660c93_20261210:
+  what: "후보 G(#180 head 8660c93)로 대표 노트북 후보 서버를 한 번 전환(2026-12-10). 후보 F 583fb3f의 바로 위 커밋이다. 이전 583fb3f·aafbb4d·cb1690f·55fb4b7·234bbad·9dfd5d0 릴리스·데이터 보존, 새 데이터 폴더는 583fb3f 데이터 사본. 기존 switch_candidate.ps1 재사용(처음 두 번은 필수 인자 -Sha 누락으로 입력 대기 상태였고 전환은 일어나지 않았다)"
+  fixes: ["F01 새·대안 검토 실패 안내를 도움말 밖 경고로 분리", "F02 조건 자동 저장 실패 경고와 재시도를 계산 상태와 분리", "F03 사용자가 누르는 창 위치 정리(좌표만 변경, 열기만 하면 보존)", "모바일 실패 안내가 하단 메뉴에 가려지지 않음"]
+  ci: "#180 head 8660c93 run 48449133553 attempt 1 기본 5개 + trace-probe 6개 작업 성공(이 SHA만)"
+  runtime: "2026-12-10T04:24:13Z(13:24:13 KST) 시작, pid 6584, 내부 전환 로그 VERIFIED + HTTPS 8447 identity code_sha 일치(시험 시작·종료 모두), tree_dirty_at_start=false. 대표 노트북에서만 확인"
+  real_address_checks: "HTTPS 8447에서 기존 저장소 시험 30건 통과(13:24~13:28 KST)와 #180 신규 시험 9건 통과(13:30 KST). 실패는 브라우저 요청 가로채기로 주입(합성 프로젝트), 서버는 실패시키지 않음. 시험 안의 공급자 호출 감시는 스텁이라 근거가 아님"
+  screen_review: "1280 활성 A, 390 조건 저장 실패 안내, 1280 창 위치 정리 후 재열기를 직접 판독. 390 실패 안내는 하단 메뉴 위에 보임. 창 위치 정리 버튼이 화면에 있음"
+  ui_remaining: ["창 위치 정리 후 활성 B 창이 구멍 부근을 덮음(고급 UI 완료가 아님)", "1280 활성 A 창이 판 왼쪽 끝·구멍 일부를 덮음", "390px 가림 55% 기준 미충족(이전 후보 F 측정)", "구멍·하중 면·지지 면 투영 가림 측정 미구현", "결과 카드 내부 ID 정리"]
+  not_included: ["카메라 수정(PR #176, 부분 수정)"]
+  not_verified: ["3000→5000 원인", "카메라 남은 경로", "실제 모델 호출", "다른 기기·실제 휴대폰 접속", "재부팅", "감시 5분 자연 주기", "대표 확인", "전체 스위트"]
+  acceptance: "대표 확인 전(미인수). 공식 반영 없음. main 미병합"
+
+candidate_f_running_583fb3f_20261210:
+  superseded: "이력(2026-12-10 13:24 KST 후보 g-8660c93으로 대체). 현재는 candidate_g_running_8660c93_20261210"
+  what: "후보 F(#179 head 583fb3f)로 대표 노트북 후보 서버를 한 번 전환(2026-12-10). 후보 E에 UI 정리 커밋 2개를 더한 갱신. 이전 aafbb4d·cb1690f·55fb4b7·234bbad·9dfd5d0 릴리스·데이터 보존, 새 데이터 폴더는 aafbb4d 데이터 사본. 기존 switch_candidate.ps1 재사용"
+  ci: "#179 head 583fb3f run 48443811711 attempt 1 기본 5개 + trace-probe 6개 작업 성공. 첫 커밋 eb43078은 별도 run에서 6개 성공(통과 수는 각 SHA에만 연결)"
+  runtime: "2026-12-10T01:38:37Z(10:38:37 KST) 시작, pid 16124, 내부 전환 로그 VERIFIED + HTTPS 8447 identity code_sha 일치(시험 시작·종료 모두), tree_dirty_at_start=false. 대표 노트북에서만 확인"
+  real_address_checks: "HTTPS 8447에서 저장소 시험 30건 통과(1회, 10:39~10:41 KST). 요청 567건 모두 후보 origin. 새 결과 파일 28개 입력 하중 3000 N 20·3100 N 3·3200 N 5(5000 없음, 계산기 인자는 미관찰)"
+  screen_review: "실제 HTTPS 3개 크기 캡처·가림 측정(합성 CAD 1종): ABC 기본 1440 25.5%, 1280 37.4%, 390px 54.1%. 1440·1280은 가려지지 않은 면적 55% 이상 기준 충족, 390px 미충족"
+  ui_fixed: ["1280 활성 창 질문 보내기 스크롤 없이 보임", "네 탭 한 줄", "접힌 창이 선택 부위 상자를 가리지 않음", "390px 내부 ID·범위 설명 접기"]
+  ui_remaining: ["1280 활성 A 창이 판 왼쪽 끝·구멍 일부를 덮음, 기본 배치 C 창이 판 오른쪽 끝(하중 면 쪽)에 걸림", "390px 가림 55% 기준 미충족", "구멍·하중 면·지지 면 투영 가림 측정 미구현", "결과 카드 내부 ID 정리", "저장 실패 안내가 계산 메시지에 덮임"]
+  not_included: ["카메라 수정(PR #176, 부분 수정)"]
+  not_verified: ["3000→5000 원인", "카메라 남은 경로", "실제 모델 호출", "다른 기기·실제 휴대폰 접속", "재부팅", "감시 5분 자연 주기", "대표 확인"]
+  acceptance: "대표 확인 전(미인수). 공식 반영 없음. main 미병합"
+
+candidate_e_running_aafbb4d_20261210:
+  superseded: "이력(2026-12-10 10:38 KST 후보 f-583fb3f로 대체). 현재는 candidate_f_running_583fb3f_20261210"
+  what: "후보 E(#178 head aafbb4d)로 대표 노트북 후보 서버를 한 번 전환(2026-12-10). cb1690f에 커밋 1개(파일 2개)만 더한 좁은 갱신이다. 이전 cb1690f·55fb4b7·234bbad·9dfd5d0 릴리스·데이터 보존, 새 데이터 폴더는 cb1690f 데이터 사본. 기존 switch_candidate.ps1(잠금·감시 중지·이 후보만 종료·ACTIVE.json·실패 시 복귀) 재사용"
+  ci: "#178 head aafbb4d run 48358080626 attempt 1 기본 5개 + trace-probe 6개 작업 성공(시험 checkout 병합 참조 5be40f1, aafbb4d가 cb1690f의 직계 자식이므로 코드 트리 동일)"
+  runtime: "2026-12-10T00:15:31Z(09:15:31 KST) 시작, pid 18156, 내부 전환 로그 VERIFIED + HTTPS 8447 identity code_sha 일치(실제 HTTPS 시험 시작·종료 모두), tree_dirty_at_start=false. 대표 노트북에서만 확인"
+  real_address_checks: "HTTPS 8447에서 저장소 시험 30건 통과(1회, 09:15~09:19 KST): 3000 N 연결 8·늦은 재료 응답 2·V28 화면 7·초안 경계 8·겹친 창 실제 클릭 2·390px 칩 재열기 1·입력 전 기본값 저장이 계산 뒤 도착하는 순서 2. 요청 572건 모두 후보 origin. 새 결과 파일 25개 입력 하중 3000 N 17·3100 N 3·3200 N 5(5000 없음, 계산기 인자는 미관찰)"
+  save_failure_review: "코드 대조까지만 수행(실제 실패 조작 안 함): 계산 요청이 자체 입력값을 보내므로 저장 실패가 오래된 값 계산을 일으키지는 않음. 저장 실패 안내가 계산 메시지에 덮이는 점은 미해결 개선 대상"
+  not_included: ["카메라 수정(PR #176)", "UI 정리(PR #179: 활성 창 질문 버튼·탭 한 줄·접힌 창 위치)"]
+  not_verified: ["3000→5000 원인(재현된 위험 경로 수정 외 규명 아님)", "카메라 남은 경로", "실제 모델 호출", "다른 기기·실제 휴대폰 접속", "재부팅", "감시 5분 자연 주기", "대표 확인"]
+  acceptance: "대표 확인 전(미인수). 공식 반영 없음. main 미병합"
+
+candidate_d_running_cb1690f_20261210:
+  superseded: "이력(2026-12-10 09:15 KST 후보 e-aafbb4d로 대체). 현재는 candidate_e_running_aafbb4d_20261210. 09:02 KST 읽기 전용 점검에서 같은 코드의 재기동(pid 34332, 02:43:16 KST)이 관측됐으나 이 개발창의 작업이 아니며 이유는 미확인"
+  what: "후보 D(#175 head cb1690f)로 대표 노트북 후보 서버를 한 번 전환(v2.9.1). 이전 55fb4b7·234bbad·9dfd5d0 릴리스·데이터 보존, 새 데이터 폴더는 55fb4b7 데이터 사본. 전환 범위는 패치 01과 그 시험으로 고정(카메라 수정 미포함)"
+  ci: "#175 head cb1690f run 48336087170 attempt 1 기본 5개 + trace-probe 6개 작업 성공(시험 checkout merge SHA ab4f645)"
+  runtime: "2026-12-09T15:59:06Z 시작, pid 5116, 내부 전환 로그 VERIFIED + HTTPS 8447 identity code_sha 일치(시험 시작·종료 모두), tree_dirty_at_start=false. 대표 노트북에서만 확인"
+  real_address_checks: "HTTPS 8447에서 저장소 시험 28건 통과(2차 실행). 1차의 늦은 재료 응답 시험 2건 실패는 시험 구조 문제(원격에 없는 공급자 기록)로 보완 후 재실행, 1차 결과 보존. 브라우저 요청 541건 모두 후보 origin. 전환 후 결과 파일 46개 입력 하중 3000/3100/3200 N(5000 없음, 계산기 인자는 미관찰)"
+  screen_review: "3개 크기 캡처·가림 측정(합성 CAD 1종): ABC 기본 1440 25.5%, 1280 32.9%, 390px 56.6%. 개선 대상 4건(release_record 참조). 하중·지지 면 투영 측정 미구현"
+  not_verified: ["3000→5000 원인", "카메라 수정의 CI·후보 검증(PR #176)", "실제 모델 호출", "다른 기기·실제 휴대폰 접속", "재부팅", "감시 5분 자연 주기", "대표 확인"]
+  acceptance: "대표 확인 전(미인수). 공식 반영 없음. main 미병합"
+
+defect_camera_restore_slow_frames_20261210:
+  status: "느린 프레임 경로는 원인 재현·로컬 수정 완료. 그러나 수정 포함 CI에서 같은 카메라 시험이 다시 실패해 남은 경로는 원인 미확정(진단 수집 중)"
+  repro: "requestAnimationFrame을 450ms 지연하면 저장 카메라 dist 410, t [50,10,25]가 기본 맞춤 dist 195.05, t [50,5,30]으로 덮임(CI 실패 값과 같음). 수정 전 2개 시험 실패, 수정 후 통과"
+  cause: "복원 카메라 단계(rsFrames)가 400ms 뒤 시간 초과로 끝난 뒤, setTab이 앞서 예약한 맞춤이 늦게 실행되어 덮음"
+  fix: "setTab의 맞춤 예약에 번호(S.fitTk)를 붙이고 복원이 카메라를 정하는 시점에 번호를 올려 오래된 예약을 무시"
+  trace: "이벤트 추적 시험 확보(예약 → camRestore saved(fitTk 2→3) → 늦은 예약 작업 시도 2건 → V1.fit 호출 없음 → 사용자 맞춤은 정상 적용). 시험 계측만 사용"
+  scope_checked: "복원 후 사용자 '맞춤' 정상, 복원 중 사용자 회전·확대는 기존 시험 3건이 확인, 450ms 지연+사용자 조작 조합 시험은 없음"
+  ci_result_20261210: "수정 포함 head 8548c60 browser run 48342238523: attempt 1은 카메라가 아닌 3000 N 연결 시험 1건 실패, 재실행(attempt 2)에서 tests/test_phys3d_final_restore.py::test_heat_restore_keeps_color_range_playback_position_and_camera[field-first]가 수정 포함 상태로 같은 값(dist 195.05, t [50,5,30])으로 실패. 따라서 이 수정은 CI에서 관측된 카메라 실패 전부를 막지 못한다(느린 프레임 경로 외에 복원 뒤 카메라를 기본 맞춤으로 되돌리는 다른 경로가 남음). 로그 보존: 개발 작업 공간 /tmp/ci176/browser_attempt2.log"
+  ci_result_453bc75_20261210: "진단 head 453bc75 run 48363940894 attempt 1 6개 작업 성공(browser 465 통과·5 건너뜀). 진단 출력(CAMDIAG)은 한 번도 실패하지 않아 나오지 않음. 같은 시험이 8548c60에서 재실패한 이력이 있으므로 이 한 번의 통과를 해결로 기록하지 않음(간헐 여부 미확인)"
+  next: "진단 커밋 453bc75(시험 실패 시 V1.fit·preset 호출 스택·fitTk·camRestore 순서 출력)로 다음 CI 실패에서 호출 위치를 수집. 필수 시험 제외·허용 오차 확대 없음"
+  limits: "과거 모든 카메라 실패가 같은 원인이라는 증거는 아님. 별도 CI(PR #176)·후보 반영 전"
+  branch: "fix/camera-restore-fit-token (PR #176, base feat/mp22-ui)"

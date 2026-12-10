@@ -1,4 +1,16 @@
 updated: 2026-11-30
+# 2026-12-10 후보 관측(2026-12-10 01:10 KST 노트북 HTTPS identity 확인 기준)(아래 items의 2026-11-30 기준 값을 바꾸지 않는다. 현재 후보 상태는 이 블록과 docs/execution_ledger.yaml이 정한다)
+candidate_observation:
+  observed: '2026-12-10'
+  release_id: cand-20261210-g-8660c93
+  code_sha: 8660c935526112bfa12773b0f4fba2553d6aebd9   # 현재 실행 후보(마지막 관측). 개발 head·공개 current와 별개
+  development_head: 8660c935526112bfa12773b0f4fba2553d6aebd9   # 전환 시점 값. 실행본과 같음(이후 푸시로 달라질 수 있음)
+  branch: fix/review-feedback-and-layout
+  code: 후보 F(583fb3f)에 #180 수정 커밋 1개(실패 안내·저장 실패 분리·창 위치 정리)를 더한 구현(미병합). 후보 F·E·D·C·B·A는 보존 이력
+  ci: '#180 head 8660c93 run 48449133553 attempt 1 6개 작업 성공(이 SHA만). 카메라 PR #176은 이 코드에 없고 별도 CI'
+  runtime: 대표 노트북 후보 서버 pid 6584, 2026-12-10T04:24:13Z(13:24:13 KST) 시작, 8811·HTTPS 8447 identity 일치(공개 아님, 대표 노트북에서만 접속 확인)
+  captures: 이 후보의 실제 HTTPS 캡처 12장+신규 시험 캡처 9장. 실제 HTTPS 시험 30건과 신규 9건 통과
+  acceptance: 대표 인수 전
 # Physics 정합 점검: main b30c92c / 검토본 cf438ea. 다른 영역의 상태를 재인수한 날짜가 아니다.
 items:
 - key: product_studio

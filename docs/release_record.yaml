@@ -5,6 +5,7 @@
 schema_version: 1
 kind: release_record
 current: rel-20261205-bf09c65-c3
+candidate_current: cand-20261210-g-8660c93   # 검토 후보의 현재 실행본(공개 current와 별개). 개발 head·마지막 관측 실행 head·공개 head는 서로 다른 필드이며 같을 필요가 없다
 releases:
 - release_id: rel-20261205-bf09c65-c3
   recorded_at: "2026-12-05T13:50+09:00"
@@ -521,8 +522,314 @@ releases:
   status: 이력(대체됨)
   code_sha: 02f59c0(전체 SHA는 미확인 기록)
   note: "자체 모델 실제 대화 최초 확인 때의 실행본(config: echo→ollama_local 전환은 이 코드 위에서 수행)"
+- release_id: cand-20261210-g-8660c93
+  status: "후보(검토용, 대표 노트북 실행, 공개 아님). 공개 current(rel-20261205-bf09c65-c3)와 별개. 직전 후보 F 583fb3f 릴리스·데이터는 보존(이력)"
+  code_sha: 8660c935526112bfa12773b0f4fba2553d6aebd9   # PR #180 branch fix/review-feedback-and-layout(초안, GPT 작성). 후보 F(583fb3f)의 바로 위 커밋 1개(부모=583fb3f)라 충돌 없이 통합. 카메라 수정(PR #176)은 포함하지 않음
+  runtime_sha: 8660c935526112bfa12773b0f4fba2553d6aebd9
+  started_at: "2026-12-10T04:24:13+00:00"   # 13:24:13 KST(12-10), 프로세스 6584 (출처: 전환 로그 VERIFIED·/api/identity)
+  development_head:
+    sha: 8660c935526112bfa12773b0f4fba2553d6aebd9
+    note: "전환 시점에 #180 head와 실행본이 같다. 이후 푸시로 달라질 수 있으며 그때는 이 필드만 갱신한다. 문서 SHA(PR #163)와 실행 코드 SHA는 다르다"
+  runtime_identity:
+    source: "후보 서버 /api/identity: 내부(8811) 전환 로그 VERIFIED, HTTPS 8447 응답 code_sha 일치(실제 HTTPS 시험 시작·종료 시점 모두 동일, 노트북에서 직접 호출)"
+    tree_dirty_at_start: false
+    module_path: "C:\\AI_Lab\\cont-release-8660c93\\src\\cont"
+    config_fingerprint: c142c662928878e8
+    llm_provider: ollama_local   # 설정 값이며 이 후보의 실제 모델 호출은 확인하지 않았다
+  data:
+    candidate_data_copy: "C:\\AI_Lab\\cont-release-8660c93-data (583fb3f 데이터 사본)"
+    original_preserved: "cont-release-583fb3f·aafbb4d·cb1690f·55fb4b7·234bbad·9dfd5d0과 각 데이터 폴더는 변경하지 않고 보존했다"
+    rollback: "switch_candidate.ps1의 이전 ACTIVE.json 복귀 단계(이전 릴리스 583fb3f로 복귀)"
+  access:
+    scope: "대표 노트북에서만 접속 확인(Tailscale 주소). 다른 기기 접속은 확인하지 않았다"
+    address: "https://desktop-q7et4un.tailed3aaa.ts.net:8447"
+  ci:
+    run: https://github.com/concept-Physics-AI/cont-open/actions/runs/48449133553
+    state_at_record: "#180 head 8660c93 run 48449133553 attempt 1 기본 5개 + trace-probe 6개 작업 모두 성공(이 SHA만, 기반 583fb3f의 성공을 승계하지 않음). 문서 PR(#163)의 CI는 대체 근거로 쓰지 않음"
+  operation_evidence:
+    real_address_checks: "HTTPS 8447에서 (1) 후보 F와 같은 구성의 저장소 시험 30건 모두 통과(13:24~13:28 KST, 합성 프로젝트), (2) #180 신규 시험 9건(새·대안 검토 생성 실패 4, 조건 저장 실패 HTTP·연결 4, 저장 배치 정리 1)을 같은 주소에서 별도 실행해 9건 통과(13:30 KST). 실패는 브라우저에서 요청을 가로채 주입했고 서버는 실패시키지 않았다. 요청 출처는 첫 묶음에서 모두 후보 origin. 근거: C:\\AI_Lab\\cont-release-8660c93-logs\\evidence_g"
+    captures: "실제 HTTPS 3개 크기(1440×900, 1280×720, 390×844) 캡처 12장(shots_g)과 신규 시험 캡처 9장(fb\\feedback_shots). 직접 열어 판독: 1280 활성 A, 390 조건 저장 실패 안내(하단 메뉴에 가려지지 않음), 1280 창 위치 정리 후 재열기. 창 위치 정리 버튼은 실제 화면에 있다. 남은 UI: 정리 후 활성 B 창이 구멍 부근을 덮음, 1280 활성 A가 판 왼쪽 끝·구멍 일부를 덮음, 구멍·하중 면 투영 가림 측정 미구현"
+  ui_added: "새·대안 검토 실패 안내(도움말 밖 role=alert, 재시도 성공 시 해제), 조건 자동 저장 실패 경고와 조건 저장 다시 시도(계산 상태와 분리), 사용자가 누르는 창 위치 정리(좌표만 변경), 390px 실패 안내가 하단 메뉴에 가려지지 않음"
+  limits: "대표 인수 전. 3000→5000 원인 미확정. 카메라 복원은 부분 수정(PR #176)으로 이 후보에 없음. 실제 모델 호출 미확인. 다른 기기 접속·재부팅·감시 5분 자연 주기 미확인. 이 후보의 전체 스위트 통과를 뜻하지 않음"
+  acceptance_state: "대표 확인 전(미인수). 공개 반영 없음. main 미병합"
+- release_id: cand-20261210-f-583fb3f
+  status: "이력(2026-12-10 13:24 KST에 g-8660c93으로 대체됨). 당시: 후보(검토용, 대표 노트북 실행, 공개 아님). 직전 후보 E aafbb4d 릴리스·데이터 보존"
+  code_sha: 583fb3fa23f3e3d29b52352d81a7939b0c35a3db   # PR #179 branch ui/review-layout-polish. 후보 E(aafbb4d) + UI 정리 커밋 2개(활성 창 질문 버튼·탭 한 줄·접힌 창 위치·식별자와 범위 설명 접기). 카메라 수정(PR #176)은 포함하지 않음
+  runtime_sha: 583fb3fa23f3e3d29b52352d81a7939b0c35a3db
+  started_at: "2026-12-10T01:38:37+00:00"   # 10:38:37 KST(12-10), 프로세스 16124 (출처: 전환 로그 VERIFIED·/api/identity). 최초 배포 관측 시각
+  development_head:
+    sha: 583fb3fa23f3e3d29b52352d81a7939b0c35a3db
+    note: "전환 시점에 개발 head와 실행본이 같다. 이후 푸시로 달라질 수 있으며 그때는 이 필드만 갱신한다. 문서 SHA(PR #163)와 실행 코드 SHA는 다르다"
+  runtime_identity:
+    source: "후보 서버 /api/identity: 내부(8811) 전환 로그 VERIFIED, HTTPS 8447 응답 code_sha 일치(실제 HTTPS 시험 시작·종료 시점 모두 동일, 노트북에서 직접 호출)"
+    tree_dirty_at_start: false
+    module_path: "C:\\AI_Lab\\cont-release-583fb3f\\src\\cont"
+    config_fingerprint: 0679b1fa56a74936
+    llm_provider: ollama_local   # 설정 값이며 이 후보의 실제 모델 호출은 확인하지 않았다
+  data:
+    candidate_data_copy: "C:\\AI_Lab\\cont-release-583fb3f-data (aafbb4d 데이터 사본)"
+    original_preserved: "cont-release-aafbb4d·cb1690f·55fb4b7·234bbad·9dfd5d0과 각 데이터 폴더는 변경하지 않고 보존했다"
+    rollback: "switch_candidate.ps1의 이전 ACTIVE.json 복귀 단계(이전 릴리스 aafbb4d로 복귀)"
+  access:
+    scope: "대표 노트북에서만 접속 확인(Tailscale 주소). 다른 기기 접속은 확인하지 않았다"
+    address: "https://desktop-q7et4un.tailed3aaa.ts.net:8447"
+  ci:
+    run: https://github.com/concept-Physics-AI/cont-open/actions/runs/48443811711
+    state_at_record: "#179 head 583fb3f run 48443811711 attempt 1 기본 5개 + trace-probe 6개 작업 모두 성공(base aafbb4d의 직계 자손이라 병합 참조 코드 트리는 583fb3f와 같음). 첫 커밋 eb43078도 별도 run에서 6개 성공. 다른 SHA·문서 PR(#163)의 CI는 대체 근거로 쓰지 않음"
+  operation_evidence:
+    real_address_checks: "HTTPS 8447에서 저장소 시험 30건 모두 통과(2026-12-10 10:39~10:41 KST 1회 실행, 합성 프로젝트): 후보 E와 같은 구성(3000 N 연결 8·늦은 재료 응답 2·V28 화면 7·초안 경계 8·겹친 창 실제 클릭 2·390px 칩 재열기 1·입력 전 기본값 저장 순서 2). 요청 567건 모두 후보 origin. 근거: C:\\AI_Lab\\cont-release-583fb3f-logs\\evidence_f"
+    result_files: "전환 후 새로 생긴 결과 파일 28개의 기록된 입력 하중은 3000 N 20개·3100 N 3개·3200 N 5개(5000 N 없음). 계산기 인자는 원격에서 직접 관찰하지 못함"
+    captures: "실제 HTTPS 주소에서 3개 크기(1440×900, 1280×720, 390×844)의 진입·계산 후·A/B/C 기본·활성 A 캡처 12장(shots_f). 일부(1280 활성 A, 390 A/B/C 기본)를 직접 열어 판독, 로컬 동일 코드 캡처 12장은 전부 판독. 가림(합성 CAD 1종, DOM 사각형 합집합): ABC 기본 1440 25.5%(검토창 20.4%·범례 2.6%), 1280 37.4%(검토창 30.4%·범례 4.2%)·활성 A 38.9%, 390px 54.1%(범례 12.3%). 가려지지 않은 면적 55% 이상 기준(가림 45% 이하)은 1440·1280에서 충족, 390px은 미충족. 남은 UI: 1280 활성 A 창이 판 왼쪽 끝·구멍 일부를 덮고 기본 배치의 C 창이 판 오른쪽 끝(하중 면 쪽)에 걸림, 하중 면·지지 면·구멍 투영 좌표 측정 미구현, 결과 카드 내부 ID 정리, 저장 실패 안내가 계산 메시지에 덮임"
+  ui_fixed: "1280px 활성 창 질문 보내기 스크롤 없이 보임, 네 탭 한 줄, 접힌 A·B·C 창이 선택 부위 상자를 가리지 않음, 390px 내부 ID·범위 설명 접기. 신규 시험이 수정 전 1280에서 실패(로컬 확인)"
+  limits: "대표 인수 전. 3000→5000 원인 미확정(재현된 위험 경로 하나를 수정). 카메라 복원은 부분 수정(PR #176)으로 이 후보에 없음. 실제 모델 호출 미확인. 다른 기기 접속·재부팅·감시 5분 자연 주기 미확인"
+  acceptance_state: "대표 확인 전(미인수). 공개 반영 없음. main 미병합"
+- release_id: cand-20261210-e-aafbb4d
+  status: "이력(2026-12-10 10:38 KST에 f-583fb3f로 대체됨). 당시: 후보(검토용, 대표 노트북 실행, 공개 아님). 직전 후보 D cb1690f 릴리스·데이터는 보존"
+  code_sha: aafbb4d7c0d9c84ccca41f337a92b6341ffea8c7   # PR #178 branch fix/conditions-save-order. 후보 D cb1690f에 커밋 1개(파일 2개: gen_js.py, tests/test_physics_load_chain.py)만 더한 코드: 조건 저장을 순서대로 보내고 계산이 앞선 저장을 기다림. 카메라 수정(PR #176)·UI 정리(PR #179)는 포함하지 않음
+  runtime_sha: aafbb4d7c0d9c84ccca41f337a92b6341ffea8c7
+  started_at: "2026-12-10T00:15:31+00:00"   # 09:15:31 KST(12-10), 프로세스 18156 (출처: 전환 로그 VERIFIED·/api/identity). 이 값이 최초 배포 관측 시각이다
+  development_head:
+    sha: aafbb4d7c0d9c84ccca41f337a92b6341ffea8c7
+    note: "전환 시점에 개발 head와 실행본이 같다. 이후 푸시로 달라질 수 있으며 그때는 이 필드만 갱신한다. 문서 SHA(이 기록을 담은 문서 PR #163)와 실행 코드 SHA는 다르다"
+  runtime_identity:
+    source: "후보 서버 /api/identity: 내부(8811) 전환 로그 VERIFIED, HTTPS 8447 응답 code_sha 일치(실제 HTTPS 시험 시작·종료 시점 모두 동일, 노트북에서 직접 호출)"
+    tree_dirty_at_start: false
+    module_path: "C:\\AI_Lab\\cont-release-aafbb4d\\src\\cont"
+    config_fingerprint: 07859e8d5778e783
+    llm_provider: ollama_local   # 설정 값이며 이 후보의 실제 모델 호출은 확인하지 않았다
+  data:
+    candidate_data_copy: "C:\\AI_Lab\\cont-release-aafbb4d-data (cb1690f 데이터 사본)"
+    original_preserved: "cont-release-cb1690f·55fb4b7·234bbad·9dfd5d0과 각 데이터 폴더는 변경하지 않고 보존했다"
+    rollback: "switch_candidate.ps1의 이전 ACTIVE.json 복귀 단계(이전 릴리스 cb1690f로 복귀)"
+  access:
+    scope: "대표 노트북에서만 접속 확인(Tailscale 주소). 다른 기기 접속은 확인하지 않았다"
+    address: "https://desktop-q7et4un.tailed3aaa.ts.net:8447"
+  ci:
+    run: https://github.com/concept-Physics-AI/cont-open/actions/runs/48358080626
+    state_at_record: "#178 head aafbb4d run 48358080626 attempt 1 기본 5개 + trace-probe 6개 작업 모두 성공. 시험 checkout은 병합 참조 5be40f1(= aafbb4d + base cb1690f, aafbb4d가 cb1690f의 직계 자식이라 코드 트리는 aafbb4d와 같음). 다른 SHA·문서 PR(#163)의 CI는 대체 근거로 쓰지 않음"
+  operation_evidence:
+    real_address_checks: "HTTPS 8447에서 저장소 시험 30건 모두 통과(2026-12-10 09:15~09:19 KST 1회 실행, 합성 프로젝트): 3000 N 연결 8, 늦은 재료 응답 입력 유지 2, V28 화면 7, 초안 경계 8, 겹친 창 실제 클릭 2, 390px 칩 재열기 1, 입력 전 기본값 저장이 계산 뒤 도착하는 순서(#178 시험) 2. 브라우저 요청 572건이 모두 후보 HTTPS 주소 origin. '늦은 재료 응답' 시험의 AI 호출 없음 확인은 시험용 공급자 기록이 원격에 없어 증거에서 제외. 근거: C:\\AI_Lab\\cont-release-aafbb4d-logs\\evidence_e (c_checks.json, run_e_full.log, identity_https_start/end.log)"
+    result_files: "전환 후 새로 생긴 결과 파일 25개의 기록된 입력 하중은 3000 N 17개·3100 N 3개·3200 N 5개(5000 N 없음). 계산기가 받은 인자는 원격에서 직접 관찰하지 못함(결과 파일 기록 기준)"
+    save_failure_contract: "코드 대조(실제 실패 조작은 하지 않음): 화면 계산 요청은 현재 입력값(params)을 자체로 보내고 서버 calc도 그 params를 쓰므로 저장 요청이 실패해도 오래된 값으로 계산되지는 않는다. 저장 실패 메시지가 이어지는 계산 메시지에 덮여 사용자 안내가 약한 점은 미해결 개선 대상. A/B/C 검토 창은 자동 저장이 아닌 조건 저장 버튼과 계산 요청이 각각 입력값을 보내는 별도 경로"
+  limits: "대표 인수 전. 3000→5000 원인 미확정(재현된 위험 경로 하나를 고쳤을 뿐 과거 모든 현상의 원인이라는 증거는 아님). 카메라 복원은 부분 수정(PR #176)으로 이 후보에 없음. UI 정리(PR #179)도 이 후보에 없음. 실제 모델 호출 미확인. 다른 기기 접속·재부팅·감시 5분 자연 주기 미확인"
+  acceptance_state: "대표 확인 전(미인수). 공개 반영 없음. main 미병합"
+- release_id: cand-20261210-d-cb1690f
+  status: "이력(2026-12-10 09:15 KST에 e-aafbb4d로 대체됨). 당시: 후보(검토용, 대표 노트북 실행, 공개 아님). 직전 후보 C 55fb4b7 릴리스·데이터는 보존. 2026-12-10 09:02 KST 읽기 전용 점검에서 같은 코드가 PID 34332, 02:43:16 KST 시작으로 재기동된 것이 관측됨(이 개발창이 한 재기동이 아니며 이유는 미확인)"
+  code_sha: cb1690f1e937951daa59e3993a41e38034cddce7   # PR #175 branch feat/mp22-ui. 후보 C + v2.9 패치 01(늦은 재료 저장 응답이 입력 중인 하중 입력창을 다시 만들지 않음) + 입력창·실제 계산 연결 시험. 카메라 수정(PR #176)은 포함하지 않음
+  runtime_sha: cb1690f1e937951daa59e3993a41e38034cddce7
+  started_at: "2026-12-09T15:59:06+00:00"   # 00:59:06 KST(12-10), 프로세스 5116 (출처: 전환 로그·/api/identity)
+  development_head:
+    sha: cb1690f1e937951daa59e3993a41e38034cddce7
+    note: "전환 시점에 개발 head와 실행본이 같다. 카메라 수정 브랜치(fix/camera-restore-fit-token, PR #176)는 이 코드 위에 쌓은 별도 변경이며 실행본에 없다"
+  runtime_identity:
+    source: "후보 서버 /api/identity: 내부(8811) 전환 로그 VERIFIED, HTTPS 8447 응답 code_sha 일치(시험 시작·종료 시점 모두 동일, 노트북에서 직접 호출)"
+    tree_dirty_at_start: false
+    module_path: "C:\\AI_Lab\\cont-release-cb1690f\\src\\cont"
+    config_fingerprint: 3dc0d7058b3bd1f9
+    llm_provider: ollama_local   # 설정 값이며 이 후보의 실제 모델 호출은 확인하지 않았다
+  data:
+    candidate_data_copy: "C:\\AI_Lab\\cont-release-cb1690f-data (55fb4b7 데이터 사본)"
+    original_preserved: "cont-release-55fb4b7·234bbad·9dfd5d0과 각 데이터 폴더는 변경하지 않고 보존했다"
+    rollback: "switch_candidate.ps1의 이전 ACTIVE.json 복귀 단계(이전 릴리스 55fb4b7로 복귀)"
+  access:
+    scope: "대표 노트북에서만 접속 확인(Tailscale 주소). 다른 기기 접속은 확인하지 않았다"
+    address: "https://desktop-q7et4un.tailed3aaa.ts.net:8447"
+  ci:
+    run: https://github.com/concept-Physics-AI/cont-open/actions/runs/48336087170
+    state_at_record: "#175 head cb1690f run 48336087170 attempt 1 기본 5개 + trace-probe 6개 작업 모두 성공(시험 checkout은 merge SHA ab4f645 = cb1690f + base 9dfd5d0). 다른 SHA·문서 PR(#163)의 CI는 대체 근거로 쓰지 않음"
+  operation_evidence:
+    real_address_checks: "HTTPS 8447에서 저장소 시험 28건 모두 통과(2026-12-10 01:03~01:06 KST 2차 실행(1차는 01:00~01:03), 합성 프로젝트): 3000 N 연결 8, 늦은 재료 응답 입력 유지 2, V28 화면 6, 기본 배치 1, 초안 경계 8, 겹친 창 실제 클릭 2, 390px 칩 재열기 1. 1차 실행(01:00~01:03 KST)에서는 늦은 재료 응답 시험 2건이 원격에 없는 시험용 공급자 기록(prov.seen)을 읽다 실패했고 시험 구조 보완 후 재실행해 통과(1차 결과 보존, 그 시험의 'AI 호출 없음' 확인은 증거에서 제외). 브라우저 요청 541건이 모두 후보 HTTPS 주소 origin. 근거: C:\\AI_Lab\\cont-release-cb1690f-logs\\evidence_d (c_checks.json, c_checks_run1.json, identity_https_start/end.log)"
+    result_files: "전환 후 새로 생긴 결과 파일 46개의 입력 하중은 3000/3100/3200 N뿐(5000 N 없음). 계산기 인자는 원격에서 직접 관찰하지 못함"
+    captures: "실제 HTTPS 주소에서 3개 크기(1440×900, 1280×720, 390×844)의 진입·계산 후·A/B/C 기본·활성 A 캡처를 만들어 일부를 직접 열어 판독(C:\\AI_Lab\\cont-release-cb1690f-logs\\shots_d, shots_measure.json). 가림(합성 CAD 1종, DOM 사각형 합집합, 중복 제외): ABC 기본 1440 25.5%(검토창 20.9%·범례 3.6%), 1280 32.9%(검토창 25.7%·범례 5.8%), 390px 56.6%(범례 16.7%). 개선 대상: 1280에서 A 요약 줄이 부위 라벨 카드를 가려 글이 잘림, 활성 C 창이 판 오른쪽 끝(하중 면 쪽)을 덮음, 1280 C 창에서 '질문 보내기'가 창 안에서 보이지 않음(내부 스크롤 필요 여부 미확인), 390px 가림이 55% 초과·범례가 장면의 16.7%. 하중 면·지지 면 투영 좌표 측정 미구현. 캡처 12장 중 직접 열어 본 것은 6장 미만(전부 판독하지 않음)"
+  limits: "대표 인수 전. 3000→5000 원인 미확정(연결 시험은 통과, 원인 규명 아님). 카메라 복원 간헐 실패는 원인 재현·로컬 수정 완료(PR #176)이나 이 후보에는 미포함. 실제 모델 호출 미확인. 다른 기기 접속·재부팅·감시 5분 자연 주기 미확인"
+  acceptance_state: "대표 확인 전(미인수). 공개 반영 없음. main 미병합"
+- release_id: cand-20261209-c-55fb4b7
+  status: "이력(2026-12-10 00:59 KST에 d-cb1690f로 대체됨). 당시: 후보(검토용, 대표 노트북 실행, 공개 아님). 공개 current(rel-20261205-bf09c65-c3)와 별개. 직전 후보 B 234bbad 릴리스·데이터는 보존"
+  code_sha: 55fb4b78334ebf7f38a9fc5536a0dc6953317d00   # PR #175 branch feat/mp22-ui. 후보 B + 결과 요약·활성 검토 표시·비교 안내·기본 접기 배치(V28) + 하중 연결 시험
+  runtime_sha: 55fb4b78334ebf7f38a9fc5536a0dc6953317d00
+  started_at: "2026-12-09T14:50:28+00:00"   # 23:50:28 KST, 프로세스 24944 (출처: 전환 로그·/api/identity)
+  development_head:
+    sha: 55fb4b78334ebf7f38a9fc5536a0dc6953317d00
+    note: "전환 시점에 개발 head와 실행본이 같다. 이후 푸시로 달라질 수 있으며 그때는 이 필드만 갱신한다"
+  runtime_identity:
+    source: "후보 서버 /api/identity: 내부(8811) 전환 로그 VERIFIED, HTTPS 8447 응답 code_sha 일치(2026-12-09 23:51 KST 노트북에서 직접 호출)"
+    tree_dirty_at_start: false
+    module_path: "C:\\AI_Lab\\cont-release-55fb4b7\\src\\cont"
+    config_fingerprint: 028a0d725cc9203e
+    llm_provider: ollama_local   # 설정 값이며 이 후보의 실제 모델 호출은 확인하지 않았다
+  data:
+    candidate_data_copy: "C:\\AI_Lab\\cont-release-55fb4b7-data (234bbad 데이터 사본)"
+    original_preserved: "cont-release-234bbad·cont-release-9dfd5d0과 각 데이터 폴더는 변경하지 않고 보존했다"
+    rollback: "switch_candidate.ps1의 이전 ACTIVE.json 복귀 단계(이전 릴리스 234bbad로 복귀)"
+  access:
+    scope: "대표 노트북에서만 접속 확인(Tailscale 주소). 다른 기기 접속은 확인하지 않았다"
+    address: "https://desktop-q7et4un.tailed3aaa.ts.net:8447"
+  ci:
+    run: https://github.com/concept-Physics-AI/cont-open/actions/runs/48321133767
+    state_at_record: "#175 head 55fb4b7(attempt 1) 기본 5개 + trace-probe 6개 작업 모두 성공. 이 SHA 전의 4d57225는 브라우저 첫 실행이 카메라 복원 시험으로 실패해 1회 재실행 성공, 92fc292는 Studio 초안 시험 경쟁 조건(시험 결함)으로 실패해 55fb4b7에서 수정. 이전 SHA 성공은 승계하지 않음"
+  operation_evidence:
+    real_address_checks: "HTTPS 8447에서 저장소 시험 26건 모두 통과(2026-12-09 23:51~23:54 KST, 합성 프로젝트): 3000 N 연결 시험 8건(요청 보류 4가지 순서×PC·390px), V28 화면 6건(결과 카드·장면/활성 구분·같은 결과 비교), 기본 배치 1건, 초안 경계 8건, 겹친 창 실제 클릭 2건, 390px 칩 저장→계산→재열기 1건. 근거: C:\\AI_Lab\\cont-release-55fb4b7-logs\\evidence_c\\(run_c.log, c_checks.json, identity_https.log)"
+    captures: "화면 캡처는 대표 노트북이 아니라 개발 작업 공간에서 같은 제품 코드(55fb4b7과 src 차이 0줄인 4d57225)로 만들어 직접 열어 검토했다: abc_default_pc1440(f8936fd1…), abc_default_pc1280(b851a44f…), result_pc1440(bcb182ee…), result_m390(32fd2241…) 외 4장. 실제 HTTPS 주소의 캡처는 아직 만들지 않았다"
+  limits: "대표 인수 전. 3000→5000 원인 미확정(연결 시험은 통과, 원인 규명 아님). 카메라 복원 간헐 실패 원인 미확정. 실제 모델 호출 미확인. 다른 기기 접속·재부팅·감시 5분 자연 주기 미확인. 실제 HTTPS 주소 캡처 미생성"
+  acceptance_state: "대표 확인 전(미인수). 공개 반영 없음. main 미병합"
+- release_id: cand-20261209-b-234bbad
+  status: "이력(2026-12-09 23:50 KST에 c-55fb4b7로 대체됨). 당시: 후보(검토용, 대표 노트북 실행, 공개 아님). 공개 current(rel-20261205-bf09c65-c3)와 별개. 직전 후보 A 9dfd5d0 릴리스·데이터는 보존"
+  code_sha: 234bbadcd0af6bc01679afafd7a0cc70046645d1   # PR #175 branch feat/mp22-ui(기준 release/cand-a). 후보 B = 후보 A + 공유 재료(MP-22) + 조건 초안 저장 수정 + 실제 프로세스 종료 시험
+  runtime_sha: 234bbadcd0af6bc01679afafd7a0cc70046645d1
+  started_at: "2026-12-09T08:23:38+00:00"   # 17:23:38 KST, 프로세스 37700 (출처: 전환 로그·/api/identity, 개발창 보고)
+  development_head:
+    sha: 42003052420cd2bbbb004e2b3d7e9d15e6cfbedb
+    note: "이후 개발 head(결과 카드 상세 접기·활성 검토 표시·비교 안내). 후보 실행본이 아니며 이 SHA의 CI는 기록 시점에 확인 전. 실행본과 같지 않아도 된다"
+  runtime_identity:
+    source: "후보 서버 /api/identity: 내부(8811)와 HTTPS 8447이 같은 code_sha(2026-12-09 17:23~17:25 KST 노트북, 개발창 보고)"
+    tree_dirty_at_start: false
+    module_path: "C:\\AI_Lab\\cont-release-234bbad\\src\\cont"
+    config_fingerprint: 4782596bbf60c05a
+    llm_provider: ollama_local   # 설정 값이며 이 후보의 실제 모델 호출은 확인하지 않았다
+  data:
+    candidate_data_copy: "C:\\AI_Lab\\cont-release-234bbad-data (9dfd5d0 데이터 사본)"
+    original_preserved: "cont-release-9dfd5d0과 9dfd5d0-data는 변경하지 않고 보존했다"
+    rollback: "switch_candidate.ps1의 이전 ACTIVE.json 복귀 단계. 후보 A로 돌아가면 B에서 만든 공유 조건·서버 초안은 A가 읽지 못할 수 있다(복귀 시 자료 보존 방식은 별도 시험 필요)"
+  access:
+    scope: "대표 노트북에서만 접속 확인(Tailscale 주소). 다른 기기 접속은 확인하지 않았다"
+    address: "https://desktop-q7et4un.tailed3aaa.ts.net:8447"
+  ci:
+    run: https://github.com/concept-Physics-AI/cont-open/actions/runs/48253181419
+    state_at_record: "#175 head 234bbad에서 6개 작업 모두 성공. CI 체크아웃은 PR 병합 참조를 시험한다(head와 구분). 이전 SHA(0504abb·2e802bc) 성공은 승계하지 않음. 중간 SHA 6574db9의 browser 실패(test_restore_keeps_saved_camera_scale_legend_and_viewport)는 원인 미확정이며 이후 head에서는 통과했다"
+  operation_evidence:
+    real_address_checks: "HTTPS 8447 PC 1440·390px: 공유 재료 미리보기→취소→적용→직접 계산→재열기, 조건 초안 경계 4종×2, 겹친 창 실제 클릭 2개 크기, 390px 칩 저장→계산→3000/3100/3200 재열기 통과(개발창 보고, 합성 프로젝트). 저장소 시험 본문을 실제 주소에 돌린 것이다"
+    captures: "B 캡처 4장은 2026-12-09 저녁 직접 열어 검토했다: shared_preview_pc(be71661980c9…, 1440x900), shared_applied_pc(606ab7750599…, 1440x900), shared_preview_m390(f3ff763ca8aa…, 390x844), shared_applied_m390(9d1b61fcc477…, 390x844). 발견: PC 적용 화면에서 세 창이 CAD를 대부분 가리고 창 안 글이 잘림, '선택: 평면 3'이 A의 고정 부위(원통면 7)와 함께 보여 혼동(→ 4200305에서 라벨 분리), 390px 미리보기·적용 버튼은 화면 안에서 읽힘. 캡처는 생성과 검토를 구분하며 해시는 노트북 evidence_b/sha256.txt"
+    process_kill_tests: "시험 전용 자식 서버를 4개 경계(실행 중·결과 파일 후·복구 기록 후·취소 요청 후)에서 os._exit(99)로 끝내고 새 프로세스가 판정(솔버 호출 0, 파일 해시 불변, 중복 게시 0). 대표 사용 후보 종료·전원 차단·재부팅은 아님. solver_running은 작업자 생성 1초 뒤 종료이며 내부 계산 단계 신호는 받지 않음"
+  limits: "대표 인수 전. 실제 모델 호출 미확인. 다른 기기 접속·감시 5분 자연 주기 복구·재부팅 미확인. 창 기본 배치(A·B·C가 CAD를 가림)는 개선 전"
+  acceptance_state: "대표 확인 전(미인수). 공개 반영 없음. main 미병합"
+- release_id: cand-20261209-a-9dfd5d0
+  status: "이력(후보 실행, 2026-12-09 17:23 KST 후보 B 234bbad로 교체됨, 보존본). 알려진 조건 초안 저장 결함이 있어 '저장 결함 없음'으로 인수·공식 배포하지 않는다. 공개 current와 별개"
+  code_sha: 9dfd5d0b848adbd063f3cc22430b47ede150b5df   # PR #174 branch release/cand-a(기준 review/cand-u123b). 후보 A = #168~#172 통합 + 결과 파일 상태 화면(#174). 문서 SHA는 이 기록을 담은 docs 커밋이며 코드와 다를 수 있다
+  runtime_sha: 9dfd5d0b848adbd063f3cc22430b47ede150b5df
+  started_at: "2026-12-09T04:41:09+00:00"   # 13:41 KST, 프로세스 55692
+  runtime_identity:
+    source: "후보 서버 /api/identity 읽기(8811 내부 응답과 HTTPS 8447이 같은 code_sha, 2026-12-09 13:41~14:21 KST 노트북). 전환 스크립트가 시작 직후 코드 SHA·변경 없음·모듈 경로를 검사해 통과"
+    tree_dirty_at_start: false
+    python: "3.11.15"
+    config_fingerprint: c9d2de074e53ee35
+    module_path: "C:\\AI_Lab\\cont-release-9dfd5d0\\src\\cont (새 릴리스 폴더, 분리 작업 트리)"
+    llm_provider: ollama_local
+    cad_engine_setting: "CONT_PHYS3D_CAD_ENGINE=gmsh"
+  data:
+    candidate_data_copy: "C:\\AI_Lab\\cont-release-9dfd5d0-data (직전 후보 데이터 cont-release-2881b53-data를 복사). 전체 SHA-256 목록 대조는 하지 않았다"
+    original_preserved: "cont-release-2881b53 폴더와 2881b53-data는 변경하지 않고 보존했다"
+    rollback: "C:\\AI_Lab\\cont-candidate\\switch_candidate.ps1에 직전 ACTIVE.json으로 돌아가는 단계가 있다(이번 전환은 성공해 사용하지 않음). 수동 복귀는 ACTIVE.json을 2881b53으로 되돌린 뒤 시작"
+  switch:
+    method: "switch_candidate.ps1: 감시 작업 중지 + SWITCHING.lock → 이전 서버만 종료(다른 프로세스 종료 없음) → 데이터 복사 → 시작 → identity 검사 → 잠금 해제·감시 재개. 로그 C:\\AI_Lab\\cont-candidate\\logs\\switch.log"
+    auto_recovery_claim: "로그온 상태의 후보 자동 복구 구성과 수동 실행 시험 완료. 재부팅 후·로그온 전 동작과 감시 5분 주기의 전체 복구 시간은 확인하지 않았다"
+  access:
+    scope: "대표 노트북에서만 접속 확인(Tailscale 주소). 다른 기기 접속은 확인하지 않았다"
+    address: "https://desktop-q7et4un.tailed3aaa.ts.net:8447"
+    entry: ["/physics", "/fab", "/studio"]
+  ci:
+    run: https://github.com/concept-Physics-AI/cont-open/actions/runs/48222824265
+    state_at_record: "#174 head 9dfd5d0에서 기본 5개(pytest 3.11·3.13, browser, physics-gmsh, learn)와 trace-probe, 총 6개 성공(run attempt 2). attempt 1에서 browser가 실패했다(test_serve_scene, 이번 변경과 무관하게 보이며 로컬 통과). 실패 원인은 확정하지 않았고, 허용된 재실행 1회로 통과했다. 다른 SHA의 성공은 옮기지 않음"
+    earlier_heads: "이전 head(236f48f 등)의 실패는 해당 SHA의 이력이며 9dfd5d0의 근거가 아니다: 236f48f pytest(복구 기록이 저장 실패에도 남음→a3590a8 수정), browser(늦은 결과·초안 시험의 입력 시점 경쟁→시험 보강)"
+  operation_evidence:
+    script: "C:\\AI_Lab\\cont-candidate\\accept_a.py(Edge Playwright, 합성 구멍 판 STEP, 새 시험 프로젝트). 후보 HTTPS 주소에서 PC 1440×900·390×844 각 1회, 전(2881b53)·후(9dfd5d0)"
+    output: "C:\\AI_Lab\\cont-release-9dfd5d0-logs\\evidence (전 before_*, 후 after_*; PNG와 *_flow.json)"
+    visual_review: "생성과 검토를 구분: 전·후 캡처 중 상태 표시가 화면 밖이던 PC 정상·구형·비교 캡처는 검토 결과 증거로 쓰지 않고 결과 카드가 보이게 후 PC·390px 8개 시트를 다시 찍어 모두 열어 확인함(정상·구형·바뀜·누락·이력·비교·손상 뒤 계산·A·B·C 재열기·복구 시험 결과 탭 PC/390). 전달 묶음 cand-a-9dfd5d0-captures.zip. 8개 이미지는 여러 화면을 나란히 놓은 합성 캡처이며 독립 시나리오 수가 아니다. 이 캡처는 after 자료다. 390px A/B/C 재열기 이미지에는 조건값 3개가 한 번에 보이지 않아 3000/3100/3200 복원은 이 캡처로 확인하지 않았다. 지문·호출 수·파일 해시는 캡처로 대체하지 않는다. 전(2881b53) 카드 캡처는 다시 찍지 않았다(전 캡처에는 카드 상태가 안 보임)"
+    result_matrix: "정상=파일 확인됨 / 구형=예전 결과·파일 확인 정보 없음 / 바뀜·누락=값 숨김·이력 오류 행·비교표 제외 안내(전 2881b53은 정상 값처럼 남음) / 손상 뒤 [계산]=새 계산(재사용 안 함) / A·B·C 저장·재열기 3000·3100·3200 유지 / 페이지 오류 0"
+    recovery_screen: "격리 시험으로 확인(대표 사용 후보 아님): 별도 포트 8821·데이터 사본·시험 프로세스만 실제 종료 후 새 프로세스로 재시작(코드 9dfd5d0). 저장 직전 중단 상태는 서버가 멈춘 동안 파일에서 만들었다(결과 파일·복구 기록은 실제 계산이 쓴 것). 결과: A 복구됨(done, recovered, 같은 result_id, 실행 수 변화 없음, 결과 파일 SHA-256 동일), B 파일 바뀜·C 파일 없음 복구 거절, D 취소 요청 뒤 중단(복구 안 함), 재시작 뒤 솔버 작업 프로세스 0회(sitecustomize 훅 로그), 작성 중이던 질문 초안·저장 조건 보존, 새로고침(두 번 열기)해도 실행 1건 그대로. PC·390px 결과 탭 시각 확인. 미확인: 계산 중(저장 전) 실제 종료, 대표 사용 후보(8811)의 프로세스 종료 시험, 재부팅"
+    limits: "후보 B(MP-22 공유 조건)는 이 후보에 없다. 복구는 부분 검증(구성 상태에서 새 프로세스 재시작)이며 실제 저장 경계 종료는 미검증(후속 시험은 #175). 대표 사용 후보 종료·재부팅 미검증. 알려진 결함: 입력 직후 [조건 저장]을 누르면 서버에 오래된 조건 초안이 되살아나 저장한 조건이 저장 안 한 변경처럼 보일 수 있음(실제 화면에서 재현, 수정은 #175 2e802bc, 후보 A 미반영)"
+  acceptance_state: "대표 확인 전(미인수). 공개 반영 없음. main 미병합. 후보 A 실행본과 후보 B(#175)를 섞지 않는다"
+- release_id: cand-20261207-ui-body-u123b-2881b53
+  status: "이력(후보 실행, 2026-12-09 13:41 KST 9dfd5d0으로 교체됨, 되돌림용으로 보존). 공개 current(rel-20261205-bf09c65-c3)와 별개"
+  code_sha: 2881b53d45484310bf61089753a000af6837d8a7   # PR #161 branch review/cand-u123b(#164 3153b2b + #166 포함). 문서 SHA는 이 기록을 담은 docs 커밋이며 코드와 다를 수 있다
+  runtime_sha: 2881b53d45484310bf61089753a000af6837d8a7
+  started_at: "2026-12-07T13:25:00+00:00"
+  runtime_identity:
+    source: "후보 서버 /api/identity 읽기(8811 내부와 8447 HTTPS 같은 SHA, 2026-12-07 22:3x KST 노트북). 2026-12-09에는 다시 읽지 않았다"
+    tree_dirty_at_start: false
+    python: "3.11.15"
+    config_fingerprint: dea2d6fd26dc6586
+    module_path: "C:\\AI_Lab\\cont-release-2881b53\\src\\cont (새 릴리스 폴더)"
+    llm_provider: ollama_local
+    cad_engine_setting: "CONT_PHYS3D_CAD_ENGINE=gmsh"
+  data:
+    candidate_data_copy: "C:\\AI_Lab\\cont-release-2881b53-data (정지한 72f703a-data를 복사, 파일 149개 수 일치). 전체 SHA-256 목록 대조는 하지 않았다"
+    original_preserved: "이전 후보 데이터 C:\\AI_Lab\\cont-release-72f703a-data(교체 시점 상태)와 u123b-data(원본)는 변경하지 않았다"
+    rollback: "새 프로세스를 멈추고 이전 폴더·데이터로 같은 명령을 8811에서 다시 시작(PYTHONPATH는 cont-release-72f703a\\src, 데이터는 72f703a-data). 새 버전에서 쓴 자료는 2881b53-data에 남긴다"
+    recovery_check: "run3(옛 코드+옛 데이터 사본, 새 후보 데이터 사본을 옛 코드로 열기): 열린 5개 작업은 옛·새 코드 모두 열리고 검토 ID 동일, 옛 코드가 바꾼 파일 없음. 2개(bracket_demo 옛 형식)는 8b765b8과 72f703a 모두 502였고 2881b53에서 수정. 검토 ID 개수 비교이며 전체 내용 해시 대조·synthetic 근거·새 필드 보존은 미시험(N25-04)"
+  access:
+    scope: "대표 노트북에서 접속 확인. 다른 기기 접속 가능 여부는 확인하지 않았다(가능·불가 어느 쪽도 단정하지 않음)"
+    address: "https://desktop-q7et4un.tailed3aaa.ts.net:8447"
+    entry: ["/physics", "/fab", "/studio"]
+  ci:
+    run: https://github.com/concept-Physics-AI/cont-open/actions/runs/47834679403
+    state_at_record: "#161 head 2881b53 필수 5개 성공(attempt 1). #166 head 같은 SHA run 47825735321 5개 성공. 검토창(2026-12-09)이 JUnit 원본에서 확인했다고 보고한 값: 브라우저 419건 중 통과 416·건너뜀 3·실패 0, pytest 3.11·3.13 각 1624건 중 통과 1615·건너뜀 9. 이 창에서 JUnit 원본을 직접 열지는 않았다"
+  operation_evidence:
+    script: "accept_4476ab7.py(Edge Playwright, 합성 구멍 판 STEP, 실제 로컬 모델 ollama_local). 후보 HTTPS 주소에서 PC·390px 각 1회, 72f703a 실행과 같은 시나리오"
+    output: "C:\\AI_Lab\\cont-release-2881b53-logs\\acc_pc, acc_m390 (전: …\\cont-release-72f703a-logs\\acc_live)"
+    limits: "주입한 저장 오류의 Failed to fetch 2~3건은 요청별로 연결해 확인하지 않았다"
+  acceptance_state: "대표 확인 전(미인수). 공개 반영 없음. main 미병합"
+- release_id: cand-20261207-ui-body-u123b-72f703a
+  status: "이력(후보 실행, 2881b53으로 교체됨, 되돌림용으로 보존). 공개 current와 별개"
+  code_sha: 72f703ab0bbb6dc3ad0ddeb222cd25dce7b6431e   # PR #161 branch review/cand-u123b. 문서 SHA는 이 기록을 담은 docs 커밋이며 코드와 다를 수 있다
+  runtime_sha: 72f703ab0bbb6dc3ad0ddeb222cd25dce7b6431e
+  started_at: "2026-12-07T11:44:06+00:00"
+  runtime_identity:
+    source: "후보 서버 /api/identity 읽기(8811 내부 응답과 8447 HTTPS, 2026-12-07 20:44 KST 전후)"
+    tree_dirty_at_start: false
+    python: "3.11.15"
+    module_path: "C:\\AI_Lab\\cont-release-72f703a\\src\\cont (새 릴리스 폴더, 다른 작업 트리 import 아님)"
+    llm_provider: ollama_local
+    cad_engine_setting: "CONT_PHYS3D_CAD_ENGINE=gmsh (OCP DLL이 응용 프로그램 제어 정책으로 막혀 gmsh 경로). 기존 프로세스의 나머지 환경 변수는 읽지 못해 같다고 단정하지 않는다"
+    process_note: "venv 파이썬 런처 → 기본 파이썬 자식 프로세스(기존과 같은 구조). 8811은 내부, 8447은 tailscaled 프록시"
+  data:
+    candidate_data_copy: "C:\\AI_Lab\\cont-release-72f703a-data (원본 …\\cont-release-u123b-data를 복사, studio 117·physics 22·assets 0 파일, 파일별 SHA-256 목록 해시 일치 확인)"
+    original_preserved: "원본 데이터와 이전 실행본(C:\\AI_Lab\\cont-release-8b765b8)은 변경하지 않았다. 전환 시점에 실행 중인 계산·변경 중인 파일 없음(마지막 데이터 변경 15:17 KST)"
+    rollback: "새 프로세스를 멈추고 이전 폴더·원본 데이터로 같은 명령(--root/--assets/--physics-data는 u123b-data, PYTHONPATH는 cont-release-8b765b8\\src)을 8811에서 다시 시작. 새 버전에서 쓴 자료는 72f703a-data에 남겨 두며 옛 코드에서 읽히는지는 확인하지 않았다"
+  access:
+    scope: "대표 노트북에서 접속 확인(2026-12-07 21:09 KST /api/identity). 다른 기기 접속 가능 여부는 확인하지 않았다(가능·불가 어느 쪽도 단정하지 않음)"
+    address: "https://desktop-q7et4un.tailed3aaa.ts.net:8447"
+    entry: ["/physics", "/fab", "/studio"]
+  ci:
+    run: https://github.com/concept-Physics-AI/cont-open/actions/runs/47808867824
+    state_at_record: "필수 5개 성공(attempt 1). 시험 대상은 PR 병합 참조 45dacb4(head 72f703a). 브라우저 작업 수집 411·통과 408·건너뜀 3(torch)·실패 0. 개별 node ID의 JUnit은 이 실행에서 직접 읽지 못했다(아티팩트 접근 제한), 통과 수 증가만으로 개별 시험을 확인했다고 쓰지 않는다"
+  operation_evidence:
+    script: "accept_4476ab7.py(Edge Playwright, 합성 구멍 판 STEP, 실제 로컬 모델 ollama_local). 임시 포트 8821의 72f703a에서 PC·390px 통과, 이어 후보 HTTPS 주소에서 재실행(결과는 execution_ledger integ_r_bundle10)"
+    defect_found_and_fixed: "4476ab7 임시 서버의 390px 실행에서 검토 칩을 누른 직후 입력이 마지막 검토에 저장되고 지워지는 결함을 재현·수정(72f703a). 4476ab7은 CI 5/5였으나 이 결함 때문에 후보로 쓰지 않았다"
+  acceptance_state: "대표 확인 전(미인수). 공개 반영 없음. 공개 전환은 호환·되돌림 시험을 포함한 별도 계획과 승인 필요"
 - release_id: cand-20261207-ui-body-u123b
-  status: 후보(검토용, 배포 안 됨)
-  code_sha: review/cand-u123b 끝 커밋(초안 PR #161; 전체 SHA는 git으로 확인)
-  runtime_sha: 없음(PC 후보 서버 미갱신, 노트북 오프라인)
-  acceptance_state: "코드·파일별 시험·샌드박스 캡처만. 같은 SHA CI 5개 작업 결과·대표 조작 인수 전. 공개 실행본(bf09c65)·정식 주소 변경 없음"
+  status: "이력(후보 실행, 72f703a로 교체됨, 되돌림용으로 보존). 공개 current와 별개"
+  code_sha: 8b765b89e4c7027f7d1b265d06424a2f1762c206   # 세 위치 독립 검토 창(PR #161 branch review/cand-u123b). 문서 SHA는 이 기록을 담은 docs 커밋이며 코드와 다를 수 있다
+  runtime_sha: 8b765b89e4c7027f7d1b265d06424a2f1762c206
+  started_at: "2026-12-07T06:13:27+00:00"
+  runtime_identity:
+    source: "후보 서버 /physics-api/api/info 읽기(2026-12-07 15:14 KST 전후)"
+    started_at: "2026-12-07T06:13:27+00:00"
+    tree_dirty_at_start: false
+    python: "3.11.15"
+    llm_provider: ollama_local
+    cad_engine_setting: "CONT_PHYS3D_CAD_ENGINE=gmsh (이 노트북에서 OCP DLL이 응용 프로그램 제어 정책으로 막혀 gmsh 경로를 쓴다)"
+    process_note: "숨김 백그라운드 프로세스로 실행. 이전 f7268d4 서버는 종료했고 그 작업 폴더(C:\\AI_Lab\\cont-release-u123b)는 되돌림용으로 보존"
+  access:
+    scope: "[이력, 8b765b8 시점 기록] 대표 노트북에서 확인한 후보 주소. 다른 기기 접속 가능 여부는 확인하지 않았다"
+    address: "https://desktop-q7et4un.tailed3aaa.ts.net:8447"
+    entry: ["/physics", "/fab", "/studio"]
+  operation_evidence:
+    script: "노트북 data 폴더 verify_8b765b8.py(Edge Playwright, 합성 구멍 판 STEP)"
+    checked_at: "2026-12-07T15:17:16+0900"
+    result: "A·B·C 검토 창 3개와 연결선 3개 생성(생성만으로 계산 0건), 다른 위치 클릭 뒤에도 A 선택 유지, C 입력 중 글 유지, A·B 대화 응답 도착(ollama_local, 테스트 모드 아님), A 계산 1건 완료(최대 등가 응력 65.78 MPa, 같은 조건), 카메라 이동 시 연결선 따라감, B 창 닫아도 B 검토 보존, 새로고침 뒤 창 2·실행 1·C 입력 글·A 대화 2건 복원, 다른 프로젝트 읽기 403, 390px 칩 3·떠 있는 창 0·가로 스크롤 없음·A 대화 보임, 페이지 오류 0"
+    not_confirmed_here: "이 후속 확인에서 390px 새 브라우저 컨텍스트의 C 입력 글 복원은 false로 나왔다. 입력 글은 브라우저 저장소 기준이라 새 컨텍스트가 공유하지 않는 설계에서 나온 비교이며 같은 컨텍스트의 390px 자동시험(tests/test_physics_review_flow.py)에서는 통과했다. 다만 실기기 확인은 아니므로 미확인으로 둔다"
+    prior_run_note: "첫 실행은 출력 인코딩 오류(cp949)로 결과 저장 실패, UTF-8로 재실행해 위 결과를 얻었다"
+  ci:
+    run: https://github.com/concept-Physics-AI/cont-open/actions/runs/47761139736
+    state_at_record: "learn·physics-gmsh·pytest(3.11)·pytest(3.13) 성공, browser 실패 2건(시험 갱신 누락 1, 저장 경합 1). 8b765b8은 통합 CI 성공이 아니다. 시험만 고친 후속 0129ba5의 CI는 별도 증거"
+  newer_code_not_running: "review/cand-u123b에는 이후 0129ba5(시험 정리)·e04f186~51f8106(네 메뉴·문구·서버 초안·근거 문맥)·eddd614(취소 상태 저장 순서·브라우저 분류 수정, CI 5/5 성공)가 올라가 있으나 노트북 후보 서버는 8b765b8 그대로이며 새 코드를 실행·확인하지 않았다"
+  acceptance_state: "자동시험·후보 실행 확인은 8b765b8에만 연결. 대표 확인 전. 공개 반영 없음. 공개 전환은 호환·되돌림 시험을 포함한 별도 계획 필요"
+- release_id: cand-20261207-f7268d4
+  status: 이력(후보 실행, 8b765b8로 교체됨)
+  code_sha: f7268d44694d07c699575e56fce7c819185d7f0a
+  runtime_sha: f7268d44694d07c699575e56fce7c819185d7f0a
+  started_at: "2026-12-07T13:36+09:00(보고된 값, 시작 시각을 다시 읽지 않음)"
+  ci: https://github.com/concept-Physics-AI/cont-open/actions/runs/47747101414
+  ci_result: "5개 작업 성공(같은 SHA)"
+  runtime_evidence: "노트북 후보 서버 기동·조작 확인(2026-12-07 13:36 시작, 13:38 확인). 13:38 확인 결과는 노트북 data 폴더 verify.out.log에 있고 이 문서 작성 중 다시 조회하지 않았다"
+  acceptance_state: "대표 확인 전. 공개 반영 없음"

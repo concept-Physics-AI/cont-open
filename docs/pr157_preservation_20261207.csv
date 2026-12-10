@@ -1,0 +1,15 @@
+#157 파일,#157 head 93c93b9 대비 #163 현재,수용 위치·변경 이유,요구 누락
+ARCHITECTURE.md,+4줄(추가만),"제품 기반 계약 절 유지, 후보 상태 문구 추가",없음
+docs/INDEX.md,+8줄(추가만),"기존 항목 유지, 보조표 연결 추가",없음
+docs/canonical_update_20261206.md,동일,그대로 수용,없음
+docs/command_contract.md,동일,그대로 수용,없음
+docs/command_errors.csv,동일,그대로 수용,없음
+docs/execution_ledger.yaml,+112줄(추가만),"기존 기록 유지, v2.0~v2.3 후보 기록 추가",없음
+docs/product_foundation.md,동일,그대로 수용,없음
+docs/requirements_crosswalk_20261206.csv,동일,그대로 수용(322행),없음
+docs/requirements_legacy_coverage.csv,동일,그대로 수용,없음
+docs/roadmap.md,+23줄(추가만),"기존 표 유지, 후보 현재 상태 갱신",없음
+docs/screen_correspondence_20261206.csv,동일,그대로 수용(60행),없음
+docs/screen_implementation_spec.md,동일,그대로 수용,없음
+docs/snapshot_restore_contract.md,동일,그대로 수용,없음
+docs/worklist_20261206.csv,"6행 값 갱신(UI-P02~P05, SUB-LAYOUT-REV, SUB-REQID), 삭제 행 0","후보 구현·시험 상태를 8b765b8→72f703a 기준으로 갱신, 이전 SHA 시험은 [이력]으로 표기",없음
