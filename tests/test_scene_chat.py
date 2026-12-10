@@ -2,11 +2,11 @@ import json
 
 import pytest
 
-import cont.generation.providers as gen_providers
+import cont_models.generation.providers as gen_providers
 from cont.dialogue.plan import PlanError, Plan, Step, Tool, validate
 from cont.dialogue.scene_chat import SceneSession, diff_lines
-from cont.generation import get_generator
-from cont.llm import LLMResponse
+from cont_models.generation import get_generator
+from cont_models.llm import LLMResponse
 from cont.objspec import ViewState, hybrid_bonding_stack
 from cont.service.project import open_project
 
@@ -321,10 +321,10 @@ def test_real_process_kill_during_a_turn_leaves_a_resumable_request(tmp_path):
     root = tmp_path / "proj"
     code = f'''
 import json, os, sys
-import cont.generation.providers as gp
+import cont_models.generation.providers as gp
 from cont.dialogue.scene_chat import SceneSession
-from cont.generation import get_generator
-from cont.llm import LLMResponse
+from cont_models.generation import get_generator
+from cont_models.llm import LLMResponse
 from cont.objspec import hybrid_bonding_stack
 class P:
     name = model = "canned"

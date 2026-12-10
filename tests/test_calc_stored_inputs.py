@@ -2,7 +2,7 @@
 import json
 
 from cont.dialogue import studio_chat as sc
-from cont.llm.base import LLMResponse
+from cont_models.llm.base import LLMResponse
 
 
 class Canned:

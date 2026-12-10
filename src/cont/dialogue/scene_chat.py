@@ -22,7 +22,7 @@ from cont.dialogue.context import ContextLimits, build_messages, configured_limi
 from cont.dialogue.plan import Executor, Plan, PlanError, Step, Tool, parse, validate
 from cont.dialogue import scene_talk
 from cont.dialogue.plan_store import StaleCheckpoint, clear_request, has_request, load_request, save_request
-from cont.generation import Generator
+from cont_models.generation import Generator
 from cont.objspec import (ObjectSpec, ObjectSpecError, Selection, SelectionError, SpecImage, ViewState, edit_selection, generate_image, select,
                           select_region)
 from cont.objspec.scene import Timeline

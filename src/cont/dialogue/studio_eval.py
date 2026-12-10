@@ -61,7 +61,7 @@ def run(provider: Any, cfg: dict[str, Any], only: list[str] | None = None, repea
 
 
 def main(argv: list[str] | None = None) -> int:
-    from cont.llm import get_provider
+    from cont_models.llm import get_provider
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--llm", default=None)
     ap.add_argument("--repeat", type=int, default=None)

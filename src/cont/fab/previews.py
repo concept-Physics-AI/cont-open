@@ -266,7 +266,7 @@ def signal_module(item: Mapping[str, Any], params: Mapping[str, Any] | None = No
             for r in d.signals:
                 peak = max((abs(iv.peak_z) for iv in r.intervals), default=None)
                 out.append({"label": f"{r.label} · {s.name}", "html": _chart(r, d.time, d.settings.z_limit), "params": {},
-                            "facts": [("가상 설비", eq.equipment), ("가장 크게 벗어난 정도", "범위 안" if peak is None else f"정상 산포의 {peak:.1f}배")], "_found": peak is not None})
+                            "facts": [("합성 설비", eq.equipment), ("가장 크게 벗어난 정도", "범위 안" if peak is None else f"정상 산포의 {peak:.1f}배")], "_found": peak is not None})
     out.sort(key=lambda x: not x["_found"])                    # 벗어난 것이 있는 신호를 앞에
     return [{k: v for k, v in x.items() if k != "_found"} for x in out]
 
@@ -279,7 +279,7 @@ def trend_heat(item: Mapping[str, Any], params: Mapping[str, Any] | None = None)
         if len(eq.systems) < 2:
             continue
         tr = trend(eq)
-        out.append({"label": eq.equipment, "html": _svg(_trend(tr)), "params": {}, "facts": [("가상 설비", eq.equipment), ("계통", f"{len(eq.systems)}개")]})
+        out.append({"label": eq.equipment, "html": _svg(_trend(tr)), "params": {}, "facts": [("합성 설비", eq.equipment), ("계통", f"{len(eq.systems)}개")]})
     return out
 
 
@@ -310,15 +310,15 @@ def guidance(item: Mapping[str, Any], params: Mapping[str, Any] | None = None) -
             more = (f'<h4>관찰 사실 (데이터에서 나온 것)</h4><ul class="ev"><li><b>{e(c.observed.tag)}</b> {e(c.observed.text)}</li></ul>'
                     f'<h4>원인 후보 (지식표의 후보이며 확정이 아닙니다)</h4><ul class="ev">{li(c.candidates)}</ul>'
                     f'<h4>점검 순서</h4><ul class="ev">{li(c.checks)}</ul>')
-            out.append({"label": f"{c.title} · {c.system}", "html": body, "params": {}, "facts": [("가상 설비", eq.equipment), ("점검 항목", f"{len(c.checks)}가지")], "more": more})
+            out.append({"label": f"{c.title} · {c.system}", "html": body, "params": {}, "facts": [("합성 설비", eq.equipment), ("점검 항목", f"{len(c.checks)}가지")], "more": more})
     return out[: int((item.get("samples") or {}).get("max", len(out)))]
 
 
 def _special(index: int) -> list[Sample]:
-    from cont.packs.diagnosis.demo import synthetic_special
+    from cont.view.diagnosis_demo import synthetic_special
     from cont.view.diagnosis_html import _chart
     s = synthetic_special()[index]; r, t, z = s.charts[0]
-    return [{"label": s.heading.split(": ")[-1], "html": _chart(r, t, z), "params": {}, "facts": [("가상 데이터", s.verdict)]}]
+    return [{"label": s.heading.split(": ")[-1], "html": _chart(r, t, z), "params": {}, "facts": [("합성 데이터", s.verdict)]}]
 
 
 def stroke_curve(item: Mapping[str, Any], params: Mapping[str, Any] | None = None) -> list[Sample]:

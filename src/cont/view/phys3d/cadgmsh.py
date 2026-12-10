@@ -49,10 +49,25 @@ class GShape:
         self.key, self.spec = key, spec
 
 
+def _ignore_sigpipe() -> None:
+    """Gmsh 초기화가 SIGPIPE를 기본 동작(프로세스 종료)으로 되돌릴 수 있다. 서버·시험 프로세스가 닫힌 연결에 쓰다가 종료코드 141로 죽지 않도록
+    프로세스 전체에서 다시 무시로 둔다. 서버 스레드에서도 되도록 파이썬 신호 모듈 대신 C 라이브러리를 부른다. 지원하지 않는 환경(Windows)에서는 아무것도 하지 않는다."""
+    import sys
+    if not sys.platform.startswith(("linux", "darwin")):
+        return
+    try:
+        import ctypes
+        import signal
+        ctypes.CDLL(None).signal(int(signal.SIGPIPE), ctypes.c_void_p(1))        # SIG_IGN
+    except (OSError, AttributeError, ValueError):
+        pass
+
+
 def _gmsh():
     import gmsh
     if not gmsh.isInitialized():
-        gmsh.initialize(interruptible=False)          # 서버 스레드에서도 쓸 수 있게 한다(신호 처리기는 주 스레드에서만 등록 가능)
+        gmsh.initialize(interruptible=False)
+        _ignore_sigpipe()          # 서버 스레드에서도 쓸 수 있게 한다(신호 처리기는 주 스레드에서만 등록 가능)
         gmsh.option.setNumber("General.Terminal", 0)
     return gmsh
 

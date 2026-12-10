@@ -31,20 +31,31 @@
 | [docs/llm_check_20261123.md](llm_check_20261123.md) | 기록 |
 | [docs/progress_20261125.md](progress_20261125.md) | 기록 |
 | [docs/integration_evidence_20261127.md](integration_evidence_20261127.md) | 기록 |
+| [docs/intelligence_handoff_requirements.md](intelligence_handoff_requirements.md) | 참고 |
 | [docs/machining_slice1.md](machining_slice1.md) | 보조 |
 | [docs/physics_product.md](physics_product.md) | 보조 |
 | [docs/physics_models.md](physics_models.md) | 보조 |
 | [docs/physics_roadmap.md](physics_roadmap.md) | 기록 |
+| [docs/femplate_hole_plate.md](femplate_hole_plate.md) | 보조 |
 | [docs/physics_viewer.md](physics_viewer.md) | 참고 |
 | [docs/roadmap.md](roadmap.md) | 정본 |
 | [docs/product_switcher.md](product_switcher.md) | 보조 |
+| [docs/studio_feature_preservation.md](studio_feature_preservation.md) | 보조 |
 | [docs/ui_handoff_u1_u7.md](ui_handoff_u1_u7.md) | 보조 |
 | [docs/ui_feature_spec.md](ui_feature_spec.md) | 보조 |
+| [docs/ui_physics_gap.md](ui_physics_gap.md) | 보조 |
+| [docs/ui_physics_request_state.md](ui_physics_request_state.md) | 보조 |
+| [docs/ui_fab_gap.md](ui_fab_gap.md) | 보조 |
+| [docs/ui_common_menu_fab.md](ui_common_menu_fab.md) | 보조 |
 | [docs/shape.md](shape.md) | 보조 |
 | [docs/validation_intake.md](validation_intake.md) | 보조 |
 | [docs/signal_analysis.md](signal_analysis.md) | 보조 |
 | [docs/archive_adoption.md](archive_adoption.md) | 참고 |
 | [docs/generative_workflow.md](generative_workflow.md) | 보조 |
+| [docs/cad_integration_map.md](cad_integration_map.md) | 보조 |
+| [docs/ui_overhaul_20261204.md](ui_overhaul_20261204.md) | 보조 |
+| [docs/public_release_plan_u1.md](public_release_plan_u1.md) | 보조 |
+| [docs/ci_evidence_plan.md](ci_evidence_plan.md) | 보조 |
 | [docs/differentiation.md](differentiation.md) | 참고 |
 | [docs/integration_control_plan.md](integration_control_plan.md) | 정본 |
 | [docs/model_development.md](model_development.md) | 보조 |
@@ -52,6 +63,15 @@
 | [docs/style_timing_20261129.md](style_timing_20261129.md) | 보조 |
 | [docs/structure_world_min.md](structure_world_min.md) | 보조 |
 | [docs/asset_registry.md](asset_registry.md) | 보조 |
+| [docs/shared_state_map.md](shared_state_map.md) | 보조 |
+| [docs/beam_link_contract.md](beam_link_contract.md) | 보조 |
+| [docs/ui_studio_gap.md](ui_studio_gap.md) | 보조 |
 | docs/INDEX.md (이 문서) | 보조 |
+| [docs/review_feedback_fix_20261210.md](review_feedback_fix_20261210.md) | 기록 |
 
 제품 통합 작업의 기계 판독용 정의: [integration_jobs.yaml](integration_jobs.yaml). 현재 제품 상태 파일과 구분하며 자동 실행기는 아직 없다.
+
+| [docs/integrated_runtime.md](integrated_runtime.md) | 보조 |
+| [docs/s8_connection.md](s8_connection.md) | 보조 |
+| [docs/public_deploy.md](public_deploy.md) | 보조 |
+| [docs/ops_backup_restore.md](ops_backup_restore.md) | 보조 |

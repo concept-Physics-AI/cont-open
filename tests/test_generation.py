@@ -3,7 +3,7 @@ import zlib
 
 import pytest
 
-from cont.generation import (GenerationError, ImageRequest, ImageResult, get_generator, list_models,
+from cont_models.generation import (GenerationError, ImageRequest, ImageResult, get_generator, list_models,
                              list_purposes, register_type)
 
 
@@ -77,8 +77,8 @@ def test_every_purpose_points_at_a_listed_model():
 
 
 def test_env_overrides_purpose(monkeypatch, tmp_path):
-    (tmp_path / "generation").mkdir()
-    (tmp_path / "generation" / "models.yaml").write_text(
+    (tmp_path / "models" / "generation").mkdir(parents=True)
+    (tmp_path / "models" / "generation" / "models.yaml").write_text(
         "default: a\npurposes: {general: a}\nmodels:\n  a: {type: fake}\n  b: {type: fake}\n", encoding="utf-8")
     assert get_generator(purpose="general", config_dir=tmp_path).name == "a"
     monkeypatch.setenv("CONT_GEN_MODEL", "b")
@@ -87,8 +87,8 @@ def test_env_overrides_purpose(monkeypatch, tmp_path):
 
 
 def test_local_file_adds_models(tmp_path):
-    d = tmp_path / "generation"
-    d.mkdir()
+    d = tmp_path / "models" / "generation"
+    d.mkdir(parents=True)
     (d / "models.yaml").write_text("default: a\nmodels:\n  a: {type: fake}\n", encoding="utf-8")
     (d / "models.local.yaml").write_text("models:\n  mine: {type: fake, max_side: 64}\n", encoding="utf-8")
     g = get_generator("mine", config_dir=tmp_path)
@@ -106,16 +106,16 @@ def test_register_new_type(tmp_path):
             return ImageResult(b"x", 8, 8, self.name, "w", request.seed, True)
 
     register_type("fixed_test", Fixed)
-    (tmp_path / "generation").mkdir()
-    (tmp_path / "generation" / "models.yaml").write_text(
+    (tmp_path / "models" / "generation").mkdir(parents=True)
+    (tmp_path / "models" / "generation" / "models.yaml").write_text(
         "default: f\nmodels:\n  f: {type: fixed_test}\n", encoding="utf-8")
     r = get_generator(config_dir=tmp_path).generate(ImageRequest("x"))
     assert r.real is True and r.record()["weights"] == "w"
 
 
 def test_unregistered_type_refused(tmp_path):
-    (tmp_path / "generation").mkdir()
-    (tmp_path / "generation" / "models.yaml").write_text(
+    (tmp_path / "models" / "generation").mkdir(parents=True)
+    (tmp_path / "models" / "generation" / "models.yaml").write_text(
         "default: f\nmodels:\n  f: {type: nowhere}\n", encoding="utf-8")
     with pytest.raises(KeyError, match="not registered"):
         get_generator(config_dir=tmp_path)
@@ -125,7 +125,7 @@ def test_unregistered_type_refused(tmp_path):
 import io
 import os
 
-from cont.generation.diffusers_gen import Diffusers
+from cont_models.generation.diffusers_gen import Diffusers
 
 
 class _Img:
@@ -195,10 +195,10 @@ def test_diffusers_type_is_registered_and_lazy():
     import sys
     import tempfile
     from pathlib import Path
-    d = Path(tempfile.mkdtemp()) / "generation"
-    d.mkdir()
+    d = Path(tempfile.mkdtemp()) / "models" / "generation"
+    d.mkdir(parents=True)
     (d / "models.yaml").write_text("default: s\nmodels:\n  s: {type: diffusers, model: x/y}\n", encoding="utf-8")
-    g = get_generator(config_dir=d.parent)
+    g = get_generator(config_dir=d.parent.parent)
     assert g.real is True and "diffusers" not in sys.modules
 
 
