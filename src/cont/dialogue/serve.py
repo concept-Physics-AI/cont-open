@@ -2,7 +2,7 @@
 
 가상 설비로:        python -m cont.dialogue.serve
 현장 설정 파일로:   python -m cont.dialogue.serve --site site.yaml
-LLM으로 말 다듬기:  python -m cont.dialogue.serve --llm            (config/llm의 기본 공급자)
+LLM으로 말 다듬기:  python -m cont.dialogue.serve --llm            (config/models/llm의 기본 공급자)
                     python -m cont.dialogue.serve --llm ollama_local
 """
 from __future__ import annotations
@@ -101,7 +101,7 @@ def main(argv: list[str] | None = None) -> None:
         eq = synthetic_equipment(); sub = "가상 설비 시연: 정답을 알고 만든 신호"
     provider = None
     if a.llm is not None:
-        from cont.llm import get_provider
+        from cont_models.llm import get_provider
         provider = get_provider(a.llm or None)
     srv = make_server(eq, provider, a.port, subtitle=sub, special=special)
     print(f"http://127.0.0.1:{a.port}  (끝내기: Ctrl+C)  LLM: {getattr(provider, 'name', '쓰지 않음')}")

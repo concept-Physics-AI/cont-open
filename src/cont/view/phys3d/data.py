@@ -15,6 +15,7 @@ from cont.packs.heat import fd
 from cont.structure.calc import SOURCE as BEAM_SOURCE, beam_deflection
 from cont.structure.scene3d import beam_scene
 from cont.structure.spec import BeamSpec, Load, Support
+from cont.view.phys3d import runlog
 
 SCHEMA = 1
 K0 = 273.15
@@ -46,6 +47,7 @@ def _fp(d: dict[str, Any]) -> str:
 # --- 보 ---
 def beam_payload(params: dict[str, Any]) -> dict[str, Any]:
     """양 끝 핀·롤러 단순 지지보의 중앙(또는 load_at) 집중하중. 입력: length·width·depth(mm), load_n(N), load_at(mm), e_mpa(MPa)."""
+    runlog.record("beam", "data.beam_payload")
     L = _num(params, "length", 400.0, 50.0, 5000.0)
     w = _num(params, "width", 20.0, 2.0, 500.0)
     d = _num(params, "depth", 30.0, 2.0, 500.0)
@@ -74,6 +76,7 @@ def beam_payload(params: dict[str, Any]) -> dict[str, Any]:
 # --- 열전달(2차원 판, 네 변 온도 고정) ---
 def heat_payload(params: dict[str, Any], _nx_cap: int = 0) -> dict[str, Any]:
     """2차원 판의 냉각. 입력: lx·ly·thickness(mm), material 또는 alpha(m²/s), t_init·t_edge(°C), duration(s), nx, steps."""
+    runlog.record("heat", "data.heat_payload")
     lx = _num(params, "lx", 100.0, 5.0, 2000.0)
     ly = _num(params, "ly", 60.0, 5.0, 2000.0)
     th = _num(params, "thickness", 10.0, 1.0, 200.0)

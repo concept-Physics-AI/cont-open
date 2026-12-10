@@ -4,8 +4,9 @@ import pytest
 from cont import packs
 from cont.packs.diagnosis import diagnose_equipment
 from cont.packs.diagnosis import synthetic as syn
-from cont.packs.diagnosis.demo import main as demo_main
-from cont.packs.diagnosis.demo import synthetic_equipment, synthetic_special
+from cont.view.diagnosis_demo import main as demo_main
+from cont.packs.diagnosis.demo import synthetic_equipment
+from cont.view.diagnosis_demo import synthetic_special
 from cont.packs.diagnosis.profile import load_special, specials
 from cont.packs.diagnosis.special import assess_quality, diagnose_stroke, fit_quality, interpret
 from cont.view import render_equipment, render_special

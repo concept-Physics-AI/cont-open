@@ -8,7 +8,7 @@ import pytest
 
 from cont.dialogue import studio_chat as sc
 from cont.dialogue.serve_studio import make_server
-from cont.llm.base import LLMResponse
+from cont_models.llm.base import LLMResponse
 
 
 class Canned:
@@ -236,7 +236,7 @@ def test_mockups_say_they_are_mockups_and_never_show_numbers_or_scene_words(tmp_
 
 
 # ---- 이미지 (가짜 생성기 시험이며 실제 이미지 생성 시험이 아니다) ----
-from cont.generation import GenerationError, get_generator  # noqa: E402
+from cont_models.generation import GenerationError, get_generator  # noqa: E402
 
 
 IMG = json.dumps({"make_image": {"prompt": "a hot ceramic cup on a table with steam"}})
@@ -302,7 +302,7 @@ def test_before_hook_failure_is_reported_but_generation_is_still_tried(tmp_path)
 
 
 def test_non_png_output_is_not_written(tmp_path):
-    from cont.generation import ImageResult
+    from cont_models.generation import ImageResult
 
     class Bad:
         name, real = "bad", True

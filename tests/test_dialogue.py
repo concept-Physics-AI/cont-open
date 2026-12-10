@@ -6,7 +6,7 @@ import pytest
 
 from cont.dialogue import ask, facts, focus, rule_answer
 from cont.dialogue.serve import example_answers, make_server
-from cont.llm import LLMResponse
+from cont_models.llm import LLMResponse
 from cont.packs.diagnosis.demo import synthetic_equipment
 from cont.view import render_equipment
 

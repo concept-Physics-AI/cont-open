@@ -1,6 +1,6 @@
 import pytest
 
-from cont.generation import GenerationError, get_generator
+from cont_models.generation import GenerationError, get_generator
 from cont.objspec import ObjectSpecError, ViewState, affected, check, generate_image, hybrid_bonding_stack, image_prompt, image_request
 
 S = hybrid_bonding_stack()

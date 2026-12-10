@@ -7,8 +7,8 @@ from pathlib import Path
 
 import pytest
 
-import cont.generation.providers as providers
-from cont.generation import get_generator
+import cont_models.generation.providers as providers
+from cont_models.generation import get_generator
 from cont.objspec import ViewState, edit_selection, generate_image, hybrid_bonding_stack, select
 from cont.service import project as P
 from cont.service.project import ProjectError, open_project, restore_version, save_project

@@ -12,8 +12,8 @@ dist/
 .env.*
 !.env.example
 config/tolerances/profiles/*.local.yaml
-config/llm/providers.local.yaml
-config/generation/models.local.yaml
+config/models/llm/providers.local.yaml
+config/models/generation/models.local.yaml
 # data and models live on Z:, never in git
 data/
 models/
@@ -29,3 +29,4 @@ runs/
 # site settings and site data stay out of git
 config/diagnosis/sites/
 config/diagnosis/profiles/*.local.yaml
+evidence/
