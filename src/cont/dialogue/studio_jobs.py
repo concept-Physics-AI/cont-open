@@ -88,7 +88,8 @@ class Job:
     def to_dict(self) -> dict[str, Any]:
         return {"job_id": self.job_id, "request_id": self.request_id, "text": self.text, "seq": self.seq, "status": self.status, "phase": self.phase,
                 "created": self.created, "started": self.started, "finished": self.finished, "result": self.result, "error": self.error,
-                "cancel_mode": self.cancel_mode, "notes": list(self.notes), "project": self.project}
+                "cancel_mode": self.cancel_mode, "notes": list(self.notes), "project": self.project,
+                **({"draft": self.extra["draft"]} if isinstance(self.extra.get("draft"), dict) else {})}
 
     @classmethod
     def from_dict(cls, d: dict[str, Any]) -> "Job":
@@ -96,7 +97,8 @@ class Job:
                 or d.get("status") not in ACTIVE + FINISHED or not isinstance(d.get("seq"), int):
             raise JobError("작업 기록 항목의 모양이 맞지 않습니다")
         return cls(d["job_id"], d["request_id"], d["text"], d["seq"], d["status"], d.get("phase"), float(d.get("created") or 0), d.get("started"), d.get("finished"),
-                   d.get("result"), d.get("error"), d.get("cancel_mode") or "before_start", list(d.get("notes") or []), project=d.get("project"))
+                   d.get("result"), d.get("error"), d.get("cancel_mode") or "before_start", list(d.get("notes") or []), project=d.get("project"),
+                   extra={"draft": d["draft"]} if isinstance(d.get("draft"), dict) else {})
 
 
 class JobContext:
@@ -216,7 +218,8 @@ class StudioJobs:
             jid = self._by_request.get(rid)
             if jid is not None:
                 j = self._jobs[jid]
-                if j.text != text or (project is not None and j.project is not None and j.project != project):
+                if j.text != text or (project is not None and j.project is not None and j.project != project) \
+                        or (j.extra.get("draft") or {}).get("draft_id") != ((extra or {}).get("draft") or {}).get("draft_id"):
                     raise RequestConflict("같은 요청 ID에 다른 내용이 왔습니다")
                 return j.to_dict(), False
             if len(self._queue) >= self.queue_max:

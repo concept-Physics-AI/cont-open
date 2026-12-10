@@ -98,7 +98,7 @@ def main(argv: list[str] | None = None) -> None:
     a = ap.parse_args(argv)
     provider = None
     if a.llm is not None:
-        from cont.llm import get_provider
+        from cont_models.llm import get_provider
         provider = get_provider(a.llm or None)
     if a.out:
         cases, _ = demo_cases()

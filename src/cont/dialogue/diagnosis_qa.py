@@ -4,7 +4,7 @@
 - 숫자와 판정은 진단 팩이 낸 것만 쓴다. LLM은 질문에 맞게 말을 다듬을 뿐이다.
 - LLM 없이도 답한다 (규칙으로 만든 답). LLM이 없거나, 응답이 비었거나, 진단 사실에 없는 숫자를 말하면 규칙 답으로 돌아간다.
 - 공통 진단은 "무엇이 어떻게 달라졌는지"까지 답한다. 원인을 단정하지 않는다.
-- LLM은 cont.llm 어댑터로만 부른다.
+- LLM은 cont_models.llm 어댑터로만 부른다.
 """
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
-from cont.llm import Message
+from cont_models.llm import Message
 from cont.packs.diagnosis.equipment import EquipmentDiagnosis, SystemResult
 
 LEVELS = {"low": "낮음", "medium": "중간", "high": "높음"}
@@ -163,7 +163,7 @@ def _numbers(text: str) -> set[str]:
 
 
 def ask(question: str, eq: EquipmentDiagnosis, provider: Any | None = None, guidance: Any | None = None, **opts: Any) -> Reply:
-    """provider: cont.llm.get_provider()가 준 것. None이면 규칙 답만 쓴다. guidance: guide()의 결과 (원인·점검 질문에 쓴다)."""
+    """provider: cont_models.llm.get_provider()가 준 것. None이면 규칙 답만 쓴다. guidance: guide()의 결과 (원인·점검 질문에 쓴다)."""
     fact_text, names = facts(question, eq, guidance)
     fallback = rule_answer(question, eq, guidance)
     if provider is None:

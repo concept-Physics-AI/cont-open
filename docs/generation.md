@@ -1,4 +1,4 @@
-# 이미지 생성 (cont.generation)
+# 이미지 생성 (cont_models.generation)
 
 > 상태: 보조
 
@@ -17,10 +17,10 @@ M04는 M01·M03·M10 및 프로젝트 관리와 함께 최우선 핵심이다. �
 ## 구조
 
 - 호출: `get_generator(purpose="general").generate(ImageRequest(prompt, width, height, seed))` → `ImageResult`.
-- 모델은 설정이 정한다: `config/generation/models.yaml` (+ `models.local.yaml`, git 제외). `CONT_GEN_MODEL`이 용도 연결보다 앞선다.
+- 모델은 설정이 정한다: `config/models/generation/models.yaml` (+ `models.local.yaml`, git 제외). `CONT_GEN_MODEL`이 용도 연결보다 앞선다.
 - 결과 기록(`record()`): 모델 이름, 실제 가중치, 시드, 크기, 이미지 sha256, `real`. 같은 결과를 다시 만들 근거다.
 - `real=False`(가짜) 결과는 실제 생성 성공으로 세지 않는다. 가짜는 작은 그라디언트 PNG를 요청 내용에서 결정적으로 그린다.
-- diffusers·transformers는 `src/cont/generation/` 안에서만 가져온다(`config/authority.yaml`).
+- diffusers·transformers는 `src/cont_models/` 안에서만 가져온다(`config/authority.yaml`).
 
 ## 후보와 순서 (2026-11-25 결정)
 

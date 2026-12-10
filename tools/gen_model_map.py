@@ -24,7 +24,7 @@ L += [f"| {a} | {b} | {c} |" for a, b, c in [
     ("understand_asset()", "없음", "— (LLM `Message`가 문자열만 받음)"),
     ("resolve_selection()", "부분", "`objspec.select.select/select_region`(본딩 ObjectSpec 부품만)"),
     ("retrieve_evidence()", "없음", "—"),
-    ("compose_style()", "구현(텍스트 규칙 기반, 식별자 기록 포함)", "`generation.style.compose_style/apply_style`, `config/generation/styles.yaml`"),
+    ("compose_style()", "구현(텍스트 규칙 기반, 식별자 기록 포함)", "`generation.style.compose_style/apply_style`, `config/models/generation/styles.yaml`"),
     ("generate_image()", "구현", "`generation.get_generator(...).generate(ImageRequest)`"),
     ("edit_image()", "계약만(실행 없음)", "`ImageRequest(mode='edit')` + `ensure_supported` 거절"),
     ("build_chart()", "부분", "`fab.signal_views`·`view`의 SVG 그래프(검증된 값만)"),

@@ -1,7 +1,7 @@
 """ConT 스타일 최소판: ID·버전을 실제 생성 조건으로 바꾸고 기록한다. 구조·계산 결과 표현은 생성 모델로 만들지 않는다."""
 import pytest
 
-from cont.generation import ImageRequest, StyleError, apply_style, compose_style, get_generator
+from cont_models.generation import ImageRequest, StyleError, apply_style, compose_style, get_generator
 
 
 def test_style_turns_into_prompt_and_negative_and_is_recorded():
@@ -45,7 +45,7 @@ def test_fingerprint_changes_when_the_style_text_changes(tmp_path):
     import shutil, yaml
     shutil.copytree("config", tmp_path / "config")
     a = compose_style("x", config_dir=tmp_path / "config").fingerprint
-    f = tmp_path / "config" / "generation" / "styles.yaml"
+    f = tmp_path / "config" / "models" / "generation" / "styles.yaml"
     d = yaml.safe_load(f.read_text(encoding="utf-8"))
     d["styles"]["cont-clean"]["versions"][2]["suffix"] += ", extra"
     f.write_text(yaml.safe_dump(d, allow_unicode=True), encoding="utf-8")
@@ -59,7 +59,7 @@ def test_studio_applies_style_only_when_asked_and_records_timings(tmp_path):
         name, model = "echo", "echo"
 
         def complete(self, messages, **kw):
-            from cont.llm.base import LLMResponse
+            from cont_models.llm.base import LLMResponse
             return LLMResponse(text='{"make_image": {"prompt": "a cooling cup of coffee"}}', provider="echo", model="echo")
 
     plain = StudioSession(LLM(), root=tmp_path / "a", generator=get_generator("fake"))
