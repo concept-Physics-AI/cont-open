@@ -189,6 +189,10 @@ def _alt_flow(gw, br, plate_file, vp, mobile):
     assert pg.evaluate("window.__gen.W.T.runs.length") == n_runs                       # 분기는 계산하지 않는다
     if mobile:
         pg.click(f".grchip[data-review='{a2}']")
+    else:                                                                                  # PC 기본은 오른쪽 고정: 창에서 보려면 사용자가 '창으로 펼치기'를 누른다
+        pg.wait_for_function("(r)=>document.getElementById('grevdetail').dataset.review===r", arg=a2, timeout=10000)
+        pg.click("#grfloat")
+        pg.wait_for_selector(root(a2), timeout=10000)
     assert "대안 검토" in pg.inner_text(root(a2))
     _tab(pg, root(a2), "chat")
     pg.fill(f"{root(a2)} textarea.grin", "A2의 질문"); pg.click(f"{root(a2)} [data-act=send]")
