@@ -122,14 +122,22 @@ def _open(gw, br, plate_file, vp):
     return pg, prov, by, errs
 
 
-def _new(pg, part, mobile):
+def _new(pg, part, mobile, float_win=True):
+    """새 검토를 만든다. PC 기본은 오른쪽 고정이므로, 장면 위 독립 창이 필요한 시험은 float_win=True(기본)로 사용자가 누르는 '창으로 펼치기'를 실제로 누른다.
+    float_win=False면 기본 고정 상태 그대로 둔다(모바일은 항상 고정)."""
     pg.evaluate("id=>window.__gen.select(id)", part)
     if mobile:
         pg.evaluate("()=>{const b=document.querySelector('#gseg button[data-aux=rev]');if(b&&b.getAttribute('aria-pressed')!=='true')b.click()}")
     n0 = pg.evaluate("window.__gen.W.T.reviews.length")
     pg.click("#grevnew")
     pg.wait_for_function("n=>window.__gen.W.T.reviews.length===n+1", arg=n0, timeout=20000)
-    return pg.evaluate("window.__gen.W.T.reviews.at(-1).review_id")
+    rid = pg.evaluate("window.__gen.W.T.reviews.at(-1).review_id")
+    if float_win and not mobile:
+        pg.wait_for_selector("#grfloat:not([hidden])", timeout=10000)
+        pg.click("#grfloat")
+        pg.wait_for_selector(f".grw[data-review='{rid}']", timeout=10000)
+        pg.wait_for_function("(r)=>window.__gen.W.T.layout.panels[r].floating===true", arg=rid, timeout=10000)
+    return rid
 
 
 def _tab(pg, root, name):

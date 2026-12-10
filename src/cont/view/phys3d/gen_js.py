@@ -13,7 +13,7 @@ body:not([data-mode]) #gentry,body:not([data-mode]) #gws{display:none}
 .ent{border:1px solid var(--line);border-radius:12px;background:#fff;padding:12px;display:grid;gap:8px;align-content:start}.ent h3{margin:0;font-size:15px}.ent button,.ent input,.ent label.btn{min-height:44px}.ent .note{margin:0}
 label.btn{display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--teal);color:var(--teal);border-radius:8px;padding:0 12px;cursor:pointer;background:#fff}
 #oldlist{list-style:none;margin:0;padding:0;display:grid;gap:6px}#oldlist button{width:100%;text-align:left;min-height:44px}
-#gws{display:grid;grid-template-columns:230px minmax(0,1fr) 340px;gap:10px;padding:10px;height:calc(100vh - 66px);min-height:520px}
+#gws{display:grid;grid-template-columns:210px minmax(0,1fr) 360px;gap:10px;padding:10px;height:calc(100vh - 66px);min-height:520px}
 #gws .gcol{min-height:0;overflow:auto;display:grid;gap:10px;align-content:start}
 #gscene{position:relative;min-height:0;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#e9eef3}#gcv{width:100%;height:100%;display:block;touch-action:none}
 #gbox{position:absolute;left:12px;top:12px;z-index:3;background:#fff;border:1px solid var(--teal);border-radius:10px;padding:6px 10px;font-size:12.5px;max-width:260px;cursor:grab;box-shadow:0 4px 14px rgba(24,44,64,.18);touch-action:none}#gbox b{display:block}
@@ -43,9 +43,9 @@ label.btn{display:inline-flex;align-items:center;justify-content:center;border:1
 .grin{width:100%;box-sizing:border-box}.grhyp{border:1px solid var(--line);border-radius:8px;padding:5px;display:grid;gap:4px}.grev{margin:0;padding-left:16px}
 #grevlayer{position:absolute;inset:0;pointer-events:none;z-index:4}#grevlines{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:3}
 #grevbody{display:grid;gap:6px}.grlist{list-style:none;margin:0;padding:0;display:grid;gap:4px}.grlist li{display:flex;gap:4px;flex-wrap:wrap;align-items:center}.grchip{flex:1;text-align:left;min-height:36px;border:2px solid var(--line);background:#fff;color:#1a2a3a;border-radius:8px}.grchip[aria-pressed=true]{background:#fff6e6;color:#1a2a3a}
-#grevdetail{display:none}
+#grevdetail{display:block}.grdockbar{display:flex;align-items:center;gap:8px;justify-content:space-between;margin:0 0 6px}.grdockbar button{min-height:36px}.grdocknote{border:1px dashed var(--line);border-radius:8px;padding:8px;display:grid;gap:6px}#gws #grev{order:-1}
 #gseg{display:none}
-@media(max-width:1000px){#grevdetail{display:block}#grevlayer,#grevlines{display:none}#gws{grid-template-columns:1fr;height:auto}#gscene{order:-1;height:clamp(260px,44vh,420px)}body[data-mode=gen] #gseg{display:inline-flex;position:fixed;left:0;right:0;bottom:0;z-index:30;background:#fff;border-top:1px solid var(--line);padding:6px;gap:6px;justify-content:center}#gseg button{min-height:44px;flex:1}
+@media(max-width:1000px){#grevdetail{display:block}.grdockbar #grfloat{display:none}#grevlayer,#grevlines{display:none}#gws{grid-template-columns:1fr;height:auto}#gscene{order:-1;height:clamp(260px,44vh,420px)}body[data-mode=gen] #gseg{display:inline-flex;position:fixed;left:0;right:0;bottom:0;z-index:30;background:#fff;border-top:1px solid var(--line);padding:6px;gap:6px;justify-content:center}#gseg button{min-height:44px;flex:1}
  #gws[data-aux=none] .gcol{display:none}#gws[data-aux=rev] #gcolL{display:none}#gws[data-aux=rev] .gcond,#gws[data-aux=rev] .gchat,#gws[data-aux=rev] .gevid,#gws[data-aux=cond] #grev,#gws[data-aux=chat] #grev,#gws[data-aux=evid] #grev{display:none}#gws[data-aux=tree] #gcolR,#gws[data-aux=cond] #gcolL,#gws[data-aux=chat] #gcolL,#gws[data-aux=evid] #gcolL{display:none}
  #gws[data-aux=cond] .gchat,#gws[data-aux=cond] .gevid,#gws[data-aux=chat] .gcond,#gws[data-aux=chat] .gevid,#gws[data-aux=evid] .gcond,#gws[data-aux=evid] .gchat{display:none}#gws{padding-bottom:70px}}
 """
@@ -66,7 +66,7 @@ GEN_HTML = r"""
  <div class="gcol" id="gcolL"><div class="gcard" id="gtree"><h3>부품·면 목록</h3><div id="gtreebody"></div></div><div class="gcard gruns"><h3>실행 이력</h3><ol id="gruns" style="margin:0;padding-left:18px"></ol><div class="note" id="grunsnote"></div></div></div>
  <div id="gscene"><canvas id="gcv" aria-label="3D 보기: 끌어서 회전, 휠로 확대, 클릭으로 부위 선택" tabindex="0"></canvas><div id="gbox" hidden role="group" aria-label="선택한 부위 상자(끌어서 위치만 옮길 수 있음)"></div><div id="glegend" hidden aria-live="polite"></div><div id="gstale" hidden role="status"></div><svg id="grevlines" aria-hidden="true"></svg><div id="grevlayer"></div></div>
  <div class="gcol" id="gcolR"><div class="gcard" id="gwho" aria-live="polite"></div>
-  <div class="gcard grevcard" id="grev" data-panel="rev"><h3>검토 목록</h3><details class="grhelp"><summary>처음이라면</summary><div class="note">부위마다 따로 질문·조건·가설·근거를 정리하는 창을 만듭니다. 창을 옮기거나 접거나 닫아도 계산은 시작되지 않고 내용은 지워지지 않습니다. 하중은 부품에 작용하는 힘(N), 응력은 그 힘으로 재료 안에 생기는 힘의 세기(MPa)입니다. 가설은 확인이 필요한 설명이고, 근거는 가설을 뒷받침하거나 반대하는 관찰·측정·계산입니다.</div></details><div id="grevbody"></div><div id="grevdetail" data-review=""><div class="grbody"></div></div></div>
+  <div class="gcard grevcard" id="grev" data-panel="rev"><h3>검토 목록</h3><details class="grhelp"><summary>처음이라면</summary><div class="note">부위마다 따로 질문·조건·가설·근거를 정리하는 창을 만듭니다. 창을 옮기거나 접거나 닫아도 계산은 시작되지 않고 내용은 지워지지 않습니다. 하중은 부품에 작용하는 힘(N), 응력은 그 힘으로 재료 안에 생기는 힘의 세기(MPa)입니다. 가설은 확인이 필요한 설명이고, 근거는 가설을 뒷받침하거나 반대하는 관찰·측정·계산입니다.</div></details><div id="grevbody"></div><div id="grevdetail" data-review=""><div class="grdockbar"><b id="grdocktitle"></b><button type="button" data-act="float" id="grfloat" title="이 검토를 장면 위 독립 창으로 펼칩니다(질문·조건은 그대로)">창으로 펼치기</button></div><div class="grbody"></div></div></div>
   <div class="gcard gcond" id="gcond" data-panel="cond"><h3>조건</h3><div id="gcondbody"></div></div>
   <div class="gcard gchat" id="gchat" data-panel="chat"><h3>대화 <span class="note" id="gchatfor"></span></h3><div id="gmsgs" role="log" aria-live="polite"></div><form id="gform" style="display:grid;gap:6px"><textarea id="gin" rows="2" maxlength="500" aria-label="선택한 부위에 대해 말하기"></textarea><button id="gsend" type="submit">보내기</button></form><div class="row"><button id="gnote" type="button">메모로 저장</button></div></div>
   <div class="gcard gevid" id="gevid" data-panel="evid"><h3>근거</h3><div id="gevidbody"></div></div>
@@ -284,6 +284,8 @@ const rvCollapsed=rid=>{const lay=rvLay(),p=lay.panels[rid]||{};if(p.collapsed!=
 const rvLay=()=>(W.T&&W.T.layout)||{panels:{},active:null,rev:0};
 const rvById=id=>rvList().find(r=>r.review_id===id)||null;
 const rvNarrow=()=>matchMedia('(max-width:1000px)').matches;
+/* 표시 방식: 기본은 오른쪽 고정(활성 검토 하나). 사용자가 '창으로 펼치기'를 눌러 floating=true가 된 검토만 장면 위에 창으로 뜬다. 옛 자료의 docked=false(이전 기본값)는 창 선택으로 읽지 않는다. */
+const rvFloat=rid=>!rvNarrow()&&!!((rvLay().panels[rid]||{}).floating);
 const rvCol=r=>RVCOL[(String(r.badge||'A').charCodeAt(0)-65+RVCOL.length*4)%RVCOL.length];
 const rvRuns=r=>(W.T.runs||[]).filter(x=>x.review_id===r.review_id);
 const dKey=id=>'cont.gen.draft.'+TID+'.'+id;
@@ -446,7 +448,7 @@ async function rvLayout(panels,active){if(W.T){const L=W.T.layout=W.T.layout||{p
  const b={action:'review_layout',panels:panels||{}};if(active!=null)b.active=active;const seq=RV.lseq=(RV.lseq||0)+1;const x=await rpost(b);if(x.ok&&W.T&&seq===RV.lseq){W.T.layout=x.j.layout}/* 더 새 배치 요청이 있으면 늦게 온 옛 응답으로 활성 검토를 되돌리지 않는다 */return x}
 function rvPlace(w,rid){const sc=$('gscene'),L=rvLay().panels[rid]||{x:.05,y:.06},SW=sc.clientWidth,SH=sc.clientHeight,ww=w.offsetWidth||300,wh=w.offsetHeight||200;w.style.left=Math.max(0,Math.min(L.x*SW,SW-ww-4))+'px';w.style.top=Math.max(0,Math.min(L.y*SH,SH-Math.min(wh,60)-4))+'px'}
 function rvMakeWin(r){const w=document.createElement('section');w.className='grw';w.dataset.review=r.review_id;w.setAttribute('role','dialog');w.setAttribute('aria-label','검토 '+r.badge);
- w.innerHTML='<header class="grwh" tabindex="0" role="group" aria-label="검토 '+esc(r.badge)+' 창 위치: 끌거나 화살표 키로 옮깁니다"><span class="grb"></span><b class="grname"></b><span class="grstate"></span><button type="button" data-act="collapse" aria-label="창 접기·펴기"></button><button type="button" data-act="close" aria-label="창 닫기(자료·계산은 그대로 보존)">✕</button></header><div class="grbody"></div>';
+ w.innerHTML='<header class="grwh" tabindex="0" role="group" aria-label="검토 '+esc(r.badge)+' 창 위치: 끌거나 화살표 키로 옮깁니다"><span class="grb"></span><b class="grname"></b><span class="grstate"></span><button type="button" data-act="collapse" aria-label="창 접기·펴기"></button><button type="button" data-act="dock" aria-label="오른쪽 고정 영역으로 이동" title="오른쪽으로 이동">⇥</button><button type="button" data-act="close" aria-label="창 닫기(자료·계산은 그대로 보존)">✕</button></header><div class="grbody"></div>';
  w.addEventListener('pointerdown',ev=>{if(ev.target.closest&&ev.target.closest('button[data-act=collapse]'))return;/* 펼치기·접기 버튼은 누르는 동안 창 크기가 바뀌지 않게 활성화를 클릭 처리에 맡긴다 */if(rvLay().active!==r.review_id){rvLayout({}, r.review_id);rvMarkActive()}});
  const hd=w.querySelector('.grwh');let d=null;
  hd.addEventListener('pointerdown',e=>{if(e.target.closest('button'))return;RV.drag=true;d={x:e.clientX-w.offsetLeft,y:e.clientY-w.offsetTop};hd.setPointerCapture(e.pointerId)});
@@ -457,6 +459,7 @@ function rvMakeWin(r){const w=document.createElement('section');w.className='grw
 function rvBind(host,ridOf){const RID=()=>typeof ridOf==='function'?ridOf():ridOf;host.addEventListener('click',ev=>{const b=ev.target.closest('button[data-act]');if(!b)return;const rid=RID(),a=b.dataset.act;
   if(a==='collapse'){const c=!rvCollapsed(rid);rvLayout({[rid]:{collapsed:c}},rid).then(()=>paintRev());paintRev();return}
   if(a==='close'){rvLayout({[rid]:{open:false}}).then(()=>paintRev());paintRev();return}
+  if(a==='float'||a==='dock'){const fl=a==='float';const bad=()=>{rvListError('표시 방식을 저장하지 못했습니다(화면에는 선택이 유지됩니다). 같은 버튼을 다시 눌러 저장을 재시도하세요.');paintRev();paintMobileDetail()};rvLayout({[rid]:fl?{floating:true,open:true}:{floating:false}},rid).then(x=>{if(x&&!x.ok)bad();else{paintRev();paintMobileDetail()}}).catch(bad);RV.sig[rid]='';RV.sig._m='';paintRev();paintMobileDetail();return}
   if(a==='draftcmp'){const key=dk(rid,b.dataset.kind);RV.dcmp=RV.dcmp||{};RV.dcmp[key]=!RV.dcmp[key];RV.sig[rid]='';RV.sig._m='';paintRev();paintMobileDetail();return}
   if(a==='draftlocal'||a==='draftserver'){const kind=b.dataset.kind,key=dk(rid,kind),cf=RV.dconf[key];if(!cf)return;delete RV.dconf[key];
    if(a==='draftlocal'){rvDraftPush(rid,kind,kind==='chat'?getDraft(rid):RV.cdraft[rid],cf.server.rev)}
@@ -473,24 +476,26 @@ function paintActiveLine(){const el=document.getElementById('gactive');if(!el||!
  el.innerHTML=r?'활성 검토 <b>'+esc(r.badge)+'</b> · 고정된 부위 <b>'+esc(r.selection.part_name)+'</b>'+(r.valid?'':' · <span style="color:#b3261e">부위를 다시 연결해야 합니다(가까운 면에 자동으로 잇지 않습니다)</span>')+'<br>검토의 고정 부위는 장면에서 다른 곳을 눌러도, 카메라를 돌려도 바뀌지 않습니다.':'활성 검토 없음 — 부위를 고른 뒤 [이 부위 검토하기]로 만듭니다.'}
 function rvMarkActive(){paintActiveLine();const a=rvLay().active;for(const w of document.querySelectorAll('.grw')){w.dataset.active=String(w.dataset.review===a);const col=rvCollapsed(w.dataset.review);w.dataset.collapsed=String(col);const cb=w.querySelector('[data-act=collapse]');if(cb){cb.textContent=col?'▢':'▁';cb.title=col?'펼치기':'접기'}}for(const c of document.querySelectorAll('.grchip'))c.setAttribute('aria-pressed',String(c.dataset.review===a))}
 function paintWins(){const layer=$('grevlayer');if(!layer)return;const L=rvList(),lay=rvLay(),on=!rvNarrow();
- for(const w of [...layer.children])if(!on||!L.some(r=>r.review_id===w.dataset.review&&(lay.panels[r.review_id]||{open:true}).open!==false)){w.remove();delete RV.sig[w.dataset.review]}
+ for(const w of [...layer.children])if(!on||!L.some(r=>r.review_id===w.dataset.review&&rvFloat(r.review_id)&&(lay.panels[r.review_id]||{open:true}).open!==false)){w.remove();delete RV.sig[w.dataset.review]}
  if(!on)return;
- for(const r of L){const p=lay.panels[r.review_id]||{open:true};if(p.open===false)continue;let w=layer.querySelector('[data-review="'+r.review_id+'"]');const fresh=!w;if(fresh){w=rvMakeWin(r);layer.appendChild(w)}
+ for(const r of L){const p=lay.panels[r.review_id]||{open:true};if(p.open===false||!rvFloat(r.review_id))continue;let w=layer.querySelector('[data-review="'+r.review_id+'"]');const fresh=!w;if(fresh){w=rvMakeWin(r);layer.appendChild(w)}
   w.querySelector('.grb').textContent=r.badge;w.querySelector('.grb').style.background=rvCol(r);w.style.borderColor=rvCol(r);w.querySelector('.grname').textContent=r.name;
   const runs=rvRuns(r),last=runs[runs.length-1];w.querySelector('.grstate').textContent=(RV.hold[r.review_id]?'답 대기 · ':'')+(last&&(last.state==='running'||last.state==='cancel_requested')?(RUNL[last.state]):'');
   const col=rvCollapsed(r.review_id);w.dataset.collapsed=String(col);w.querySelector('[data-act=collapse]').textContent=col?'▢':'▁';w.querySelector('[data-act=collapse]').title=col?'펼치기':'접기';
   const s=rvSig(r);if(RV.sig[r.review_id]!==s||fresh){RV.sig[r.review_id]=s;rvRender(w,r)}
   if(!RV.drag)rvPlace(w,r.review_id)}
  rvMarkActive()}
-function paintMobileDetail(){const host=$('grevdetail');if(!host)return;if(!rvNarrow()){host.dataset.review='';host.querySelector('.grbody').innerHTML='';RV.sig._m='';return}
- const L=rvList(),r=rvById(rvLay().active)||L[0];if(!r){host.dataset.review='';host.querySelector('.grbody').innerHTML='';return}
+function paintMobileDetail(){const host=$('grevdetail');if(!host)return;const clear=()=>{host.dataset.review='';host.querySelector('.grbody').innerHTML='';host.querySelector('.grdockbar').hidden=true;RV.sig._m=''};
+ const L=rvList(),r=rvById(rvLay().active)||L[0];if(!r){clear();return}
  if(host.dataset.review!==r.review_id){host.dataset.review=r.review_id;RV.sig._m=''}
- const s=rvSig(r);if(RV.sig._m!==s){RV.sig._m=s;rvRender(host,r)}}
+ const bar=host.querySelector('.grdockbar');bar.hidden=false;$('grdocktitle').textContent='검토 '+r.badge+' · '+r.selection.part_name;$('grfloat').hidden=rvNarrow();
+ const fl=rvFloat(r.review_id),s=rvSig(r)+(fl?'|float':'|dock');
+ if(RV.sig._m!==s){RV.sig._m=s;if(fl){host.querySelector('.grbody').innerHTML='<div class="grdocknote">이 검토는 장면 위 창에서 편집 중입니다. 같은 검토의 입력란을 두 곳에 두지 않습니다.<button type="button" data-act="dock">오른쪽으로 이동</button></div>';$('grfloat').hidden=true}else rvRender(host,r)}}
 function rvListError(msg){RV.listError=msg||'';const e=$('greverror');if(e){e.textContent=RV.listError;e.hidden=!RV.listError;if(RV.listError&&rvNarrow())e.scrollIntoView({block:'center'})}}
 async function rvCreate(body){rvListError('');try{const x=await rpost(body);if(!x.ok){rvListError(x.j.error||'검토를 만들지 못했습니다. 다시 시도하세요.');return}if(rvNarrow())$('gws').dataset.aux='rev';await reload()}catch(e){rvListError('검토 생성 결과를 확인하지 못했습니다. 연결과 검토 목록을 확인하세요.')}}
 async function rvArrange(){
  /* 기존 저장 위치를 자동 변경하지 않는다. 사용자가 누른 경우 x/y만 정리하고 나머지 상태는 유지한다. */
- rvListError('');const panels={};rvList().forEach((r,n)=>{panels[r.review_id]={x:.01+.325*(n%3),y:.15+.06*(Math.floor(n/3)%3)}});
+ rvListError('');const panels={};rvList().filter(r=>rvFloat(r.review_id)).forEach((r,n)=>{panels[r.review_id]={x:.01+.325*(n%3),y:.15+.06*(Math.floor(n/3)%3)}});
  const b=$('grevarrange');if(b)b.disabled=true;
  const seq=RV.lseq=(RV.lseq||0)+1;
  try{const x=await rpost({action:'review_layout',panels});if(seq!==RV.lseq)return;if(x.ok){W.T.layout=x.j.layout}else{rvListError(x.j.error||'창 위치를 저장하지 못했습니다.')}paintRev()}
@@ -498,11 +503,11 @@ async function rvArrange(){
  finally{const b=$('grevarrange');if(b)b.disabled=false}
 }
 function paintRev(){const T=W.T;if(!T||!$('grevbody'))return;rvDraftReconcile();const L=rvList(),lay=rvLay(),p=W.sel==null?null:part(W.sel),pt=RV.lastHit&&String(RV.lastHit.part)===String(W.sel);
- $('grevbody').innerHTML='<div class="row"><button type="button" id="grevnew"'+(p?'':' disabled')+'>'+(p?esc(pt?'이 지점 검토하기':'이 부위 검토하기'):'부위를 먼저 고르세요')+'</button>'+(!rvNarrow()&&L.length?'<button type="button" id="grevarrange" title="창 위치만 정리합니다. 질문·조건과 열림·접힘 상태는 유지합니다.">창 위치 정리</button>':'')+'</div><div id="greverror" class="gunsup" role="alert"'+(RV.listError?'':' hidden')+'>'+esc(RV.listError||'')+'</div><details class="grhelp" id="grevhint"><summary>검토할 수 있는 범위와 한계</summary><div class="note">부품·면·면 위의 점을 검토할 수 있습니다(모서리·영역은 아직 지원하지 않습니다). 검토를 만들어도 계산은 시작하지 않으며, 만든 검토의 부위는 다른 곳을 눌러도 바뀌지 않습니다. 구멍 판 계산은 판 전체를 대상으로 하므로 결과의 최대 응력은 선택한 지점의 값이 아닙니다.</div></details>'
-  +'<ul class="grlist" id="grlist">'+(L.map(r=>{const o=(lay.panels[r.review_id]||{open:true}).open!==false;return '<li data-review="'+esc(r.review_id)+'"><button type="button" class="grchip" data-review="'+esc(r.review_id)+'" aria-pressed="'+(lay.active===r.review_id)+'" style="border-color:'+rvCol(r)+'"><b style="color:'+rvCol(r)+'">'+esc(r.badge)+'</b> '+esc(r.name)+' <span class="note">'+esc(r.selection.part_name)+(o?'':' · 닫힘')+(r.valid?'':' · 재연결 필요')+'</span></button><button type="button" class="grtog" data-review="'+esc(r.review_id)+'" aria-label="'+esc(r.badge)+' 창 '+(o?'닫기':'열기')+'">'+(o?'닫기':'열기')+'</button><button type="button" class="grfork" data-review="'+esc(r.review_id)+'" aria-label="'+esc(r.badge)+' 위치·조건으로 대안 검토 만들기">대안 검토 만들기</button></li>'}).join('')||'<li class="note">부위를 선택해 질문과 조건을 따로 정리할 수 있습니다. 3D에서 부위를 누른 뒤 ‘이 부위 검토하기’를 누르세요.</li>')+'</ul>';
+ $('grevbody').innerHTML='<div class="row"><button type="button" id="grevnew"'+(p?'':' disabled')+'>'+(p?esc(pt?'이 지점 검토하기':'이 부위 검토하기'):'부위를 먼저 고르세요')+'</button>'+(!rvNarrow()&&L.some(r=>rvFloat(r.review_id))?'<button type="button" id="grevarrange" title="떠 있는 창의 위치만 정리합니다. 질문·조건과 열림·접힘 상태는 유지합니다.">창 위치 정리</button>':'')+'</div><div id="greverror" class="gunsup" role="alert"'+(RV.listError?'':' hidden')+'>'+esc(RV.listError||'')+'</div><details class="grhelp" id="grevhint"><summary>검토할 수 있는 범위와 한계</summary><div class="note">부품·면·면 위의 점을 검토할 수 있습니다(모서리·영역은 아직 지원하지 않습니다). 검토를 만들어도 계산은 시작하지 않으며, 만든 검토의 부위는 다른 곳을 눌러도 바뀌지 않습니다. 구멍 판 계산은 판 전체를 대상으로 하므로 결과의 최대 응력은 선택한 지점의 값이 아닙니다.</div></details>'
+  +'<ul class="grlist" id="grlist">'+(L.map(r=>{const o=(lay.panels[r.review_id]||{open:true}).open!==false;return '<li data-review="'+esc(r.review_id)+'"><button type="button" class="grchip" data-review="'+esc(r.review_id)+'" aria-pressed="'+(lay.active===r.review_id)+'" style="border-color:'+rvCol(r)+'"><b style="color:'+rvCol(r)+'">'+esc(r.badge)+'</b> '+esc(r.name)+' <span class="note">'+esc(r.selection.part_name)+(rvFloat(r.review_id)?(o?' · 창':' · 창 닫힘'):'')+(r.valid?'':' · 재연결 필요')+'</span></button>'+(rvFloat(r.review_id)?'<button type="button" class="grtog" data-review="'+esc(r.review_id)+'" aria-label="'+esc(r.badge)+' 창 '+(o?'닫기':'열기')+'">'+(o?'창 닫기':'창 열기')+'</button>':'')+'<button type="button" class="grfork" data-review="'+esc(r.review_id)+'" aria-label="'+esc(r.badge)+' 위치·조건으로 대안 검토 만들기">대안 검토 만들기</button></li>'}).join('')||'<li class="note">부위를 선택해 질문과 조건을 따로 정리할 수 있습니다. 3D에서 부위를 누른 뒤 ‘이 부위 검토하기’를 누르세요.</li>')+'</ul>';
  const nb=$('grevnew');if(nb)nb.onclick=async()=>{const body={action:'review_create',part_id:W.sel};if(pt)body.point=RV.lastHit.cad;await rvCreate(body)};
  const arrange=$('grevarrange');if(arrange)arrange.onclick=rvArrange;
- for(const b of $('grevbody').querySelectorAll('.grchip'))b.onclick=()=>{const r=rvById(b.dataset.review),o=(lay.panels[r.review_id]||{open:true}).open!==false;const p=rvLayout(o||rvNarrow()?{}:{[r.review_id]:{open:true}},r.review_id);if(rvNarrow())paintMobileDetail();/* 390px: 서버 응답을 기다리지 않고 선택한 검토를 바로 보인다(느린 응답 동안 다른 검토에 입력되는 것을 막는다) */return p.then(()=>paintRev())};
+ for(const b of $('grevbody').querySelectorAll('.grchip'))b.onclick=()=>{const r=rvById(b.dataset.review),o=(lay.panels[r.review_id]||{open:true}).open!==false;const p=rvLayout(o||rvNarrow()?{}:{[r.review_id]:{open:true}},r.review_id);paintMobileDetail();/* 390px·PC 고정: 서버 응답을 기다리지 않고 선택한 검토를 바로 보인다(느린 응답 동안 다른 검토에 입력되는 것을 막는다) */return p.then(()=>paintRev())};
  for(const b of $('grevbody').querySelectorAll('.grtog'))b.onclick=async()=>{const id=b.dataset.review,o=(rvLay().panels[id]||{open:true}).open!==false;await rvLayout({[id]:{open:!o}});paintRev()};
  for(const b of $('grevbody').querySelectorAll('.grfork'))b.onclick=async()=>{const r=rvById(b.dataset.review);await rvCreate({action:'review_create',part_id:r.selection.part_id,parent_id:r.review_id})};
  paintWins();paintMobileDetail();rvMarkActive();
@@ -511,10 +516,10 @@ const rvCent={};
 function rvAnchor(r){const s=r.selection;if(s.anchor)return mapP(s.anchor.cad_xyz);const k=s.part_id;if(!rvCent[k]){const a=(W.T.mesh||{})[String(k)]||[];let n=0,c=[0,0,0];for(let i=0;i+2<a.length;i+=3){c[0]+=a[i];c[1]+=a[i+1];c[2]+=a[i+2];n++}rvCent[k]=n?mapP(c.map(v=>v/n)):null}return rvCent[k]}
 function rvLines(){const svg=$('grevlines'),V=W.V;if(!svg||!V||!V.ok||!W.T||rvNarrow()){if(svg&&svg.innerHTML)svg.innerHTML='';return}
  const sc=$('gscene'),W0=V.cv.clientWidth,H0=V.cv.clientHeight,m=V.vp(),lay=rvLay();let out='';
- for(const r of rvList()){const p=lay.panels[r.review_id]||{open:true};if(p.open===false)continue;const w=document.querySelector('.grw[data-review="'+r.review_id+'"]'),a=rvAnchor(r);if(!w||!a)continue;
+ for(const r of rvList()){const p=lay.panels[r.review_id]||{open:true};if(p.open===false&&rvFloat(r.review_id))continue;const w=document.querySelector('.grw[data-review="'+r.review_id+'"]'),a=rvAnchor(r);if(!a)continue;
   const cx=m[0]*a[0]+m[4]*a[1]+m[8]*a[2]+m[12],cy=m[1]*a[0]+m[5]*a[1]+m[9]*a[2]+m[13],cw=m[3]*a[0]+m[7]*a[1]+m[11]*a[2]+m[15];if(!(cw>0))continue;
-  const x=(cx/cw+1)/2*W0,y=(1-cy/cw)/2*H0,wx=w.offsetLeft,wy=w.offsetTop,ww=w.offsetWidth,wh=w.offsetHeight;const sx=Math.max(wx,Math.min(x,wx+ww)),sy=Math.max(wy,Math.min(y,wy+Math.min(wh,34)));const c=rvCol(r),on=lay.active===r.review_id;
-  out+='<g data-review="'+r.review_id+'"><line x1="'+sx.toFixed(1)+'" y1="'+sy.toFixed(1)+'" x2="'+x.toFixed(1)+'" y2="'+y.toFixed(1)+'" stroke="'+c+'" stroke-width="'+(on?2.5:1.5)+'" stroke-dasharray="'+(r.valid?'':'4 3')+'"/><circle cx="'+x.toFixed(1)+'" cy="'+y.toFixed(1)+'" r="9" fill="'+c+'" stroke="#fff" stroke-width="2"/><text x="'+x.toFixed(1)+'" y="'+(y+4).toFixed(1)+'" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">'+esc(r.badge)+'</text></g>'}
+  const x=(cx/cw+1)/2*W0,y=(1-cy/cw)/2*H0;const c=rvCol(r),on=lay.active===r.review_id;let ln='';if(w){const wx=w.offsetLeft,wy=w.offsetTop,ww=w.offsetWidth,wh=w.offsetHeight,sx=Math.max(wx,Math.min(x,wx+ww)),sy=Math.max(wy,Math.min(y,wy+Math.min(wh,34)));ln='<line x1="'+sx.toFixed(1)+'" y1="'+sy.toFixed(1)+'" x2="'+x.toFixed(1)+'" y2="'+y.toFixed(1)+'" stroke="'+c+'" stroke-width="'+(on?2.5:1.5)+'" stroke-dasharray="'+(r.valid?'':'4 3')+'"/>'}
+  out+='<g data-review="'+r.review_id+'">'+ln+'<circle cx="'+x.toFixed(1)+'" cy="'+y.toFixed(1)+'" r="9" fill="'+c+'" stroke="#fff" stroke-width="2"/><text x="'+x.toFixed(1)+'" y="'+(y+4).toFixed(1)+'" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">'+esc(r.badge)+'</text></g>'}
  if(out!==RV.lines){RV.lines=out;svg.innerHTML=out}}
 function rvLoop(){try{rvLines()}catch(e){}requestAnimationFrame(rvLoop)}
 async function workspace(){document.body.dataset.mode='gen';$('gws').hidden=false;const sv0=loadView();$('gws').dataset.aux=(sv0&&sv0.aux)||(matchMedia('(max-width:1000px)').matches?'tree':'none');

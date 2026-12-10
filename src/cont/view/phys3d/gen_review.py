@@ -484,7 +484,7 @@ def layout(tid: str, panels: Any, active: Any = None, base: Any = None) -> dict[
             if k not in ids or not isinstance(v, dict):
                 continue
             cur = lay["panels"].setdefault(k, {"open": True, "docked": False, "collapsed": None, "x": 0.05, "y": 0.06, "w": 0.27})
-            for key in ("open", "docked", "collapsed"):
+            for key in ("open", "docked", "collapsed", "floating"):
                 if key in v:
                     cur[key] = bool(v[key])
             for key in ("x", "y", "w"):
@@ -495,6 +495,8 @@ def layout(tid: str, panels: Any, active: Any = None, base: Any = None) -> dict[
                         pass
         if active is not None and (active in ids or active == ""):
             lay["active"] = active or None
+        if any(isinstance(v, dict) and "floating" in v for v in panels.values()):
+            lay["presentation_version"] = 2      # 사용자가 표시 방식을 바꿨을 때만 기록한다(열람만으로는 저장하지 않는다)
         lay["rev"] = int(lay.get("rev", 0)) + 1
     rec, _ = gt._mutate(tid, f)
     return {"layout": rec["layout"], "revision": rec["revision"]}

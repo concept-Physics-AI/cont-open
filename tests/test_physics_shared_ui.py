@@ -151,7 +151,10 @@ def test_conflict_from_another_screen_keeps_my_choice_and_asks_to_check_the_late
     p2 = br.new_page(viewport={"width": 1440, "height": 900})
     p2.goto(gw[0] + f"/physics?target={tid}&project=prj-rv")
     p2.wait_for_function("window.__gen && window.__gen.W.T && window.__gen.W.T.reviews.length===3", timeout=30000)
-    r2 = _root(a, False)
+    r2 = _root(a, False) if not mobile else "#grevdetail"                                   # 첫 화면이 창으로 펼쳤으면 창, 모바일에서 만든 자료는 PC 기본(오른쪽 고정)으로 열린다
+    if mobile:
+        p2.click(f".grchip[data-review='{a}']")
+        p2.wait_for_function("(r)=>document.getElementById('grevdetail').dataset.review===r", arg=a, timeout=10000)
     _tab(p2, r2, "cond")
     p2.click(f"{r2} [data-act=sharedopen]")
     p2.wait_for_selector("#gshdlg .gshbox")
