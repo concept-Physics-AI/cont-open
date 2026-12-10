@@ -219,9 +219,10 @@ def test_pc_three_independent_windows_pin_late_reply_camera_layout_close_reload(
     assert "검토 중" in pg.inner_text(f"{wa} .grhyp") and pg.evaluate("r=>window.__gen.W.T.reviews.find(x=>x.review_id===r).hypotheses.length", b) == 0
     # 키보드 대안: 창 머리글에서 화살표 키로 옮긴다(끌기 없이), 계산 호출 없음
     pg.focus(f"{wa} .grwh")
-    ya0 = pg.evaluate("a=>window.__gen.W.T.layout.panels[a].y", a)
+    top = "(a)=>document.querySelector(\".grw[data-review='\"+a+\"']\").offsetTop"
+    ya0 = pg.evaluate(top, a)                                                                            # 화면에 실제로 놓인 위치(자동 배치 창은 저장 좌표와 다르다)
     pg.keyboard.press("ArrowDown")
-    pg.wait_for_function("(v)=>window.__gen.W.T.layout.panels[v[0]].y>v[1]", arg=[a, ya0])
+    pg.wait_for_function("(v)=>{const e=document.querySelector(\".grw[data-review='\"+v[0]+\"']\");return e.offsetTop>v[1]&&window.__gen.W.T.layout.panels[v[0]].moved===true}", arg=[a, ya0])
     assert _runs(pg) == 0
     # 카메라를 돌리면 연결선이 따라간다
     x0 = pg.evaluate("document.querySelector(\"#grevlines g[data-review='%s'] circle\").getAttribute('cx')" % a)

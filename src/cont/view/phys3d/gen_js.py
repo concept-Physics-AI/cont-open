@@ -284,6 +284,8 @@ const rvCollapsed=rid=>{const lay=rvLay(),p=lay.panels[rid]||{};if(p.collapsed!=
 const rvLay=()=>(W.T&&W.T.layout)||{panels:{},active:null,rev:0};
 const rvById=id=>rvList().find(r=>r.review_id===id)||null;
 const rvNarrow=()=>matchMedia('(max-width:1000px)').matches;
+/* 펼친 검토 창이 놓이는 오른쪽 자리(px). 창 폭은 CSS(.grw)의 clamp(230px,31%,340px)와 같은 식이다. */
+const rvLaneW=sw=>Math.min(340,Math.max(230,.31*sw))+20;
 const rvCol=r=>RVCOL[(String(r.badge||'A').charCodeAt(0)-65+RVCOL.length*4)%RVCOL.length];
 const rvRuns=r=>(W.T.runs||[]).filter(x=>x.review_id===r.review_id);
 const dKey=id=>'cont.gen.draft.'+TID+'.'+id;
@@ -444,15 +446,22 @@ async function rvAct(host,rid,act,t){const r=rvById(rid);if(!r)return;const g=(r
  if(act==='addev'){const hy=t.closest('[data-hyp]');const kind=g(hy,'ekind'),x=await rpost({action:'review_hyp',op:'evidence',review_id:rid,hyp_id:hy.dataset.hyp,role:g(hy,'erole'),kind,text:g(hy,'etext'),result_id:g(hy,'eres')});if(!x.ok)RV.err[rid]=x.j.error||'';await reload();return}}
 async function rvLayout(panels,active){if(W.T){const L=W.T.layout=W.T.layout||{panels:{},active:null,rev:0};for(const k in panels)L.panels[k]=Object.assign(L.panels[k]||{},panels[k]);if(active!=null)L.active=active||null}
  const b={action:'review_layout',panels:panels||{}};if(active!=null)b.active=active;const seq=RV.lseq=(RV.lseq||0)+1;const x=await rpost(b);if(x.ok&&W.T&&seq===RV.lseq){W.T.layout=x.j.layout}/* 더 새 배치 요청이 있으면 늦게 온 옛 응답으로 활성 검토를 되돌리지 않는다 */return x}
-function rvPlace(w,rid){const sc=$('gscene'),L=rvLay().panels[rid]||{x:.05,y:.06},SW=sc.clientWidth,SH=sc.clientHeight,ww=w.offsetWidth||300,wh=w.offsetHeight||200;w.style.left=Math.max(0,Math.min(L.x*SW,SW-ww-4))+'px';w.style.top=Math.max(0,Math.min(L.y*SH,SH-Math.min(wh,60)-4))+'px'}
+function rvAutoRank(rid,col){const lay=rvLay();let k=0;for(const r of rvList()){const p=lay.panels[r.review_id]||{};if(p.moved!==false||p.open===false||rvCollapsed(r.review_id)!==col)continue;if(r.review_id===rid)return k;k++}return 0}
+/* 사용자가 옮기지 않은 새 창(moved===false)은 자동으로 놓는다: 펼친 창은 오른쪽 자리(모형 기본 맞춤 영역 밖), 접힌 창의 요약 줄은 그 자리 왼쪽의 윗줄.
+   사용자가 옮긴 창과 이전에 저장된 창(moved 표식 없음)은 저장된 위치 그대로다. */
+function rvPlace(w,rid){const sc=$('gscene'),P=rvLay().panels[rid]||{},L=(P.x!=null||P.y!=null)?P:{x:.05,y:.06},SW=sc.clientWidth,SH=sc.clientHeight,ww=w.offsetWidth||300,wh=w.offsetHeight||200;
+ if(P.moved===false&&!rvNarrow()){
+  if(!rvCollapsed(rid)){const k=rvAutoRank(rid,false);w.style.left=Math.max(0,SW-ww-12-18*k)+'px';w.style.top=Math.max(0,Math.min(8+18*k,SH-Math.min(wh,60)-4))+'px';return}
+  const j=rvAutoRank(rid,true),free=SW-rvLaneW(SW)-8,cols=Math.max(1,Math.floor((free+8)/(ww+8)));w.style.left=Math.max(0,Math.min(8+(j%cols)*(ww+8),SW-ww-4))+'px';w.style.top=Math.max(0,Math.min(Math.round(.15*SH)+Math.floor(j/cols)*(wh+6),SH-Math.min(wh,60)-4))+'px';return}
+ w.style.left=Math.max(0,Math.min(L.x*SW,SW-ww-4))+'px';w.style.top=Math.max(0,Math.min(L.y*SH,SH-Math.min(wh,60)-4))+'px'}
 function rvMakeWin(r){const w=document.createElement('section');w.className='grw';w.dataset.review=r.review_id;w.setAttribute('role','dialog');w.setAttribute('aria-label','검토 '+r.badge);
  w.innerHTML='<header class="grwh" tabindex="0" role="group" aria-label="검토 '+esc(r.badge)+' 창 위치: 끌거나 화살표 키로 옮깁니다"><span class="grb"></span><b class="grname"></b><span class="grstate"></span><button type="button" data-act="collapse" aria-label="창 접기·펴기"></button><button type="button" data-act="close" aria-label="창 닫기(자료·계산은 그대로 보존)">✕</button></header><div class="grbody"></div>';
  w.addEventListener('pointerdown',ev=>{if(ev.target.closest&&ev.target.closest('button[data-act=collapse]'))return;/* 펼치기·접기 버튼은 누르는 동안 창 크기가 바뀌지 않게 활성화를 클릭 처리에 맡긴다 */if(rvLay().active!==r.review_id){rvLayout({}, r.review_id);rvMarkActive()}});
  const hd=w.querySelector('.grwh');let d=null;
  hd.addEventListener('pointerdown',e=>{if(e.target.closest('button'))return;RV.drag=true;d={x:e.clientX-w.offsetLeft,y:e.clientY-w.offsetTop};hd.setPointerCapture(e.pointerId)});
  hd.addEventListener('pointermove',e=>{if(!d)return;const sc=$('gscene');w.style.left=Math.max(0,Math.min(e.clientX-d.x,sc.clientWidth-w.offsetWidth-4))+'px';w.style.top=Math.max(0,Math.min(e.clientY-d.y,sc.clientHeight-40))+'px'});
- hd.addEventListener('pointerup',()=>{if(!d)return;d=null;RV.drag=false;const sc=$('gscene');rvLayout({[r.review_id]:{x:w.offsetLeft/sc.clientWidth,y:w.offsetTop/sc.clientHeight}},r.review_id)});
- hd.addEventListener('keydown',e=>{const st={ArrowLeft:[-.02,0],ArrowRight:[.02,0],ArrowUp:[0,-.02],ArrowDown:[0,.02]}[e.key];if(!st)return;e.preventDefault();const L=rvLay().panels[r.review_id]||{x:.05,y:.06};const x=Math.max(0,Math.min(.9,L.x+st[0])),y=Math.max(0,Math.min(.9,L.y+st[1]));rvLayout({[r.review_id]:{x,y}},r.review_id);rvPlace(w,r.review_id)});
+ hd.addEventListener('pointerup',()=>{if(!d)return;d=null;RV.drag=false;const sc=$('gscene');rvLayout({[r.review_id]:{x:w.offsetLeft/sc.clientWidth,y:w.offsetTop/sc.clientHeight,moved:true}},r.review_id)});
+ hd.addEventListener('keydown',e=>{const st={ArrowLeft:[-.02,0],ArrowRight:[.02,0],ArrowUp:[0,-.02],ArrowDown:[0,.02]}[e.key];if(!st)return;e.preventDefault();const sc=$('gscene'),x=Math.max(0,Math.min(.9,w.offsetLeft/sc.clientWidth+st[0])),y=Math.max(0,Math.min(.9,w.offsetTop/sc.clientHeight+st[1]));rvLayout({[r.review_id]:{x,y,moved:true}},r.review_id);rvPlace(w,r.review_id)});
  rvBind(w,r.review_id);return w}
 function rvBind(host,ridOf){const RID=()=>typeof ridOf==='function'?ridOf():ridOf;host.addEventListener('click',ev=>{const b=ev.target.closest('button[data-act]');if(!b)return;const rid=RID(),a=b.dataset.act;
   if(a==='collapse'){const c=!rvCollapsed(rid);rvLayout({[rid]:{collapsed:c}},rid).then(()=>paintRev());paintRev();return}
@@ -490,7 +499,7 @@ function rvListError(msg){RV.listError=msg||'';const e=$('greverror');if(e){e.te
 async function rvCreate(body){rvListError('');try{const x=await rpost(body);if(!x.ok){rvListError(x.j.error||'검토를 만들지 못했습니다. 다시 시도하세요.');return}if(rvNarrow())$('gws').dataset.aux='rev';await reload()}catch(e){rvListError('검토 생성 결과를 확인하지 못했습니다. 연결과 검토 목록을 확인하세요.')}}
 async function rvArrange(){
  /* 기존 저장 위치를 자동 변경하지 않는다. 사용자가 누른 경우 x/y만 정리하고 나머지 상태는 유지한다. */
- rvListError('');const panels={};rvList().forEach((r,n)=>{panels[r.review_id]={x:.01+.325*(n%3),y:.15+.06*(Math.floor(n/3)%3)}});
+ rvListError('');const panels={};rvList().forEach((r,n)=>{panels[r.review_id]={x:.01+.325*(n%3),y:.15+.06*(Math.floor(n/3)%3),moved:false}});
  const b=$('grevarrange');if(b)b.disabled=true;
  const seq=RV.lseq=(RV.lseq||0)+1;
  try{const x=await rpost({action:'review_layout',panels});if(seq!==RV.lseq)return;if(x.ok){W.T.layout=x.j.layout}else{rvListError(x.j.error||'창 위치를 저장하지 못했습니다.')}paintRev()}
@@ -521,7 +530,7 @@ async function workspace(){document.body.dataset.mode='gen';$('gws').hidden=fals
  const j=await fetch(api('/api/target?id='+encodeURIComponent(TID)+keep())).then(r=>r.json().then(x=>({ok:r.ok,x})));
  if(!j.ok){$('gwho').innerHTML='<b>대상을 열지 못했습니다</b><div class="note">'+esc(j.x.error||'')+'</div><a href="'+location.pathname+'">시작 화면으로</a>';return}
  W.T=j.x;initForm();const V=new window.PhysViewer($('gcv'),{onPick:h=>pick(h)});W.V=V;
- if(V.ok&&W.T.parts.length){const m=build(W.T,false);W.mesh=m;V.setMeshes([m]);const bb=bboxOf(m);V.fit(bb);V.floorY=bb[1]-Math.max(2,(bb[4]-bb[1])*0.02)}
+ if(V.ok&&W.T.parts.length){const m=build(W.T,false);W.mesh=m;V.setMeshes([m]);const bb=bboxOf(m);{const sw=$('gscene').clientWidth,lw=rvLaneW(sw);if(!rvNarrow()&&sw-lw>=Math.max(300,.55*sw))V.inset={right:lw}}V.fit(bb);V.floorY=bb[1]-Math.max(2,(bb[4]-bb[1])*0.02)}
  else if(!W.T.parts.length){$('gcv').style.background='#eef3f8'}
  $('gform').onsubmit=async ev=>{ev.preventDefault();const t=$('gin').value.trim();if(!t)return;$('gsend').disabled=true;const r=await jpost({action:'chat',id:TID,part_id:W.sel,text:t,base_revision:W.T.revision});$('gsend').disabled=false;if(r.ok)$('gin').value='';await after(r)};
  $('gin').onkeydown=ev=>{if(ev.key==='Enter'&&!ev.shiftKey&&!ev.isComposing){ev.preventDefault();$('gform').requestSubmit()}};

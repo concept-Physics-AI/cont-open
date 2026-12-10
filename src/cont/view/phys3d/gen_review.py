@@ -196,7 +196,7 @@ def create(tid: str, part_id: Any, name: str = "", point: Any = None, parent_id:
         rs.append(r)
         lay = rec.setdefault("layout", {"rev": 0, "panels": {}, "active": None})
         n = len(lay["panels"])
-        lay["panels"][r["review_id"]] = {"open": True, "docked": False, "collapsed": None, "x": 0.01 + 0.325 * (n % 3), "y": 0.15 + 0.06 * (n // 3 % 3), "w": 0.31}
+        lay["panels"][r["review_id"]] = {"open": True, "docked": False, "collapsed": None, "x": 0.01 + 0.325 * (n % 3), "y": 0.15 + 0.06 * (n // 3 % 3), "w": 0.31, "moved": False}
         lay["active"] = r["review_id"]
         lay["rev"] = int(lay.get("rev", 0)) + 1
         holder["id"] = r["review_id"]
@@ -484,7 +484,7 @@ def layout(tid: str, panels: Any, active: Any = None, base: Any = None) -> dict[
             if k not in ids or not isinstance(v, dict):
                 continue
             cur = lay["panels"].setdefault(k, {"open": True, "docked": False, "collapsed": None, "x": 0.05, "y": 0.06, "w": 0.27})
-            for key in ("open", "docked", "collapsed"):
+            for key in ("open", "docked", "collapsed", "moved"):
                 if key in v:
                     cur[key] = bool(v[key])
             for key in ("x", "y", "w"):
