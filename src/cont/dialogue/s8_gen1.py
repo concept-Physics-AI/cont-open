@@ -224,7 +224,18 @@ def display_status(b: dict[str, Any]) -> dict[str, Any]:
         return {"label": "시간 초과(실패)", "note": "제한 시간 안에 끝나지 않았습니다. " + QUEUE_NOTE, "kind": "timeout"}
     if st == "failed":
         return {"label": "계산 실패", "note": str(reason or ""), "kind": "failed"}
-    return {"label": {"succeeded": "완료", "queued": "대기", "running": "계산 중"}.get(st, str(st)), "note": "", "kind": st}
+    if st == "succeeded":
+        sm = b.get("summary") or {}
+        if sm.get("selection_candidate_id") is None:                                  # 엔진 상태는 succeeded여도 선택 후보가 없으면 성공한 설계가 아니다
+            return {"label": "선택 후보 없음(모든 후보가 제약 위반)", "note": "온도장·도식과 수정 대상이 없습니다. 후보 표의 위반 내용은 진단으로만 보입니다.", "kind": "no_selection"}
+        return {"label": "완료", "note": "", "kind": "succeeded"}
+    return {"label": {"queued": "대기", "running": "계산 중"}.get(st, str(st)), "note": "", "kind": st}
+
+
+def can_modify(b: dict[str, Any]) -> bool:
+    """수정 액션을 줄 수 있는가: 무결성이 확인된 성공 실행이고 자동 선택 후보가 있으며 이미 수정 실행이 아닐 때만."""
+    sm = b.get("summary") or {}
+    return b.get("status") == "succeeded" and b.get("integrity") == "ok" and sm.get("selection_candidate_id") is not None and sm.get("modification") is None
 
 
 def candidate_table(result: dict[str, Any]) -> list[dict[str, Any]]:

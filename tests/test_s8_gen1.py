@@ -113,6 +113,7 @@ def test_all_candidates_violating_gives_no_selection_and_no_field_artifacts(tmp_
     try:
         b = _runner(tmp_path, s).start(INP)
         names = {a["name"] for a in b["artifact_manifest"]}
+        assert g.display_status(b)["kind"] == "no_selection" and not g.can_modify(b)
         assert b["summary"]["selection_candidate_id"] is None and "field.csv" not in names and "temperature.svg" not in names
         assert not any(x["selected"] for x in g.candidate_table({"candidates": b["candidates"], "summary": b["summary"]}))
     finally:
@@ -125,3 +126,11 @@ def test_cancel_timeout_and_failure_are_labelled_differently():
     t = g.display_status({"status": "failed", "reason": "timeout"})
     assert t["kind"] == "timeout" and "timeout_s" in t["note"]
     assert g.display_status({"status": "failed", "reason": "execution_error: x"})["kind"] == "failed"
+
+
+def test_modify_action_only_for_verified_selected_unmodified_runs(tmp_path, srv):
+    r = _runner(tmp_path, srv)
+    parent = r.start(INP)
+    child = r.start({**INP, "modify": {"path": "spec.a", "value": 2.0, "unit": "m"}}, parent_record_id=parent["record_id"], base_candidate_id="cand-A")
+    assert g.can_modify(parent) and not g.can_modify(child)                      # 연쇄 수정 없음
+    assert not g.can_modify({**parent, "integrity": "artifact_mismatch"})
