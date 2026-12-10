@@ -140,3 +140,27 @@ def test_default_layout_expands_only_active_review_and_keeps_user_choice_pc(gw, 
     pg.wait_for_function("(b)=>document.querySelector(\".grw[data-review='\"+b+\"']\").dataset.active==='true'", arg=b, timeout=10000)
     assert col(c) == "false"                                                                           # 사용자가 편 C는 활성이 바뀌어도 유지
     assert not errs, errs
+
+
+@pytest.mark.parametrize("vp", [(1440, 900), (1280, 720)])
+def test_active_window_shows_send_button_without_scroll_tabs_in_one_row_and_summaries_clear_the_part_box(gw, br, plate_file, vp):
+    """v2.10 UI 마무리: 활성 검토 창의 질문 보내기 버튼이 창 안에서 스크롤 없이 정상 클릭 위치에 있고, 네 탭은 한 줄이며,
+    접힌 요약 줄은 선택 부위 상자를 가리지 않는다(강제 클릭·DOM·API 우회 없이 실제 좌표로 확인)."""
+    pg, prov, by, errs = _open(gw, br, plate_file, vp)
+    a = _new(pg, by["hole.1"], False)
+    b = _new(pg, by["edge.x1"], False)
+    c = _new(pg, by["hole.1"], False)
+    pg.click(f".grchip[data-review='{a}']")
+    pg.wait_for_function("(a)=>document.querySelector(\".grw[data-review='\"+a+\"']\").dataset.active==='true'", arg=a, timeout=10000)
+    pg.wait_for_timeout(300)
+    m = pg.evaluate("""(ids)=>{const w=document.querySelector(".grw[data-review='"+ids[0]+"']"),wr=w.getBoundingClientRect(),s=w.querySelector('[data-act=send]'),sr=s.getBoundingClientRect();
+      const x=sr.left+sr.width/2,y=sr.top+sr.height/2,hit=document.elementFromPoint(x,y);
+      const tabs=[...w.querySelectorAll('.grtabs button')].map(t=>Math.round(t.getBoundingClientRect().top));
+      const bx=document.getElementById('gbox'),br_=bx.getBoundingClientRect();
+      const hit_sum=ids.slice(1).map(i=>{const r=document.querySelector(".grw[data-review='"+i+"']").getBoundingClientRect();return !(r.right<=br_.left||r.left>=br_.right||r.bottom<=br_.top||r.top>=br_.bottom)});
+      return {scroll:w.scrollHeight>w.clientHeight+1,btn_inside:sr.top>=wr.top&&sr.bottom<=wr.bottom,hit_is_btn:hit===s||s.contains(hit),in_view:sr.bottom<=innerHeight&&sr.top>=0,tabs:tabs,boxVisible:!bx.hidden,hit_sum:hit_sum}}""", [a, b, c])
+    assert m["tabs"] and len(set(m["tabs"])) == 1, m                                                    # 네 탭이 한 줄
+    assert m["btn_inside"] and m["hit_is_btn"] and m["in_view"], m                                      # 질문 보내기가 보이고 그 자리를 다른 요소가 가리지 않는다
+    assert not m["scroll"], m                                                                           # 창 안 스크롤 없이 모두 보인다
+    assert m["boxVisible"] and not any(m["hit_sum"]), m                                                 # 접힌 요약 줄이 선택 부위 상자와 겹치지 않는다
+    assert not errs, errs
