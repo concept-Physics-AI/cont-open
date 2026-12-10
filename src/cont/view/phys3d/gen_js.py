@@ -127,7 +127,9 @@ function runKey(r){const i=r.inputs;return[i.material.name,i.material.E_MPa,i.ma
 const isCurrent=r=>!!r&&r.fingerprint===W.T.current_fingerprint&&runKey(r)===formKey();
 function curRun(){const rs=doneRuns().filter(isCurrent);return rs.length?rs[rs.length-1]:null}
 /* 조건 저장은 한 번에 하나씩 순서대로 보낸다(앞선 요청이 끝난 뒤, 그때의 최신 입력으로). 오래된 기본값 요청이 늦게 도착해 나중 입력·계산을 덮는 순서를 막는다 */
-function flushSave(){W.saveN=(W.saveN||0)+1;W.saveP=(W.saveP||Promise.resolve()).then(async()=>{try{const r=await jpost({action:'conditions',id:W.T.target_id,part_id:W.sel,params:formParams()});if(r.ok){W.T=Object.assign(W.T,{conditions:r.j.conditions,current_fingerprint:r.j.current_fingerprint,revision:r.j.revision,materials:r.j.materials});syncCtx();paintResult()}else if(r.j&&r.j.error){W.calcMsg=r.j.error;paintResult()}}catch(e){}finally{W.saveN--}});return W.saveP}
+/* 자동 저장 실패는 계산 상태와 별도로 유지한다. 계산 성공만으로 앞선 저장 실패 안내를 지우지 않는다. */
+function paintCondSave(){const e=$('gcondsaveerror'),m=$('gcondsavetext'),b=$('gcondsaveretry');const reveal=e&&e.hidden&&W.saveErr;if(e)e.hidden=!W.saveErr;if(m)m.textContent=W.saveErr?'앞선 조건 자동 저장에 실패했습니다: '+W.saveErr+' 계산 상태와는 별개입니다.':'';if(b)b.disabled=(W.saveN||0)>0;if(reveal&&rvNarrow())e.scrollIntoView({block:'center'})}
+function flushSave(){W.saveN=(W.saveN||0)+1;paintCondSave();W.saveP=(W.saveP||Promise.resolve()).then(async()=>{try{const r=await jpost({action:'conditions',id:W.T.target_id,part_id:W.sel,params:formParams()});if(r.ok){W.saveErr='';W.T=Object.assign(W.T,{conditions:r.j.conditions,current_fingerprint:r.j.current_fingerprint,revision:r.j.revision,materials:r.j.materials});syncCtx();paintResult()}else{W.saveErr=(r.j&&r.j.error)||'서버가 저장 요청을 처리하지 못했습니다.'}}catch(e){W.saveErr='서버 연결을 확인하세요. 입력한 내용은 화면에 남아 있습니다.'}finally{W.saveN--;paintCondSave()}});return W.saveP}
 async function saveForm(){if(!SV().supported||!W.form.mat)return;clearTimeout(W.saveT);W.saveT=setTimeout(()=>{W.saveT=null;flushSave()},350)}
 /* 화면 상태 저장·복원(이 브라우저에 저장: 선택 부위·카메라·열린 보조창·선택 상자 위치·보고 있는 결과) */
 function saveView(){try{const V=W.V,bx=$('gbox');localStorage.setItem(VKEY,JSON.stringify({sel:W.sel,aux:$('gws').dataset.aux,show:W.show,cam:V&&V.cam?{az:V.cam.az,el:V.cam.el,dist:V.cam.dist,t:V.cam.t}:null,box:bx&&bx.style.left?{l:bx.style.left,t:bx.style.top}:null}))}catch(e){}}
@@ -171,8 +173,10 @@ function calcForm(p){const f=W.form,sv=SV(),P=W.T.material_props||{},isEnd=p&&/^
  +'<label>하중 면 <select id="gface" aria-label="하중을 거는 끝면">'+['edge.x0','edge.x1','edge.y0','edge.y1'].map(k=>'<option value="'+k+'"'+(f.face===k?' selected':'')+'>'+FACES[k]+'</option>').join('')+'</select></label>'
  +'<div class="note" id="gfixed">반대쪽 끝면: 길이 방향 고정(나머지 방향은 자유, 강체 이동만 점으로 막음)</div>'
  +'<div class="row"><button type="button" id="gsetface"'+(isEnd?'':' disabled')+'>선택한 면을 하중 면으로</button><button type="button" id="gcalc">계산</button></div>'
- +'<div id="gcalcmsg" class="note" role="status">'+esc(W.calcMsg||'')+'</div></form>'}
+ +'<div id="gcalcmsg" class="note" role="status">'+esc(W.calcMsg||'')+'</div>'
+ +'<div id="gcondsaveerror" class="gunsup" role="alert"'+(W.saveErr?'':' hidden')+'><span id="gcondsavetext"></span><button type="button" id="gcondsaveretry">조건 저장 다시 시도</button></div></form>'}
 function bindForm(p){const f=W.form,T=W.T;
+ paintCondSave();$('gcondsaveretry').onclick=()=>{clearTimeout(W.saveT);W.saveT=null;return flushSave()};
  $('gmat').onchange=async()=>{const mat=$('gmat').value;f.mat=mat;const preset=mat==='steel'||mat==='aluminum'||mat==='copper';if(preset){const P=T.material_props[mat];f.E=P[1];f.nu=P[2]}
   /* 재료 선택으로 필요한 필드 변경은 응답을 기다리기 전에 끝낸다. 늦은 응답이 입력 중인 하중 DOM과 포커스를 없애지 않는다. */
   paintCond(p);
@@ -482,13 +486,25 @@ function paintMobileDetail(){const host=$('grevdetail');if(!host)return;if(!rvNa
  const L=rvList(),r=rvById(rvLay().active)||L[0];if(!r){host.dataset.review='';host.querySelector('.grbody').innerHTML='';return}
  if(host.dataset.review!==r.review_id){host.dataset.review=r.review_id;RV.sig._m=''}
  const s=rvSig(r);if(RV.sig._m!==s){RV.sig._m=s;rvRender(host,r)}}
+function rvListError(msg){RV.listError=msg||'';const e=$('greverror');if(e){e.textContent=RV.listError;e.hidden=!RV.listError;if(RV.listError&&rvNarrow())e.scrollIntoView({block:'center'})}}
+async function rvCreate(body){rvListError('');try{const x=await rpost(body);if(!x.ok){rvListError(x.j.error||'검토를 만들지 못했습니다. 다시 시도하세요.');return}if(rvNarrow())$('gws').dataset.aux='rev';await reload()}catch(e){rvListError('검토 생성 결과를 확인하지 못했습니다. 연결과 검토 목록을 확인하세요.')}}
+async function rvArrange(){
+ /* 기존 저장 위치를 자동 변경하지 않는다. 사용자가 누른 경우 x/y만 정리하고 나머지 상태는 유지한다. */
+ rvListError('');const panels={};rvList().forEach((r,n)=>{panels[r.review_id]={x:.01+.325*(n%3),y:.15+.06*(Math.floor(n/3)%3)}});
+ const b=$('grevarrange');if(b)b.disabled=true;
+ const seq=RV.lseq=(RV.lseq||0)+1;
+ try{const x=await rpost({action:'review_layout',panels});if(seq!==RV.lseq)return;if(x.ok){W.T.layout=x.j.layout}else{rvListError(x.j.error||'창 위치를 저장하지 못했습니다.')}paintRev()}
+ catch(e){if(seq===RV.lseq){rvListError('창 위치 저장 결과를 확인하지 못했습니다. 다시 열어 확인하세요.');paintRev()}}
+ finally{const b=$('grevarrange');if(b)b.disabled=false}
+}
 function paintRev(){const T=W.T;if(!T||!$('grevbody'))return;rvDraftReconcile();const L=rvList(),lay=rvLay(),p=W.sel==null?null:part(W.sel),pt=RV.lastHit&&String(RV.lastHit.part)===String(W.sel);
- $('grevbody').innerHTML='<div class="row"><button type="button" id="grevnew"'+(p?'':' disabled')+'>'+(p?esc(pt?'이 지점 검토하기':'이 부위 검토하기'):'부위를 먼저 고르세요')+'</button></div><details class="grhelp" id="grevhint"><summary>검토할 수 있는 범위와 한계</summary><div class="note">부품·면·면 위의 점을 검토할 수 있습니다(모서리·영역은 아직 지원하지 않습니다). 검토를 만들어도 계산은 시작하지 않으며, 만든 검토의 부위는 다른 곳을 눌러도 바뀌지 않습니다. 구멍 판 계산은 판 전체를 대상으로 하므로 결과의 최대 응력은 선택한 지점의 값이 아닙니다.</div></details>'
+ $('grevbody').innerHTML='<div class="row"><button type="button" id="grevnew"'+(p?'':' disabled')+'>'+(p?esc(pt?'이 지점 검토하기':'이 부위 검토하기'):'부위를 먼저 고르세요')+'</button>'+(!rvNarrow()&&L.length?'<button type="button" id="grevarrange" title="창 위치만 정리합니다. 질문·조건과 열림·접힘 상태는 유지합니다.">창 위치 정리</button>':'')+'</div><div id="greverror" class="gunsup" role="alert"'+(RV.listError?'':' hidden')+'>'+esc(RV.listError||'')+'</div><details class="grhelp" id="grevhint"><summary>검토할 수 있는 범위와 한계</summary><div class="note">부품·면·면 위의 점을 검토할 수 있습니다(모서리·영역은 아직 지원하지 않습니다). 검토를 만들어도 계산은 시작하지 않으며, 만든 검토의 부위는 다른 곳을 눌러도 바뀌지 않습니다. 구멍 판 계산은 판 전체를 대상으로 하므로 결과의 최대 응력은 선택한 지점의 값이 아닙니다.</div></details>'
   +'<ul class="grlist" id="grlist">'+(L.map(r=>{const o=(lay.panels[r.review_id]||{open:true}).open!==false;return '<li data-review="'+esc(r.review_id)+'"><button type="button" class="grchip" data-review="'+esc(r.review_id)+'" aria-pressed="'+(lay.active===r.review_id)+'" style="border-color:'+rvCol(r)+'"><b style="color:'+rvCol(r)+'">'+esc(r.badge)+'</b> '+esc(r.name)+' <span class="note">'+esc(r.selection.part_name)+(o?'':' · 닫힘')+(r.valid?'':' · 재연결 필요')+'</span></button><button type="button" class="grtog" data-review="'+esc(r.review_id)+'" aria-label="'+esc(r.badge)+' 창 '+(o?'닫기':'열기')+'">'+(o?'닫기':'열기')+'</button><button type="button" class="grfork" data-review="'+esc(r.review_id)+'" aria-label="'+esc(r.badge)+' 위치·조건으로 대안 검토 만들기">대안 검토 만들기</button></li>'}).join('')||'<li class="note">부위를 선택해 질문과 조건을 따로 정리할 수 있습니다. 3D에서 부위를 누른 뒤 ‘이 부위 검토하기’를 누르세요.</li>')+'</ul>';
- const nb=$('grevnew');if(nb)nb.onclick=async()=>{const body={action:'review_create',part_id:W.sel};if(pt)body.point=RV.lastHit.cad;const x=await rpost(body);if(!x.ok){$('grevhint').textContent=x.j.error||'만들지 못했습니다';return}if(rvNarrow())$('gws').dataset.aux='rev';await reload()};
+ const nb=$('grevnew');if(nb)nb.onclick=async()=>{const body={action:'review_create',part_id:W.sel};if(pt)body.point=RV.lastHit.cad;await rvCreate(body)};
+ const arrange=$('grevarrange');if(arrange)arrange.onclick=rvArrange;
  for(const b of $('grevbody').querySelectorAll('.grchip'))b.onclick=()=>{const r=rvById(b.dataset.review),o=(lay.panels[r.review_id]||{open:true}).open!==false;const p=rvLayout(o||rvNarrow()?{}:{[r.review_id]:{open:true}},r.review_id);if(rvNarrow())paintMobileDetail();/* 390px: 서버 응답을 기다리지 않고 선택한 검토를 바로 보인다(느린 응답 동안 다른 검토에 입력되는 것을 막는다) */return p.then(()=>paintRev())};
  for(const b of $('grevbody').querySelectorAll('.grtog'))b.onclick=async()=>{const id=b.dataset.review,o=(rvLay().panels[id]||{open:true}).open!==false;await rvLayout({[id]:{open:!o}});paintRev()};
- for(const b of $('grevbody').querySelectorAll('.grfork'))b.onclick=async()=>{const r=rvById(b.dataset.review);const x=await rpost({action:'review_create',part_id:r.selection.part_id,parent_id:r.review_id});if(!x.ok){$('grevhint').textContent=x.j.error||'';return}if(rvNarrow())$('gws').dataset.aux='rev';await reload()};
+ for(const b of $('grevbody').querySelectorAll('.grfork'))b.onclick=async()=>{const r=rvById(b.dataset.review);await rvCreate({action:'review_create',part_id:r.selection.part_id,parent_id:r.review_id})};
  paintWins();paintMobileDetail();rvMarkActive();
  const busy=(T.runs||[]).some(x=>x.review_id&&(x.state==='running'||x.state==='cancel_requested'));if(busy&&!RV.timer)RV.timer=setInterval(()=>reload(),1500);else if(!busy&&RV.timer){clearInterval(RV.timer);RV.timer=0}}
 const rvCent={};

@@ -67,6 +67,7 @@
 | [docs/beam_link_contract.md](beam_link_contract.md) | 보조 |
 | [docs/ui_studio_gap.md](ui_studio_gap.md) | 보조 |
 | docs/INDEX.md (이 문서) | 보조 |
+| [docs/review_feedback_fix_20261210.md](review_feedback_fix_20261210.md) | 기록 |
 
 제품 통합 작업의 기계 판독용 정의: [integration_jobs.yaml](integration_jobs.yaml). 현재 제품 상태 파일과 구분하며 자동 실행기는 아직 없다.
 
