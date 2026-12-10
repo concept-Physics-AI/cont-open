@@ -3,7 +3,7 @@ import json
 import pytest
 
 from cont.dialogue import scene_eval as E
-from cont.llm import LLMResponse
+from cont_models.llm import LLMResponse
 
 CFG = E.load_cases()
 

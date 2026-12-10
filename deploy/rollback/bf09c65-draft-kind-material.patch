@@ -1,0 +1,20 @@
+--- a/src/cont/dialogue/drafts.py	2026-12-05 01:36:08.000000000 +0900
++++ b/src/cont/dialogue/drafts.py	2026-12-06 23:53:26.963351126 +0900
+@@ -21,7 +21,7 @@
+ DRAFT_ID = re.compile(r"^drf-[0-9a-f]{16}$")
+ TTL_S = 7 * 24 * 3600
+ MAX_TEXT, MAX_REFS = 2000, 20
+-KINDS = ("asset", "result")
++KINDS = ("asset", "result", "material")      # 복귀판 호환: 새 판이 저장한 자료 참조 초안을 읽을 수 있게 한다(자료 본문은 옛 판에서 확인 불가 → missing으로 표시, 초안 파일은 수정하지 않는다)
+ 
+ 
+ class DraftError(ValueError):
+@@ -34,7 +34,7 @@
+     out = []
+     for r in refs:
+         if not isinstance(r, dict) or r.get("kind") not in KINDS or not isinstance(r.get("id"), str) or not r["id"] or len(r["id"]) > 80:
+-            raise DraftError("자료 참조 형식이 맞지 않습니다(kind=asset|result, id)")
++            raise DraftError("자료 참조 형식이 맞지 않습니다(kind=asset|result|material, id)")
+         rev = r.get("revision")
+         if rev is not None and (isinstance(rev, bool) or not isinstance(rev, int)):
+             raise DraftError("개정은 정수여야 합니다")

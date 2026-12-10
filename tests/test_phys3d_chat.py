@@ -33,7 +33,7 @@ def test_increase_without_amount_asks_then_pending_completes():
     r = chat.handle("높이를 늘리면 얼마나 좋아지나요?", BEAM)
     assert r["pending"] and r["changes"] == []
     r2 = chat.handle("20%", {**BEAM, "pending": r["pending"]})
-    assert r2["params"]["depth"] == 36 and "이전 대비" in r2["reply"]
+    assert r2["params"]["depth"] == 36 and "이전의" in r2["reply"] and "이전 대비" not in r2["reply"]
 
 
 def test_cold_edge_requires_value_and_pending_sets_edge_not_initial():

@@ -10,7 +10,7 @@ from cont.dialogue import ask
 from cont.dialogue.serve import make_server
 from cont.packs.diagnosis import diagnose_equipment, guide, site_special, trend
 from cont.packs.diagnosis import synthetic as syn
-from cont.packs.diagnosis.demo import main as demo_main
+from cont.view.diagnosis_demo import main as demo_main
 from cont.packs.diagnosis.demo import synthetic_equipment
 from cont.packs.diagnosis.profile import load_guidance, load_module, load_special, modules, specials
 from cont.packs.diagnosis.special import interpret
