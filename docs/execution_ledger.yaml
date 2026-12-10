@@ -4101,9 +4101,9 @@ candidate_b_running_234bbad_20261209:
   acceptance: "대표 확인 전(미인수). 공식 반영 없음"
 
 candidate_current_pointer:
-  release_id: cand-20261210-f-583fb3f
-  running_ledger_key: candidate_f_running_583fb3f_20261210
-  runtime_sha: 583fb3fa23f3e3d29b52352d81a7939b0c35a3db
+  release_id: cand-20261210-g-8660c93
+  running_ledger_key: candidate_g_running_8660c93_20261210
+  runtime_sha: 8660c935526112bfa12773b0f4fba2553d6aebd9
   note: "docs/release_record.yaml의 candidate_current와 같은 값을 가리킨다. 공개 current는 별도"
 
 defect_load_3000_5000_20261209:
@@ -4139,7 +4139,20 @@ defect_material_reply_replaces_load_input_20261210:
   relation_to_3000_5000: "이 결함이 과거 3000→5000의 원인이라는 증거는 없다. defect_load_3000_5000_20261209는 원인 미확정으로 유지한다"
   not_done: ["대표 인수"]   # cb1690f의 전체 CI·후보 전환·실제 HTTPS 확인은 완료(release_record 참조)
 
+candidate_g_running_8660c93_20261210:
+  what: "후보 G(#180 head 8660c93)로 대표 노트북 후보 서버를 한 번 전환(2026-12-10). 후보 F 583fb3f의 바로 위 커밋이다. 이전 583fb3f·aafbb4d·cb1690f·55fb4b7·234bbad·9dfd5d0 릴리스·데이터 보존, 새 데이터 폴더는 583fb3f 데이터 사본. 기존 switch_candidate.ps1 재사용(처음 두 번은 필수 인자 -Sha 누락으로 입력 대기 상태였고 전환은 일어나지 않았다)"
+  fixes: ["F01 새·대안 검토 실패 안내를 도움말 밖 경고로 분리", "F02 조건 자동 저장 실패 경고와 재시도를 계산 상태와 분리", "F03 사용자가 누르는 창 위치 정리(좌표만 변경, 열기만 하면 보존)", "모바일 실패 안내가 하단 메뉴에 가려지지 않음"]
+  ci: "#180 head 8660c93 run 48449133553 attempt 1 기본 5개 + trace-probe 6개 작업 성공(이 SHA만)"
+  runtime: "2026-12-10T04:24:13Z(13:24:13 KST) 시작, pid 6584, 내부 전환 로그 VERIFIED + HTTPS 8447 identity code_sha 일치(시험 시작·종료 모두), tree_dirty_at_start=false. 대표 노트북에서만 확인"
+  real_address_checks: "HTTPS 8447에서 기존 저장소 시험 30건 통과(13:24~13:28 KST)와 #180 신규 시험 9건 통과(13:30 KST). 실패는 브라우저 요청 가로채기로 주입(합성 프로젝트), 서버는 실패시키지 않음. 시험 안의 공급자 호출 감시는 스텁이라 근거가 아님"
+  screen_review: "1280 활성 A, 390 조건 저장 실패 안내, 1280 창 위치 정리 후 재열기를 직접 판독. 390 실패 안내는 하단 메뉴 위에 보임. 창 위치 정리 버튼이 화면에 있음"
+  ui_remaining: ["창 위치 정리 후 활성 B 창이 구멍 부근을 덮음(고급 UI 완료가 아님)", "1280 활성 A 창이 판 왼쪽 끝·구멍 일부를 덮음", "390px 가림 55% 기준 미충족(이전 후보 F 측정)", "구멍·하중 면·지지 면 투영 가림 측정 미구현", "결과 카드 내부 ID 정리"]
+  not_included: ["카메라 수정(PR #176, 부분 수정)"]
+  not_verified: ["3000→5000 원인", "카메라 남은 경로", "실제 모델 호출", "다른 기기·실제 휴대폰 접속", "재부팅", "감시 5분 자연 주기", "대표 확인", "전체 스위트"]
+  acceptance: "대표 확인 전(미인수). 공식 반영 없음. main 미병합"
+
 candidate_f_running_583fb3f_20261210:
+  superseded: "이력(2026-12-10 13:24 KST 후보 g-8660c93으로 대체). 현재는 candidate_g_running_8660c93_20261210"
   what: "후보 F(#179 head 583fb3f)로 대표 노트북 후보 서버를 한 번 전환(2026-12-10). 후보 E에 UI 정리 커밋 2개를 더한 갱신. 이전 aafbb4d·cb1690f·55fb4b7·234bbad·9dfd5d0 릴리스·데이터 보존, 새 데이터 폴더는 aafbb4d 데이터 사본. 기존 switch_candidate.ps1 재사용"
   ci: "#179 head 583fb3f run 48443811711 attempt 1 기본 5개 + trace-probe 6개 작업 성공. 첫 커밋 eb43078은 별도 run에서 6개 성공(통과 수는 각 SHA에만 연결)"
   runtime: "2026-12-10T01:38:37Z(10:38:37 KST) 시작, pid 16124, 내부 전환 로그 VERIFIED + HTTPS 8447 identity code_sha 일치(시험 시작·종료 모두), tree_dirty_at_start=false. 대표 노트북에서만 확인"

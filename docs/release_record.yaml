@@ -5,7 +5,7 @@
 schema_version: 1
 kind: release_record
 current: rel-20261205-bf09c65-c3
-candidate_current: cand-20261210-f-583fb3f   # 검토 후보의 현재 실행본(공개 current와 별개). 개발 head·마지막 관측 실행 head·공개 head는 서로 다른 필드이며 같을 필요가 없다
+candidate_current: cand-20261210-g-8660c93   # 검토 후보의 현재 실행본(공개 current와 별개). 개발 head·마지막 관측 실행 head·공개 head는 서로 다른 필드이며 같을 필요가 없다
 releases:
 - release_id: rel-20261205-bf09c65-c3
   recorded_at: "2026-12-05T13:50+09:00"
@@ -522,8 +522,38 @@ releases:
   status: 이력(대체됨)
   code_sha: 02f59c0(전체 SHA는 미확인 기록)
   note: "자체 모델 실제 대화 최초 확인 때의 실행본(config: echo→ollama_local 전환은 이 코드 위에서 수행)"
+- release_id: cand-20261210-g-8660c93
+  status: "후보(검토용, 대표 노트북 실행, 공개 아님). 공개 current(rel-20261205-bf09c65-c3)와 별개. 직전 후보 F 583fb3f 릴리스·데이터는 보존(이력)"
+  code_sha: 8660c935526112bfa12773b0f4fba2553d6aebd9   # PR #180 branch fix/review-feedback-and-layout(초안, GPT 작성). 후보 F(583fb3f)의 바로 위 커밋 1개(부모=583fb3f)라 충돌 없이 통합. 카메라 수정(PR #176)은 포함하지 않음
+  runtime_sha: 8660c935526112bfa12773b0f4fba2553d6aebd9
+  started_at: "2026-12-10T04:24:13+00:00"   # 13:24:13 KST(12-10), 프로세스 6584 (출처: 전환 로그 VERIFIED·/api/identity)
+  development_head:
+    sha: 8660c935526112bfa12773b0f4fba2553d6aebd9
+    note: "전환 시점에 #180 head와 실행본이 같다. 이후 푸시로 달라질 수 있으며 그때는 이 필드만 갱신한다. 문서 SHA(PR #163)와 실행 코드 SHA는 다르다"
+  runtime_identity:
+    source: "후보 서버 /api/identity: 내부(8811) 전환 로그 VERIFIED, HTTPS 8447 응답 code_sha 일치(실제 HTTPS 시험 시작·종료 시점 모두 동일, 노트북에서 직접 호출)"
+    tree_dirty_at_start: false
+    module_path: "C:\\AI_Lab\\cont-release-8660c93\\src\\cont"
+    config_fingerprint: c142c662928878e8
+    llm_provider: ollama_local   # 설정 값이며 이 후보의 실제 모델 호출은 확인하지 않았다
+  data:
+    candidate_data_copy: "C:\\AI_Lab\\cont-release-8660c93-data (583fb3f 데이터 사본)"
+    original_preserved: "cont-release-583fb3f·aafbb4d·cb1690f·55fb4b7·234bbad·9dfd5d0과 각 데이터 폴더는 변경하지 않고 보존했다"
+    rollback: "switch_candidate.ps1의 이전 ACTIVE.json 복귀 단계(이전 릴리스 583fb3f로 복귀)"
+  access:
+    scope: "대표 노트북에서만 접속 확인(Tailscale 주소). 다른 기기 접속은 확인하지 않았다"
+    address: "https://desktop-q7et4un.tailed3aaa.ts.net:8447"
+  ci:
+    run: https://github.com/concept-Physics-AI/cont-open/actions/runs/48449133553
+    state_at_record: "#180 head 8660c93 run 48449133553 attempt 1 기본 5개 + trace-probe 6개 작업 모두 성공(이 SHA만, 기반 583fb3f의 성공을 승계하지 않음). 문서 PR(#163)의 CI는 대체 근거로 쓰지 않음"
+  operation_evidence:
+    real_address_checks: "HTTPS 8447에서 (1) 후보 F와 같은 구성의 저장소 시험 30건 모두 통과(13:24~13:28 KST, 합성 프로젝트), (2) #180 신규 시험 9건(새·대안 검토 생성 실패 4, 조건 저장 실패 HTTP·연결 4, 저장 배치 정리 1)을 같은 주소에서 별도 실행해 9건 통과(13:30 KST). 실패는 브라우저에서 요청을 가로채 주입했고 서버는 실패시키지 않았다. 요청 출처는 첫 묶음에서 모두 후보 origin. 근거: C:\\AI_Lab\\cont-release-8660c93-logs\\evidence_g"
+    captures: "실제 HTTPS 3개 크기(1440×900, 1280×720, 390×844) 캡처 12장(shots_g)과 신규 시험 캡처 9장(fb\\feedback_shots). 직접 열어 판독: 1280 활성 A, 390 조건 저장 실패 안내(하단 메뉴에 가려지지 않음), 1280 창 위치 정리 후 재열기. 창 위치 정리 버튼은 실제 화면에 있다. 남은 UI: 정리 후 활성 B 창이 구멍 부근을 덮음, 1280 활성 A가 판 왼쪽 끝·구멍 일부를 덮음, 구멍·하중 면 투영 가림 측정 미구현"
+  ui_added: "새·대안 검토 실패 안내(도움말 밖 role=alert, 재시도 성공 시 해제), 조건 자동 저장 실패 경고와 조건 저장 다시 시도(계산 상태와 분리), 사용자가 누르는 창 위치 정리(좌표만 변경), 390px 실패 안내가 하단 메뉴에 가려지지 않음"
+  limits: "대표 인수 전. 3000→5000 원인 미확정. 카메라 복원은 부분 수정(PR #176)으로 이 후보에 없음. 실제 모델 호출 미확인. 다른 기기 접속·재부팅·감시 5분 자연 주기 미확인. 이 후보의 전체 스위트 통과를 뜻하지 않음"
+  acceptance_state: "대표 확인 전(미인수). 공개 반영 없음. main 미병합"
 - release_id: cand-20261210-f-583fb3f
-  status: "후보(검토용, 대표 노트북 실행, 공개 아님). 공개 current(rel-20261205-bf09c65-c3)와 별개. 직전 후보 E aafbb4d 릴리스·데이터는 보존(이력)"
+  status: "이력(2026-12-10 13:24 KST에 g-8660c93으로 대체됨). 당시: 후보(검토용, 대표 노트북 실행, 공개 아님). 직전 후보 E aafbb4d 릴리스·데이터 보존"
   code_sha: 583fb3fa23f3e3d29b52352d81a7939b0c35a3db   # PR #179 branch ui/review-layout-polish. 후보 E(aafbb4d) + UI 정리 커밋 2개(활성 창 질문 버튼·탭 한 줄·접힌 창 위치·식별자와 범위 설명 접기). 카메라 수정(PR #176)은 포함하지 않음
   runtime_sha: 583fb3fa23f3e3d29b52352d81a7939b0c35a3db
   started_at: "2026-12-10T01:38:37+00:00"   # 10:38:37 KST(12-10), 프로세스 16124 (출처: 전환 로그 VERIFIED·/api/identity). 최초 배포 관측 시각
