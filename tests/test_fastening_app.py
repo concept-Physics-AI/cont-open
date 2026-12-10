@@ -68,7 +68,7 @@ def test_page_has_two_scroll_areas_and_a_fixed_composer():
     s = Session(*example())
     page = app_page(s)
     assert page.startswith("<!DOCTYPE html>") and page.count("<canvas") == 1 and 'data-mode="empty"' in page
-    assert "무엇을 설계할까요?" in page and all(f'data-say="{t}"' in page for t, _ in IDEAS)
+    assert "작업을 시작하세요" in page and all(f'data-say="{t}"' in page for t, _ in IDEAS)
     assert all(x in page for x in ('id="thread"', 'id="latest"', "최신 답으로", 'id="sugg"', 'id="say"', 'id="drawer"',
                                    'data-d="values"', 'data-d="trust"', 'data-d="sensing"', "값 전체", "믿어도 되는가", "현장에서 재려면"))
     assert all(x in page for x in ('data-v="shape"', 'data-v="section"', 'data-v="graph"', 'data-v="field"', "3D CAD", "물리 이미지"))

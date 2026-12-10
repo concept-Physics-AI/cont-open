@@ -3,8 +3,8 @@
 import sys, json
 from cont.dialogue.studio_chat import StudioSession
 from cont.dialogue.serve_studio import make_server
-from cont.generation import get_generator
-from cont.llm.base import LLMResponse
+from cont_models.generation import get_generator
+from cont_models.llm.base import LLMResponse
 
 
 class Scripted:

@@ -1,4 +1,5 @@
-updated: 2026-11-29
+updated: 2026-11-30
+# Physics 정합 점검: main b30c92c / 검토본 cf438ea. 다른 영역의 상태를 재인수한 날짜가 아니다.
 items:
 - key: product_studio
   name: ConT Studio
@@ -10,11 +11,11 @@ items:
 - key: product_physics
   name: ConT Physics (전문가용 제품 화면)
   status: 뼈대
-  scope: 체결 한 영역의 작업대 하나 (잰 늘어남에서 체결력과 마찰계수 추정, 목표를 주고 설계 후보 보기). 서비스 층을 부른다. 공개 화면은 합성 관측 예시이고, 값을 바꿔 계산하는
-    것은 로컬 서비스에서만 된다. 외부 해석 결과 가져오기와 체결 밖의 영역은 없음
+  scope: 체결 작업대 외에 phys3d 보·열 화면과 제한된 Gmsh CAD 편집이 main b30c92c에 있다. 검토본 cf438ea에는 구멍 판 FEM, 서버 결과 참조 저장·복원과 화면 정리가 있으며 main 미반영이다. 실제 FEM 대화·3D 필드 연결과 사용자 인수는 미완료.
+    외부 공개 상태는 확인하지 않았다.
   evidence:
-  - src/cont/view/physics_work.py
-  - src/cont/view/physics_page.py
+  - src/cont/view/phys3d
+  - docs/physics_roadmap.md
 - key: product_fab
   name: ConT Fab
   status: 뼈대
@@ -29,7 +30,7 @@ items:
     계획 생성은 확인하지 못함
   evidence:
   - src/cont/dialogue
-  - src/cont/llm
+  - src/cont_models/llm
 - key: c2_knowledge
   name: C2 물리 지식
   status: 있음
@@ -39,24 +40,27 @@ items:
 - key: c3_compute
   name: C3 물리 계산
   status: 있음
-  scope: VDI 2230 해석식, 축대칭 유한요소, 키엔츨레 절삭력, 신호 분석(시간 단위·단위 정규화·시간 정렬), 적층 1D 열응답(합성 입력과 해석해로만 확인)
+  scope: VDI 2230, 축대칭 FEM, 절삭력·신호·열 계산과 보 해석식이 있다. 검토본 cf438ea의 구멍 판 선형 정적 FEM은 제한된 입력 범위이며 일반 형상 정확도·실측 인수로 확대하지 않는다.
   evidence:
   - src/cont/fem
   - src/cont/packs
   - src/cont/signal
+  - src/cont/view/phys3d/femplate.py
 - key: c4_view
   name: C4 표현
   status: 있음
-  scope: 체결 중심의 3D, 물리 이미지, 그래프, 4D
+  scope: 체결·보·열의 장면, 그래프·시간 재생과 Gmsh CAD 표시가 있다. cf438ea 화면·복원 개선은 검토본이며 FEM 필드 3D 연결과 PC04 실제 GPU 성능 인수는 미완료.
   evidence:
   - src/cont/view
   - src/cont/fab
 - key: c5_shape
   name: C5 형상
   status: 있음
-  scope: 볼트 조인트 하나
+  scope: 볼트 조인트 외에 제한된 판 생성·구멍·포켓·직선 모서리 필렛·모따기·STEP 경로가 있다(main b30c92c). 임의의 복잡 곡면·조립 편집까지 인수한 것은 아니다.
   evidence:
   - src/cont/shape
+  - src/cont/view/phys3d/cad.py
+  - src/cont/view/phys3d/cadgmsh.py
 - key: c6_validation
   name: C6 검증
   status: 뼈대
@@ -94,7 +98,7 @@ items:
   status: 뼈대
   scope: LLM 어댑터와 제한된 최근 이력 전달. 실제 공급자 10턴 반복과 프로젝트별 사용자 격리는 미확인
   evidence:
-  - src/cont/llm
+  - src/cont_models/llm
   - src/cont/dialogue/context.py
 - key: generative_plan
   name: 핵심 2 작업 계획과 순차 실행
@@ -110,7 +114,7 @@ items:
     두 번째 호출 9.7초, 최대 VRAM 11.26GB, 같은 시드 같은 결과; docs/generation.md). 기본 용도 연결은 fake, FLUX·Qwen은 아직 없음. 설명 이미지는
     명세에서 요청을 만들 수 있으나 그림 픽셀 검수는 없음 본딩 층별 3D·단계 4D가 있으며 대화-생성-화면-프로젝트 전체 통합 인수는 미완료
   evidence:
-  - src/cont/generation
+  - src/cont_models/generation
   - src/cont/view
   - src/cont/shape
   - docs/generation.md
@@ -136,18 +140,13 @@ items:
 - key: generative_resume
   name: 핵심 6 작업 저장과 이어 하기
   status: 뼈대
-  scope: 명세·카메라·단계 속도·선택·재생 위치·이미지 기록을 저장·재열기하는 service.project와 실행/계획 체크포인트/Fab 저장이 있다. 장면 대화 기록은 프로젝트에 저장·복원되고 중단된 요청은 알림 후 사용자가 재실행/버림을 정한다(가짜 공급자와 파일로 시험, 하위 프로세스 강제 종료로 확인).
-    화면 재개 인수는 미완료
+  scope: 기존 project·FAB 저장과 별도로 Physics 검토본 cf438ea에 서버 결과 ID를 참조하는 보·열·FEM 복원이 있다. main 미반영이며 B 실패 후 조건 유효성·늦은 복원 응답의 사용자 전환 보호는 Claude 후속 검토 중이라는 보고다. 제품 간 공통 재개와
+    외부 사용자 인수는 미완료.
   evidence:
-  - src/cont/service/runs.py
-  - src/cont/dialogue/plan_store.py
-  - src/cont/fab
   - src/cont/service/project.py
-  - tests/test_project.py
-  - src/cont/dialogue/scene_chat.py
-  - tests/test_scene_chat.py
-  - src/cont/dialogue/scene_eval.py
-  - tests/test_scene_eval.py
+  - src/cont/fab
+  - src/cont/view/phys3d/session.py
+  - src/cont/view/phys3d/fem_store.py
 - key: generative_evaluation
   name: 제품 평가 틀 (차별화 가설의 측정)
   status: 없음

@@ -1,6 +1,8 @@
 """고를 수 있는 물리 정보의 목록. config/fab/catalog.yaml을 읽고, 상품마다 엔진을 돌린 샘플을 붙인다."""
 from __future__ import annotations
 
+import hashlib
+import json
 from functools import lru_cache
 from typing import Any, Mapping, Sequence
 
@@ -8,8 +10,9 @@ import yaml
 
 from cont.tolerance import CONFIG_DIR
 
-REQUIRED = ("key", "name", "short", "form", "area", "quantity", "summary", "needs", "gives", "preview", "uses", "limits")
-SHOWN = ("key", "name", "short", "form", "area", "quantity", "summary", "needs", "gives", "uses", "limits")
+REQUIRED = ("key", "name", "short", "form", "area", "quantity", "summary", "needs", "gives", "preview", "uses", "limits", "calculator", "basis")
+SHOWN = ("key", "name", "short", "form", "area", "quantity", "summary", "needs", "gives", "uses", "limits", "calculator", "basis")
+BASES = ("engine", "synthetic")        # engine: 입력 조건을 받아 계산한 결과 / synthetic: 합성(만든) 입력 위에서 계산한 결과
 
 
 @lru_cache(maxsize=1)
@@ -30,6 +33,10 @@ def load() -> dict[str, Any]:
             raise ValueError(f"catalog item {it['key']!r} has unknown quantity {it['quantity']!r}")
         if [u for u in it["uses"] if u not in uses]:
             raise ValueError(f"catalog item {it['key']!r} has an unknown use")
+        if it["calculator"] not in (data.get("calculators") or {}):
+            raise ValueError(f"catalog item {it['key']!r} names an unknown calculator {it['calculator']!r}")
+        if it["basis"] not in BASES:
+            raise ValueError(f"catalog item {it['key']!r} has an unknown basis {it['basis']!r}")
         if it.get("own", "") not in ("", "spectrum", "spectrogram", "values"):
             raise ValueError(f"catalog item {it['key']!r} has an unknown 'own' mode")
         keys.add(it["key"])
@@ -40,7 +47,11 @@ def load() -> dict[str, Any]:
     for s in sets:
         if [k for k in s["items"] if k not in keys]:
             raise ValueError(f"catalog set {s['key']!r} names an unknown item")
-    return {"forms": forms, "uses": uses, "quantities": data.get("quantities") or [], "items": items, "sets": sets, "rule": data.get("sample_rule") or {}}
+    calcs = data.get("calculators") or {}
+    for k, c in calcs.items():
+        if not (c.get("name") and c.get("summary")):
+            raise ValueError(f"calculator {k!r} needs name and summary")
+    return {"calculators": calcs, "forms": forms, "uses": uses, "quantities": data.get("quantities") or [], "items": items, "sets": sets, "rule": data.get("sample_rule") or {}}
 
 
 def own_sample(key: str, payload: Mapping[str, Any]) -> dict[str, Any]:
@@ -73,6 +84,31 @@ def meshes(items: Sequence[Mapping[str, Any]], digits: int = 1) -> dict[str, Any
     return out
 
 
+def fingerprint(s: Mapping[str, Any]) -> str:
+    """결과의 개정 표시: 그림·값·조건이 같으면 같고, 계산이 달라져 결과가 바뀌면 달라지는 12자 지문. 저장한 것이 지금도 같은 결과인지 확인할 때만 쓴다."""
+    body = json.dumps([s["html"], [list(x) for x in s["facts"]], s.get("params") or {}], sort_keys=True, ensure_ascii=False)
+    return hashlib.sha256(body.encode("utf-8")).hexdigest()[:12]
+
+
+def _with_prov(it: Mapping[str, Any], s: Mapping[str, Any]) -> dict[str, Any]:
+    """샘플에 출처(대상·계산기·데이터 성격·개정)를 붙인다. 대상 = 이 결과가 다루는 것(규격이 있으면 예제 조인트 규격, 합성 데이터면 그 사례)."""
+    out = _sample(s)
+    size = (out["params"] or {}).get("size")
+    target = f"예제 볼트 조인트 {size}" if size else (f"합성 데이터 · {out['label']}" if it["basis"] == "synthetic" else out["label"])
+    out["prov"] = {"target": target, "calculator": it["calculator"], "basis": it["basis"], "fp": fingerprint(out)}
+    return out
+
+
+def calc_counts(items: Sequence[Mapping[str, Any]], types: Sequence[Mapping[str, Any]] | None = None) -> dict[str, int]:
+    """진열대의 셈 기준. 카드 = 상품 하나(표현 하나), 계산기 = 서로 다른 계산 코드 수, 조건별 결과 = 카드마다 조건을 달리해 만든 샘플 수.
+    같은 계산기의 다른 표현은 카드 수만 늘리고 계산기 수는 늘리지 않는다."""
+    out = {"cards": len(items), "calculators": len({i["calculator"] for i in items}), "results": sum(len(i["samples"]) for i in items)}
+    if types is not None:
+        out["types"] = len(types)
+        out["types_open"] = sum(1 for t in types if not t.get("covered_by"))
+    return out
+
+
 def catalog() -> list[dict[str, Any]]:
     """상품들. 상품마다 엔진을 조건별로 돌린 샘플(samples)이 붙는다."""
     from cont.fab.previews import MAKEABLE, PREVIEWS
@@ -86,7 +122,7 @@ def catalog() -> list[dict[str, Any]]:
             raise ValueError(f"catalog item {it['key']!r} produced no sample")
         out.append({**{k: it[k] for k in SHOWN}, "form_label": data["forms"][it["form"]], "doc": it.get("doc", ""), "own": it.get("own", ""), "preview_note": it.get("preview_note", ""),
                     "together": list(it.get("together") or []), "makeable": it["preview"] in MAKEABLE,
-                    "samples": [_sample(s) for s in samples]})
+                    "samples": [_with_prov(it, s) for s in samples]})
     return out
 
 
@@ -102,7 +138,7 @@ def make(key: str, params: Mapping[str, Any]) -> dict[str, Any]:
     if torque is not None and torque <= 0:
         raise ValueError("torque must be positive")
     s = PREVIEWS[it["preview"]](it, {"size": size, "torque": torque})[0]
-    return _sample(s)
+    return _with_prov(it, s)
 
 
 def selection(keys: list[str], site: str = "") -> dict[str, Any]:

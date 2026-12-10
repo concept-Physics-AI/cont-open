@@ -96,7 +96,7 @@
 | D3 | 한 화면(`serve_scene`)에 이미지 전달 경로·카드가 없고 기본 생성기가 fake. 실제 SDXL PNG와 해시는 PC에만 있다 | `serve_scene.py` 엔드포인트, 증거 문서 | 우선순위 4 |
 | D4 | 실행 버전이 섞일 수 있다: 검증 환경의 기존 작업본이 오래된 `feat/generation-fp16-variant`(b37e782)에 머물러 있었다. 그 커밋은 origin/main에 포함되어 있다(확인함). 2026-11-29 main에서 검증용 작업본을 새로 만들어 쓰고 기존 작업본은 변경 없이 보존했다. 측정용 분리 작업본도 따로 있다 | 검증 환경 점검(2026-11-29) | 우선순위 1, 정리 항목 |
 | D5 | 일반 Physics 화면 생성 경로가 torch가 있으면 `heat1d.train()`을 호출한다. `demo.yml`이 torch를 설치한다 | `physics_heat.py:54`, `.github/workflows/demo.yml` | 우선순위 5 |
-| D6 | 비전 모델 설정 이름(`qwen3-vl:8b`)과 설치된 이름(`qwen3-vl:8b-instruct`)이 다르다. 로컬 설정이 덮어쓰는지는 미확인 | `config/llm/providers.yaml`, `ollama list` | 우선순위 3 |
+| D6 | 비전 모델 설정 이름(`qwen3-vl:8b`)과 설치된 이름(`qwen3-vl:8b-instruct`)이 다르다. 로컬 설정이 덮어쓰는지는 미확인 | `config/models/llm/providers.yaml`, `ollama list` | 우선순위 3 |
 | D7 | 측정 보고서에 코드 SHA·환경·입력 파일 해시가 없다. 보고서와 SDXL 출력은 PC에만 있다 | 측정기 출력, 증거 문서 3절 | 우선순위 3 |
 | D8 | 회사 서버의 GitHub 미러는 옛 저장소 12개(11-17 기준)이고 현재 3개 저장소는 목록에 없다. 현재 코드·생성물·프로젝트의 최신 백업은 미확인 | 회사 서버 안내·상태 문서 | 정리·백업 항목 |
 | D9 | `cont`는 운영상 보관이지만 GitHub의 archived 설정은 꺼져 있다 | GPT 점검서(Claude는 확인 못 함) | 대표 결정 |

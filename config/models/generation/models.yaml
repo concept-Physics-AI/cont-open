@@ -1,0 +1,30 @@
+# Image generation models. Weights are NEVER in the repository; local paths go in models.local.yaml (not in git).
+# Pick one: CONT_GEN_MODEL=<name>; otherwise the model mapped to the purpose; otherwise 'default'.
+default: fake
+
+# Which model serves which purpose. Real models are added here after the comparison runs (docs/generation.md).
+purposes:
+  draft: fake
+  general: fake
+  text_heavy: fake
+
+models:
+  # offline stand-in for tests: real=False, never counted as a real generation
+  fake:
+    type: fake
+    model: fake
+
+  # real models (diffusers). Weights download into the Hugging Face cache: set HF_HOME outside the repository.
+  sdxl:
+    type: diffusers
+    model: stabilityai/stable-diffusion-xl-base-1.0
+    dtype: float16
+    variant: fp16
+    steps: 30
+    guidance: 5.0
+
+  # 같은 SDXL을 다른 컴퓨터의 이미지 생성 서비스(cont_models.generation.service)로 부른다. 주소는 환경 변수 CONT_GEN_REMOTE_URL(기본 http://127.0.0.1:18090).
+  sdxl_remote:
+    type: remote
+    model: stabilityai/stable-diffusion-xl-base-1.0
+    url_env: CONT_GEN_REMOTE_URL

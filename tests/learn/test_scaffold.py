@@ -31,7 +31,7 @@ def test_record_fingerprint_ignores_environment_only():
 
 
 def test_torch_is_imported_only_inside_learn():
-    """torch 가져오기는 허용된 패키지 안에서만 (cont.learn, 이미지 모델 실행용 cont.generation; config/authority.yaml)."""
+    """torch 가져오기는 허용된 패키지 안에서만 (cont.learn, 이미지 모델 실행용 cont_models.generation; config/authority.yaml)."""
     for p in SRC.rglob("*.py"):
         if {"learn", "generation"} & set(p.relative_to(SRC).parts):
             continue
