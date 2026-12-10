@@ -186,9 +186,9 @@ function bindForm(p){const f=W.form,T=W.T;
  $('gload').oninput=()=>{f.load=Number($('gload').value);paintResult()};$('gload').onchange=()=>{f.load=Number($('gload').value);saveForm();paintResult()};
  $('gface').onchange=()=>{f.face=$('gface').value;saveForm();paintResult()};
  $('gsetface').onclick=()=>{if(p&&/^edge\./.test(faceOf(p.id))){f.face=faceOf(p.id);$('gface').value=f.face;saveForm();paintResult()}};
- $('gcalc').onclick=async()=>{const m=$('gcalcmsg');if(!f.mat){m.textContent='재료를 먼저 고르세요. 재료 없이 계산하지 않습니다.';return}m.textContent='계산 중… (몇 초 걸립니다)';$('gcalc').disabled=true;
+ $('gcalc').onclick=async()=>{const m=$('gcalcmsg');if(!f.mat){m.textContent='재료를 먼저 고르세요. 재료 없이 계산하지 않습니다.';return}const snapP=formParams(),snapSel=W.sel,snapTid=T.target_id;/* 클릭 시점의 입력·부위를 고정한다. 저장을 기다리는 동안 바꾼 입력은 계산에 섞지 않고 별도 입력으로 남는다 */ m.textContent='계산 중… (몇 초 걸립니다)';$('gcalc').disabled=true;
   if(W.saveT!=null||(W.saveN||0)>0){m.textContent='입력한 조건 저장을 마치는 중…';if(W.saveT!=null){clearTimeout(W.saveT);W.saveT=null;flushSave()}await W.saveP;m.textContent='계산 중… (몇 초 걸립니다)'}   // 계산 요청이 아직 나가지 않은 저장 요청을 앞지르지 않는다
-  const r=await jpost({action:'calc',id:T.target_id,part_id:W.sel,params:formParams(),base_revision:T.revision});$('gcalc').disabled=false;
+  const r=await jpost({action:'calc',id:snapTid,part_id:snapSel,params:snapP,base_revision:T.revision});$('gcalc').disabled=false;
   if(r.ok&&r.j.supported){W.calcMsg=(r.j.reused?'같은 입력의 결과가 이미 있어 그 결과를 보여 줍니다: ':'계산했습니다: ')+r.j.result_id;W.show=r.j.result_id;await reload();showResult(r.j.result_id)}
   else{W.calcMsg=(r.j.error||r.j.reason||'계산하지 못했습니다');if(r.status===409&&r.j.conflict)W.calcMsg='다른 곳에서 먼저 바뀌었습니다. 최신 내용을 불러왔습니다.';await reload()}}}
 async function fileB64(f){const buf=new Uint8Array(await f.arrayBuffer());let s='';for(let i=0;i<buf.length;i+=0x8000)s+=String.fromCharCode.apply(null,buf.subarray(i,i+0x8000));return btoa(s)}
