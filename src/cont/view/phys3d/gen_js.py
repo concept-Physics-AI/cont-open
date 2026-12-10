@@ -21,6 +21,7 @@ label.btn{display:inline-flex;align-items:center;justify-content:center;border:1
 #gws .gcard{border:1px solid var(--line);border-radius:12px;background:#fff;padding:10px;display:grid;gap:6px;font-size:13px}#gws .gcard h3{margin:0;font-size:14px}#gws .gcard .tag{justify-self:start}
 #gmsgs{display:grid;gap:6px;max-height:220px;overflow:auto}#gmsgs .u{justify-self:end;background:#e4f1f2;border-radius:10px;padding:4px 8px}#gmsgs .a{background:#f3f5f8;border-radius:10px;padding:4px 8px}
 .gunsup{border-left:3px solid #b3261e;background:#fff3f1;padding:6px 8px;border-radius:4px}
+.grruncond{margin-top:6px;padding:6px 8px;border-left:3px solid #51606b;background:#f6f4ef;border-radius:4px;font-size:13px}
 #gws .kv{display:grid;gap:6px}#gws label{display:grid;gap:2px;font-size:12.5px}#gws .row{display:flex;gap:6px;flex-wrap:wrap}#gws .row>*{min-height:40px}
 #garrive{margin:8px 10px 0;padding:8px 10px;border-radius:8px;border-left:4px solid #397F83;background:#f1f8f8;font-size:13px}#garrive[data-state=stale],#garrive[data-state=missing]{border-color:#b3261e;background:#fff3f1}
 #glegend{position:absolute;right:10px;bottom:10px;z-index:3;background:rgba(255,255,255,.94);border:1px solid var(--line);border-radius:8px;padding:6px 8px;font-size:12px;max-width:230px}
@@ -124,7 +125,10 @@ function formOf(c){return c?{mat:matKeyOf(c),E:c.material.E_MPa,nu:c.material.nu
 function initForm(){W.form=formOf(W.T.conditions)}
 function formParams(){const f=W.form;const p={material:f.mat==='custom'?'steel':f.mat,load_n:f.load,load_face:f.face};if(f.mat==='custom'){p.E_MPa=f.E;p.nu=f.nu}return p}
 function formKey(){const f=W.form,P=W.T.material_props||{};let E,nu,nm;if(f.mat==='custom'){E=Number(f.E);nu=Number(f.nu);nm='사용자 입력'}else if(P[f.mat]){nm=P[f.mat][0];E=P[f.mat][1];nu=P[f.mat][2]}else return '';return[nm,E,nu,Number(f.load),f.face].join('|')}
-function runKey(r){const i=r.inputs;return[i.material.name,i.material.E_MPa,i.material.nu,i.load_n,i.load_face].join('|')}
+function runKey(r){const i=r.inputs||{},m=i.material||{};return[m.name,m.E_MPa,m.nu,i.load_n,i.load_face].join('|')}
+/* 실행 당시 조건: 실행 기록(run.inputs)에서만 읽는다. 기록에 없는 값은 null이며, 화면은 '확인 불가'로 표시하고 지금 입력 중인 값으로 채우지 않는다 */
+const RUN_NA='확인 불가(기록 없음)';
+function runCond(r){const i=(r&&r.inputs)||{},m=i.material||{};return{mat:m.name!=null?String(m.name)+(m.E_MPa!=null&&m.nu!=null?' (E '+m.E_MPa+' MPa, ν '+m.nu+')':''):null,load:i.load_n!=null?String(i.load_n)+' N':null,face:i.load_face?(FACES[i.load_face]||String(i.load_face)):null}}
 const isCurrent=r=>!!r&&r.fingerprint===W.T.current_fingerprint&&runKey(r)===formKey();
 function curRun(){const rs=doneRuns().filter(isCurrent);return rs.length?rs[rs.length-1]:null}
 /* 조건 저장은 한 번에 하나씩 순서대로 보낸다(앞선 요청이 끝난 뒤, 그때의 최신 입력으로). 오래된 기본값 요청이 늦게 도착해 나중 입력·계산을 덮는 순서를 막는다 */
@@ -217,7 +221,7 @@ function paintEvid(p){const T=W.T,s=T.source,o=s&&s.original,u=s&&s.unit;
   +'<div>수치의 출처 <b>형상에서 잰 값</b>(크기·면적·부피)'+(doneRuns().length?'과 <b>계산기 출력</b>(아래 결과). 계산 기반 값이며 실측으로 검증된 값이 아닙니다.':'. 응력·온도·변위 등 물리 해석 값은 이 대상에 아직 없습니다.')+'</div></div>'
   +((T.notes||[]).filter(n=>p&&String(n.part_id)===String(p.id)).map(n=>'<div class="note">메모 '+esc(n.at)+' · '+esc(n.text)+'</div>').join(''))
   +'<div id="gresultbox"></div><div id="gcompare"></div>'}
-function paintRuns(){const R=W.T.runs||[];$('gruns').innerHTML=R.map(r=>{const d=r.state==='done';return '<li data-run="'+esc(r.run_id||'')+'">'+esc((r.at||'').slice(11))+' · '+(r.part_id!=null?'부위 '+esc(r.part_id):'대상')+' · <b>'+esc(d?'계산 완료':(r.reason||r.state))+'</b>'+(d?' · '+esc(r.inputs.material.name)+' '+fmt(r.inputs.load_n,0)+' N '+esc(FACES[r.inputs.load_face]||'')+(fileBad(r)?' · <span class="gfilebad" data-filestate="'+esc(r.file_state)+'">결과 파일을 확인할 수 없습니다 · 수치는 표시하지 않습니다</span>':' · 최대 '+fmt(r.summary.vm_max_MPa,1)+' MPa')+' <button type="button" class="grunshow" data-res="'+esc(r.result_id)+'">보기</button>':'')+'</li>'}).join('')||'<li class="note" style="list-style:none;margin-left:-18px">계산 이력 없음</li>';
+function paintRuns(){const R=W.T.runs||[];$('gruns').innerHTML=R.map(r=>{const d=r.state==='done';return '<li data-run="'+esc(r.run_id||'')+'">'+esc((r.at||'').slice(11))+' · '+(r.part_id!=null?'부위 '+esc(r.part_id):'대상')+' · <b>'+esc(d?'계산 완료':(r.reason||r.state))+'</b>'+(d?' · '+(()=>{const i=r.inputs||{},m=i.material||{};return esc(m.name!=null?m.name:'재료 '+RUN_NA)+' '+(i.load_n!=null?fmt(i.load_n,0)+' N':'하중 '+RUN_NA)+' '+esc(FACES[i.load_face]||'')})()+(fileBad(r)?' · <span class="gfilebad" data-filestate="'+esc(r.file_state)+'">결과 파일을 확인할 수 없습니다 · 수치는 표시하지 않습니다</span>':' · 최대 '+fmt(r.summary.vm_max_MPa,1)+' MPa')+' <button type="button" class="grunshow" data-res="'+esc(r.result_id)+'">보기</button>':'')+'</li>'}).join('')||'<li class="note" style="list-style:none;margin-left:-18px">계산 이력 없음</li>';
  for(const b of $('gruns').querySelectorAll('.grunshow'))b.onclick=()=>showResult(b.dataset.res);
  $('grunsnote').textContent='대화 '+((W.T.chat||[]).length)+'건 · 메모 '+((W.T.notes||[]).length)+'건 저장됨'}
 /* 결과: 같은 중앙 장면에 색으로 입히고, 요약·조건·비교는 근거 칸에 둔다 */
@@ -325,7 +329,7 @@ function rvDraftReconcile(){for(const r of(W.T.reviews||[])){const rid=r.review_
    else if(srv&&loc&&srv!==loc){RV.dconf[key]={server:sv,local:kind==='chat'?loc:RV.cdraft[rid]};RV.dstate[key]='conflict'}
    else if(loc&&!srv){RV.dstate[key]='local';rvDraftPush(rid,kind,kind==='chat'?loc:RV.cdraft[rid])}
    else if(srv)RV.dstate[key]='server'}}}
-function rvDiff(run,r){const c=r.conditions;if(!c||!run.inputs)return[];const i=run.inputs,d=[];if(i.material.name!==c.material.name||i.material.E_MPa!==c.material.E_MPa||i.material.nu!==c.material.nu)d.push('재료');if(i.load_n!==c.load_n)d.push('하중');if(i.load_face!==c.load_face)d.push('하중 면');return d}
+function rvDiff(run,r){const c=r.conditions;if(!c||!run.inputs)return[];const i=run.inputs,im=i.material||{},d=[];if(im.name!==c.material.name||im.E_MPa!==c.material.E_MPa||im.nu!==c.material.nu)d.push('재료');if(i.load_n!==c.load_n)d.push('하중');if(i.load_face!==c.load_face)d.push('하중 면');return d}
 function rvCondVals(r){const d=RV.cdraft[r.review_id];if(d)return d;const c=r.conditions&&r.conditions.params;if(!c)return{mat:'',E:'',nu:'',load:'',face:'edge.x1'};const P=W.T.material_props||{};let mat=c.E_MPa!=null&&c.E_MPa!==''?'custom':(c.material||'');return{mat,E:c.E_MPa==null?'':c.E_MPa,nu:c.nu==null?'':c.nu,load:c.load_n,face:c.load_face||'edge.x1'}}
 const RVTABS=[['chat','대화'],['cond','조건'],['hyp','가설·근거'],['res','결과']];
 function rvDraftText(rid,kind){const st=RV.dstate[dk(rid,kind)]||'local',what=kind==='chat'?'작성 중인 질문':'저장하지 않은 조건';
@@ -405,6 +409,8 @@ async function sdClick(ev){const t=ev.target.closest('button[data-sd]');if(!t)re
  if(a==='preview'){await sdPreview();return}
  if(a==='apply'){await sdApply();return}
  if(a==='refresh'){await reload();SD.stale=false;SD.err='';await sdPreview();return}}
+function rvRunCond(run){const c=runCond(run),v=(k,x)=>'<span data-f="'+k+'"'+(x==null?' class="gstalechip"':'')+'>'+esc(x==null?RUN_NA:x)+'</span>';
+ return '<div class="grruncond" data-run="'+esc(run.run_id)+'"><b>이 결과를 계산한 조건</b> <span class="note">계산을 시작할 때의 값입니다. 지금 조건 메뉴에 입력된 값과 다를 수 있습니다.</span><div>재료 '+v('mat',c.mat)+' · 하중 '+v('load',c.load)+' · 힘을 가한 면 '+v('face',c.face)+'</div></div>'}
 function rvBody(r){const sel=r.selection,sv=SV(),runs=rvRuns(r),last=runs[runs.length-1],cv=rvCondVals(r),hold=RV.hold[r.review_id]||0,inFlight=runs.some(x=>x.state==='running'||x.state==='cancel_requested'),tab=RV.tab[r.review_id]||'chat';
  const kindL=sel.kind==='point'?'면 위의 점':(sel.kind==='face'?'면':'부품');
  const sec=(k,inner)=>'<div class="grsec grpane" role="tabpanel" data-tab="'+k+'"'+(tab===k?'':' hidden')+'>'+inner+'</div>';
@@ -427,7 +433,7 @@ function rvBody(r){const sel=r.selection,sv=SV(),runs=rvRuns(r),last=runs[runs.l
  if(RV.note[r.review_id])q+='<div class="note grmsg grok" role="status">'+esc(RV.note[r.review_id])+'</div>';
  if(RV.err[r.review_id])q+='<div class="note grmsg" role="status">'+esc(RV.err[r.review_id])+'</div>';
  let o='<b>계산 결과</b>';
- if(last){const same=last.fingerprint&&last.fingerprint===r.current_fingerprint;o+='<div class="grrun" data-run="'+esc(last.run_id)+'" data-state="'+esc(last.state)+'"><b>'+esc(RUNL[last.state]||last.state)+'</b>'+(last.state==='done'?(fileBad(last)?' · <span class="gfilebad" data-filestate="'+esc(last.file_state)+'">결과 파일을 확인할 수 없습니다 · 수치는 표시하지 않습니다</span>':' · 계산 영역 전체의 최대 상당 응력 '+fmt(last.summary&&last.summary.vm_max_MPa,2)+' MPa (선택한 지점의 값이 아닙니다)')+(last.reused_from?' · 같은 입력의 기존 결과를 다시 사용했습니다(새 계산 아님)':'')+(last.recovered?' · 저장된 결과를 복구했습니다(추가 계산 없음)':'')+' · <span class="'+(same?'':'gstalechip')+'">'+(same?'현재 조건과 같은 입력':'이전 조건의 결과')+'</span> <button type="button" data-act="show" data-res="'+esc(last.result_id)+'">색으로 보기</button>':(last.reason?' · '+esc(last.reason):''))+(last.state==='cancelled'?(last.late_result_discarded?' · 늦게 끝난 결과는 쓰지 않았습니다':' · 엔진 중단 확인됨'):'')+'</div>'}
+ if(last){const same=last.fingerprint&&last.fingerprint===r.current_fingerprint;o+='<div class="grrun" data-run="'+esc(last.run_id)+'" data-state="'+esc(last.state)+'"><b>'+esc(RUNL[last.state]||last.state)+'</b>'+(last.state==='done'?(fileBad(last)?' · <span class="gfilebad" data-filestate="'+esc(last.file_state)+'">결과 파일을 확인할 수 없습니다 · 수치는 표시하지 않습니다</span>':' · 계산 영역 전체의 최대 상당 응력 '+fmt(last.summary&&last.summary.vm_max_MPa,2)+' MPa (선택한 지점의 값이 아닙니다)')+(last.reused_from?' · 같은 입력의 기존 결과를 다시 사용했습니다(새 계산 아님)':'')+(last.recovered?' · 저장된 결과를 복구했습니다(추가 계산 없음)':'')+' · <span class="'+(same?'':'gstalechip')+'">'+(same?'현재 조건과 같은 입력':'이전 조건의 결과')+'</span> <button type="button" data-act="show" data-res="'+esc(last.result_id)+'">색으로 보기</button>':(last.reason?' · '+esc(last.reason):''))+(last.state==='cancelled'?(last.late_result_discarded?' · 늦게 끝난 결과는 쓰지 않았습니다':' · 엔진 중단 확인됨'):'')+'</div>'+(last.state==='done'||last.inputs?rvRunCond(last):'')}
  else o+='<div class="note">아직 계산한 결과가 없습니다.</div>';
  const hs=r.hypotheses||[];
  let y='<b>가설</b> <span class="note">가설을 근거와 비교해 검토 결론을 정리하세요. 판정은 사용자가 하며 시스템은 원인을 확정하지 않습니다.</span>'
@@ -444,7 +450,7 @@ function rvBody(r){const sel=r.selection,sv=SV(),runs=rvRuns(r),last=runs[runs.l
 function rvRender(host,r){const act=document.activeElement;let keep=null;if(act&&host.contains(act)&&act.dataset&&act.dataset.k)keep={k:act.dataset.k,s:act.selectionStart,e:act.selectionEnd,h:(act.closest('[data-hyp]')||{dataset:{}}).dataset.hyp};
  host.querySelector('.grbody').innerHTML=rvBody(r);
  if(keep){const root=keep.h?host.querySelector('[data-hyp="'+keep.h+'"]')||host:host;const n=root.querySelector('[data-k="'+keep.k+'"]');if(n){n.focus();try{if(keep.s!=null)n.setSelectionRange(keep.s,keep.e)}catch(e){}}}}
-function rvSig(r){const dsig=['chat','cond'].map(k=>RV.dconf[dk(r.review_id,k)]?'!':'').join(',');const lay=rvLay().panels[r.review_id]||{};return JSON.stringify([r,rvRuns(r).map(x=>[x.run_id,x.state,x.result_id,x.fingerprint,x.late_result_discarded]),RV.hold[r.review_id]||0,RV.err[r.review_id]||'',RV.note[r.review_id]||'',dsig,RV.tab[r.review_id]||'',!!RV.cdraft[r.review_id],doneRuns().length,SV().supported,rvCollapsed(r.review_id)])}
+function rvSig(r){const dsig=['chat','cond'].map(k=>RV.dconf[dk(r.review_id,k)]?'!':'').join(',');const lay=rvLay().panels[r.review_id]||{};return JSON.stringify([r,rvRuns(r).map(x=>[x.run_id,x.state,x.result_id,x.fingerprint,x.late_result_discarded,runCond(x)]),RV.hold[r.review_id]||0,RV.err[r.review_id]||'',RV.note[r.review_id]||'',dsig,RV.tab[r.review_id]||'',!!RV.cdraft[r.review_id],doneRuns().length,SV().supported,rvCollapsed(r.review_id)])}
 function rvCond(host){const g=k=>{const n=host.querySelector('[data-k="'+k+'"]');return n?n.value:''};const mat=g('mat'),p={load_n:g('load'),load_face:g('face')};if(mat==='custom'){p.material='steel';p.E_MPa=g('E');p.nu=g('nu')}else p.material=mat;return p}
 async function rvAct(host,rid,act,t){const r=rvById(rid);if(!r)return;const g=(root,k)=>{const n=root.querySelector('[data-k="'+k+'"]');return n?n.value:''};RV.err[rid]='';RV.note[rid]='';
  if(act==='sharedopen'){sdOpen(sharedOf(r)?'edit':'create',r);return}
