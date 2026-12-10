@@ -540,10 +540,12 @@ def calc(tid: str, part_id: Any = None, params: dict[str, Any] | None = None, ba
         return {"supported": False, "reason": "계산 미지원", "target_id": tid, "part_id": part_id, "detail": sv.get("detail", "")}
     prep = prepare(rec, part_id, params)
     c, fp, rid, inp = prep["c"], prep["fp"], prep["rid"], prep["inputs"]
+    _check_field(rec.get("conditions"), base, int(rec["revision"]))            # 접수 때: 내가 본 개정 뒤에 조건 항목이 바뀌었으면 계산을 시작하지 않고 거절한다
+    seen = _cond_seen(rec.get("conditions"))                                    # 접수 때 본 조건 항목(개정·값). 완료 때 이것과 같을 때만 조건을 덮어쓴다
     done = reusable_run(rec, fp)
     if done:                                                                   # 같은 입력의 결과가 이미 있고 파일이 온전하면 다시 풀지 않고 그 결과를 돌려준다
-        _save_conditions(tid, c, base)
-        return {"supported": True, "reused": True, "run": done, "target_id": tid, "result_id": rid, "fingerprint": fp}
+        kept = _commit_conditions(tid, c, seen)
+        return {"supported": True, "reused": True, "run": done, "target_id": tid, "result_id": rid, "fingerprint": fp, "conditions_committed": kept}
     t0 = time.time()
     out = _worker("cont.view.phys3d.gen_calc", [], prep["job"])
     secs = round(time.time() - t0, 2)
@@ -557,11 +559,11 @@ def calc(tid: str, part_id: Any = None, params: dict[str, Any] | None = None, ba
 
     def h(r: dict[str, Any]) -> None:
         run = run_record(r, prep, out, tid, secs, part_id=part_id)
-        r["runs"].append(run)
-        r["conditions"] = {"material": c["material"], "load_n": c["load_n"], "load_face": c["load_face"], "rev": int(r["revision"]) + 1, "at": _now()}
+        r["runs"].append(run)                                                   # 결과는 항상 자기 입력(inputs)과 함께 붙인다
+        holder["kept"] = _apply_conditions(r, c, seen)                          # 조건은 접수 때 본 항목이 그대로일 때만 쓴다(그동안 새 조건이 저장됐으면 덮어쓰지 않는다)
         holder["run"] = run
     _mutate(tid, h)
-    return {"supported": True, "reused": False, "run": holder["run"], "target_id": tid, "result_id": rid, "fingerprint": fp}
+    return {"supported": True, "reused": False, "run": holder["run"], "target_id": tid, "result_id": rid, "fingerprint": fp, "conditions_committed": holder["kept"]}
 
 
 class UnitUnconfirmed(TargetError):
@@ -572,10 +574,28 @@ def _run_id(rec: dict[str, Any]) -> str:
     return "run-%03d" % (len(rec.get("runs", [])) + 1)
 
 
-def _save_conditions(tid: str, c: dict[str, Any], base: Any) -> None:
+def _cond_seen(entry: dict[str, Any] | None) -> tuple[Any, ...] | None:
+    """조건 항목의 관찰값(개정·재료·하중·면). 대상 전체 개정은 대화·배치 저장으로도 바뀌므로 쓰지 않는다."""
+    if not entry:
+        return None
+    return (entry.get("rev"), entry.get("material"), entry.get("load_n"), entry.get("load_face"))
+
+
+def _apply_conditions(r: dict[str, Any], c: dict[str, Any], seen: tuple[Any, ...] | None) -> bool:
+    """대상 잠금 안에서 호출한다. 조건 항목이 접수 때 본 것과 같으면 c로 바꾸고 True, 그사이 바뀌었으면 건드리지 않고 False."""
+    if _cond_seen(r.get("conditions")) != seen:
+        return False
+    r["conditions"] = {"material": c["material"], "load_n": c["load_n"], "load_face": c["load_face"], "rev": int(r["revision"]) + 1, "at": _now()}
+    return True
+
+
+def _commit_conditions(tid: str, c: dict[str, Any], seen: tuple[Any, ...] | None) -> bool:
+    out: dict[str, bool] = {}
+
     def f(r: dict[str, Any]) -> None:
-        r["conditions"] = {"material": c["material"], "load_n": c["load_n"], "load_face": c["load_face"], "rev": int(r["revision"]) + 1, "at": _now()}
+        out["kept"] = _apply_conditions(r, c, seen)
     _mutate(tid, f)
+    return out["kept"]
 
 
 def set_conditions(tid: str, params: dict[str, Any], part_id: Any = None, base: Any = None) -> dict[str, Any]:
