@@ -4101,9 +4101,9 @@ candidate_b_running_234bbad_20261209:
   acceptance: "대표 확인 전(미인수). 공식 반영 없음"
 
 candidate_current_pointer:
-  release_id: cand-20261210-e-aafbb4d
-  running_ledger_key: candidate_e_running_aafbb4d_20261210
-  runtime_sha: aafbb4d7c0d9c84ccca41f337a92b6341ffea8c7
+  release_id: cand-20261210-f-583fb3f
+  running_ledger_key: candidate_f_running_583fb3f_20261210
+  runtime_sha: 583fb3fa23f3e3d29b52352d81a7939b0c35a3db
   note: "docs/release_record.yaml의 candidate_current와 같은 값을 가리킨다. 공개 current는 별도"
 
 defect_load_3000_5000_20261209:
@@ -4139,7 +4139,20 @@ defect_material_reply_replaces_load_input_20261210:
   relation_to_3000_5000: "이 결함이 과거 3000→5000의 원인이라는 증거는 없다. defect_load_3000_5000_20261209는 원인 미확정으로 유지한다"
   not_done: ["대표 인수"]   # cb1690f의 전체 CI·후보 전환·실제 HTTPS 확인은 완료(release_record 참조)
 
+candidate_f_running_583fb3f_20261210:
+  what: "후보 F(#179 head 583fb3f)로 대표 노트북 후보 서버를 한 번 전환(2026-12-10). 후보 E에 UI 정리 커밋 2개를 더한 갱신. 이전 aafbb4d·cb1690f·55fb4b7·234bbad·9dfd5d0 릴리스·데이터 보존, 새 데이터 폴더는 aafbb4d 데이터 사본. 기존 switch_candidate.ps1 재사용"
+  ci: "#179 head 583fb3f run 48443811711 attempt 1 기본 5개 + trace-probe 6개 작업 성공. 첫 커밋 eb43078은 별도 run에서 6개 성공(통과 수는 각 SHA에만 연결)"
+  runtime: "2026-12-10T01:38:37Z(10:38:37 KST) 시작, pid 16124, 내부 전환 로그 VERIFIED + HTTPS 8447 identity code_sha 일치(시험 시작·종료 모두), tree_dirty_at_start=false. 대표 노트북에서만 확인"
+  real_address_checks: "HTTPS 8447에서 저장소 시험 30건 통과(1회, 10:39~10:41 KST). 요청 567건 모두 후보 origin. 새 결과 파일 28개 입력 하중 3000 N 20·3100 N 3·3200 N 5(5000 없음, 계산기 인자는 미관찰)"
+  screen_review: "실제 HTTPS 3개 크기 캡처·가림 측정(합성 CAD 1종): ABC 기본 1440 25.5%, 1280 37.4%, 390px 54.1%. 1440·1280은 가려지지 않은 면적 55% 이상 기준 충족, 390px 미충족"
+  ui_fixed: ["1280 활성 창 질문 보내기 스크롤 없이 보임", "네 탭 한 줄", "접힌 창이 선택 부위 상자를 가리지 않음", "390px 내부 ID·범위 설명 접기"]
+  ui_remaining: ["1280 활성 A 창이 판 왼쪽 끝·구멍 일부를 덮음, 기본 배치 C 창이 판 오른쪽 끝(하중 면 쪽)에 걸림", "390px 가림 55% 기준 미충족", "구멍·하중 면·지지 면 투영 가림 측정 미구현", "결과 카드 내부 ID 정리", "저장 실패 안내가 계산 메시지에 덮임"]
+  not_included: ["카메라 수정(PR #176, 부분 수정)"]
+  not_verified: ["3000→5000 원인", "카메라 남은 경로", "실제 모델 호출", "다른 기기·실제 휴대폰 접속", "재부팅", "감시 5분 자연 주기", "대표 확인"]
+  acceptance: "대표 확인 전(미인수). 공식 반영 없음. main 미병합"
+
 candidate_e_running_aafbb4d_20261210:
+  superseded: "이력(2026-12-10 10:38 KST 후보 f-583fb3f로 대체). 현재는 candidate_f_running_583fb3f_20261210"
   what: "후보 E(#178 head aafbb4d)로 대표 노트북 후보 서버를 한 번 전환(2026-12-10). cb1690f에 커밋 1개(파일 2개)만 더한 좁은 갱신이다. 이전 cb1690f·55fb4b7·234bbad·9dfd5d0 릴리스·데이터 보존, 새 데이터 폴더는 cb1690f 데이터 사본. 기존 switch_candidate.ps1(잠금·감시 중지·이 후보만 종료·ACTIVE.json·실패 시 복귀) 재사용"
   ci: "#178 head aafbb4d run 48358080626 attempt 1 기본 5개 + trace-probe 6개 작업 성공(시험 checkout 병합 참조 5be40f1, aafbb4d가 cb1690f의 직계 자식이므로 코드 트리 동일)"
   runtime: "2026-12-10T00:15:31Z(09:15:31 KST) 시작, pid 18156, 내부 전환 로그 VERIFIED + HTTPS 8447 identity code_sha 일치(실제 HTTPS 시험 시작·종료 모두), tree_dirty_at_start=false. 대표 노트북에서만 확인"

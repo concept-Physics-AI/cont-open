@@ -5,7 +5,7 @@
 schema_version: 1
 kind: release_record
 current: rel-20261205-bf09c65-c3
-candidate_current: cand-20261210-e-aafbb4d   # 검토 후보의 현재 실행본(공개 current와 별개). 개발 head·마지막 관측 실행 head·공개 head는 서로 다른 필드이며 같을 필요가 없다
+candidate_current: cand-20261210-f-583fb3f   # 검토 후보의 현재 실행본(공개 current와 별개). 개발 head·마지막 관측 실행 head·공개 head는 서로 다른 필드이며 같을 필요가 없다
 releases:
 - release_id: rel-20261205-bf09c65-c3
   recorded_at: "2026-12-05T13:50+09:00"
@@ -522,8 +522,39 @@ releases:
   status: 이력(대체됨)
   code_sha: 02f59c0(전체 SHA는 미확인 기록)
   note: "자체 모델 실제 대화 최초 확인 때의 실행본(config: echo→ollama_local 전환은 이 코드 위에서 수행)"
+- release_id: cand-20261210-f-583fb3f
+  status: "후보(검토용, 대표 노트북 실행, 공개 아님). 공개 current(rel-20261205-bf09c65-c3)와 별개. 직전 후보 E aafbb4d 릴리스·데이터는 보존(이력)"
+  code_sha: 583fb3fa23f3e3d29b52352d81a7939b0c35a3db   # PR #179 branch ui/review-layout-polish. 후보 E(aafbb4d) + UI 정리 커밋 2개(활성 창 질문 버튼·탭 한 줄·접힌 창 위치·식별자와 범위 설명 접기). 카메라 수정(PR #176)은 포함하지 않음
+  runtime_sha: 583fb3fa23f3e3d29b52352d81a7939b0c35a3db
+  started_at: "2026-12-10T01:38:37+00:00"   # 10:38:37 KST(12-10), 프로세스 16124 (출처: 전환 로그 VERIFIED·/api/identity). 최초 배포 관측 시각
+  development_head:
+    sha: 583fb3fa23f3e3d29b52352d81a7939b0c35a3db
+    note: "전환 시점에 개발 head와 실행본이 같다. 이후 푸시로 달라질 수 있으며 그때는 이 필드만 갱신한다. 문서 SHA(PR #163)와 실행 코드 SHA는 다르다"
+  runtime_identity:
+    source: "후보 서버 /api/identity: 내부(8811) 전환 로그 VERIFIED, HTTPS 8447 응답 code_sha 일치(실제 HTTPS 시험 시작·종료 시점 모두 동일, 노트북에서 직접 호출)"
+    tree_dirty_at_start: false
+    module_path: "C:\\AI_Lab\\cont-release-583fb3f\\src\\cont"
+    config_fingerprint: 0679b1fa56a74936
+    llm_provider: ollama_local   # 설정 값이며 이 후보의 실제 모델 호출은 확인하지 않았다
+  data:
+    candidate_data_copy: "C:\\AI_Lab\\cont-release-583fb3f-data (aafbb4d 데이터 사본)"
+    original_preserved: "cont-release-aafbb4d·cb1690f·55fb4b7·234bbad·9dfd5d0과 각 데이터 폴더는 변경하지 않고 보존했다"
+    rollback: "switch_candidate.ps1의 이전 ACTIVE.json 복귀 단계(이전 릴리스 aafbb4d로 복귀)"
+  access:
+    scope: "대표 노트북에서만 접속 확인(Tailscale 주소). 다른 기기 접속은 확인하지 않았다"
+    address: "https://desktop-q7et4un.tailed3aaa.ts.net:8447"
+  ci:
+    run: https://github.com/concept-Physics-AI/cont-open/actions/runs/48443811711
+    state_at_record: "#179 head 583fb3f run 48443811711 attempt 1 기본 5개 + trace-probe 6개 작업 모두 성공(base aafbb4d의 직계 자손이라 병합 참조 코드 트리는 583fb3f와 같음). 첫 커밋 eb43078도 별도 run에서 6개 성공. 다른 SHA·문서 PR(#163)의 CI는 대체 근거로 쓰지 않음"
+  operation_evidence:
+    real_address_checks: "HTTPS 8447에서 저장소 시험 30건 모두 통과(2026-12-10 10:39~10:41 KST 1회 실행, 합성 프로젝트): 후보 E와 같은 구성(3000 N 연결 8·늦은 재료 응답 2·V28 화면 7·초안 경계 8·겹친 창 실제 클릭 2·390px 칩 재열기 1·입력 전 기본값 저장 순서 2). 요청 567건 모두 후보 origin. 근거: C:\\AI_Lab\\cont-release-583fb3f-logs\\evidence_f"
+    result_files: "전환 후 새로 생긴 결과 파일 28개의 기록된 입력 하중은 3000 N 20개·3100 N 3개·3200 N 5개(5000 N 없음). 계산기 인자는 원격에서 직접 관찰하지 못함"
+    captures: "실제 HTTPS 주소에서 3개 크기(1440×900, 1280×720, 390×844)의 진입·계산 후·A/B/C 기본·활성 A 캡처 12장(shots_f). 일부(1280 활성 A, 390 A/B/C 기본)를 직접 열어 판독, 로컬 동일 코드 캡처 12장은 전부 판독. 가림(합성 CAD 1종, DOM 사각형 합집합): ABC 기본 1440 25.5%(검토창 20.4%·범례 2.6%), 1280 37.4%(검토창 30.4%·범례 4.2%)·활성 A 38.9%, 390px 54.1%(범례 12.3%). 가려지지 않은 면적 55% 이상 기준(가림 45% 이하)은 1440·1280에서 충족, 390px은 미충족. 남은 UI: 1280 활성 A 창이 판 왼쪽 끝·구멍 일부를 덮고 기본 배치의 C 창이 판 오른쪽 끝(하중 면 쪽)에 걸림, 하중 면·지지 면·구멍 투영 좌표 측정 미구현, 결과 카드 내부 ID 정리, 저장 실패 안내가 계산 메시지에 덮임"
+  ui_fixed: "1280px 활성 창 질문 보내기 스크롤 없이 보임, 네 탭 한 줄, 접힌 A·B·C 창이 선택 부위 상자를 가리지 않음, 390px 내부 ID·범위 설명 접기. 신규 시험이 수정 전 1280에서 실패(로컬 확인)"
+  limits: "대표 인수 전. 3000→5000 원인 미확정(재현된 위험 경로 하나를 수정). 카메라 복원은 부분 수정(PR #176)으로 이 후보에 없음. 실제 모델 호출 미확인. 다른 기기 접속·재부팅·감시 5분 자연 주기 미확인"
+  acceptance_state: "대표 확인 전(미인수). 공개 반영 없음. main 미병합"
 - release_id: cand-20261210-e-aafbb4d
-  status: "후보(검토용, 대표 노트북 실행, 공개 아님). 공개 current(rel-20261205-bf09c65-c3)와 별개. 직전 후보 D cb1690f 릴리스·데이터는 보존(이력)"
+  status: "이력(2026-12-10 10:38 KST에 f-583fb3f로 대체됨). 당시: 후보(검토용, 대표 노트북 실행, 공개 아님). 직전 후보 D cb1690f 릴리스·데이터는 보존"
   code_sha: aafbb4d7c0d9c84ccca41f337a92b6341ffea8c7   # PR #178 branch fix/conditions-save-order. 후보 D cb1690f에 커밋 1개(파일 2개: gen_js.py, tests/test_physics_load_chain.py)만 더한 코드: 조건 저장을 순서대로 보내고 계산이 앞선 저장을 기다림. 카메라 수정(PR #176)·UI 정리(PR #179)는 포함하지 않음
   runtime_sha: aafbb4d7c0d9c84ccca41f337a92b6341ffea8c7
   started_at: "2026-12-10T00:15:31+00:00"   # 09:15:31 KST(12-10), 프로세스 18156 (출처: 전환 로그 VERIFIED·/api/identity). 이 값이 최초 배포 관측 시각이다
