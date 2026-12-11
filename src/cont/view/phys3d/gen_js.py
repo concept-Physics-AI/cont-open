@@ -379,6 +379,10 @@ async function rvDraftPush(rid,kind,value,force){const key=dk(rid,kind);clearTim
  if(out==='conflict')RV.dstate[key]='conflict';else if(RV.dpend[key]>0){}else RV.dstate[key]=out==='ok'?'server':'local';
  rvDraftPaint(rid);return out==='ok'}
 /* 고른 뒤(내 값 저장·서버 값 사용)에는 서버에 남은 조건 임시 저장본을 비운다: 남겨 두면 새로고침 때 버린 입력이 되살아난다. 없으면 아무것도 보내지 않는다 */
+/* 카드 버튼을 누르면 패널을 다시 그려 그 버튼이 사라진다. 포커스가 문서 맨 위로 빠지지 않게 한다: 카드가 남았으면 같은 버튼, 닫혔으면 그 검토의 하중 입력칸.
+   그사이 사용자가 다른 곳을 골랐으면 건드리지 않는다 */
+function rcFocus(rid,act,dock){const at=document.activeElement;if(at&&at!==document.body&&at.isConnected)return;const h=dock?$('grevdetail'):document.querySelector('.grw[data-review="'+rid+'"]');if(!h||(dock&&h.dataset.review!==rid))return;
+ const t=h.querySelector('.grcconf [data-act="'+act+'"]')||h.querySelector('[data-k="load"]')||h.querySelector('[data-act="savecond"]');if(t)t.focus()}
 function rcClearDraft(rid){const r=rvById(rid),d=r&&r.drafts&&r.drafts.cond;if(!d||d.value==null||d.value==='')return false;rvDraftPush(rid,'cond','',d.rev||0);return true}
 function rvDraftLater(rid,kind,value){if(kind==='cond'&&RV.cconf[rid]){rcKeep(rid);return}
  /* 조건 저장 응답을 기다리는 동안에는 조건 초안을 따로 보내지 않는다: 거절(409)되면 충돌 카드가 입력을 보관하고, 저장되면 초안이 정리된다 */
@@ -544,8 +548,9 @@ async function rvAct(host,rid,act,t){const r=rvById(rid);if(!r)return;const g=(r
  if(act==='sharedopen'){sdOpen(sharedOf(r)?'edit':'create',r);return}
  if(act==='scopeown'){sdOpen('own',r);return}
  if(act==='scopeshared'){sdOpen('back',r);return}
- if(act==='ccmine'||act==='ccserver'){const c=RV.cconf[rid];if(!c||RV.busy[rid])return;RV.busy[rid]=1;   // 응답을 기다리는 동안의 중복 클릭은 무시한다
-  const cur=()=>JSON.stringify(RV.cdraft[rid]||null),say=t=>{RV.cmsg[rid]=t;RV.err[rid]=''},again=()=>{delete RV.busy[rid];RV.sig[rid]='';RV.sig._m='';paintRev();paintMobileDetail()},
+ if(act==='ccmine'||act==='ccserver'){const c=RV.cconf[rid];if(!c||RV.busy[rid])return;RV.busy[rid]=1;const kf=!!t&&document.activeElement===t,dock=host.id==='grevdetail';   // 누른 버튼에 포커스가 있었으면 다시 그린 뒤 이어서 쓸 곳으로 돌려준다
+    // 응답을 기다리는 동안의 중복 클릭은 무시한다
+  const cur=()=>JSON.stringify(RV.cdraft[rid]||null),say=t=>{RV.cmsg[rid]=t;RV.err[rid]=''},again=()=>{delete RV.busy[rid];RV.sig[rid]='';RV.sig._m='';paintRev();paintMobileDetail();if(kf)rcFocus(rid,act,dock)},
    done=t=>{rcDrop(rid);delete RV.cmsg[rid];delete RV.copen[rid];RV.err[rid]='';RV.note[rid]=t};
   if(act==='ccserver'){const b0=cur(),got=await reloadSure();if(W.dead)return;   // 서버에 쓰지 않는다: 조회만 한다
    if(!got){say('서버의 최신 값을 조회하지 못했습니다. 아무것도 적용하지 않았고 현재 입력은 그대로입니다. 연결을 확인한 뒤 다시 고르세요.');again();return}
