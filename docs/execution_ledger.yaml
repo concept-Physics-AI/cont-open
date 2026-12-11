@@ -3953,3 +3953,16 @@ integ_physics_lc_dock_pr186_review_followup:   # 개발창(2026-12-11 독립 검
     - "CI: de225b1 run 48771316444 전부 통과, c833ca4 run 48771324024 전부 통과(browser 체크아웃 cb4a82f, 563 통과·5 건너뜀). b9604db run 48764308694 browser 2 실패(체크아웃 0d14b7d). 이후 푸시분은 PR에서 확인"
   not_done:
     - "검토창 독립 재검, 공식 주소·실폰, CAD 제출 대상의 격리판 직접 조작, A-01 보 왕복, D-07 Studio 본문"
+
+
+integ_pr186_pr187_integrated_check:   # 개발창(2026-12-11 통합 명령문). 위 항목들의 근거는 그대로 둔다. 후보 G·공개 실행본에는 반영하지 않았다
+  code_candidate_sha: "#186 integ/physics-lc-dock 2cf66e1(제품 코드는 8c13b18과 같고 시험 파일 1개 추가) + 이 원장 커밋. #187 feat/ui-start-screen-01 0ef4b5f(#186 2cf66e1 포함)에서 통합 확인"
+  evidence_scope:
+    - "DRAFT-01~05(tests/test_physics_review_draft_save_race.py, 서버의 실제 응답을 붙잡아 순서 강제, 집계 경계는 조건 저장 POST 시작): 2cf66e1 5 통과. b9604db 제품 코드로는 DRAFT-02·03이 초안 재전송(start→reply 200)으로 실패 - 수정 전후 비교"
+    - "0ef4b5f 선택 시험(초안 경합 5 + 지정 3 + 시작 화면 2 + 하중 연결 10 + 보 왕복 1): 22:09:32~22:13:02 KST, 21 통과"
+    - "CI: 7575f7a run 48777683217 전부 통과(browser 체크아웃 87f2ce8, 560 통과·5 건너뜀). 52f8860 run 48777319257 browser 2 실패(체크아웃 4154eed, 도킹 카드 시험에서 서버 값 적용 뒤 초안 쓰기 1건 - 7575f7a에서 고친 재전송의 뒤처리로 읽음). c414d63 run 48778171794 browser 1 실패(체크아웃 87fb680, 첨부 한도 시험의 파일 선택 창 30초 초과, 원인 미확인)"
+    - "격리판 0ef4b5f(합성 계정, 자동 Chromium, 개발 PC의 로컬 대화 공급자 gpt-oss:20b) 보 한 건: 시작 화면 새 프로젝트 → Studio 실제 대화 → Physics 확인·계산 → FAB 고정 → FAB에서 Studio 같은 보 → 최근 작업으로 다시 열기까지 끝남. Studio 결과 ID 전후 동일, 고정본 1건 전후 동일, 조회·이동·재열기 구간 POST 0"
+    - "같은 실행의 관측: 첫 문장 '길이 500 보에 1500N'으로는 보가 만들어지지 않았고(모델이 보가 없다고 답함) '길이 500 mm, 하중 1500 N인 단순 지지 보를 만들어 줘'로 만들어졌다. Physics 주소는 세션 값만 싣고 프로젝트 값은 싣지 않는다"
+    - "격리판 0ef4b5f 최근 작업 클릭 → Studio → Physics 탭: 조건·초안·배치·계산 쓰기 0, 프로젝트·대상·검토·개정·결과 동일"
+  not_done:
+    - "검토창 독립 재검(UI-PH-01~03, UI-START-01/02, REOPEN-01), 공식 PC 첫 사용(초대 미수령), 실폰, 8c13b18 이후 인접 전체 묶음 재실행, D-07 Studio 본문"
