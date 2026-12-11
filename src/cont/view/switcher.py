@@ -19,7 +19,7 @@ SWITCHER_CSS = f""":root{{--psw:{HEIGHT}px}}body{{padding-top:var(--psw)}}
 .psw{{position:fixed;left:0;right:0;top:0;z-index:40;height:var(--psw);display:flex;align-items:center;gap:6px;padding:0 14px;background:#fff;color:#182433;border-bottom:1px solid #DCE2E8;font-family:'Noto Sans KR','Apple SD Gothic Neo','Malgun Gothic',system-ui,sans-serif}}
 .psw .psn{{font-size:20px;font-weight:800;margin-right:var(--s3,16px);white-space:nowrap;color:#182433;text-decoration:none;height:auto;padding:0;border:0}}.psw nav{{display:flex;gap:4px}}
 .psw a,.psw span.tab{{display:flex;align-items:center;height:44px;padding:0 14px;border-radius:0;font-size:16px;color:#536170;text-decoration:none;white-space:nowrap;border-bottom:3px solid transparent}}
-.psw a:hover{{background:#F1F5F5}}.psw [aria-current=page]{{border-bottom-color:#137C78;color:#137C78;font-weight:700}}.psw span.tab{{color:#7B8794;cursor:default}}
+html[data-cont-locked] .psw #cont-project,html[data-cont-locked] .psw #cont-target{{display:none!important}}.psw a:hover{{background:#F1F5F5}}.psw [aria-current=page]{{border-bottom-color:#137C78;color:#137C78;font-weight:700}}.psw span.tab{{color:#7B8794;cursor:default}}
 .psw .psr{{margin-left:auto;display:flex;align-items:center;gap:6px;min-width:0;white-space:nowrap}}
 .psw .psp{{font-size:12.5px;color:#596674;border:1px solid #E2E7E7;border-radius:12px;padding:1px 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:22em}}
 .psw .psp[data-s=ok]{{border-color:#397F83;color:#2F6F73}}.psw .psp[data-s=bad]{{border-color:#B3261E;color:#B3261E}}
@@ -54,7 +54,7 @@ var S0=null;
 function getScope(){return fetch('/__scope',{cache:'no-store'}).then(function(r){return r.ok?r.json():null}).then(function(j){var s=j&&j.scope;return /^([0-9a-f]{16}|local)$/.test(s||'')?s:null}).catch(function(){return null})}
 function scope0(){return S0||(S0=getScope())}
 function wipeProject(){return ctx().project||new URLSearchParams(location.search).get('project')||''}
-function wipeMine(){var pj=wipeProject();return Promise.all([scope0(),getScope()]).then(function(a){var s=a[1];if(!s||!pj||(a[0]&&a[0]!==s))return -1;
+function wipeMine(){var pj=wipeProject();return Promise.all([scope0(),getScope()]).then(function(a){var s=a[1];if(!s||!pj||!a[0]||a[0]!==s)return -1;   // 이 화면을 열 때의 계정도, 지금 계정도 확인돼야 하고 둘이 같아야 한다
  var n=0,ks=[],own=['cont.gen.rdraft.'+s+'.','cont.gen.vstate.'+s+'.','cont.gen.rcconf.'+s+'.'];for(var i=0;i<localStorage.length;i++)ks.push(localStorage.key(i));
  ks.forEach(function(k){var mine=own.some(function(p){return k.indexOf(p)===0})||k.indexOf('cont.gen.condconf.')===0;if(!mine)return;
   try{var o=JSON.parse(localStorage.getItem(k)||'null');mine=!!o&&o.scope===s&&o.project===pj}catch(e){mine=false}

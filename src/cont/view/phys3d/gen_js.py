@@ -20,7 +20,7 @@ label.btn{display:inline-flex;align-items:center;justify-content:center;border:1
 #gws .tree{list-style:none;margin:0;padding:0;display:grid;gap:2px}#gws .tree button{width:100%;text-align:left;min-height:36px}#gws .tree button[aria-selected=true]{font-weight:700;background:#e4f1f2}
 #gws .gcard{border:1px solid var(--line);border-radius:12px;background:#fff;padding:10px;display:grid;gap:6px;font-size:13px}#gws .gcard h3{margin:0;font-size:14px}#gws .gcard .tag{justify-self:start}
 #gmsgs{display:grid;gap:6px;max-height:220px;overflow:auto}#gmsgs .u{justify-self:end;background:#e4f1f2;border-radius:10px;padding:4px 8px}#gmsgs .a{background:#f3f5f8;border-radius:10px;padding:4px 8px}
-.gunsup{border-left:3px solid #b3261e;background:#fff3f1;padding:6px 8px;border-radius:4px}
+.gunsup{border-left:3px solid #b3261e;background:#fff3f1;padding:6px 8px;border-radius:4px}.grcconf{display:grid;gap:4px}.grcconf .grct{font-size:15px}.grcrow{display:grid;grid-template-columns:minmax(7.5em,auto) 1fr;gap:2px 8px;font-size:14px;word-break:keep-all}.grcrow span{color:var(--sub)}.grcrow b{font-weight:600;overflow-wrap:anywhere}.grcbtn{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 0}#gws .grcconf .grcbtn button{flex:1 1 170px;min-height:44px;height:auto;box-sizing:border-box}#gws .grcconf .grcbtn button[data-act=ccmine]{background:var(--teal);border-color:var(--teal);color:#fff;font-weight:700}.grcmore summary{cursor:pointer;min-height:36px;display:inline-flex;align-items:center;font-size:13px;color:var(--sub)}.grcwarn{color:#b3261e}
 .grruncond{margin-top:6px;padding:6px 8px;border-left:3px solid #51606b;background:#f6f4ef;border-radius:4px;font-size:13px}
 #gws .kv{display:grid;gap:6px}#gws label{display:grid;gap:2px;font-size:12.5px}#gws .row{display:flex;gap:6px;flex-wrap:wrap}#gws .row>*{min-height:40px}
 #garrive{margin:8px 10px 0;padding:8px 10px;border-radius:8px;border-left:4px solid #397F83;background:#f1f8f8;font-size:13px}#garrive[data-state=stale],#garrive[data-state=missing]{border-color:#b3261e;background:#fff3f1}
@@ -113,7 +113,7 @@ const FACES={'edge.x0':'끝면 x0','edge.x1':'끝면 x1','edge.y0':'끝면 y0','
    범위를 확인할 수 없으면(로그인 만료·연결 실패) 읽지도 쓰지도 않는다. 사용자 범위가 없던 예전 보관분(cont.gen.view.*, cont.gen.draft.*)은 누구 것인지 알 수 없어 읽지 않고 지우지도 않는다 */
 const LSV=1;
 function lsKey(kind,rid){return W.scope?'cont.gen.'+kind+'.'+W.scope+'.'+TID+(rid?'.'+rid:''):null}
-function lsPut(kind,rid,val){const k=lsKey(kind,rid);if(!k||W.dead)return;try{if(val==null||val==='')localStorage.removeItem(k);else localStorage.setItem(k,JSON.stringify({v:LSV,scope:W.scope,project:PJ,target:TID,review:rid||null,val}))}catch(e){}}
+function lsPut(kind,rid,val){const k=lsKey(kind,rid);if(!k||W.dead)return false;try{if(val==null||val==='')localStorage.removeItem(k);else localStorage.setItem(k,JSON.stringify({v:LSV,scope:W.scope,project:PJ,target:TID,review:rid||null,val}));return true}catch(e){return false}}
 function lsGet(kind,rid){const k=lsKey(kind,rid);if(!k)return null;try{const o=JSON.parse(localStorage.getItem(k)||'null');return o&&o.v===LSV&&o.scope===W.scope&&o.project===PJ&&o.target===TID&&(o.review||null)===(rid||null)?o.val:null}catch(e){return null}}
 function mapP(p){return[p[0],p[2],-p[1]]}   // CAD(Z 위) → 화면(Y 위), 회전이라 감김은 유지된다
 function build(T,asField){const m=new window.PhysMesh();for(const p of T.parts){const a=T.mesh[String(p.id)]||[];for(let i=0;i+8<a.length;i+=9){const P=[mapP([a[i],a[i+1],a[i+2]]),mapP([a[i+3],a[i+4],a[i+5]]),mapP([a[i+6],a[i+7],a[i+8]])];
@@ -152,14 +152,22 @@ const CKEY='cont.gen.condconf.'+TID,CVER=1;
 async function condScope(){try{const r=await fetch('/__scope',{cache:'no-store'});if(!r.ok)return null;const j=await r.json();return /^([0-9a-f]{16}|local)$/.test(j.scope||'')?j.scope:null}catch(e){return null}}
 /* 열어 둔 화면의 계정과 지금 로그인한 계정이 같은지 확인한다(다른 탭에서 로그아웃·다른 계정 로그인, 로그인 만료, 뒤로 가기로 돌아온 화면).
    다르면 이 화면의 이전 내용을 숨기고 대기 중인 저장을 멈추며 아무것도 보내지 않는다. 연결 실패만으로는 판정하지 않는다. 서버 권한 판정과는 별개의 화면 보호다 */
-async function scopeNow(){try{const r=await fetch('/__scope',{cache:'no-store'});if(r.status===401||r.status===403)return{gone:true};if(!r.ok)return{};const j=await r.json();return /^([0-9a-f]{16}|local)$/.test(j.scope||'')?{scope:j.scope}:{}}catch(e){return{}}}
-const SL={at:0,p:null};
-function scopeLive(force){if(W.dead)return Promise.resolve(false);if(!W.scope)return Promise.resolve(true);
+async function scopeNow(){try{const r=await fetch('/__scope',{cache:'no-store'});if(r.status===401||r.status===403)return{gone:true};if(r.status===404)return{none:true};if(!r.ok)return{unknown:true};const j=await r.json();return /^([0-9a-f]{16}|local)$/.test(j.scope||'')?{scope:j.scope}:{unknown:true}}catch(e){return{unknown:true}}}
+const SL={at:0,p:null,t:0};
+/* 계정을 확인하지 못한 동안: 화면 내용을 가리고(지우지 않는다) 저장·전송을 멈춘다. 같은 계정으로 확인되면 그대로 이어 간다 */
+function holdNote(on){let n=document.getElementById('ghold');const ws=$('gws');if(!on){if(n)n.remove();if(ws)ws.style.visibility='';return}
+ if(ws)ws.style.visibility='hidden';if(n)return;n=document.createElement('div');n.id='ghold';n.className='gunsup';n.setAttribute('role','alert');n.style.cssText='margin:24px auto;max-width:560px';
+ n.innerHTML='<b>로그인한 계정을 확인하지 못했습니다</b><div class="note">확인될 때까지 이 화면의 내용을 가리고 저장·전송을 멈춥니다. 입력한 내용은 지워지지 않았습니다. 연결이 돌아오면 자동으로 이어집니다.</div><button type="button" id="gholdretry">다시 확인</button>';
+ if(ws&&ws.parentNode)ws.parentNode.insertBefore(n,ws);else document.body.appendChild(n);n.querySelector('button').onclick=()=>scopeLive(true)}
+function scopeLive(force){if(W.dead)return Promise.resolve(false);if(!W.scope)return Promise.resolve(true);   // W.scope 없음: 계정 범위를 주지 않는 실행(로그인 앞단 없음)
  if(!force&&SL.p&&Date.now()-SL.at<1000)return SL.p;SL.at=Date.now();
- return SL.p=scopeNow().then(s=>{if(s.gone||(s.scope&&s.scope!==W.scope)){lockOut(s.gone?'expired':'changed');return false}return !W.dead})}
+ return SL.p=scopeNow().then(s=>{if(W.dead)return false;clearTimeout(SL.t);
+  if(s.gone||(s.scope&&s.scope!==W.scope)){holdNote(false);lockOut(s.gone?'expired':'changed');return false}
+  if(s.scope||W.scope==='local'){W.hold=false;holdNote(false);return true}   // 같은 계정 확인(또는 로그인 없는 직접 실행): 이어 간다
+  W.hold=true;holdNote(true);SL.t=setTimeout(()=>scopeLive(true),3000);return false})}
 function lockOut(why){if(W.dead)return;W.dead=why;for(const k in RV.dtimer){clearTimeout(RV.dtimer[k]);delete RV.dtimer[k]}clearTimeout(W.saveT);
  const ws=$('gws');if(ws){ws.hidden=true;ws.dataset.locked=why;for(const e of ws.querySelectorAll('input,textarea,select,button'))e.disabled=true;for(const e of ws.querySelectorAll('textarea,input:not([type=file]):not([type=checkbox]):not([type=radio])'))e.value=''}
- if(!document.getElementById('glockcss')){const st=document.createElement('style');st.id='glockcss';st.textContent='#cont-project,#cont-target{display:none!important}';document.head.appendChild(st)}
+ document.documentElement.dataset.contLocked='1';
  let n=document.getElementById('glocked');if(!n){n=document.createElement('div');n.id='glocked';n.className='gunsup';n.setAttribute('role','alert');n.style.cssText='margin:24px auto;max-width:560px';if(ws&&ws.parentNode)ws.parentNode.insertBefore(n,ws);else document.body.appendChild(n)}
  n.innerHTML='<b>'+(why==='expired'?'로그인이 끝났습니다':'로그인한 계정이 바뀌었습니다')+'</b><div class="note">이 화면에 열려 있던 이전 내용은 숨겼고, 여기서는 아무것도 저장하거나 보내지 않습니다. 서버에 저장된 내용은 그대로입니다.</div><a href="'+location.pathname+'">'+(why==='expired'?'다시 로그인':'지금 계정으로 다시 열기')+'</a>'}
 function scopeWatch(){if(!W.scope)return;const chk=()=>{if(document.visibilityState!=='hidden')scopeLive(true)};addEventListener('focus',chk);document.addEventListener('visibilitychange',chk);addEventListener('pageshow',ev=>{if(ev.persisted)chk()});
@@ -329,9 +337,13 @@ async function arrival(){const tres=Q.get('tres'),tfp=Q.get('tfp'),trev=Q.get('t
  try{let o=JSON.parse(sessionStorage.getItem('cont.ctx')||'{}')||{};delete o.tres;delete o.tfp;delete o.trev;sessionStorage.setItem('cont.ctx',JSON.stringify(o))}catch(e){}
  return v}
 async function after(r){if(r.status===409&&r.j.current_revision!=null){const m=$('gcalcmsg');if(m)m.textContent='다른 곳에서 먼저 바꿨습니다. 최신 내용을 불러왔습니다.';W.calcMsg='다른 곳에서 먼저 바꿨습니다. 최신 내용을 불러왔습니다.'}await reload()}
-async function reload(){if(W.dead)return;const seq=++W.seq;const j=await fetch(api('/api/target?id='+encodeURIComponent(TID)+keep())).then(r=>r.json());if(seq!==W.seq)return;const keepMesh=W.T&&W.T.mesh;W.T=j;if(!W.form||(!document.getElementById('gform2')&&!W.conf))initForm();paint();if(W.show&&W.field&&W.field.rid!==W.show)W.field=null;applyField()}
+function adopt(j){W.T=j;if(!W.form||(!document.getElementById('gform2')&&!W.conf))initForm();paint();if(W.show&&W.field&&W.field.rid!==W.show)W.field=null;applyField()}
+async function reload(){if(W.dead)return;const seq=++W.seq;const j=await fetch(api('/api/target?id='+encodeURIComponent(TID)+keep())).then(r=>r.json());if(seq!==W.seq)return;adopt(j)}
+/* 충돌 처리용 조회: 서버의 최신 대상을 실제로 받아 화면에 반영했을 때만 true. 조회 실패·이상 응답은 false(아무것도 바꾸지 않는다). 다른 조회와 겹치면 다시 받는다 */
+async function reloadSure(){for(let i=0;i<3;i++){if(W.dead)return false;const seq=++W.seq;let j=null;try{const r=await fetch(api('/api/target?id='+encodeURIComponent(TID)+keep()),{cache:'no-store'});if(r.ok)j=await r.json()}catch(e){}
+  if(W.dead||!j||!Array.isArray(j.reviews))return false;if(seq!==W.seq)continue;adopt(j);return true}return false}
 /* ---------- 독립 검토 창: 같은 CAD의 위치마다 대화·조건·가설·근거·실행을 따로 가진다(창 배치는 데이터와 별개) ---------- */
-const RV={cconf:{},drev:{},dstate:{},dconf:{},dtimer:{},dq:{},dpend:{},dseen:{},tab:{},note:{},hold:{},cdraft:{},sig:{},lastHit:null,seq:0,timer:0,err:{},lines:''};
+const RV={cconf:{},busy:{},cmsg:{},copen:{},cshown:{},drev:{},dstate:{},dconf:{},dtimer:{},dq:{},dpend:{},dseen:{},tab:{},note:{},hold:{},cdraft:{},sig:{},lastHit:null,seq:0,timer:0,err:{},lines:''};
 const RVCOL=['#397F83','#c46a00','#6a4fb3','#a33a5b','#2f6fb0','#5b7f2a'];
 const HYPL={unverified:'미검증',reviewing:'검토 중',supported:'지지',rejected:'기각',held:'판단 보류'};
 const ROLEL={support:'지지',oppose:'반대',insufficient:'부족',reference:'참고'};
@@ -371,23 +383,27 @@ function rvDraftLater(rid,kind,value){if(kind==='cond'&&RV.cconf[rid]){rcKeep(ri
    복원은 읽기만 한다: 조건·초안을 서버에 보내지 않고 계산하지 않는다. 고르기 전에는 이 검토의 조건 초안 자동 저장도 멈춘다 */
 function rvForm(host){const g=k=>{const q=host.querySelector('[data-k="'+k+'"]');return q?q.value:''};return{mat:g('mat'),E:g('E'),nu:g('nu'),load:g('load'),face:g('face')||'edge.x1'}}
 function rcServer(r){const c=r&&r.conditions;return c&&c.params?{form:rvCondVals({review_id:'',conditions:c}),rev:c.rev==null?null:c.rev}:{form:null,rev:null}}
-function rcKeep(rid){const c=RV.cconf[rid];lsPut('rcconf',rid,c?{mine:c.mine,form:RV.cdraft[rid]||c.mine,rev:c.rev,server:c.server}:null)}
+function rcKeep(rid){const c=RV.cconf[rid],ok=lsPut('rcconf',rid,c?{mine:c.mine,form:RV.cdraft[rid]||c.mine,rev:c.rev,server:c.server}:null);if(c)c.kept=!!ok}
 function rcSet(rid,mine){const s=rcServer(rvById(rid)),old=RV.cconf[rid],c={mine:mine||(old&&old.mine),server:s.form,rev:s.rev,base:W.T.revision};
  if(old&&old.rev!==s.rev)c.seen={server:old.server,rev:old.rev};else if(old&&old.seen)c.seen=old.seen;if(old&&old.restored)c.restored=true;
  RV.cconf[rid]=c;if(!RV.cdraft[rid])RV.cdraft[rid]=c.mine;clearTimeout(RV.dtimer[dk(rid,'cond')]);delete RV.dtimer[dk(rid,'cond')];rcKeep(rid)}
 function rcDrop(rid){delete RV.cconf[rid];rcKeep(rid)}
 function rcRestore(){if(RV.rcDone)return;RV.rcDone=1;for(const r of(W.T.reviews||[])){const rid=r.review_id,k=lsGet('rcconf',rid);if(!k||!k.mine||RV.cconf[rid])continue;
-  const s=rcServer(r),c={mine:k.mine,server:s.form,rev:s.rev,base:W.T.revision,restored:true};if(k.rev!==s.rev)c.seen={server:k.server||null,rev:k.rev==null?null:k.rev};
+  const s=rcServer(r),c={mine:k.mine,server:s.form,rev:s.rev,base:W.T.revision,restored:true,kept:true};if(k.rev!==s.rev)c.seen={server:k.server||null,rev:k.rev==null?null:k.rev};
   RV.cconf[rid]=c;RV.cdraft[rid]=k.form||k.mine;RV.dseen[dk(rid,'cond')]=1;RV.drev[dk(rid,'cond')]=((r.drafts||{}).cond||{rev:0}).rev;RV.tab[rid]='cond'}}
-function rcCard(rid){const c=RV.cconf[rid];if(!c)return '';const mine=condDesc(c.mine),now=condDesc(RV.cdraft[rid]||c.mine),rv=v=>v==null?'개정 기록 없음':'개정 '+v,sd=f=>f?condDesc(f):'저장된 조건 없음',L=[];
- if(c.restored)L.push('새로고침 전에 저장하지 못한 입력을 이 브라우저에서 복원했습니다. 복원하면서 서버에 저장하거나 계산하지 않았습니다.');
- L.push('다른 곳에서 먼저 이 검토의 조건을 바꿔 내 입력을 저장하지 않았습니다. 입력은 지워지지 않았습니다.','저장하지 못한 내 값: '+mine);
- if(now!==mine)L.push('그 뒤 고친 지금 입력: '+now);
- L.push('서버 최신 값('+rv(c.rev)+'): '+sd(c.server));
- if(c.seen)L.push('이전에 본 서버 값('+rv(c.seen.rev)+', 과거 값): '+sd(c.seen.server));
- L.push('‘내 값으로 다시 저장’은 지금 입력을 위 서버 개정 기준으로 보냅니다. 그 사이 또 바뀌면 덮어쓰지 않고 다시 알려 드립니다. 고르기 전에는 이 검토의 계산을 시작하지 않습니다.');
- L.push(W.scope?'이 입력은 이 브라우저에 임시 보관되어 새로고침 뒤에도 남습니다(서버에는 저장되지 않았습니다).':'이 브라우저에 임시 보관하지 못했습니다. 새로고침하면 이 입력은 사라집니다.');
- return '<div class="gunsup grcconf" role="alert" data-rev="'+esc(c.rev==null?'':c.rev)+'">'+L.map(t=>'<div class="note">'+esc(t)+'</div>').join('')+'<div class="row"><button type="button" data-act="ccmine">내 값으로 다시 저장</button><button type="button" data-act="ccserver">서버 값 사용</button></div></div>'}
+function rcCard(rid){const c=RV.cconf[rid];if(!c)return '';const rv=v=>v==null?'개정 기록 없음':'개정 '+v,sd=f=>f?condDesc(f):'저장된 조건 없음',row=(k,v)=>'<div class="grcrow"><span>'+esc(k)+'</span><b>'+esc(v)+'</b></div>',D=[];
+ if(c.restored)D.push('새로고침 전에 저장하지 못한 입력을 이 브라우저에서 복원했습니다. 복원하면서 서버에 저장하거나 계산하지 않았습니다.');
+ if(c.seen)D.push('이전에 본 서버 값('+rv(c.seen.rev)+', 과거 값): '+sd(c.seen.server));
+ D.push('다른 곳에서 먼저 이 검토의 조건을 바꿔 내 입력을 저장하지 않았습니다. 입력은 지워지지 않았습니다.','‘내 값으로 다시 저장’은 현재 입력을 위 서버 개정 기준으로 보냅니다. 그 사이 또 바뀌면 덮어쓰지 않고 새 값을 먼저 보여 드립니다. ‘서버 값 사용’은 서버에 쓰지 않고 입력칸만 서버 값으로 바꿉니다. 고르기 전에는 이 검토의 계산을 시작하지 않습니다.');
+ if(c.kept)D.push('이 입력은 이 브라우저에 임시 보관되어 새로고침 뒤에도 남습니다(서버에는 저장되지 않았습니다).');
+ return '<div class="gunsup grcconf" role="alert" data-rev="'+esc(c.rev==null?'':c.rev)+'"><b class="grct">조건이 다른 곳에서 바뀌었습니다</b>'+row('저장하지 못한 값',condDesc(c.mine))+row('현재 입력',condDesc(RV.cdraft[rid]||c.mine))+row('서버 최신 값 · '+rv(c.rev),sd(c.server))
+  +(RV.cmsg&&RV.cmsg[rid]?'<div class="note grcmsg">'+esc(RV.cmsg[rid])+'</div>':'')
+  +(c.kept?'':'<div class="note grcwarn">이 브라우저에 임시 보관하지 못했습니다(브라우저 저장소를 쓸 수 없거나 계정을 확인하지 못함). 현재 입력은 이 화면에만 있습니다. 새로고침하거나 창을 닫으면 사라집니다.</div>')
+  +'<div class="row grcbtn"><button type="button" data-act="ccmine">내 값으로 다시 저장</button><button type="button" data-act="ccserver">서버 값 사용</button></div>'
+  +'<details class="grcmore"'+(RV.copen&&RV.copen[rid]?' open':'')+'><summary>자세히 보기</summary>'+D.map(t=>'<div class="note">'+esc(t)+'</div>').join('')+'</details></div>'}
+/* 충돌이 생기거나 서버 개정이 바뀔 때 한 번, 카드 윗부분과 두 버튼이 보이도록 그 창(또는 고정 영역)의 스크롤을 옮긴다. 입력 중에는 반복해서 움직이지 않는다 */
+function rcReveal(host,rid){const cc=host.querySelector('.grcconf'),K=RV.cshown||(RV.cshown={}),id=(host.id||'w')+':'+rid;if(!cc){delete K[id];return}const k=cc.dataset.rev+'|'+(RV.cmsg&&RV.cmsg[rid]||'');if(K[id]===k)return;K[id]=k;
+ requestAnimationFrame(()=>{const c2=host.querySelector('.grcconf');if(!c2)return;c2.scrollIntoView({block:'start'});const row=c2.querySelector('.grcbtn');if(row&&row.getBoundingClientRect().bottom>innerHeight)row.scrollIntoView({block:'end'})})}
 function rvDraftReconcile(){rcRestore();for(const r of(W.T.reviews||[])){const rid=r.review_id,ds=r.drafts||{};
   for(const kind of['chat','cond']){const key=dk(rid,kind),sv=ds[kind]||{rev:0,value:null};if(RV.dseen[key]){if(!RV.dconf[key]&&RV.drev[key]!=null&&sv.rev>RV.drev[key]&&!RV.dtimer[key]){/* 다른 곳에서 바뀜 */}continue}RV.dseen[key]=1;RV.drev[key]=sv.rev;
    const loc=kind==='chat'?getDraft(rid):(RV.cdraft[rid]?JSON.stringify(RV.cdraft[rid]):''),srv=sv.value==null?'':(kind==='chat'?sv.value:JSON.stringify(sv.value));
@@ -515,21 +531,31 @@ function rvBody(r){const sel=r.selection,sv=SV(),runs=rvRuns(r),last=runs[runs.l
  return h+sec('chat',c)+sec('cond',q)+sec('res',o)+sec('hyp',y)+det}
 function rvRender(host,r){const act=document.activeElement;let keep=null;if(act&&host.contains(act)&&act.dataset&&act.dataset.k)keep={k:act.dataset.k,s:act.selectionStart,e:act.selectionEnd,h:(act.closest('[data-hyp]')||{dataset:{}}).dataset.hyp};
  host.querySelector('.grbody').innerHTML=rvBody(r);
- if(keep){const root=keep.h?host.querySelector('[data-hyp="'+keep.h+'"]')||host:host;const n=root.querySelector('[data-k="'+keep.k+'"]');if(n){n.focus();try{if(keep.s!=null)n.setSelectionRange(keep.s,keep.e)}catch(e){}}}}
+ if(keep){const root=keep.h?host.querySelector('[data-hyp="'+keep.h+'"]')||host:host;const n=root.querySelector('[data-k="'+keep.k+'"]');if(n){n.focus();try{if(keep.s!=null)n.setSelectionRange(keep.s,keep.e)}catch(e){}}}
+ {const d=host.querySelector('.grcmore');if(d)d.addEventListener('toggle',()=>{RV.copen[r.review_id]=d.open})}rcReveal(host,r.review_id)}
 function rvSig(r){const dsig=['chat','cond'].map(k=>RV.dconf[dk(r.review_id,k)]?'!':'').join(',')+(RV.cconf[r.review_id]?JSON.stringify([RV.cconf[r.review_id],RV.cdraft[r.review_id]]):'');const lay=rvLay().panels[r.review_id]||{};return JSON.stringify([r,rvRuns(r).map(x=>[x.run_id,x.state,x.result_id,x.fingerprint,x.late_result_discarded,runCond(x)]),RV.hold[r.review_id]||0,RV.err[r.review_id]||'',RV.note[r.review_id]||'',dsig,RV.tab[r.review_id]||'',!!RV.cdraft[r.review_id],doneRuns().length,SV().supported,rvCollapsed(r.review_id)])}
 function rvCond(host){const g=k=>{const n=host.querySelector('[data-k="'+k+'"]');return n?n.value:''};const mat=g('mat'),p={load_n:g('load'),load_face:g('face')};if(mat==='custom'){p.material='steel';p.E_MPa=g('E');p.nu=g('nu')}else p.material=mat;return p}
 async function rvAct(host,rid,act,t){const r=rvById(rid);if(!r)return;const g=(root,k)=>{const n=root.querySelector('[data-k="'+k+'"]');return n?n.value:''};RV.err[rid]='';RV.note[rid]='';
  if(act==='sharedopen'){sdOpen(sharedOf(r)?'edit':'create',r);return}
  if(act==='scopeown'){sdOpen('own',r);return}
  if(act==='scopeshared'){sdOpen('back',r);return}
- if(act==='ccmine'||act==='ccserver'){const c=RV.cconf[rid];if(!c)return;const again=()=>{RV.sig[rid]='';RV.sig._m='';paintRev();paintMobileDetail()};
-  if(act==='ccserver'){await reload();if(W.dead)return;if(rcServer(rvById(rid)).rev!==c.rev){rcSet(rid);RV.err[rid]='서버 값이 그 사이 다시 바뀌었습니다. 새 값을 확인한 뒤 다시 고르세요. 아직 아무것도 적용하지 않았습니다.';again();return}
-   rcDrop(rid);delete RV.cdraft[rid];RV.note[rid]='서버 값을 사용합니다. 저장하지 못한 내 입력은 버렸습니다. 계산은 시작하지 않았습니다.';again();return}
-  const form=rvForm(host),x=await rpost({action:'review_conditions',review_id:rid,params:rvCond(host),base_revision:c.base});
-  if(x.ok){rcDrop(rid);delete RV.cdraft[rid];rvDraftPush(rid,'cond','');RV.note[rid]='내 값으로 조건을 저장했습니다. 계산은 시작하지 않았습니다.';await reload();again();return}
-  if(x.status===409){await reload();if(W.dead)return;RV.cdraft[rid]=form;rcSet(rid,form);RV.err[rid]='그 사이 서버 값이 다시 바뀌어 저장하지 않았습니다. 아래의 새 서버 값을 확인하세요.';again();return}
-  RV.err[rid]=x.j.error||'조건을 저장하지 못했습니다. 입력한 값은 그대로입니다.';again();return}
- if(act==='savecond'){const mine0=rvForm(host),sent=rvCond(host),snap=JSON.stringify(rvCondVals({review_id:rid}));const x=await rpost({action:'review_conditions',review_id:rid,params:sent,base_revision:W.T.revision});if(x.ok){const now=RV.cdraft[rid]?JSON.stringify(RV.cdraft[rid]):'';/* 저장하는 동안 새로 입력한 값은 지우지 않는다 */ if(now===snap||!now){delete RV.cdraft[rid];rvDraftPush(rid,'cond','').then(ok=>{if(!ok){RV.err[rid]='조건은 저장했지만 임시 저장본을 지우지 못했습니다. 입력한 값은 그대로입니다.';paintRev()}});RV.note[rid]='조건을 저장했습니다. 계산은 시작하지 않았습니다.'}else RV.note[rid]='조건을 저장했습니다. 저장하는 동안 새로 입력한 값은 저장하지 않은 변경으로 남아 있습니다.'}else RV.err[rid]=x.j.error||'조건을 저장하지 못했습니다. 입력한 값은 화면에 그대로 남아 있습니다.';if(x.status===409){await reload();if(W.dead)return;RV.cdraft[rid]=mine0;rcSet(rid,mine0);RV.err[rid]='';RV.tab[rid]='cond';RV.sig[rid]='';RV.sig._m='';paintRev();paintMobileDetail();return}await reload();return}
+ if(act==='ccmine'||act==='ccserver'){const c=RV.cconf[rid];if(!c||RV.busy[rid])return;RV.busy[rid]=1;   // 응답을 기다리는 동안의 중복 클릭은 무시한다
+  const cur=()=>JSON.stringify(RV.cdraft[rid]||null),say=t=>{RV.cmsg[rid]=t;RV.err[rid]=''},again=()=>{delete RV.busy[rid];RV.sig[rid]='';RV.sig._m='';paintRev();paintMobileDetail()},
+   done=t=>{rcDrop(rid);delete RV.cmsg[rid];delete RV.copen[rid];RV.err[rid]='';RV.note[rid]=t};
+  if(act==='ccserver'){const b0=cur(),got=await reloadSure();if(W.dead)return;   // 서버에 쓰지 않는다: 조회만 한다
+   if(!got){say('서버의 최신 값을 조회하지 못했습니다. 아무것도 적용하지 않았고 현재 입력은 그대로입니다. 연결을 확인한 뒤 다시 고르세요.');again();return}
+   if(rcServer(rvById(rid)).rev!==c.rev){rcSet(rid);say('서버 값이 그 사이 다시 바뀌었습니다. 위의 새 값을 확인한 뒤 다시 고르세요. 아직 아무것도 적용하지 않았습니다.');again();return}
+   if(cur()!==b0){rcKeep(rid);say('확인하는 동안 입력이 바뀌어 서버 값을 적용하지 않았습니다. 입력은 그대로입니다. 다시 고르세요.');again();return}
+   delete RV.cdraft[rid];done('서버 값('+(c.server?condDesc(c.server):'저장된 조건 없음')+')을 입력칸에 반영했습니다. 저장하지 못한 내 입력은 버렸습니다. 서버에 쓰거나 계산하지 않았습니다.');again();return}
+  const form=rvForm(host),sent=JSON.stringify(form);RV.cdraft[rid]=form;
+  const x=await rpost({action:'review_conditions',review_id:rid,params:rvCond(host),base_revision:c.base}),later=cur()!==sent;   // later: 응답을 기다리는 동안 새로 입력했다
+  if(x.ok){if(later){done('내 값('+condDesc(form)+')으로 조건을 저장했습니다. 저장하는 동안 새로 입력한 값은 저장하지 않은 변경으로 남아 있습니다. 계산은 시작하지 않았습니다.');rvDraftLater(rid,'cond',RV.cdraft[rid])}
+   else{delete RV.cdraft[rid];done('내 값으로 조건을 저장했습니다. 계산은 시작하지 않았습니다.');rvDraftPush(rid,'cond','')}await reload();again();return}
+  if(x.status===409){const got=await reloadSure();if(W.dead)return;if(!later)RV.cdraft[rid]=form;rcSet(rid,form);
+   say(got?'그 사이 서버 값이 다시 바뀌어 저장하지 않았습니다. 위의 새 서버 값을 확인한 뒤 다시 고르세요.':'서버가 저장을 거절했지만 최신 값을 조회하지 못했습니다. 위의 서버 값은 이전에 본 값일 수 있습니다. 현재 입력은 그대로입니다.');again();return}
+  say(x.j.error||'조건을 저장하지 못했습니다. 현재 입력은 그대로입니다.');again();return}
+ if(act==='savecond'){if(RV.busy[rid])return;RV.busy[rid]=1;const mine0=rvForm(host),sent=rvCond(host),snap=JSON.stringify(rvCondVals({review_id:rid}));const x=await rpost({action:'review_conditions',review_id:rid,params:sent,base_revision:W.T.revision});if(x.ok){const now=RV.cdraft[rid]?JSON.stringify(RV.cdraft[rid]):'';/* 저장하는 동안 새로 입력한 값은 지우지 않는다 */ if(now===snap||!now){delete RV.cdraft[rid];rvDraftPush(rid,'cond','').then(ok=>{if(!ok){RV.err[rid]='조건은 저장했지만 임시 저장본을 지우지 못했습니다. 입력한 값은 그대로입니다.';paintRev()}});RV.note[rid]='조건을 저장했습니다. 계산은 시작하지 않았습니다.'}else RV.note[rid]='조건을 저장했습니다. 저장하는 동안 새로 입력한 값은 저장하지 않은 변경으로 남아 있습니다.'}else RV.err[rid]=x.j.error||'조건을 저장하지 못했습니다. 입력한 값은 화면에 그대로 남아 있습니다.';if(x.status===409){const got=await reloadSure();delete RV.busy[rid];if(W.dead)return;{const now=RV.cdraft[rid]?JSON.stringify(RV.cdraft[rid]):'';if(!now||now===snap)RV.cdraft[rid]=mine0}   /* 응답을 기다리는 동안 새로 입력한 값은 그대로 둔다 */
+  rcSet(rid,mine0);RV.err[rid]='';if(got)delete RV.cmsg[rid];else RV.cmsg[rid]='최신 서버 값을 조회하지 못했습니다. 위의 서버 값은 이전에 본 값일 수 있습니다. 현재 입력은 그대로입니다.';RV.tab[rid]='cond';RV.sig[rid]='';RV.sig._m='';paintRev();paintMobileDetail();return}await reload();delete RV.busy[rid];return}
  if(act==='calc'){if(RV.cconf[rid]){RV.err[rid]='저장하지 못한 조건이 있습니다. 조건 탭에서 먼저 고른 뒤 계산하세요.';RV.sig[rid]='';paintRev();paintMobileDetail();return}const snap=JSON.stringify(rvCondVals({review_id:rid}));const x=await rpost({action:'review_calc',review_id:rid,request_id:'rc-'+Date.now().toString(36)+(++RV.seq),params:rvCond(host)});if(!x.ok)RV.err[rid]=x.j.error||'계산을 시작하지 못했습니다';else{const now=RV.cdraft[rid]?JSON.stringify(RV.cdraft[rid]):'';if(now===snap||!now){delete RV.cdraft[rid];rvDraftPush(rid,'cond','')}}await reload();return}
  if(act==='cancel'){const run=rvRuns(r).filter(x=>x.state==='running').pop();if(run)await rpost({action:'review_cancel',run_id:run.run_id});await reload();return}
  if(act==='show'){showResult(t.dataset.res);return}
@@ -702,7 +728,9 @@ function rvLines(){const svg=$('grevlines'),V=W.V;if(!svg||!V||!V.ok||!W.T||rvNa
   out+='<g data-review="'+r.review_id+'">'+ln+'<circle cx="'+x.toFixed(1)+'" cy="'+y.toFixed(1)+'" r="9" fill="'+c+'" stroke="#fff" stroke-width="2"/><text x="'+x.toFixed(1)+'" y="'+(y+4).toFixed(1)+'" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">'+esc(r.badge)+'</text></g>'}
  if(out!==RV.lines){RV.lines=out;svg.innerHTML=out}}
 function rvLoop(){try{rvLines()}catch(e){}requestAnimationFrame(rvLoop)}
-async function workspace(){document.body.dataset.mode='gen';$('gws').hidden=false;W.scope=await condScope();scopeWatch();const sv0=loadView();$('gws').dataset.aux=(sv0&&sv0.aux)||(matchMedia('(max-width:1000px)').matches?'tree':'none');
+async function workspace(){document.body.dataset.mode='gen';$('gws').hidden=false;{let s0=await scopeNow();while(s0.unknown){holdNote(true);await new Promise(r=>{const t=setTimeout(r,3000),b=document.getElementById('gholdretry');if(b)b.onclick=()=>{clearTimeout(t);r()}});s0=await scopeNow()}
+  holdNote(false);if(s0.gone){lockOut('expired');return}W.scope=s0.scope||null}scopeWatch();   /* 계정을 확인하기 전에는 대상을 읽지 않는다. 404는 계정 범위를 주지 않는 실행이다 */
+ const sv0=loadView();$('gws').dataset.aux=(sv0&&sv0.aux)||(matchMedia('(max-width:1000px)').matches?'tree':'none');
  const j=await fetch(api('/api/target?id='+encodeURIComponent(TID)+keep())).then(r=>r.json().then(x=>({ok:r.ok,x})));
  if(!j.ok){$('gwho').innerHTML='<b>대상을 열지 못했습니다</b><div class="note">'+esc(j.x.error||'')+'</div><a href="'+location.pathname+'">시작 화면으로</a>';
   /* 열지 못한 대상(없음·내 것이 아님)에는 입력·버튼을 남기지 않는다: 보낼 곳이 없는 대화·메모·조건 입력을 막는다(서버 권한 판정과는 별개의 화면 상태) */

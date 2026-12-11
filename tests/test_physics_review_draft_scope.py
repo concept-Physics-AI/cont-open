@@ -26,6 +26,8 @@ def _ctx(br, who):
     ctx = br.new_context(viewport={"width": 1440, "height": 900})
 
     def scope(route):
+        if who.get("status"):                                                                          # 404: 계정 범위를 주지 않는 실행, 500: 확인 불가
+            return route.fulfill(status=who["status"], content_type="application/json", body='{"error":"x"}')
         if who["scope"] is None:
             return route.fulfill(status=401, content_type="application/json", body='{"error":"login required"}')
         return route.fulfill(status=200, content_type="application/json", body=json.dumps({"scope": who["scope"]}))
@@ -91,21 +93,45 @@ def test_another_user_scope_neither_sees_nor_sends_my_review_draft_or_view_state
         ctx.close()
 
 
-def test_when_the_login_scope_cannot_be_confirmed_a_kept_draft_is_neither_shown_nor_sent(gw, br, plate_file):
+@pytest.mark.parametrize("case", ["expired", "unknown", "no-scope-service"])
+def test_when_the_login_scope_cannot_be_confirmed_a_kept_draft_is_neither_shown_nor_sent(gw, br, plate_file, case):
+    """화면을 열 때 계정을 확인하지 못한 경우.
+    - expired(401): 대상을 읽지 않고 안내만 보인다.
+    - unknown(연결 실패·이상 응답): 확인될 때까지 대상을 읽지 않고 기다린다. 같은 계정으로 확인되면 그대로 열리고 보관한 초안이 돌아온다.
+    - no-scope-service(404, 로그인 앞단이 없는 실행): 화면은 열리지만 브라우저 보관분을 올리지도 보내지도 않는다.
+    어느 경우에도 보관분을 지우거나 새로 쓰지 않는다."""
     who = {"scope": A}
     ctx, sent = _ctx(br, who)
     try:
-        ctx.route("**/api/target", lambda r: r.abort() if '"review_draft"' in (r.request.post_data or "") and who["scope"] == A else r.continue_())
+        ctx.route("**/api/target", lambda r: r.abort() if '"review_draft"' in (r.request.post_data or "") and who["scope"] == A and not who.get("status") else r.continue_())
         pg, rid, by, ta = _start(gw, ctx, plate_file)
         pg.evaluate("([s,v])=>{const e=document.querySelector(s);e.value=v;e.dispatchEvent(new Event('input',{bubbles:true}))}", [ta, DRAFT])
         pg.wait_for_timeout(1200)
         keys = pg.evaluate("Object.keys(localStorage).sort()")
-        who["scope"] = None                                                                           # 로그인 만료: 범위를 확인할 수 없다
+        reads = []
+        pg.on("request", lambda r: reads.append(r.url) if r.method == "GET" and "/api/target?id=" in r.url else None)
+        if case == "expired":
+            who["scope"] = None
+        else:
+            who["status"] = 500 if case == "unknown" else 404
         del sent[:]
-        assert _reopen(pg, ta) == ""
+        if case == "no-scope-service":
+            assert _reopen(pg, ta) == ""
+            assert pg.evaluate("window.__gen.W.sel") != by["edge.y0"]
+        else:
+            pg.reload()
+            pg.wait_for_selector("#glocked" if case == "expired" else "#ghold", state="visible", timeout=20000)
+            pg.wait_for_timeout(1200)
+            assert reads == [], reads                                                                  # 계정을 확인하기 전에는 대상을 읽지 않는다
+            assert DRAFT not in pg.inner_text("body")
         assert not [s for s in sent if s.get("value")], sent
-        assert pg.evaluate("window.__gen.W.sel") != by["edge.y0"]
         assert pg.evaluate("Object.keys(localStorage).sort()") == keys                                # 보관분은 그대로(지우지도 새로 쓰지도 않음)
+        if case == "unknown":                                                                         # 연결이 돌아와 같은 계정으로 확인되면 이어 간다
+            who["status"] = None
+            pg.click("#gholdretry")
+            pg.wait_for_function(_READY + " && window.__gen.W.T.reviews.length===1", timeout=30000)
+            pg.wait_for_selector(ta, state="attached", timeout=20000)
+            assert pg.locator("#ghold").count() == 0 and pg.input_value(ta) == DRAFT
         assert pg.errs == []
     finally:
         ctx.close()
@@ -183,6 +209,43 @@ def test_a_tab_left_open_hides_the_previous_account_and_sends_nothing(gw, br, pl
         _reopen(pg, ta)
         assert pg.evaluate("window.__gen.W.T.reviews[0].drafts.chat.value") == DRAFT                    # 서버 초안은 그대로
         assert pg.input_value(ta).startswith(DRAFT)
+        assert pg.errs == [], pg.errs
+    finally:
+        ctx.close()
+
+
+def test_a_scope_check_that_fails_holds_the_screen_and_resumes_for_the_same_account(gw, br, plate_file):
+    """작업 중 계정 조회가 불안정한 경우: 확인될 때까지 내용을 가리고 전송을 멈춘다(지우지 않는다). 같은 계정으로 확인되면 이어 쓰고, 다른 계정이면 가린 채 끝낸다."""
+    who = {"scope": A}
+    ctx, sent = _ctx(br, who)
+    try:
+        pg, rid, by, ta = _start(gw, ctx, plate_file)
+        with pg.expect_response(lambda r: r.request.method == "POST" and '"review_draft"' in (r.request.post_data or ""), timeout=15000):
+            pg.fill(ta, DRAFT)
+        pg.wait_for_timeout(1200)
+        n0 = len(sent)
+        who["status"] = 500                                                                           # 계정 조회 실패
+        pg.type(ta, " 더")
+        pg.wait_for_selector("#ghold", state="visible", timeout=10000)
+        pg.wait_for_timeout(1200)
+        assert pg.evaluate("getComputedStyle(document.getElementById('gws')).visibility") == "hidden"   # 내용을 가린다
+        assert len(sent) == n0, sent[n0:]                                                              # 전송 0
+        assert pg.evaluate("s=>document.querySelector(s).value", ta) == DRAFT + " 더"                  # 입력은 지우지 않는다
+        who["status"] = None                                                                          # 같은 계정으로 다시 확인됨
+        pg.click("#gholdretry")
+        pg.wait_for_function("!document.getElementById('ghold')", timeout=10000)
+        assert pg.evaluate("getComputedStyle(document.getElementById('gws')).visibility") == "visible" and pg.input_value(ta) == DRAFT + " 더"
+        with pg.expect_response(lambda r: r.request.method == "POST" and '"review_draft"' in (r.request.post_data or ""), timeout=15000) as ok:
+            pg.type(ta, " 이어서")                                                                    # 정상 작업을 이어 간다
+        assert ok.value.status == 200
+        pg.wait_for_timeout(1200)
+        who["status"], n1 = 500, len(sent)                                                            # 다시 불안정해졌다가 다른 계정으로 확인됨
+        pg.type(ta, " 끝")
+        pg.wait_for_selector("#ghold", state="visible", timeout=10000)
+        who["status"], who["scope"] = None, B
+        pg.click("#gholdretry")
+        pg.wait_for_selector("#glocked", state="visible", timeout=10000)
+        assert pg.locator("#ghold").count() == 0 and len(sent) == n1 and DRAFT not in pg.inner_text("body")
         assert pg.errs == [], pg.errs
     finally:
         ctx.close()
