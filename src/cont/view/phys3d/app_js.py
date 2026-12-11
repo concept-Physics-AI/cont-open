@@ -131,7 +131,9 @@ function onHover(hit,e){pdHover(hit);const tip=$('tip');if(!hit){tip.hidden=true
 function setTab(t){S.tab=t;for(const b of document.querySelectorAll('#tabs button'))b.setAttribute('aria-pressed',String(b.dataset.tab===t));
  if(t==='section'){S.clip.on=true}else if(S.tab!=='section'){S.clip.on=$('clipon').checked&&t!=='struct'?S.clip.on:(t==='section')}
  if(t!=='section'&&!$('clipon').checked)S.clip.on=false;if(t==='section'){$('clipon').checked=true}
- layout();if(S.kind==='heat'&&t==='compare'&&!S.dataB&&!S.fromSaved)loadB();rebuild(true);requestAnimationFrame(()=>{V1.fit(V1.bb);if(V2){V2.cam=Object.assign({},V1.cam);V2.dirty=true}})}
+ layout();if(S.kind==='heat'&&t==='compare'&&!S.dataB&&!S.fromSaved)loadB();rebuild(true);
+ /* 배치가 자리 잡은 다음 프레임에 화면에 맞춘다. 다만 예약한 뒤(이 호출이 끝난 뒤) 카메라가 정해졌으면(사용자 조작·저장 화면 복원) 늦게 온 맞춤이 그 카메라를 덮지 않는다. 프레임이 느린 화면에서 정해 둔 카메라가 바뀐 채 저장되던 경로 */
+ let c0=null;Promise.resolve().then(()=>{c0=JSON.stringify(V1.cam)});requestAnimationFrame(()=>{if(c0!==null&&JSON.stringify(V1.cam)!==c0)return;V1.fit(V1.bb);if(V2){V2.cam=Object.assign({},V1.cam);V2.dirty=true}})}
 function layout(){const two=S.kind==='heat'&&S.tab==='compare';$('vp').classList.toggle('two',two);$('cv2wrap').hidden=!two;if(two&&!V2){V2=new window.PhysViewer($('cv2'),{onCamera:()=>{}});applyLookSet()}
  if(V1)V1.o.onCamera=()=>{if(V2&&two){V2.cam=Object.assign({},V1.cam);V2.dirty=true}};requestAnimationFrame(()=>{V1&&(V1.dirty=true);V2&&(V2.dirty=true)})}
 async function loadB(){try{const p=Object.assign({},P.heat,{material:S.B.material});const d=await solve('heat',p,'B');S.dataB=d;S.dataBAt=new Date().toISOString();S.dataBCond=p;S.bPrior=null;rebuild(true);paintBPrior();return true}catch(e){if(!e.stale){setStatus(e.message,'err');if(S.dataB){S.bPrior=bPriorNow();paintBPrior()}}return false}}

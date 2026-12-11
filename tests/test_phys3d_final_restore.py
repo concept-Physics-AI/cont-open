@@ -262,6 +262,49 @@ def test_heat_restore_keeps_color_range_playback_position_and_camera(browser, ba
     assert _computes(b) == [] and a.errs == [] and b.errs == []
 
 
+_SLOW_FRAMES = "(()=>{const r=window.requestAnimationFrame.bind(window);window.requestAnimationFrame=f=>setTimeout(()=>r(f),450)})()"   # 느린 화면 재현: 모든 프레임 예약이 450ms 늦게 온다
+
+
+@pytest.mark.parametrize("frame", ["last", "first"])
+@pytest.mark.parametrize("slow", ["save", "restore"])
+def test_late_auto_fit_does_not_replace_a_camera_set_after_it_was_scheduled(browser, base, frame, slow):
+    """VIEW-04: 탭 전환이 다음 프레임으로 미뤄 둔 자동 맞춤이, 그 뒤에 정해진 카메라(사용자 조작·복원)를 덮지 않는다.
+    save: 저장하는 화면이 느릴 때 — 카메라를 정한 뒤 늦게 온 맞춤이 카메라를 바꾸면 그 값이 저장돼 재열기가 달라 보인다(CI의 거리 410→195.05, 초점 [50,5,30]).
+    restore: 다시 여는 화면이 느릴 때 — 복원한 카메라를 늦은 맞춤이 덮는다."""
+    cam = {"az": -1.1, "el": 0.5, "dist": 410.0, "fov": 0.62, "t": [50.0, 10.0, 25.0]}
+    a = browser.new_page(viewport={"width": 1440, "height": 960})
+    a.errs = []
+    a.on("pageerror", lambda e: a.errs.append(str(e)))
+    if slow == "save":
+        a.add_init_script(_SLOW_FRAMES)
+    a.goto(base + "/?example=beam")
+    try:
+        a.wait_for_function("window.__phys && window.__phys.ready === true", timeout=25000)
+    except Exception:
+        pytest.skip("이 환경의 브라우저에서 3D 장면을 준비하지 못했다(WebGL 없음)")
+    _heat_scenario(a, "field", frame)
+    _set_cam(a, cam)
+    a.wait_for_timeout(1200)                                                                          # 미뤄 둔 맞춤이 도착할 시간
+    assert a.evaluate(CAM_JS)["cam"] == cam                                                           # 정해 둔 카메라가 그대로다
+    sid = _save(a)
+    saved = a.evaluate("(async()=>(await (await fetch('/api/session?id='+window.__phys.CH.sid)).json()).state.view.cam)()")
+    assert saved == cam, saved                                                                        # 저장된 것도 그 카메라
+    b = browser.new_page(viewport={"width": 1440, "height": 960})
+    b.errs = []
+    b.on("pageerror", lambda e: b.errs.append(str(e)))
+    if slow == "restore":
+        b.add_init_script(_SLOW_FRAMES)
+    b.goto(f"{base}/?session={sid}")
+    b.wait_for_function("document.getElementById('msgs').innerText.includes('복원했습니다')", timeout=30000)
+    b.wait_for_timeout(2500)
+    assert b.evaluate(CAM_JS)["cam"] == cam and b.evaluate("window.__phys.S.camRestore") == "saved"
+    assert _computes_or_none(b) == [] and a.errs == [] and b.errs == []
+
+
+def _computes_or_none(pg):
+    return [r for r in (pg.evaluate("window.__reqlog||[]")) if COMPUTE.search(r["url"])]
+
+
 # ---- v2.3 W3: 복원 경합을 시간 대기가 아니라 이벤트 순서로 고정한다 ----
 def _drag(pg, dx=140, dy=40):
     box = pg.locator("#cv").bounding_box()
