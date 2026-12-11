@@ -180,3 +180,60 @@ def test_draft05_without_a_save_the_stale_draft_is_still_retried_once_and_stored
         assert x.input_value(f"{w1} [data-k=load]") == "3200" and not errs, errs                       # 서버에 임시 저장된 입력이 돌아온다
     finally:
         ctx2.close()
+
+
+def _draft_on_server(pg, rid):
+    return pg.evaluate("(r)=>fetch(location.pathname.replace(/physics.*/,'')+'physics-api/api/target?id='+window.__gen.W.T.target_id+'&project='+new URL(location.href).searchParams.get('project')).then(x=>x.json()).then(j=>{const v=(j.reviews||j.target&&j.target.reviews||[]).find(q=>q.review_id===r);return v?[(v.drafts&&v.drafts.cond||{}).value||null,(v.conditions||{}).load_n]:null}).catch(e=>String(e))", rid)
+
+
+@pytest.mark.parametrize("other_tab_draft", [False, True])
+def test_draft04b_a_held_draft_409_released_after_the_save_succeeded(gw, br, plate_file, other_tab_draft):
+    """DRAFT-04B: X의 첫 조건 초안 409를 붙잡아 두고, X의 조건 저장이 200으로 끝난 것을 확인한 뒤에 풀어 준다.
+    ① 다른 탭의 활성 초안 없음(초안 기준 개정만 낡음) ② Y가 저장하지 않은 3050 초안을 서버에 남겨 둠. 관측값을 그대로 남긴다."""
+    x, y, ctx2, r1, r2, w1, w2, tid, posts, errs = _pair(gw, br, plate_file)
+    try:
+        if other_tab_draft:
+            _tab(y, w1, "cond")
+            with y.expect_response(lambda r: r.request.method == "POST" and '"review_draft"' in (r.request.post_data or ""), timeout=15000):
+                y.fill(f"{w1} [data-k=load]", "3050")                                                # Y의 저장하지 않은 입력이 서버 초안으로 남는다
+            y.wait_for_timeout(600)
+        else:
+            assert _save(y, w1, 3100) == 200                                                         # Y가 저장: 조건 개정과 초안 개정이 앞서간다(서버 초안은 비어 있음)
+            y.wait_for_timeout(800)
+            x.evaluate("window.__gen.reload()")                                                      # X는 최신 조건을 받아 조건 개정은 맞고, 초안 기준 개정만 낡았다
+            x.wait_for_function("(r)=>window.__gen.W.T.reviews.find(q=>q.review_id===r).conditions.load_n===3100", arg=r1, timeout=10000)
+        _tab(x, w1, "cond")
+        wire = Wire(x)
+        wire.hold = {"draft:cond"}
+        x.fill(f"{w1} [data-k=load]", "3400")
+        d = wire.wait_held("draft:cond")
+        dj = d.json()
+        assert d.status == 409 and dj.get("draft_conflict"), dj
+        held_current = (dj.get("current_draft") or {}).get("value")
+        x.click(f"{w1} [data-act=savecond]")
+        for _ in range(200):
+            if ("reply", "review_conditions", 200, "3400") in wire.log:
+                break
+            x.wait_for_timeout(50)
+        assert ("reply", "review_conditions", 200, "3400") in wire.log, wire.log                       # 조건 저장은 성공했다
+        x.wait_for_function("(r)=>window.__gen.W.T.reviews.find(q=>q.review_id===r).conditions.load_n===3400", arg=r1, timeout=10000)
+        n = len(wire.log)
+        wire.release("draft:cond")
+        x.wait_for_timeout(2500)
+        after = wire.log[n + 1:]
+        stale = [e for e in after if e[:3] == ("start", "draft:cond", "3400")]
+        shown = {"dconf_card": x.locator(f"{w1} .grdconf").count(), "cond_card": x.locator(f"{w1} .grcconf").count(), "input": x.input_value(f"{w1} [data-k=load]")}
+        server = _draft_on_server(x, r1)
+        x.reload()
+        x.wait_for_function("window.__gen && window.__gen.W.T && window.__gen.W.T.reviews.length===2", timeout=30000)
+        x.wait_for_selector(w1, timeout=20000)
+        _tab(x, w1, "cond")
+        x.wait_for_timeout(800)
+        reopened = {"input": x.input_value(f"{w1} [data-k=load]"), "saved": _srv(x, r1)[0], "text": [t for t in x.inner_text(w1).split("\n") if "임시" in t or "불러" in t or "저장하지 않은" in t][:3]}
+        print("DRAFT04B", {"other_tab_draft": other_tab_draft, "held_409_current_draft": held_current, "after_release": after, "shown": shown, "server[draft,saved]": server, "reopened": reopened})
+        assert stale == [], wire.log                                                                 # 저장이 끝난 뒤에 풀려도 옛 초안(3400)을 다시 보내지 않는다
+        assert reopened["saved"] == 3400
+        if not other_tab_draft:
+            assert reopened["input"] == "3400" and shown["dconf_card"] == 0 and not errs, (reopened, shown, errs)
+    finally:
+        ctx2.close()
