@@ -133,6 +133,68 @@ def test_start_survives_project_list_failure_and_draft_failure_without_losing_th
         b.close()
 
 
+def test_start_creates_a_project_and_passes_only_its_selected_files_to_studio(u0):
+    base, prov = u0
+    with sync_api.sync_playwright() as p:
+        try:
+            browser = p.chromium.launch(args=ARGS)
+        except Exception as e:
+            pytest.skip(str(e)[:80])
+        pg = browser.new_page(viewport={"width": 390, "height": 844})
+        errors = []
+        pg.on("pageerror", lambda error: errors.append(str(error)))
+        pg.goto(base + "/")
+        pg.wait_for_function("!document.getElementById('attach').disabled")
+        pg.fill("#q", Q)
+        pg.click("#newtask")
+        pg.fill("#project-name", "UI 시안 확인 프로젝트")
+        pg.get_by_role("button", name="만들기", exact=True).click()
+        pg.wait_for_function("document.querySelector('#recent a[aria-current=true]')?.textContent === 'UI 시안 확인 프로젝트'")
+        pid = pg.evaluate("sessionStorage.getItem('cont.project')")
+        assert pid != "prj-001" and pg.input_value("#q") == Q
+
+        # 입력창에 성공·실패·연결 해제할 자료를 함께 놓는다.
+        pg.evaluate("""() => {
+          const files = new DataTransfer();
+          files.items.add(new File(['synthetic'], '설계-메모.txt', {type:'text/plain'}));
+          files.items.add(new File(['synthetic'], 'unsupported.step', {type:'application/octet-stream'}));
+          files.items.add(new File(['additional'], '보조-메모.txt', {type:'text/plain'}));
+          document.getElementById('ask').dispatchEvent(new DragEvent('drop',{bubbles:true,dataTransfer:files}));
+        }""")
+        pg.wait_for_function("document.querySelectorAll('#attached li').length===2 && !document.getElementById('send').disabled")
+        assert pg.inner_text("#files-status [data-k=bad]") == "unsupported.step · 지원하지 않는 형식"   # 실패는 파일별로 짧게
+        assert pg.inner_text("#files-summary") == "파일 2개 저장됨 · 1개는 올리지 못함"                  # 성공은 한 줄 요약
+        assert not pg.is_visible("#files-log") and not pg.evaluate("document.getElementById('examples').open")   # 세부 내역은 접혀 있고, 자료를 연결하면 예시도 접힌다
+        pg.click("#files-more summary")
+        log = pg.inner_text("#files-more")
+        assert "설계-메모.txt: 프로젝트에 저장했습니다." in log and ".step 형식은 아직 지원하지 않아" in log and "지원 형식: 텍스트(.txt" in log
+        pg.click("#files-more summary")
+        assert "이 질문에서만 연결을 해제" in pg.inner_text(".unlink-note")
+        pg.get_by_role("button", name="보조-메모.txt 이 질문에서 연결 해제").click()                    # 이 질문에서만 뗀다(아래에서 프로젝트 자료에 남았는지 확인)
+        assert pg.locator("#attached li").count() == 1
+        box = pg.evaluate("['attach','send','q'].map(i=>{const r=document.getElementById(i).getBoundingClientRect();return [Math.round(r.top),Math.round(r.height),Math.round(r.left),Math.round(r.right)]})")
+        assert box[0][0] >= box[2][0] + box[2][1] - 1 and abs(box[0][0] - box[1][0]) <= 2 and box[0][1] >= 44 and box[1][1] >= 44   # 입력칸 아래 같은 줄, 44px 이상
+        assert box[0][2] < box[1][2] and box[1][3] <= 390 and pg.evaluate("document.documentElement.scrollWidth<=document.documentElement.clientWidth")
+        _cap(pg, "m390", "6-attached")
+        pg.fill("#q", "")
+        assert pg.is_enabled("#send")
+
+        before = prov.calls
+        with pg.expect_request(lambda r: r.method == "POST" and r.url.endswith("/api/draft")) as draft:
+            pg.click("#send")
+        body = draft.value.post_data_json
+        assert body["project"] == pid and body["text"] == "이 자료를 함께 살펴보고 싶어요."
+        assert len(body["refs"]) == 1 and body["refs"][0]["kind"] == "material"
+        pg.wait_for_url(f"**/studio?project={pid}&draft=*")
+        pg.wait_for_function("document.getElementById('dref').textContent.includes('설계-메모.txt')")
+        assert pg.input_value("#t") == body["text"] and prov.calls == before and not errors, errors
+        registered = pg.request.get(f"{base}/api/materials?project={pid}").json()["materials"]
+        assert {m["name"] for m in registered} == {"설계-메모.txt", "보조-메모.txt"}
+        assert next(m["id"] for m in registered if m["name"] == "설계-메모.txt") == body["refs"][0]["id"]
+        assert pg.request.get(f"{base}/api/materials?project=prj-001").json()["materials"] == []
+        browser.close()
+
+
 def test_legacy_entry_path_still_opens_studio_at_root(legacy):
     """CONT_START_UI=legacy 구성: '/'가 Studio를 바로 연다(되돌아가는 경로). 이전 UI 비교 캡처."""
     base, prov = legacy
@@ -193,3 +255,33 @@ def test_old_project_links_open_studio_not_the_start_screen(u0, legacy):
     assert st == 302 and loc == "/studio?project=proj-abc&draft=drf-0123456789abcdef"
     assert get(u0[0], "/")[0] == 200                                              # 쿼리 없는 '/'는 새 시작 화면
     assert get(legacy[0], "/?project=proj-abc")[0] == 200                         # 옛 진입에서는 '/'가 Studio라 그대로 연다
+
+
+def test_start_examples_show_short_titles_fill_the_full_sentence_and_fold_while_writing(u0):
+    base, prov = u0
+    with sync_api.sync_playwright() as p:
+        try:
+            b = p.chromium.launch(args=ARGS)
+        except Exception as e:
+            pytest.skip(str(e)[:80])
+        pg = b.new_page(viewport={"width": 1440, "height": 900}); errs = []
+        pg.on("pageerror", lambda e: errs.append(str(e)))
+        pg.goto(base + "/"); pg.wait_for_function("!document.getElementById('attach').disabled")
+        calls0 = prov.calls
+        assert pg.locator(".card").all_inner_texts() == ["뜨겁지 않은 손잡이", "덜 처지는 선반", "시원한 장치 상자", "부드럽게 닫히는 뚜껑"]
+        w = pg.evaluate("['ask','examples'].map(i=>Math.round(document.getElementById(i).getBoundingClientRect().width))")
+        assert 720 <= w[0] <= 820 and w[0] == w[1], w                                           # 입력과 예시가 같은 폭
+        q = pg.evaluate("(()=>{const e=document.getElementById('q'),r=e.getBoundingClientRect(),a=document.getElementById('attach').getBoundingClientRect(),s=document.getElementById('send').getBoundingClientRect(),k=document.getElementById('ask').getBoundingClientRect();"
+                        "return {rows:r.height/parseFloat(getComputedStyle(e).lineHeight),below:a.top>=r.bottom-1&&s.top>=r.bottom-1,left:a.left-k.left<40,right:k.right-s.right<40}})()")
+        assert 2 <= q["rows"] <= 4.5 and q["below"] and q["left"] and q["right"], q                # 글 2~3줄, 아래 왼쪽 자료 추가·오른쪽 이어가기
+        _cap(pg, "pc", "7-first")
+        pg.click(".card >> nth=1")
+        assert pg.input_value("#q") == "덜 처지는 선반을 만들고 싶어요" and pg.evaluate("document.activeElement.id") == "q"   # 문장이 들어가고 바로 고칠 수 있다
+        assert not pg.evaluate("document.getElementById('examples').open")                       # 쓰기 시작하면 예시가 접힌다
+        assert prov.calls == calls0                                                               # 예시 선택은 모델을 부르지 않는다
+        _cap(pg, "pc", "8-writing")
+        pg.click("#examples summary"); assert pg.is_visible(".card")                              # 다시 펼칠 수 있고, 그 뒤에는 자동으로 접지 않는다
+        pg.type("#q", " 더"); assert pg.evaluate("document.getElementById('examples').open")
+        pg.focus("#examples summary"); pg.keyboard.press("Enter"); assert not pg.is_visible(".card")   # 키보드로 여닫기
+        pg.fill("#q", ""); assert not pg.evaluate("document.getElementById('examples').open") and not errs, errs
+        b.close()

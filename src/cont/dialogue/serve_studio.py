@@ -1018,7 +1018,7 @@ function matPaint(){const ul=$("matl");ul.textContent="";for(const m of MATS){co
   const st=document.createElement("span");st.className="st";st.textContent=m.state;li.appendChild(st);ul.appendChild(li)}
  matCount();matFmtText()}
 async function matLoad(){const pj0=PJ;try{const r=await fetch("/api/materials"+matQ());const j=await r.json();if(PJ!==pj0)return;if(!r.ok){matSt(j.error||"자료 목록을 읽지 못했습니다",true);return}
-  MATS=j.materials;MFMT=j.formats;let saved=[];try{saved=JSON.parse(sessionStorage.getItem(matKey())||"[]")}catch(e){}MSEL=new Set(saved.filter(i=>MATS.some(m=>m.id===i)));matPaint()}catch(e){if(PJ===pj0)matSt("자료 목록을 읽지 못했습니다. 잠시 뒤 다시 열어 주세요",true)}}
+  MATS=j.materials;MFMT=j.formats;let saved=[];try{saved=JSON.parse(sessionStorage.getItem(matKey())||"[]")}catch(e){}MSEL=new Set(saved.filter(i=>MATS.some(m=>m.id===i)));matPaint();if(DRAFT&&DRAFT.pj===PJ)draftChip()}catch(e){if(PJ===pj0)matSt("자료 목록을 읽지 못했습니다. 잠시 뒤 다시 열어 주세요",true)}}
 async function matUpload(files){const pj0=PJ;for(const f of files){
   if(f.size>5*1048576){matSt(f.name+": 5MB를 넘어 올리지 않았습니다",true);continue}
   matSt("올리는 중: "+f.name);
