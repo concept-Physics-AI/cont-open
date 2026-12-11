@@ -2,6 +2,7 @@
 연결된다. 합성 데이터·테스트용 응답. 캡처는 CONT_EVIDENCE_DIR/captures/u0/ (있을 때만)."""
 import json
 import os
+import re
 import pathlib
 import socket
 import threading
@@ -292,6 +293,38 @@ def test_start_hands_question_files_or_both_to_studio_in_the_same_project_withou
             pg.wait_for_function("(n)=>document.getElementById('dref').textContent.includes(n)", arg=f.name)
         pg.wait_for_timeout(800)
         assert prov.calls == before and calls == [] and not errors, (calls, errors)                   # 초안 진입까지 모델·대화·계산 요청 없음
+        browser.close()
+
+
+def test_upload_that_reaches_the_attachment_limit_moves_focus_to_the_question(u0, tmp_path):
+    """연결 개수 한도에 닿아 '자료 추가'를 더 쓸 수 없게 되면 포커스를 질문 입력칸으로 옮긴다(한도는 화면이 읽는 값을 2로 낮춰 흉내 낸다)."""
+    base, prov = u0
+    files = []
+    for i in (1, 2):
+        f = tmp_path / f"한도-{i}.txt"
+        f.write_text(f"synthetic {i}", encoding="utf-8")
+        files.append(str(f))
+    with sync_api.sync_playwright() as p:
+        try:
+            browser = p.chromium.launch(args=ARGS)
+        except Exception as e:
+            pytest.skip(str(e)[:80])
+        pg = browser.new_page(viewport={"width": 390, "height": 844})
+
+        def low_limit(route):
+            r = route.fetch()
+            body = r.text()
+            assert 'data-max-refs="' in body
+            route.fulfill(response=r, body=re.sub(r'data-max-refs="\d+"', 'data-max-refs="2"', body))
+        pg.route(base + "/", low_limit)
+        pg.goto(base + "/")
+        pg.wait_for_function("!document.getElementById('attach').disabled")
+        pg.focus("#attach")
+        with pg.expect_file_chooser() as fc:
+            pg.keyboard.press("Enter")
+        fc.value.set_files(files)
+        pg.wait_for_function("document.querySelectorAll('#attached li').length===2 && !document.getElementById('send').disabled")
+        assert pg.is_disabled("#attach") and pg.evaluate("document.activeElement.id") == "q"
         browser.close()
 
 
