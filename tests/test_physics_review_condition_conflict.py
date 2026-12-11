@@ -633,3 +633,116 @@ def test_mobile_390_review_tab_409_card_is_reachable_and_survives_switching_revi
         assert posts.count("review_conditions") == 1 and "review_calc" not in posts and not errs, (posts, errs)
     finally:
         ctx2.close()
+
+
+_WHERE = "(h)=>{const a=document.activeElement,r=document.querySelector(h);return [a.tagName,(a.dataset&&(a.dataset.act||a.dataset.k))||a.id||'',!!r&&r.contains(a)]}"
+
+
+def test_keyboard_save_keeps_focus_in_the_review_after_success_and_after_a_409(gw, br, plate_file):
+    """저장 버튼에서 Enter: 성공하면 같은 저장 버튼, 거절되면 그 검토의 충돌 카드 첫 버튼에서 이어간다(예전에는 다시 그리며 BODY로 빠졌다)."""
+    x, y, ctx2, r1, r2, w1, w2, tid, posts, errs = _pair(gw, br, plate_file)
+    try:
+        n0 = x.evaluate("window.__gen.W.T.reviews.length")
+        assert _save(y, w1, 3100) == 200
+        _tab(x, w1, "cond")
+        x.fill(f"{w1} [data-k=load]", "3200")
+        x.focus(f"{w1} [data-act=savecond]")
+        posts.clear()
+        x.keyboard.press("Enter")
+        x.wait_for_selector(f"{w1} .grcconf", timeout=10000)
+        x.wait_for_function("(r)=>!window.__gen.RV.busy[r]", arg=r1, timeout=10000)
+        assert x.evaluate(_WHERE, w1) == ["BUTTON", "ccmine", True]
+        x.keyboard.press("Tab")
+        assert x.evaluate(_WHERE, w1) == ["BUTTON", "ccserver", True]
+        x.keyboard.press("Enter")                                                                   # 서버 값(같은 개정) 적용: 카드가 닫힌다
+        x.wait_for_function("(s)=>!document.querySelector(s+' .grcconf')", arg=w1, timeout=15000)
+        x.wait_for_function("(r)=>!window.__gen.RV.busy[r]", arg=r1, timeout=10000)
+        assert x.evaluate(_WHERE, w1) == ["INPUT", "load", True] and x.input_value(f"{w1} [data-k=load]") == "3100"
+        x.fill(f"{w1} [data-k=load]", "3150")
+        x.focus(f"{w1} [data-act=savecond]")
+        with x.expect_response(lambda r: r.request.method == "POST" and '"review_conditions"' in (r.request.post_data or "")) as info:
+            x.keyboard.press("Enter")
+        assert info.value.status == 200
+        x.wait_for_function("(r)=>!window.__gen.RV.busy[r]", arg=r1, timeout=10000)
+        assert x.evaluate(_WHERE, w1) == ["BUTTON", "savecond", True]
+        assert x.evaluate("window.__gen.W.T.reviews.length") == n0                                   # 검토가 새로 생기거나 갈라지지 않았다
+        assert not [a for a in posts if a in ("review_new", "review_branch", "review_calc", "calc")], posts
+        assert not errs, errs
+    finally:
+        ctx2.close()
+
+
+def test_from_the_load_input_shift_tab_reaches_use_server_value_inside_the_same_review(gw, br, plate_file):
+    """충돌 카드는 입력칸 위에 있다. 하중 입력칸에서 Shift+Tab으로 같은 검토의 '서버 값 사용'에 닿고, 거기서 Enter 두 번(최신값 표시→적용)이 조회만 하며 검토 수를 바꾸지 않는다.
+    앞으로 가는 Tab은 카드에 닿지 않고 창 밖(다른 검토·전역 버튼)으로 나가므로, Enter 직전에 어느 버튼인지 확인한다."""
+    x, y, ctx2, r1, r2, w1, w2, tid, posts, errs = _pair(gw, br, plate_file)
+    try:
+        gets = []
+        x.on("response", lambda r: gets.append(r.status) if r.request.method == "GET" and "/api/target?" in r.url else None)
+        assert _save(y, w1, 3100) == 200
+        assert _save(x, w1, 3200) == 409
+        x.wait_for_selector(f"{w1} .grcconf", timeout=10000)
+        x.click(f"{w1} [data-k=load]")
+        x.fill(f"{w1} [data-k=load]", "3260")
+        assert _save(y, w1, 3300) == 200                                                             # 카드보다 서버가 앞선다
+        n0 = x.evaluate("window.__gen.W.T.reviews.length")
+        hops = []
+        for _ in range(8):
+            x.keyboard.press("Shift+Tab")
+            hops.append(x.evaluate(_WHERE, w1))
+            if hops[-1][1] == "ccserver":
+                break
+        assert hops[-1] == ["BUTTON", "ccserver", True] and all(h[2] for h in hops), hops           # 가는 동안 이 검토 밖으로 나가지 않는다
+        posts.clear(); gets.clear()
+        x.keyboard.press("Enter")                                                                   # 1) 최신값 표시
+        x.wait_for_function("(s)=>{const c=document.querySelector(s+' .grcconf');return c&&c.textContent.includes('3300')}", arg=w1, timeout=15000)
+        x.wait_for_function("(r)=>!window.__gen.RV.busy[r]", arg=r1, timeout=10000)
+        assert x.evaluate(_WHERE, w1) == ["BUTTON", "ccserver", True] and x.input_value(f"{w1} [data-k=load]") == "3260"
+        assert gets == [200] and posts == [], (gets, posts)
+        gets.clear()
+        x.keyboard.press("Enter")                                                                   # 2) 적용
+        x.wait_for_function("(s)=>!document.querySelector(s+' .grcconf')", arg=w1, timeout=15000)
+        x.wait_for_function("(r)=>!window.__gen.RV.busy[r]", arg=r1, timeout=10000)
+        assert x.evaluate(_WHERE, w1) == ["INPUT", "load", True] and x.input_value(f"{w1} [data-k=load]") == "3300"
+        x.wait_for_timeout(1200)
+        assert gets == [200] and not [a for a in posts if a != "review_draft"] and posts.count("review_draft") <= 1, (gets, posts)   # 서버의 임시 저장본 비우기 1회까지만
+        assert x.evaluate("window.__gen.W.T.reviews.length") == n0
+        x.keyboard.press("Tab")
+        assert x.evaluate(_WHERE, w1) == ["SELECT", "face", True]
+        assert not errs, errs
+    finally:
+        ctx2.close()
+
+
+def test_short_floating_window_shows_the_card_title_again_when_the_keyboard_returns_to_its_buttons(gw, br, plate_file):
+    """1280×720의 떠 있는 창은 카드와 입력칸이 한 화면에 다 들어가지 않는다(CI에서 본 카드 위쪽 잘림의 조건).
+    409 직후에는 제목과 두 버튼이 보이고, 입력칸으로 가면 창 안이 그쪽으로 스크롤되며(사용자가 옮긴 위치), 키보드로 카드 버튼에 돌아오면 제목부터 다시 보인다."""
+    x, y, ctx2, r1, r2, w1, w2, tid, posts, errs = _pair(gw, br, plate_file)
+    try:
+        x.set_viewport_size({"width": 1280, "height": 720})
+        x.wait_for_timeout(300)
+        geo = ("(s)=>{const w=document.querySelector(s),c=w.querySelector('.grcconf'),sr=w.querySelector('.grbody').getBoundingClientRect(),"
+               "v=e=>{const r=e.getBoundingClientRect();return r.top>=sr.top-1&&r.bottom<=Math.min(sr.bottom,innerHeight)+1};"
+               "return {title:v(c.querySelector('.grct')),rows:[...c.querySelectorAll('.grcrow')].every(v),btns:[...c.querySelectorAll('.grcbtn button')].every(v)}}")
+        assert _save(y, w1, 3100) == 200
+        assert _save(x, w1, 3200) == 409
+        x.wait_for_selector(f"{w1} .grcconf", timeout=10000)
+        x.wait_for_timeout(500)
+        assert x.evaluate(geo, w1) == {"title": True, "rows": True, "btns": True}                    # 409 직후
+        x.click(f"{w1} [data-k=load]")
+        x.fill(f"{w1} [data-k=load]", "3250")
+        x.wait_for_timeout(300)
+        moved = x.evaluate(geo, w1)
+        assert not moved["title"], moved                                                             # 이 크기에서는 입력칸으로 가면 카드 위쪽이 창 밖으로 올라간다
+        posts.clear()
+        for _ in range(8):
+            x.keyboard.press("Shift+Tab")
+            if x.evaluate(_WHERE, w1)[1] == "ccserver":
+                break
+        x.wait_for_timeout(300)
+        assert x.evaluate(_WHERE, w1) == ["BUTTON", "ccserver", True]
+        assert x.evaluate(geo, w1) == {"title": True, "rows": True, "btns": True}                    # 버튼에 돌아오면 제목·세 줄·두 버튼이 함께 보인다
+        assert x.input_value(f"{w1} [data-k=load]") == "3250" and not [a for a in posts if a != "review_draft"], posts
+        assert not errs, errs
+    finally:
+        ctx2.close()
