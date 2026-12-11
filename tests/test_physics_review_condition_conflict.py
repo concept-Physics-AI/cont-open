@@ -359,7 +359,8 @@ def test_docked_conflict_card_buttons_are_visible_and_keyboard_reachable(gw, br,
         posts.clear()
         x.keyboard.press("Enter")                                                                   # 서버 값 사용(서버가 그대로이므로 바로 적용)
         x.wait_for_function("(d)=>!document.querySelector(d+' .grcconf')", arg=D, timeout=15000)
-        assert x.input_value(f"{D} [data-k=load]") == "3100" and _writes(posts) == {} and _srv(x, r1)[0] == 3100
+        w = _writes(posts)                                                                           # 느린 환경에서는 저장 전에 임시 저장된 조건 초안이 서버에 있어, 서버 값 적용 때 그 초안을 비우는 쓰기 1건이 정상으로 나간다(CI 52f8860에서 관측, 입력~저장 1.1초 간격으로 재현)
+        assert x.input_value(f"{D} [data-k=load]") == "3100" and w in ({}, {"review_draft": 1}) and _srv(x, r1)[0] == 3100, w
         assert not errs, errs
     finally:
         ctx2.close()
