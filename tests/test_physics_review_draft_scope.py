@@ -146,3 +146,42 @@ def test_a_target_that_cannot_be_opened_leaves_no_usable_inputs_and_sends_nothin
         assert posts == [] and errs == [], (posts, errs)
     finally:
         ctx.close()
+
+
+# ---------------------------------------------------------------- FB-107-R2: 열어 둔 이전 계정의 탭
+@pytest.mark.parametrize("now", [B, None], ids=["other-account", "expired"])
+@pytest.mark.parametrize("path", ["return-to-tab", "pending-save"])
+def test_a_tab_left_open_hides_the_previous_account_and_sends_nothing(gw, br, plate_file, now, path):
+    """A의 검토 화면을 열어 둔 채 다른 탭에서 로그아웃·B 로그인(또는 만료)한 뒤 그 화면으로 돌아온 경우.
+    이전 화면의 내용을 숨기고, 대기 중이던 저장을 포함해 아무것도 보내지 않는다. A가 다시 열면 서버 초안이 그대로다."""
+    who = {"scope": A}
+    ctx, sent = _ctx(br, who)
+    try:
+        pg, rid, by, ta = _start(gw, ctx, plate_file)
+        with pg.expect_response(lambda r: r.request.method == "POST" and '"review_draft"' in (r.request.post_data or ""), timeout=15000) as saved:
+            pg.fill(ta, DRAFT)
+        assert saved.value.status == 200                                                              # A의 초안이 서버에 임시 저장됐다
+        pg.wait_for_timeout(1200)                                                                      # 계정 확인 결과를 잠깐 재사용하는 시간(1초)을 넘긴다
+        posts = []
+        pg.on("request", lambda r: posts.append(json.loads(r.post_data).get("action")) if r.method == "POST" and r.post_data else None)
+        n0 = len(sent)
+        if path == "pending-save":                                                                    # 저장 대기(0.7초) 중에 계정이 바뀐다
+            pg.type(ta, " 더")
+            who["scope"] = now
+        else:                                                                                         # 계정이 바뀐 뒤 이 탭으로 돌아온다
+            who["scope"] = now
+            pg.evaluate("window.dispatchEvent(new Event('focus'))")
+        pg.wait_for_selector("#glocked", state="visible", timeout=10000)
+        pg.wait_for_timeout(1500)
+        assert pg.evaluate("document.getElementById('gws').hidden") is True
+        text = pg.inner_text("body")
+        assert DRAFT not in text and ("로그인이 끝났습니다" if now is None else "로그인한 계정이 바뀌었습니다") in text, text[:300]
+        assert pg.evaluate("[...document.querySelectorAll('#gws textarea')].every(t=>t.value==='')")      # 숨긴 입력칸에도 이전 글이 남지 않는다
+        assert posts == [] and len(sent) == n0, (posts, sent[n0:])                                      # 전송 시도 0(서버 수락 0)
+        who["scope"] = A                                                                              # A가 다시 로그인해 연다
+        _reopen(pg, ta)
+        assert pg.evaluate("window.__gen.W.T.reviews[0].drafts.chat.value") == DRAFT                    # 서버 초안은 그대로
+        assert pg.input_value(ta).startswith(DRAFT)
+        assert pg.errs == [], pg.errs
+    finally:
+        ctx.close()

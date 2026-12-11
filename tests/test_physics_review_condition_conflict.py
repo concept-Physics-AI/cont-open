@@ -66,3 +66,139 @@ def test_rejected_review_condition_keeps_my_input_and_other_reviews(gw, br, plat
         assert not errs1 and not errs2, (errs1, errs2)
     finally:
         ctx2.close()
+
+
+# ---------------------------------------------------------------- UI-31-D1·D2: 읽을 수 있는 카드, 새로고침·재열기 복원, 서버 재변경
+_ACTS = ("review_conditions", "review_draft", "review_calc", "conditions")
+
+
+def _pair(gw, br, plate_file):
+    """X(창 1)와 Y(창 2)가 같은 대상의 검토 r1을 연다. r1은 3000으로 저장돼 있고, 다른 검토 r2에는 4000과 질문 초안이 있다."""
+    x, prov, by, errs = _open(gw, br, plate_file, (1440, 900))
+    r1 = _new(x, by["hole.1"], False)
+    r2 = _new(x, by["top"], False)
+    w1, w2 = f".grw[data-review='{r1}']", f".grw[data-review='{r2}']"
+    _tab(x, w1, "cond")
+    x.select_option(f"{w1} [data-k=mat]", "steel")
+    assert _save(x, w1, 3000) == 200
+    _tab(x, w2, "cond")
+    x.select_option(f"{w2} [data-k=mat]", "steel")
+    assert _save(x, w2, 4000) == 200
+    _tab(x, w2, "chat")
+    with x.expect_response(lambda r: r.request.method == "POST" and '"review_draft"' in (r.request.post_data or ""), timeout=15000):
+        x.fill(f"{w2} textarea.grin", OTHER)
+    tid = x.evaluate("window.__gen.W.T.target_id")
+    posts = []
+    x.on("request", lambda r: posts.append(json.loads(r.post_data).get("action")) if r.method == "POST" and "/api/target" in r.url and r.post_data else None)
+    ctx2 = br.new_context(viewport={"width": 1440, "height": 900})
+    y = ctx2.new_page()
+    y.goto(gw[0] + f"/physics?target={tid}&project=prj-rv")
+    y.wait_for_function("window.__gen && window.__gen.W.T && window.__gen.W.T.reviews.length===2", timeout=30000)
+    y.wait_for_selector(w1, timeout=20000)
+    x.reload()                                                                                      # X가 3000을 본 상태에서 시작
+    x.wait_for_function("window.__gen && window.__gen.W.T && window.__gen.W.T.reviews.length===2", timeout=30000)
+    x.wait_for_selector(w1, timeout=20000)
+    posts.clear()
+    return x, y, ctx2, r1, r2, w1, w2, tid, posts, errs
+
+
+def _card(pg, w):
+    return pg.inner_text(f"{w} .grcconf")
+
+
+def _writes(posts):
+    return {a: posts.count(a) for a in _ACTS if posts.count(a)}
+
+
+def _srv(pg, rid):
+    return pg.evaluate("(r)=>{const c=window.__gen.W.T.reviews.find(x=>x.review_id===r).conditions;return [c.load_n,c.rev]}", rid)
+
+
+def test_rejected_review_condition_card_is_readable_and_survives_reload_and_reopen(gw, br, plate_file):
+    x, y, ctx2, r1, r2, w1, w2, tid, posts, errs = _pair(gw, br, plate_file)
+    try:
+        assert _save(y, w1, 3100) == 200
+        assert _save(x, w1, 3200) == 409
+        x.wait_for_selector(f"{w1} .grcconf", timeout=10000)
+        rev = _srv(x, r1)[1]
+        t = _card(x, w1)
+        assert "저장하지 못한 내 값: 강재 · 하중 3200 N" in t and f"서버 최신 값(개정 {rev}): 강재 · 하중 3100 N" in t, t   # D1: 값·단위·개정을 읽을 수 있다
+        assert "null" not in t and "{" not in t and "undefined" not in t, t
+        assert _writes(posts) == {"review_conditions": 1}, posts                                     # 충돌을 낸 최초 쓰기 1건뿐
+        x.wait_for_timeout(1200)                                                                    # 초안 저장 지연이 지나도 조건 초안을 따로 보내지 않는다
+        assert _writes(posts) == {"review_conditions": 1}, posts
+        x.fill(f"{w1} [data-k=load]", "3250")                                                        # 거절 뒤 추가 편집
+        x.press(f"{w1} [data-k=load]", "Tab")
+        x.wait_for_function("(s)=>document.querySelector(s+' .grcconf').innerText.includes('3250')", arg=w1, timeout=10000)
+        t = _card(x, w1)
+        assert "저장하지 못한 내 값: 강재 · 하중 3200 N" in t and "그 뒤 고친 지금 입력: 강재 · 하중 3250 N" in t, t
+        x.wait_for_timeout(1200)
+        assert _writes(posts) == {"review_conditions": 1}, posts                                     # 편집만으로 쓰기 없음
+        for b in ("ccmine", "ccserver"):                                                            # 두 버튼: 화면 안, 키보드로 닿는다
+            box = x.evaluate("(s)=>{const e=document.querySelector(s);e.focus();const r=e.getBoundingClientRect();return [document.activeElement===e,r.top>=0,r.bottom<=innerHeight,r.left>=0,r.right<=innerWidth,e.disabled]}", f"{w1} [data-act={b}]")
+            assert box == [True, True, True, True, True, False], (b, box)
+        assert x.evaluate("(s)=>document.querySelector(s).disabled", f"{w1} [data-act=calc]") is True  # 고르기 전에는 계산 불가
+
+        for how in ("reload", "reopen"):                                                            # D2: 새로고침, 같은 프로젝트에서 다시 열기
+            posts.clear()
+            x.reload() if how == "reload" else x.goto(gw[0] + f"/physics?target={tid}&project=prj-rv")
+            x.wait_for_function("window.__gen && window.__gen.W.T && window.__gen.W.T.reviews.length===2", timeout=30000)
+            x.wait_for_selector(f"{w1} .grcconf", timeout=20000)
+            x.wait_for_timeout(1500)
+            t = _card(x, w1)
+            assert "복원했습니다" in t and "저장하지 못한 내 값: 강재 · 하중 3200 N" in t and "그 뒤 고친 지금 입력: 강재 · 하중 3250 N" in t and f"서버 최신 값(개정 {rev}): 강재 · 하중 3100 N" in t, (how, t)
+            assert x.input_value(f"{w1} [data-k=load]") == "3250", how
+            assert _writes(posts) == {}, (how, posts)                                                # 복원만으로 조건·초안 쓰기, 계산 없음
+            assert _srv(x, r1) == [3100, rev]
+
+        _tab(x, w2, "cond")                                                                         # 다른 검토: 4000과 질문 초안, 전역 조건, 실행 없음
+        assert x.input_value(f"{w2} [data-k=load]") == "4000"
+        _tab(x, w2, "chat")
+        assert x.input_value(f"{w2} textarea.grin") == OTHER
+        assert x.evaluate("window.__gen.W.T.runs.length") == 0 and not x.evaluate("!!window.__gen.W.T.conditions")
+        assert not errs, errs
+    finally:
+        ctx2.close()
+
+
+@pytest.mark.parametrize("choice", ["ccmine", "ccserver"])
+def test_choice_after_the_server_changed_again_shows_the_new_value_first(gw, br, plate_file, choice):
+    x, y, ctx2, r1, r2, w1, w2, tid, posts, errs = _pair(gw, br, plate_file)
+    try:
+        assert _save(y, w1, 3100) == 200
+        assert _save(x, w1, 3200) == 409
+        x.wait_for_selector(f"{w1} .grcconf", timeout=10000)
+        rev1 = _srv(x, r1)[1]
+        x.fill(f"{w1} [data-k=load]", "3250")
+        x.press(f"{w1} [data-k=load]", "Tab")
+        assert _save(y, w1, 3300) == 200                                                             # X가 고르기 전에 서버가 다시 바뀐다
+        posts.clear()
+        x.click(f"{w1} [data-act={choice}]")
+        x.wait_for_function("(s)=>document.querySelector(s+' .grcconf')&&document.querySelector(s+' .grcconf').innerText.includes('3300')", arg=w1, timeout=15000)
+        rev2 = _srv(x, r1)[1]
+        t = _card(x, w1)
+        assert rev2 > rev1 and f"서버 최신 값(개정 {rev2}): 강재 · 하중 3300 N" in t and f"이전에 본 서버 값(개정 {rev1}, 과거 값): 강재 · 하중 3100 N" in t, t
+        assert _srv(x, r1)[0] == 3300 and x.input_value(f"{w1} [data-k=load]") == "3250"             # 덮어쓰지 않았고 내 입력도 그대로
+        assert _writes(posts) == ({"review_conditions": 1} if choice == "ccmine" else {}), posts      # 다시 저장은 거절된 1건, 서버 값 사용은 쓰기 없음
+        posts.clear()
+        if choice == "ccmine":                                                                      # 새 개정을 본 뒤의 명시적 쓰기
+            with x.expect_response(lambda r: r.request.method == "POST" and '"review_conditions"' in (r.request.post_data or "")) as info:
+                x.click(f"{w1} [data-act=ccmine]")
+            assert info.value.status == 200
+            x.wait_for_function("(s)=>!document.querySelector(s+' .grcconf')", arg=w1, timeout=15000)
+            x.wait_for_function("(r)=>window.__gen.W.T.reviews.find(v=>v.review_id===r).conditions.load_n===3250", arg=r1, timeout=15000)   # 화면이 읽은 서버 값도 3250
+            assert posts.count("review_conditions") == 1 and "review_calc" not in posts
+        else:
+            x.click(f"{w1} [data-act=ccserver]")
+            x.wait_for_function("(s)=>!document.querySelector(s+' .grcconf')", arg=w1, timeout=15000)
+            assert x.input_value(f"{w1} [data-k=load]") == "3300" and _srv(x, r1)[0] == 3300
+            assert _writes(posts) == {}, posts
+        x.reload()                                                                                  # 고른 뒤에는 보관분이 남지 않는다
+        x.wait_for_function("window.__gen && window.__gen.W.T && window.__gen.W.T.reviews.length===2", timeout=30000)
+        x.wait_for_selector(w1, timeout=20000)
+        x.wait_for_timeout(800)
+        assert x.locator(f"{w1} .grcconf").count() == 0
+        assert x.evaluate("(r)=>window.__gen.W.T.reviews.find(v=>v.review_id===r).conditions.load_n", r2) == 4000
+        assert x.evaluate("window.__gen.W.T.runs.length") == 0 and not errs, errs
+    finally:
+        ctx2.close()
