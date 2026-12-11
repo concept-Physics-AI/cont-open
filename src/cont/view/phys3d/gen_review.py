@@ -148,9 +148,12 @@ DRAFT_KINDS = ("chat", "cond")
 DRAFT_MAX = 2000
 
 
-def draft_set(tid: str, review_id: Any, kind: str, value: Any, base: Any = None) -> dict[str, Any]:
+def draft_set(tid: str, review_id: Any, kind: str, value: Any, base: Any = None, base_cond_rev: Any = None) -> dict[str, Any]:
     """작성 중인 질문(chat) 또는 미저장 조건(cond)을 서버에 둔다. 검토 입력 개정(r.rev)은 올리지 않고 계산·모델 호출도 없다.
-    base는 클라이언트가 마지막으로 본 초안 개정이다. 서버 초안이 그보다 새로우면 DraftConflict(덮어쓰지 않음). value가 비면 초안을 지운다."""
+    base는 클라이언트가 마지막으로 본 초안 개정이다. 서버 초안이 그보다 새로우면 DraftConflict(덮어쓰지 않음). value가 비면 초안을 지운다.
+    조건 초안에는 그 초안이 어느 저장 조건에서 시작했는지(cond_rev)를 함께 적는다. base_cond_rev는 편집을 시작한 화면이 보던 조건 개정이고,
+    없으면(이전 화면) 지금 저장된 조건 개정을 쓴다. 그 개정이 지금 저장된 조건과 같을 때만 당시 조건 값(base_params)도 남긴다.
+    이 두 항목이 없는 예전 초안은 그대로 읽힌다(화면은 개정 관계를 모르는 초안으로 다룬다)."""
     if kind not in DRAFT_KINDS:
         raise ReviewError("알 수 없는 초안 종류입니다")
     if kind == "chat":
@@ -172,6 +175,17 @@ def draft_set(tid: str, review_id: Any, kind: str, value: Any, base: Any = None)
             ds[kind] = {"rev": int(cur["rev"]) + 1, "value": None, "at": gt._now()}      # 지워도 개정은 올라가 늦은 쓰기가 덮어쓰지 못한다
         else:
             ds[kind] = {"rev": int(cur["rev"]) + 1, "value": value, "at": gt._now()}
+            if kind == "cond":
+                now_rev = int((r.get("conditions") or {}).get("rev") or 0)
+                try:
+                    cr = now_rev if base_cond_rev is None else max(0, min(int(base_cond_rev), now_rev))
+                except (TypeError, ValueError):
+                    cr = now_rev
+                ds[kind]["cond_rev"] = cr
+                if cr == now_rev:
+                    ds[kind]["base_params"] = dict((r.get("conditions") or {}).get("params") or {})
+                elif cur.get("value") is not None and cur.get("cond_rev") == cr and "base_params" in cur:
+                    ds[kind]["base_params"] = cur["base_params"]
     rec, _ = gt._mutate(tid, f)
     return {"review_id": review_id, "kind": kind, "draft": _find(rec, review_id)["drafts"][kind]}
 
