@@ -542,3 +542,89 @@ def test_docked_panel_scrolled_down_then_409_still_reaches_card_and_buttons(gw, 
         assert not errs, errs
     finally:
         ctx2.close()
+
+
+@pytest.mark.parametrize("mode", ["floating", "docked"])
+def test_enter_on_use_server_value_keeps_keyboard_focus_in_the_same_review(gw, br, plate_file, mode):
+    """키보드로 '서버 값 사용'에 닿아 Enter: 최신값을 보여 주는 단계(카드가 남음)와 적용 단계(카드가 닫힘)에서 포커스가 BODY나 다른 검토로 빠지지 않는다."""
+    x, y, ctx2, r1, r2, w1, w2, tid, posts, errs = _pair(gw, br, plate_file)
+    try:
+        if mode == "docked":
+            x.set_viewport_size({"width": 1280, "height": 720})
+        assert _save(y, w1, 3100) == 200
+        assert _save(x, w1, 3200) == 409
+        x.wait_for_selector(f"{w1} .grcconf", timeout=10000)
+        host = w1
+        if mode == "docked":
+            x.click(f"{w1} [data-act=dock]")
+            x.wait_for_selector("#grevdetail .grcconf", timeout=10000)
+            x.wait_for_timeout(500)
+            host = "#grevdetail"
+        assert _save(y, w1, 3300) == 200                                                             # 그 사이 서버가 다시 바뀐다
+        where = "(h)=>{const a=document.activeElement,r=document.querySelector(h);return [a.tagName,(a.dataset&&(a.dataset.act||a.dataset.k))||'',!!r&&r.contains(a)]}"
+        x.focus(f"{host} [data-act=ccmine]")
+        x.keyboard.press("Tab")
+        assert x.evaluate(where, host) == ["BUTTON", "ccserver", True]
+        posts.clear()
+        x.keyboard.press("Enter")                                                                   # 1) 최신값 표시: 카드가 남는다
+        x.wait_for_function("(s)=>{const c=document.querySelector(s+' .grcconf');return c&&c.textContent.includes('3300')}", arg=host, timeout=15000)
+        x.wait_for_function("(r)=>!window.__gen.RV.busy[r]", arg=r1, timeout=10000)
+        assert x.evaluate(where, host) == ["BUTTON", "ccserver", True]                               # 같은 버튼에서 이어간다
+        x.keyboard.press("Shift+Tab")
+        assert x.evaluate(where, host) == ["BUTTON", "ccmine", True]                                 # 앞 버튼으로도 간다
+        x.keyboard.press("Tab")
+        x.keyboard.press("Enter")                                                                   # 2) 적용: 카드가 닫힌다
+        x.wait_for_function("(s)=>!document.querySelector(s+' .grcconf')", arg=host, timeout=15000)
+        x.wait_for_function("(r)=>!window.__gen.RV.busy[r]", arg=r1, timeout=10000)
+        assert x.evaluate(where, host) == ["INPUT", "load", True]                                    # 그 검토의 하중 입력칸
+        assert x.input_value(f"{host} [data-k=load]") == "3300"
+        x.keyboard.press("Tab")
+        assert x.evaluate(where, host)[2] is True                                                    # 다음 Tab도 같은 검토 안
+        assert "review_conditions" not in posts and "review_calc" not in posts and not errs, (posts, errs)
+    finally:
+        ctx2.close()
+
+
+def test_mobile_390_review_tab_409_card_is_reachable_and_survives_switching_reviews(gw, br, plate_file):
+    """390x844(자동 브라우저의 화면 폭 흉내): 검토 탭에서 검토 A를 골라 저장이 409로 거절된다. 제목·세 값·두 버튼에 닿고, 검토 B로 갔다 와도 카드와 입력이 남는다."""
+    x, y, ctx2, r1, r2, w1, w2, tid, posts, errs = _pair(gw, br, plate_file)
+    try:
+        assert _save(y, w1, 3100) == 200
+        x.set_viewport_size({"width": 390, "height": 844})
+        x.wait_for_timeout(500)
+        x.evaluate("()=>{const b=document.querySelector('#gseg button[data-aux=rev]');if(b&&b.getAttribute('aria-pressed')!=='true')b.click()}")   # 모바일: 검토 탭
+        chip = lambda r: f".grchip[data-review='{r}']"
+        x.wait_for_selector(chip(r1), timeout=20000)
+        x.click(chip(r1))
+        D = "#grevdetail"
+        x.wait_for_selector(f"{D} [data-act=tab][data-tab=cond]", timeout=10000)
+        assert x.get_attribute(D, "data-review") == r1 and x.is_visible(chip(r2))                    # A를 열었고 B로 바꿀 칩도 보인다
+        x.click(f"{D} [data-act=tab][data-tab=cond]")
+        x.fill(f"{D} [data-k=load]", "3200")
+        posts.clear()
+        with x.expect_response(lambda r: r.request.method == "POST" and '"review_conditions"' in (r.request.post_data or "")) as info:
+            x.click(f"{D} [data-act=savecond]")
+        assert info.value.status == 409
+        x.wait_for_selector(f"{D} .grcconf", timeout=10000)
+        x.wait_for_timeout(700)
+        seen = x.evaluate("(d)=>[...document.querySelectorAll(d+' .grcconf .grct,'+d+' .grcconf .grcrow,'+d+' .grcconf button')].map(e=>{const r=e.getBoundingClientRect();return [e.dataset.act||e.className,r.left>=0&&r.right<=innerWidth,r.height>0]})", D)
+        assert len(seen) == 6 and all(v[1] and v[2] for v in seen), seen                               # 제목·세 줄·두 버튼이 화면 폭 안
+        for act in ("ccmine", "ccserver"):
+            ok = x.evaluate("(s)=>{const e=document.querySelector(s);e.scrollIntoView({block:'center'});const r=e.getBoundingClientRect(),t=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return [r.height>=44,!!t&&(t===e||e.contains(t))]}", f"{D} [data-act={act}]")
+            assert ok == [True, True], (act, ok)                                                      # 44px 이상, 가려지지 않음
+        t = _card(x, D)
+        assert "저장하지 못한 값: 강재 · 하중 3200 N" in t and "서버 최신 값" in t and "하중 3100 N" in t, t
+        assert _since_save(posts) == {"review_conditions": 1}, posts
+        x.click(chip(r2))                                                                            # B로 전환
+        x.wait_for_function("(a)=>document.getElementById('grevdetail').dataset.review===a", arg=r2, timeout=10000)
+        assert x.locator(f"{D} .grcconf").count() == 0
+        x.click(chip(r1))                                                                            # 다시 A
+        x.wait_for_selector(f"{D} .grcconf", timeout=10000)
+        assert x.input_value(f"{D} [data-k=load]") == "3200"
+        x.locator(f"{D} [data-act=ccserver]").scroll_into_view_if_needed()
+        x.click(f"{D} [data-act=ccserver]")                                                          # 같은 개정: 서버 값 적용
+        x.wait_for_function("(d)=>!document.querySelector(d+' .grcconf')", arg=D, timeout=15000)
+        assert x.input_value(f"{D} [data-k=load]") == "3100"
+        assert posts.count("review_conditions") == 1 and "review_calc" not in posts and not errs, (posts, errs)
+    finally:
+        ctx2.close()
