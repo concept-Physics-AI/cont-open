@@ -368,10 +368,10 @@ async function rpost(b){return jpost(Object.assign({id:TID},b))}
 const dk=(rid,k)=>rid+':'+k;
 async function rvDraftPush(rid,kind,value,force){const key=dk(rid,kind);clearTimeout(RV.dtimer[key]);RV.dstate[key]='saving';RV.dpend[key]=(RV.dpend[key]||0)+1;
  /* 같은 초안은 한 번에 하나씩 순서대로 보낸다: 먼저 나간 요청이 끝난 뒤 최신 기준 개정으로 다음 요청을 보내므로 늦은 응답이 앞선 상태를 덮거나 409를 만들지 않는다 */
- const run=(RV.dq[key]||Promise.resolve()).catch(()=>{}).then(async()=>{const base=force!=null?force:(RV.drev[key]||0);
+ const run=(RV.dq[key]||Promise.resolve()).catch(()=>{}).then(async()=>{const base=force!=null?force:(RV.drev[key]||0);if(kind==='cond'&&value&&RV.csave[rid])return 'fail';   // 줄 서 있던 조건 초안도 저장을 누른 뒤에는 보내지 않는다
   let x;try{x=await rpost({action:'review_draft',review_id:rid,kind,value,base_draft_rev:base})}catch(e){return 'fail'}
   /* 서버 초안이 비어 있으면(다른 곳에서 저장하며 정리됨) 고를 내용이 없다: 최신 초안 개정 기준으로 한 번만 다시 보낸다 */
-  if(x.status===409&&x.j.draft_conflict&&value!=null&&value!==''&&(x.j.current_draft||{}).value==null||x.status===409&&x.j.draft_conflict&&value!=null&&value!==''&&(x.j.current_draft||{}).value===''){try{x=await rpost({action:'review_draft',review_id:rid,kind,value,base_draft_rev:(x.j.current_draft||{}).rev||0})}catch(e){return 'fail'}}
+  if(x.status===409&&x.j.draft_conflict&&value!=null&&value!==''&&(x.j.current_draft||{}).value==null||x.status===409&&x.j.draft_conflict&&value!=null&&value!==''&&(x.j.current_draft||{}).value===''){if(kind==='cond'&&(RV.csave[rid]||RV.cconf[rid]))return 'fail';/* 그사이 조건 저장을 눌렀으면 다시 보내지 않는다: 입력은 화면과 충돌 카드가 갖고 있다 */try{x=await rpost({action:'review_draft',review_id:rid,kind,value,base_draft_rev:(x.j.current_draft||{}).rev||0})}catch(e){return 'fail'}}
   if(x.ok){RV.drev[key]=Math.max(RV.drev[key]||0,x.j.draft.rev);if(RV.dconf[key])delete RV.dconf[key];return 'ok'}
   if(x.status===409&&x.j.draft_conflict){RV.dconf[key]={server:x.j.current_draft,local:value};return 'conflict'}
   return 'fail'});
