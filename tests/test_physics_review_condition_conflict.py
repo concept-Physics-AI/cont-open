@@ -746,3 +746,40 @@ def test_short_floating_window_shows_the_card_title_again_when_the_keyboard_retu
         assert not errs, errs
     finally:
         ctx2.close()
+
+
+def test_a_draft_already_on_its_way_is_not_resent_after_the_save_request(gw, br, plate_file):
+    """느린 환경(CI b9604db browser에서 관측): 입력 0.7초 뒤 조건 초안이 먼저 나가고, 그 응답(초안 개정 불일치 409)이 저장 요청 뒤에 도착한다.
+    예전에는 그 초안을 최신 개정으로 한 번 더 보내 저장 요청 뒤에 초안 쓰기가 1건 생겼다. 저장을 눌렀으면 다시 보내지 않는다."""
+    x, y, ctx2, r1, r2, w1, w2, tid, posts, errs = _pair(gw, br, plate_file)
+    try:
+        assert _save(y, w1, 3100) == 200                                                             # 서버 조건과 초안 개정이 앞서간다
+        y.wait_for_timeout(800)
+        held = []
+
+        def hold(route):
+            if '"review_draft"' in (route.request.post_data or "") and '"cond"' in route.request.post_data and not held:
+                held.append(route)
+            else:
+                route.continue_()
+        x.route("**/api/target*", hold)
+        _tab(x, w1, "cond")
+        posts.clear()
+        x.fill(f"{w1} [data-k=load]", "3200")
+        for _ in range(100):
+            if held:
+                break
+            x.wait_for_timeout(50)
+        assert held, posts                                                                           # 조건 초안이 먼저 나갔고 응답은 붙잡혀 있다
+        x.click(f"{w1} [data-act=savecond]")
+        x.wait_for_function("(n)=>true", arg=0)
+        x.wait_for_timeout(300)
+        held[0].continue_()
+        x.wait_for_selector(f"{w1} .grcconf", timeout=10000)
+        x.wait_for_timeout(1500)
+        x.unroute("**/api/target*")
+        assert posts.count("review_conditions") == 1 and _since_save(posts) == {"review_conditions": 1}, posts
+        assert x.input_value(f"{w1} [data-k=load]") == "3200" and "3200" in x.inner_text(f"{w1} .grcconf")   # 입력은 카드와 입력칸에 그대로
+        assert not errs, errs
+    finally:
+        ctx2.close()
