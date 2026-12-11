@@ -394,7 +394,8 @@ function rcClearDraft(rid){const r=rvById(rid),d=r&&r.drafts&&r.drafts.cond;if(!
 function rvDraftLater(rid,kind,value){if(kind==='cond'&&RV.cconf[rid]){rcKeep(rid);return}
  /* 조건 저장 응답을 기다리는 동안에는 조건 초안을 따로 보내지 않는다: 거절(409)되면 충돌 카드가 입력을 보관하고, 저장되면 초안이 정리된다 */
  if(kind==='cond'&&RV.csave[rid]){clearTimeout(RV.dtimer[dk(rid,kind)]);RV.dstate[dk(rid,kind)]='local';rvDraftPaint(rid);return}
- clearTimeout(RV.dtimer[dk(rid,kind)]);RV.dstate[dk(rid,kind)]='local';rvDraftPaint(rid);RV.dtimer[dk(rid,kind)]=setTimeout(()=>rvDraftPush(rid,kind,value),700)}
+ clearTimeout(RV.dtimer[dk(rid,kind)]);RV.dstate[dk(rid,kind)]='local';rvDraftPaint(rid);clearTimeout(RV.dtimer[dk(rid,kind)]);   /* 위의 다시 그리기가 입력칸을 바꾸며 change를 일으켜 이 함수가 겹쳐 불릴 수 있다: 그때 건 예약을 지우고 하나만 남긴다(남은 예약이 나중에 옛 값을 보냈다) */
+ RV.dtimer[dk(rid,kind)]=setTimeout(()=>rvDraftPush(rid,kind,value),700)}
 /* 검토별 조건 저장이 거절(409)됐을 때의 내 입력. 사용자 범위·프로젝트·대상·검토가 같을 때만 이 브라우저에서 복원한다.
    복원은 읽기만 한다: 조건·초안을 서버에 보내지 않고 계산하지 않는다. 고르기 전에는 이 검토의 조건 초안 자동 저장도 멈춘다 */
 function rvForm(host){const g=k=>{const q=host.querySelector('[data-k="'+k+'"]');return q?q.value:''};return{mat:g('mat'),E:g('E'),nu:g('nu'),load:g('load'),face:g('face')||'edge.x1'}}
@@ -611,6 +612,7 @@ async function rvAct(host,rid,act,t){const r=rvById(rid);if(!r)return;const g=(r
    if(!od1){RV.note[rid]='그사이 초안이 서버에서 없어졌습니다. 불러오지 않았습니다.';again();return}
    if(od1.rev!==seen[0]||rcCondRev(rid)!==seen[1]){RV.oview[rid]='view';RV.omsg[rid]='그사이 초안 또는 저장된 조건이 바뀌었습니다. 불러오지 않았습니다. 아래 최신 내용을 확인한 뒤 다시 고르세요.';again();return}
    if(JSON.stringify(RV.cdraft[rid]||null)!==buf){RV.oview[rid]='load?';RV.omsg[rid]='조회하는 동안 입력이 바뀌어 불러오지 않았습니다. 지금 입력을 초안 값으로 덮을지 다시 고르세요.';again();return}   /* 기다리는 동안 새로 입력한 값은 묻지 않고 덮지 않는다 */
+   clearTimeout(RV.dtimer[key]);delete RV.dtimer[key];RV.cgen=RV.cgen||{};RV.cgen[rid]=(RV.cgen[rid]||0)+1;   /* 불러오기 전에 예약되거나 줄 서 있던 내 옛 입력의 임시 저장은 보내지 않는다: 불러온 뒤에 나가면 서버의 그 초안을 옛 입력으로 덮는다 */
    RV.cdraft[rid]=rcODraftPlan(rvById(rid),od1).merged;RV.cbase[rid]=seen[1];RV.drev[key]=od1.rev;RV.dstate[key]='server';delete RV.odraft[rid];delete RV.oview[rid];RV.tab[rid]='cond';
    RV.note[rid]='초안을 입력칸에 불러왔습니다. 아직 저장하지 않았습니다. 조건 저장과 계산은 시작하지 않았습니다.';again();return}
   if(act==='oddropok'){if(t&&t.dataset&&t.dataset.drev!==String(od.rev)){RV.oview[rid]='view';RV.omsg[rid]='그사이 초안이 바뀌었습니다. 아래 최신 초안을 다시 확인하세요.';again();return}   /* 확인 화면에서 본 초안 개정만 지운다 */let x;try{x=await rpost({action:'review_draft',review_id:rid,kind:'cond',value:'',base_draft_rev:od.rev})}catch(e){if(here()){RV.omsg[rid]='초안을 지우지 못했습니다. 연결을 확인하세요. 초안은 그대로입니다.';again()}return}

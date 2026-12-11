@@ -551,3 +551,25 @@ def test_h03_a_newer_draft_that_reaches_my_screen_during_the_discard_question_ca
         print("H03-after-refresh", {"draft": [d["value"]["load"], d["rev"]], "confirm_rev_was": old_rev, "writes": wr.count()})
     finally:
         ctx2.close()
+
+
+@pytest.mark.parametrize("typed", ["3400", "3600"])
+def test_h07_an_edit_made_just_before_loading_is_not_sent_over_the_other_draft_afterwards(gw, br, plate_file, typed):
+    """입력칸을 고친 직후 불러오기를 누른다(입력칸을 떠나며 0.7초 뒤 임시 저장이 예약된다). 불러온 뒤에 그 예약이 옛 입력을 서버의 다른 초안 위에 쓰면 안 된다.
+    3400: 저장값과 같아 바로 불러온다. 3600: 덮을지 물은 뒤 곧바로 확인한다. (격리판 65d26b6에서 3400 변형으로 초안 쓰기 1건이 관측됐다)"""
+    x, y, ctx2, r1, r2, w1, errs = _viewing(gw, br, plate_file)
+    try:
+        d0 = _server(x, r1)[0]
+        wr = Writes(x)
+        x.fill(f"{w1} [data-k=load]", typed)
+        x.click(f"{w1} [data-act=odload]")
+        if typed != "3400":
+            x.click(f"{w1} [data-act=odloadok]")
+        x.wait_for_function("(s)=>!document.querySelector(s+' .grodraft')", arg=w1, timeout=10000)
+        x.wait_for_timeout(2500)
+        d1, saved, *_ = _server(x, r1)
+        print("H07-before-load", typed, {"input": x.input_value(f"{w1} [data-k=load]"), "writes": wr.count(), "draft[load,rev]": [d1 and d1["value"]["load"], d1 and d1["rev"]], "saved": saved})
+        assert x.input_value(f"{w1} [data-k=load]") == "3050" and wr.count() == {}, wr.log                # 불러오기 뒤의 쓰기 0
+        assert (d1["value"]["load"], d1["rev"], saved) == ("3050", d0["rev"], 3400) and not errs           # 서버 초안과 저장값 그대로
+    finally:
+        ctx2.close()
