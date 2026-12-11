@@ -15,6 +15,14 @@ _CAP = """()=>{window.__calls=[];const f=window.fetch;window.fetch=async functio
  return f.apply(this,arguments)}}"""
 
 
+def _release_and_open(pg):
+    """보류한 조건 저장을 풀고, 뒤따르는 조건 저장은 더 붙잡지 않는다.
+    느린 환경에서는 자동 저장이 계산 클릭보다 먼저 나가 보류되고, 클릭이 만든 두 번째 저장이 그 뒤에 나간다. 보류 장치는 풀어 줄 요청을 하나만 기억하므로
+    두 번째 저장까지 붙잡으면 아무도 풀지 않아 계산 요청이 영영 나가지 않는다(로컬 b9604db 묶음과 CI 3c17a2d에서 본 180초 초과의 원인, 2.5초 지연으로 재현)."""
+    pg.wait_for_function("window.__gate.held>=1", timeout=15000)
+    pg.evaluate("()=>{const g=window.__gate,r=g.release;g.mode=null;r()}")
+
+
 @pytest.mark.parametrize("vp,mobile", [((1440, 900), False), ((390, 844), True)])
 @pytest.mark.parametrize("hold", ["none", "material_before", "material_after", "conditions_before"])
 def test_typed_3000_n_reaches_request_saved_conditions_run_and_card(gw, br, plate_file, hold, vp, mobile):
@@ -35,7 +43,7 @@ def test_typed_3000_n_reaches_request_saved_conditions_run_and_card(gw, br, plat
         _release(pg)
     pg.click("#gcalc")
     if kind and kind[0] == "conditions":
-        _release(pg)
+        _release_and_open(pg)
     pg.wait_for_function("window.__gen.W.T.runs.filter(r=>r.state==='done').length>=1", timeout=180000)
     calls = pg.evaluate("window.__calls")
     calc = [c for c in calls if c["action"] == "calc"]

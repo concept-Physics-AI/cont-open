@@ -433,14 +433,19 @@ def test_use_server_value_records_the_lookup_and_survives_a_failed_lookup(gw, br
 def test_conflict_card_shows_three_short_rows_and_keeps_the_rest_folded(gw, br, plate_file):
     x, y, ctx2, r1, r2, w1, w2, tid, posts, errs = _pair(gw, br, plate_file)
     try:
-        _conflict(x, y, w1)
+        assert _save(y, w1, 3100) == 200
+        assert _save(x, w1, 3200) == 409
+        x.wait_for_selector(f"{w1} .grcconf", timeout=10000)
+        x.wait_for_timeout(500)                                                                     # 카드가 나타난 직후(자동으로 카드 위치로 옮긴 뒤)의 배치를 잰다
+        geo = x.evaluate("(s)=>{const w=document.querySelector(s).getBoundingClientRect(),c=document.querySelector(s+' .grcconf').getBoundingClientRect(),b=[...document.querySelectorAll(s+' .grcbtn button')].map(e=>e.getBoundingClientRect());"
+                         "return {top:c.top>=w.top-1,btn:b.every(r=>r.bottom<=Math.min(w.bottom,innerHeight)+1&&r.top>=w.top),h:b.map(r=>Math.round(r.height))}}", w1)
+        assert geo["top"] and geo["btn"] and min(geo["h"]) >= 44, geo                                 # 카드 윗부분과 두 버튼이 창 안에 있다
+        x.fill(f"{w1} [data-k=load]", "3250")                                                        # 입력칸으로 가면 창 안이 그 위치로 스크롤될 수 있다(사용자가 옮긴 위치를 되돌리지 않는다)
+        x.press(f"{w1} [data-k=load]", "Tab")
         rev = _srv(x, r1)[1]
         shown = _card_shown(x, w1)
         assert shown.startswith("조건이 다른 곳에서 바뀌었습니다") and "저장하지 못한 값" in shown and "현재 입력" in shown and f"서버 최신 값 · 개정 {rev}" in shown
         assert "임시 보관되어" not in shown and "자세히 보기" in shown                                # 과거 값·복원·보관 설명은 접혀 있다
-        geo = x.evaluate("(s)=>{const w=document.querySelector(s).getBoundingClientRect(),c=document.querySelector(s+' .grcconf').getBoundingClientRect(),b=[...document.querySelectorAll(s+' .grcbtn button')].map(e=>e.getBoundingClientRect());"
-                         "return {top:c.top>=w.top-1,btn:b.every(r=>r.bottom<=Math.min(w.bottom,innerHeight)+1&&r.top>=w.top),h:b.map(r=>Math.round(r.height))}}", w1)
-        assert geo["top"] and geo["btn"] and min(geo["h"]) >= 44, geo                                 # 카드 윗부분과 두 버튼이 창 안에 있다
         x.focus(f"{w1} .grcmore summary"); x.keyboard.press("Enter")
         assert "임시 보관되어 새로고침 뒤에도 남습니다" in _card_shown(x, w1)
         x.fill(f"{w1} [data-k=load]", "3260"); x.wait_for_timeout(400)
