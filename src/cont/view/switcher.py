@@ -19,7 +19,7 @@ SWITCHER_CSS = f""":root{{--psw:{HEIGHT}px}}body{{padding-top:var(--psw)}}
 .psw{{position:fixed;left:0;right:0;top:0;z-index:40;height:var(--psw);display:flex;align-items:center;gap:6px;padding:0 14px;background:#fff;color:#182433;border-bottom:1px solid #DCE2E8;font-family:'Noto Sans KR','Apple SD Gothic Neo','Malgun Gothic',system-ui,sans-serif}}
 .psw .psn{{font-size:20px;font-weight:800;margin-right:var(--s3,16px);white-space:nowrap;color:#182433;text-decoration:none;height:auto;padding:0;border:0}}.psw nav{{display:flex;gap:4px}}
 .psw a,.psw span.tab{{display:flex;align-items:center;height:44px;padding:0 14px;border-radius:0;font-size:16px;color:#536170;text-decoration:none;white-space:nowrap;border-bottom:3px solid transparent}}
-.psw a:hover{{background:#F1F5F5}}.psw [aria-current=page]{{border-bottom-color:#137C78;color:#137C78;font-weight:700}}.psw span.tab{{color:#7B8794;cursor:default}}
+html[data-cont-locked] .psw #cont-project,html[data-cont-locked] .psw #cont-target{{display:none!important}}.psw a:hover{{background:#F1F5F5}}.psw [aria-current=page]{{border-bottom-color:#137C78;color:#137C78;font-weight:700}}.psw span.tab{{color:#7B8794;cursor:default}}
 .psw .psr{{margin-left:auto;display:flex;align-items:center;gap:6px;min-width:0;white-space:nowrap}}
 .psw .psp{{font-size:12.5px;color:#596674;border:1px solid #E2E7E7;border-radius:12px;padding:1px 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:22em}}
 .psw .psp[data-s=ok]{{border-color:#397F83;color:#2F6F73}}.psw .psp[data-s=bad]{{border-color:#B3261E;color:#B3261E}}
@@ -29,7 +29,13 @@ SWITCHER_CSS = f""":root{{--psw:{HEIGHT}px}}body{{padding-top:var(--psw)}}
 .psw details.psd>div{{position:absolute;right:0;top:34px;width:min(320px,86vw);background:#fff;border:1px solid #E2E7E7;border-radius:10px;box-shadow:0 8px 24px rgba(24,44,64,.14);padding:8px 12px;font-size:12.5px;color:#596674;white-space:normal}}
 .psw a:focus-visible,.psw summary:focus-visible{{outline:2px solid #397F83;outline-offset:1px}}
 .fab,.app.app{{height:calc(100dvh - var(--psw))}}.top{{top:var(--psw)!important}}
-@media(max-width:760px){{.psw{{padding:0 8px}}.psw #cont-target{{display:none}}.psw .psn{{font-size:17px;margin-right:6px}}.psw details.psd>summary#cont-project{{max-width:7em}}.psw a,.psw span.tab{{padding:0 10px}}}}"""
+#cont-pfull{{display:block;color:#172F3E;font-weight:700;overflow-wrap:anywhere;margin:2px 0 6px}}#cont-pfull:empty{{display:none}}
+/* 좁은 화면: 계정과 공간 탭은 누를 폭을 지키고(계정은 줄어들지 않는다), 남는 폭만큼 프로젝트 이름을 줄인다. 전체 이름은 프로젝트 메뉴 안에서 읽는다 */
+@media(max-width:760px){{.psw{{padding:0 8px;gap:4px}}.psw #cont-target{{display:none}}.psw .psn{{font-size:17px;margin-right:2px;flex:none}}.psw nav{{gap:0;flex:none}}.psw a,.psw span.tab{{padding:0 8px;font-size:15px}}
+.psw .psr{{flex:1 1 0;justify-content:flex-end;gap:4px}}.psw details#cont-pm{{flex:0 1 auto;min-width:44px}}.psw details#cont-am{{flex:none}}
+.psw details.psd>summary{{box-sizing:border-box;height:44px;line-height:42px;padding:0 8px}}.psw details.psd>summary#cont-project{{max-width:100%}}
+.psw details.psd>div{{position:fixed;left:8px;right:8px;top:calc(var(--psw) - 2px);width:auto;max-height:calc(100vh - var(--psw) - 12px);overflow:auto}}}}
+@media(max-width:400px){{.psw a,.psw span.tab{{padding:0 6px}}}}"""
 
 # 같은 프로젝트·대상·결과 문맥을 메뉴 이동에 실어 보낸다(화면 안 내용은 바꾸지 않는다). 주소의 project·session·result·target·revision만 옮기고, 비밀·대화 내용은 다루지 않는다.
 SWITCHER_JS = r"""<script>(function(){var bar=document.querySelector('.psw');if(!bar)return;
@@ -43,6 +49,7 @@ var CT={static:['서버 미연결(정적 화면)',''],server_reachable:['서버 
 function conn(){if(OV.conn&&CT[OV.conn])return OV.conn;var d=document.body&&document.body.dataset.connstate;if(d&&CT[d])return d;var e=document.getElementById('sstate');if(e&&e.dataset.s&&CT[e.dataset.s])return e.dataset.s;return bar.dataset.conn&&CT[bar.dataset.conn]?bar.dataset.conn:'static'}
 function paint(){var c=ctx(),pn=OV.project||ss('cont.project_name'),t=OV.target||c.target||ss('cont.target'),r=c.result,pe=document.getElementById('cont-project'),te=document.getElementById('cont-target'),ce=document.getElementById('cont-conn');
  var cs=CT[conn()],rcv=!!c.project&&cs[1]!=='ok';   // 서버가 열지 않은 상태에서 주소·문맥으로만 받은 프로젝트는 '전달받은 참조'로 따로 적는다(서버에서 연 프로젝트가 아니다)
+ var pf=document.getElementById('cont-pfull');if(pf)pf.textContent=(pn||c.project)?(rcv?'전달받은 참조: ':'프로젝트: ')+(pn||c.project):'';   // 상단에서 줄인 이름을 메뉴 안에서 전부 읽는다
  if(pe){pe.textContent=rcv?'참조: '+(pn||c.project):(pn||c.project||'프로젝트');pe.title=rcv?'전달받은 참조(서버에서 열지 않음)':'';pe.dataset.k=rcv?'received':(c.project?'opened':'none')}
  if(te){te.textContent='대상: '+(t||'없음')+(r?' · 결과 '+r.slice(0,8):'');te.hidden=!t}
  if(ce){var s=CT[conn()];ce.textContent=s[0];ce.dataset.s=s[1];ce.hidden=(s[1]==='ok')}links()}   // 정상 연결은 숨기고 문제가 있을 때만 알린다
@@ -54,7 +61,7 @@ var S0=null;
 function getScope(){return fetch('/__scope',{cache:'no-store'}).then(function(r){return r.ok?r.json():null}).then(function(j){var s=j&&j.scope;return /^([0-9a-f]{16}|local)$/.test(s||'')?s:null}).catch(function(){return null})}
 function scope0(){return S0||(S0=getScope())}
 function wipeProject(){return ctx().project||new URLSearchParams(location.search).get('project')||''}
-function wipeMine(){var pj=wipeProject();return Promise.all([scope0(),getScope()]).then(function(a){var s=a[1];if(!s||!pj||(a[0]&&a[0]!==s))return -1;
+function wipeMine(){var pj=wipeProject();return Promise.all([scope0(),getScope()]).then(function(a){var s=a[1];if(!s||!pj||!a[0]||a[0]!==s)return -1;   // 이 화면을 열 때의 계정도, 지금 계정도 확인돼야 하고 둘이 같아야 한다
  var n=0,ks=[],own=['cont.gen.rdraft.'+s+'.','cont.gen.vstate.'+s+'.','cont.gen.rcconf.'+s+'.'];for(var i=0;i<localStorage.length;i++)ks.push(localStorage.key(i));
  ks.forEach(function(k){var mine=own.some(function(p){return k.indexOf(p)===0})||k.indexOf('cont.gen.condconf.')===0;if(!mine)return;
   try{var o=JSON.parse(localStorage.getItem(k)||'null');mine=!!o&&o.scope===s&&o.project===pj}catch(e){mine=false}
@@ -113,7 +120,7 @@ def switcher_html(current: str, urls: Mapping[str, str] | None = None, conn: str
     cd = f' data-conn="{e(conn)}"' if conn else ""
     chips = ('<span class="psr" id="cont-ctx"><span class="psp" id="cont-target" hidden>대상: 없음</span>'
              '<span class="psp" id="cont-conn" role="status" hidden>서버 미연결(정적 화면)</span>'
-             f'<details class="psd" id="cont-pm"><summary id="cont-project">프로젝트</summary><div><div id="cont-pslot"></div><span id="cont-pinfo"></span>'
+             f'<details class="psd" id="cont-pm"><summary id="cont-project">프로젝트</summary><div><span id="cont-pfull"></span><div id="cont-pslot"></div><span id="cont-pinfo"></span>'
              f'<details class="psx"><summary>개발 정보</summary>이 화면: {e(role)}<br>상단 메뉴는 Studio·Physics·FAB이 같은 모듈에서 만듭니다. 프로젝트·대상·결과 문맥은 주소의 project·session·result·target·revision으로 옮깁니다.</details></div></details>'
              '<details class="psd" id="cont-am" hidden><summary id="cont-am-s">계정</summary><div id="cont-aslot"></div></details></span>')
     return f'<div class="psw" role="banner"{cd}>{home}<nav aria-label="제품 전환">{"".join(tabs)}</nav>{chips}</div>'

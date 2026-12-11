@@ -43,7 +43,7 @@ SEED = {
 MINE = [k for k in SEED if (ME in k or k == "cont.gen.condconf.tgt-1") and "tgt-9" not in k]
 
 
-@pytest.mark.parametrize("case", ["mine", "unconfirmed", "account-changed"])
+@pytest.mark.parametrize("case", ["mine", "unconfirmed", "account-changed", "opened-unconfirmed"])
 def test_wipe_removes_only_this_accounts_items_of_the_open_project(gw, br, case):
     who = {"scope": ME}
     ctx = br.new_context(viewport={"width": 1280, "height": 720})
@@ -55,8 +55,13 @@ def test_wipe_removes_only_this_accounts_items_of_the_open_project(gw, br, case)
         pg.goto(gw[0] + f"/physics?project={PJ}")
         pg.wait_for_function("window.__contMenu && typeof window.__contMenu.wipeMine==='function'", timeout=20000)
         pg.evaluate("o=>{localStorage.clear();for(const k in o)localStorage.setItem(k,o[k])}", SEED)
-        assert pg.evaluate("window.__contMenu.scope0()") == ME                                       # 이 화면을 연 계정
-        who["scope"] = {"mine": ME, "unconfirmed": None, "account-changed": OTHER}[case]
+        if case == "opened-unconfirmed":                                                              # 화면을 열 때 계정을 확인하지 못했고 그 뒤에야 조회가 된다
+            who["scope"] = None
+            assert pg.evaluate("window.__contMenu.scope0()") is None
+            who["scope"] = ME
+        else:
+            assert pg.evaluate("window.__contMenu.scope0()") == ME                                   # 이 화면을 연 계정
+            who["scope"] = {"mine": ME, "unconfirmed": None, "account-changed": OTHER}[case]
         n = pg.evaluate("window.__contMenu.wipeMine()")
         left = pg.evaluate("Object.keys(localStorage).sort()")
         if case == "mine":

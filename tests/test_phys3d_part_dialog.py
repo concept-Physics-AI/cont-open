@@ -216,6 +216,32 @@ def test_submitted_target_is_not_changed_by_later_selection(shot):
     assert pg.evaluate("window.__phys.CH.holes.map(h=>h.d)") == [15, 6]
 
 
+def test_submitted_target_is_fixed_while_a_save_is_still_pending(shot):
+    """보내기 직전에 저장이 진행 중이면 요청 구성이 그 저장을 기다린다. 기다리는 동안 선택을 바꿔도 누른 순간의 대상으로 나간다."""
+    pg = shot
+    _plate_with_hole(pg)
+    _say(pg, "판 오른쪽 아래에 지름 6mm 구멍을 뚫어줘 x=20 y=10")
+    pg.wait_for_function("window.__phys.CH.holes.length===2", timeout=30000)
+    bodies = []
+    pg.on("request", lambda r: bodies.append(json.loads(r.post_data)) if r.method == "POST" and "/api/chat" in r.url else None)
+    _pick_hole(pg, 1)
+    pg.fill("#pdin", "지름을 15mm로")
+    def slow_save(route):
+        pg.wait_for_timeout(900)                                                       # 저장 응답을 늦춘다
+        route.continue_()
+    pg.route("**/api/session*", lambda route: slow_save(route) if route.request.method == "POST" else route.continue_())
+    pg.wait_for_function("!window.__phys.SV.busy", timeout=15000)
+    pg.evaluate("window.__phys.SV.dirty=true")                                         # 저장할 직접 편집이 남아 있다
+    pg.click("#pdgo")
+    pg.wait_for_function("window.__phys.SV.busy", timeout=5000)
+    assert not bodies                                                                  # 대화 요청은 아직 저장을 기다린다
+    _pick_hole(pg, 2)                                                                  # 기다리는 동안 선택 변경
+    assert pg.evaluate("window.__phys.S.sel") == 22                                    # 선택 변경 자체는 화면에 반영된다
+    pg.wait_for_function("!document.getElementById('chatsend').disabled", timeout=30000)
+    assert bodies[0]["req"]["target"] == "hole.1.wall" and bodies[0]["state"]["selection"]["index"] == 1
+    assert pg.evaluate("window.__phys.CH.holes.map(h=>h.d)") == [15, 6]
+
+
 def test_esc_closes_dialog_and_keeps_draft(shot):
     pg = shot
     _plate_with_hole(pg)
