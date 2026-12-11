@@ -195,6 +195,106 @@ def test_start_creates_a_project_and_passes_only_its_selected_files_to_studio(u0
         browser.close()
 
 
+def test_keyboard_upload_returns_focus_so_the_next_tab_continues(u0, tmp_path):
+    """키보드로 '자료 추가'를 눌러 파일 선택기로 올린 뒤 포커스가 버튼으로 돌아오고, 다음 Tab이 다음 조작으로 간다.
+    자동 브라우저가 파일 선택기에 파일을 넣는다(실제 OS 파일 선택 창·실제 키보드가 아니다)."""
+    base, prov = u0
+    files = []
+    for name in ("키보드-메모.txt", "unsupported.step"):
+        f = tmp_path / name
+        f.write_text("synthetic", encoding="utf-8")
+        files.append(str(f))
+    with sync_api.sync_playwright() as p:
+        try:
+            browser = p.chromium.launch(args=ARGS)
+        except Exception as e:
+            pytest.skip(str(e)[:80])
+        for vp in ((1440, 900), (390, 844)):
+            pg = browser.new_page(viewport={"width": vp[0], "height": vp[1]})
+            errors = []
+            pg.on("pageerror", lambda error: errors.append(str(error)))
+            pg.goto(base + "/")
+            pg.wait_for_function("!document.getElementById('attach').disabled")
+            pg.fill("#q", Q)
+            before = prov.calls
+            pg.focus("#attach")
+            with pg.expect_file_chooser() as fc:
+                pg.keyboard.press("Enter")                                                             # 키보드로 파일 선택기를 연다
+            pg.route("**/api/material?*", lambda r: (pg.wait_for_timeout(300), r.continue_()))          # 올리는 동안 버튼이 꺼진 상태를 거친다
+            fc.value.set_files(files)
+            pg.wait_for_function("document.querySelectorAll('#attached li').length===1 && !document.getElementById('attach').disabled")
+            assert pg.evaluate("document.activeElement.id") == "attach", vp                             # 올린 직후: 포커스가 '자료 추가'로 돌아왔다
+            assert pg.inner_text("#files-status [data-k=bad]") == "unsupported.step · 지원하지 않는 형식" and pg.input_value("#q") == Q   # 오류 뒤 질문·성공 첨부 유지
+            _cap(pg, "pc1440" if vp[0] == 1440 else "m390", "7-focus-after-upload")
+            pg.keyboard.press("Tab")
+            assert pg.evaluate("document.activeElement.id") == "send", vp                               # 다음 Tab: 'Studio에서 이어가기'
+            _cap(pg, "pc1440" if vp[0] == 1440 else "m390", "8-focus-next-tab")
+            # 취소: 포커스가 버튼에 남는다
+            pg.focus("#attach")
+            pg.evaluate("document.activeElement.blur();document.getElementById('pick-files').dispatchEvent(new Event('cancel'))")
+            assert pg.evaluate("document.activeElement.id") == "attach"
+            # 올리는 동안 사용자가 다른 곳(질문 입력칸)을 골랐으면 그 포커스를 유지한다
+            f2 = tmp_path / f"둘째-{vp[0]}.txt"
+            f2.write_text("second", encoding="utf-8")
+            pg.focus("#attach")
+            with pg.expect_file_chooser() as fc:
+                pg.keyboard.press("Enter")
+            fc.value.set_files([str(f2)])
+            pg.focus("#q")
+            pg.wait_for_function("document.querySelectorAll('#attached li').length===2 && !document.getElementById('attach').disabled")
+            assert pg.evaluate("document.activeElement.id") == "q"
+            # 끌어 놓기는 포커스를 옮기지 않는다
+            pg.evaluate("""() => {const files = new DataTransfer();files.items.add(new File(['drop'], '끌어놓기-'+innerWidth+'.txt', {type:'text/plain'}));
+              document.getElementById('ask').dispatchEvent(new DragEvent('drop',{bubbles:true,dataTransfer:files}))}""")
+            pg.wait_for_function("document.querySelectorAll('#attached li').length===3 && !document.getElementById('attach').disabled")
+            assert pg.evaluate("document.activeElement.id") == "q"
+            assert prov.calls == before and not errors, errors                                         # 모델 호출 없음
+            pg.close()
+        browser.close()
+
+
+@pytest.mark.parametrize("mode", ["question", "files", "both"])
+def test_start_hands_question_files_or_both_to_studio_in_the_same_project_without_running(u0, tmp_path, mode):
+    """질문만 / 자료만 / 질문+자료: 같은 프로젝트의 초안으로 Studio에 전달되고, 진입까지 대화·계산 요청은 0건이다."""
+    base, prov = u0
+    f = tmp_path / f"전달-{mode}.txt"
+    f.write_text("synthetic " + mode, encoding="utf-8")
+    with sync_api.sync_playwright() as p:
+        try:
+            browser = p.chromium.launch(args=ARGS)
+        except Exception as e:
+            pytest.skip(str(e)[:80])
+        pg = browser.new_page(viewport={"width": 390, "height": 844})
+        errors, calls = [], []
+        pg.on("pageerror", lambda error: errors.append(str(error)))
+        pg.on("request", lambda r: calls.append(r.url) if r.method == "POST" and any(k in r.url for k in ("/api/chat", "/api/generate", "/api/s8", "/api/run", "/api/target")) else None)
+        pg.goto(base + "/")
+        pg.wait_for_function("!document.getElementById('attach').disabled")
+        pid = pg.evaluate("sessionStorage.getItem('cont.project')")
+        before = prov.calls
+        if mode != "files":
+            pg.fill("#q", Q)
+        if mode != "question":
+            with pg.expect_file_chooser() as fc:
+                pg.click("#attach")
+            fc.value.set_files([str(f)])
+            pg.wait_for_function("document.querySelectorAll('#attached li').length===1 && !document.getElementById('send').disabled")
+        with pg.expect_request(lambda r: r.method == "POST" and r.url.endswith("/api/draft")) as draft:
+            pg.click("#send")
+        body = draft.value.post_data_json
+        assert body["project"] == pid
+        assert body["text"] == (Q if mode != "files" else "이 자료를 함께 살펴보고 싶어요.")
+        assert len(body["refs"]) == (0 if mode == "question" else 1)
+        pg.wait_for_url(f"**/studio?project={pid}&draft=*")
+        pg.wait_for_function("document.getElementById('t') && document.getElementById('t').value.length>0")
+        assert pg.input_value("#t") == body["text"]
+        if mode != "question":
+            pg.wait_for_function("(n)=>document.getElementById('dref').textContent.includes(n)", arg=f.name)
+        pg.wait_for_timeout(800)
+        assert prov.calls == before and calls == [] and not errors, (calls, errors)                   # 초안 진입까지 모델·대화·계산 요청 없음
+        browser.close()
+
+
 def test_legacy_entry_path_still_opens_studio_at_root(legacy):
     """CONT_START_UI=legacy 구성: '/'가 Studio를 바로 연다(되돌아가는 경로). 이전 UI 비교 캡처."""
     base, prov = legacy

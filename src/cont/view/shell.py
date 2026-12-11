@@ -214,14 +214,22 @@ $('project-form').onsubmit = async event => {
   }catch(e){$('project-error').textContent=e.message}
   finally{busy=false;controls()}
 };
-async function upload(files){
-  if(busy || !files.length) return;
+// 파일 선택기로 올린 뒤에는 키보드 조작을 이어갈 수 있게 포커스를 '자료 추가'로 되돌린다(올리는 동안 버튼이 꺼지며 포커스를 잃는다).
+// 버튼을 더 쓸 수 없으면(연결 개수 한도 등) 질문 입력칸으로 옮긴다. 사용자가 그사이 다른 곳을 골랐으면 그대로 둔다. 끌어 놓기는 포커스를 건드리지 않는다.
+function focusBack(fromPicker){
+  if(!fromPicker) return;
+  const at = document.activeElement, attach = $('attach');
+  if(at && at !== document.body && at !== attach && !at.disabled) return;
+  (attach.disabled ? q : attach).focus();
+}
+async function upload(files, fromPicker=false){
+  if(busy || !files.length){focusBack(fromPicker);return}
   const id = project?.id, summary = $('files-summary');
   msg();
   $('files-status').replaceChildren();
   $('files-log').replaceChildren();
   summary.textContent = '';
-  if(!id){fileStatus('자료를 넣을 프로젝트를 확인해 주세요.',true);return}
+  if(!id){fileStatus('자료를 넣을 프로젝트를 확인해 주세요.',true);focusBack(fromPicker);return}
   busy=true;
   controls();
   let saved = 0, existing = 0, failed = 0;
@@ -258,14 +266,16 @@ async function upload(files){
     summary.textContent = parts.join(' · ');
     busy=false;
     controls();
+    focusBack(fromPicker);
   }
 }
 $('attach').onclick=()=>picker.click();
 picker.onchange=()=>{
   const files=[...picker.files];
   picker.value='';
-  upload(files);
+  upload(files, true);
 };
+picker.oncancel=()=>focusBack(true); // 선택을 취소해도 원래 버튼에서 이어간다
 ask.ondragover=event=>{
   if(!event.dataTransfer?.types.includes('Files')) return;
   event.preventDefault();
@@ -330,9 +340,9 @@ def start_html() -> str:
             '<button type="button" id="railtog" aria-expanded="false" aria-controls="recent" style="display:none">최근 작업</button><h2>최근 작업</h2><ul id="recent"><li style="padding:8px 16px;color:#536170;font-size:14px">불러오는 중…</li></ul></aside>'
             '<main class="main"><h1>무엇을 만들거나 알아보고 싶으신가요?</h1>'
             '<div class="composer"><div class="ask" id="ask">'
+            f'<textarea id="q" rows="3" aria-label="질문" maxlength="{MAX_TEXT}" placeholder="생각을 적거나, 자료를 보여주세요."></textarea>'   # 보이는 순서(질문 → 자료 추가 → 이어가기)와 Tab 순서를 맞춘다
             '<button type="button" id="attach" aria-describedby="file-guide" disabled>자료 추가</button>'
             f'<input type="file" id="pick-files" hidden multiple accept="{",".join(TEXT_EXT + IMAGE_EXT)}" data-max-refs="{MAX_REFS}" data-max-bytes="{MAX_IMAGE_BYTES}">'
-            f'<textarea id="q" rows="3" aria-label="질문" maxlength="{MAX_TEXT}" placeholder="생각을 적거나, 자료를 보여주세요."></textarea>'
             '<button type="button" id="send" disabled>Studio에서 이어가기</button></div>'
             '<p id="file-guide" class="kinds">텍스트·사진 파일을 놓거나 선택하세요. 사진은 보관·참조용입니다.</p>'
             '<ul id="attached" class="attached" aria-label="질문에 연결한 자료"></ul>'
