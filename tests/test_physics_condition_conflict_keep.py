@@ -110,6 +110,30 @@ def test_use_server_value_closes_only_this_conflict(gw, br, plate_file):
         ctx2.close()
 
 
+def test_use_server_value_shows_a_newer_server_value_first_instead_of_applying_an_unseen_one(gw, br, plate_file):
+    """UI-30: '서버 값 사용'을 누르는 사이 서버가 또 바뀌었으면, 보지 않은 값을 폼에 넣지 않고 새 값과 개정을 먼저 보여 준다. 한 번 더 골라야 적용된다. 쓰기는 없다."""
+    pg1, pg2, ctx2, errs1, errs2 = _two(gw, br, plate_file)
+    try:
+        pg2.wait_for_selector("#gcondconflict:not([hidden])", timeout=10000)
+        rev0 = pg2.evaluate("window.__gen.W.conf.rev")
+        _type_load(pg1, 3300)                                                                      # 내가 3100을 보고 있는 사이 서버가 3300이 된다
+        pg1.wait_for_function("window.__cond.some(c=>c.load===3300&&c.status===200)", timeout=15000)
+        pg2.click("#gconduseserver")
+        pg2.wait_for_function("r=>window.__gen.W.conf&&window.__gen.W.conf.rev!==r", arg=rev0, timeout=10000)
+        assert pg2.is_visible("#gcondconflict") and pg2.input_value("#gload") == "3200"             # 보지 않은 3300을 적용하지 않았고 내 입력도 그대로
+        card = pg2.inner_text("#gcondconflict")
+        assert "3300" in card and "3200" in card and "3100" not in card, card                      # 새 서버 값을 보여 준다
+        assert pg2.evaluate("window.__gen.W.conf.rev") == pg1.evaluate("window.__gen.W.T.revision")
+        pg2.click("#gconduseserver")                                                               # 본 값(3300)을 고른다
+        pg2.wait_for_selector("#gcondconflict", state="hidden", timeout=10000)
+        assert pg2.input_value("#gload") == "3300"
+        assert pg2.evaluate("window.__cond.length") == 1 and _server_load(pg1) == 3300             # 이 창이 보낸 조건 저장은 거절된 3200 한 번뿐
+        assert pg2.evaluate(_KEYS) == []
+        assert not errs1 and not errs2, (errs1, errs2)
+    finally:
+        ctx2.close()
+
+
 def test_conflict_survives_reload_and_restoring_writes_nothing(gw, br, plate_file):
     pg1, pg2, ctx2, errs1, errs2 = _two(gw, br, plate_file)
     try:

@@ -61,6 +61,33 @@ def test_result_card_shows_the_conditions_of_that_run_not_the_current_form(gw, b
     assert not prov.seen and not errs, errs
 
 
+def test_reopened_result_shows_the_same_run_conditions_and_starts_no_calculation(gw, br, plate_file):
+    """UI-13: 3000 N으로 계산한 뒤 3200으로 고쳐 저장하고 화면을 다시 열어도, 같은 run_id의 결과 카드는 3000 N이다. 다시 여는 동안 계산 요청은 없다."""
+    pg, prov, by, errs = _open(gw, br, plate_file, (1440, 900))
+    rid = _new(pg, by["hole.1"], False)
+    w, run_id = _calc(pg, rid, 3000)
+    _tab(pg, w, "cond")
+    pg.fill(f"{w} [data-k=load]", "3200")
+    pg.click(f"{w} [data-act=savecond]")
+    pg.wait_for_function("(r)=>Number(window.__gen.W.T.reviews.find(x=>x.review_id===r).conditions.load_n)===3200", arg=rid, timeout=15000)
+    sha = pg.evaluate("(id)=>{const x=window.__gen.W.T.runs.find(r=>r.run_id===id);return [x.inputs.source_sha256,JSON.stringify(x.inputs)]}", run_id)
+    posts = []
+    pg.on("request", lambda r: posts.append(r.post_data or "") if r.method == "POST" and "/api/target" in r.url else None)
+    pg.reload()
+    pg.wait_for_function("window.__gen && window.__gen.W.T && window.__gen.W.T.reviews.length===1", timeout=30000)
+    pg.wait_for_selector(w, timeout=20000)
+    _tab(pg, w, "res")
+    card = f"{w} .grruncond[data-run='{run_id}']"
+    pg.wait_for_selector(card, timeout=20000)
+    assert pg.inner_text(f"{card} [data-f=load]") == "3000 N"                                          # 같은 run_id, 계산 당시 조건
+    assert pg.evaluate("(id)=>{const x=window.__gen.W.T.runs.find(r=>r.run_id===id);return [x.inputs.source_sha256,JSON.stringify(x.inputs)]}", run_id) == sha   # 기록된 입력이 그대로
+    _tab(pg, w, "cond")
+    assert pg.input_value(f"{w} [data-k=load]") == "3200"                                              # 지금 조건은 3200
+    assert pg.evaluate("(r)=>window.__gen.W.T.runs.filter(x=>x.review_id===r).length", rid) == 1
+    assert not [b for b in posts if "calc" in b], posts                                               # 다시 여는 동안 계산 요청 0
+    assert not prov.seen and not errs, errs
+
+
 def test_run_without_recorded_inputs_shows_unknown_not_current_values(gw, br, plate_file):
     pg, prov, by, errs = _open(gw, br, plate_file, (1440, 900))
     rid = _new(pg, by["hole.1"], False)
