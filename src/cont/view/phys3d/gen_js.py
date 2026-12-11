@@ -538,8 +538,9 @@ function rvBody(r){const sel=r.selection,sv=SV(),runs=rvRuns(r),last=runs[runs.l
   +'<div class="row"><input data-k="hclaim" aria-label="새 가설" placeholder="예: 구멍 가장자리에서 응력이 집중된다"><input data-k="htest" aria-label="확인 방법(선택)" placeholder="확인 방법(선택)"><button type="button" data-act="addhyp">가설 추가</button></div>';
  const det='<details class="grdet"><summary>상세 정보</summary><div class="note">검토 번호 '+esc(r.review_id)+' · 위치 참조 '+esc(sel.ref_id)+'<br>원본 지문(SHA-256) '+esc((sel.geometry_sha256||'').slice(0,16))+' · 단위 상태 '+esc(sel.unit_status||'?')+'<br>작업 기록 버전 '+esc(r.rev)+(last?'<br>실행 '+esc(last.run_id)+(last.result_id?' · 결과 '+esc(last.result_id):''):'')+'</div></details>';
  return h+sec('chat',c)+sec('cond',q)+sec('res',o)+sec('hyp',y)+det}
-function rvRender(host,r){const act=document.activeElement;let keep=null;if(act&&host.contains(act)&&act.dataset&&act.dataset.k)keep={k:act.dataset.k,s:act.selectionStart,e:act.selectionEnd,h:(act.closest('[data-hyp]')||{dataset:{}}).dataset.hyp};
+function rvRender(host,r){const act=document.activeElement;let keep=null;const ka=act&&host.contains(act)&&act.dataset&&['savecond','ccmine','ccserver'].includes(act.dataset.act)?act.dataset.act:null;   /* 다시 그려도 키보드로 서 있던 저장·카드 버튼에서 이어간다 */if(act&&host.contains(act)&&act.dataset&&act.dataset.k)keep={k:act.dataset.k,s:act.selectionStart,e:act.selectionEnd,h:(act.closest('[data-hyp]')||{dataset:{}}).dataset.hyp};
  host.querySelector('.grbody').innerHTML=rvBody(r);
+ if(ka){const n=host.querySelector('[data-act="'+ka+'"]');if(n&&!n.disabled)n.focus()}
  if(keep){const root=keep.h?host.querySelector('[data-hyp="'+keep.h+'"]')||host:host;const n=root.querySelector('[data-k="'+keep.k+'"]');if(n){n.focus();try{if(keep.s!=null)n.setSelectionRange(keep.s,keep.e)}catch(e){}}}
  {const d=host.querySelector('.grcmore');if(d)d.addEventListener('toggle',()=>{RV.copen[r.review_id]=d.open})}
  {const cc=host.querySelector('.grcconf');if(cc)cc.addEventListener('focusin',e=>{const b=e.target;if(!b.matches||cc.contains(e.relatedTarget)||!b.matches(':focus-visible'))return;   /* 키보드로 카드 안에 들어오면 무엇을 고르는지 보이도록 카드 제목부터 보여 준다. 마우스로 누를 때는 화면을 움직이지 않는다 */
