@@ -41,6 +41,7 @@ _CSS = TOKENS_CSS + """
 #msg:empty,#files-status:empty,.attached:empty,#files-summary:empty{display:none}
 #files-summary,.unlink-note{font-size:14px;color:var(--ink2);margin:0}.attached:empty+.unlink-note{display:none}
 details.more{font-size:14px;color:var(--ink2)}details.more summary,details.examples summary{cursor:pointer;min-height:44px;display:inline-flex;align-items:center;gap:6px;color:var(--ink2);font-size:14px}
+details.more summary::before,details.examples summary::before{content:'\\25B8'}details[open].more>summary::before,details[open].examples>summary::before{content:'\\25BE'}details.more summary,details.examples summary{list-style:none}
 details.more ul{margin:4px 0;padding-left:18px}details.more p{margin:4px 0;word-break:keep-all}details.more [data-k=bad]{color:var(--bad)}
 details.examples{width:min(820px,100%)}details.examples .hint{margin-top:var(--s2)}
 #msg button{min-height:44px;margin-left:var(--s2);font:inherit}
@@ -55,6 +56,7 @@ details.examples{width:min(820px,100%)}details.examples .hint{margin-top:var(--s
 .project-dialog label{display:block;color:var(--ink2);font-size:14px}.project-dialog input{margin:4px 0 8px;width:100%;min-height:44px;font:inherit;padding:8px;border:1px solid var(--line);border-radius:8px}
 .project-actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px}
 a:focus-visible,button:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.ask textarea:focus-visible{outline:0}
 @media(max-width:760px){.shell{grid-template-columns:1fr}.rail{border-right:0;border-bottom:1px solid var(--line);flex-direction:row;flex-wrap:wrap;align-items:center}.rail h2,.rail ul{display:none}
 .rail #railtog{display:flex!important}.rail.open h2,.rail.open ul{display:block;width:100%}.main{padding:32px var(--s3)}.cards{grid-template-columns:repeat(2,minmax(0,1fr))}
 .ask #send{padding:0 12px}}
@@ -337,7 +339,7 @@ def start_html() -> str:
             '<p class="unlink-note">×는 이 질문에서만 연결을 해제합니다. 프로젝트 자료에는 그대로 남습니다.</p>'
             '<p id="files-summary" role="status" aria-live="polite"></p>'
             '<ul id="files-status" aria-live="polite" aria-label="등록하지 못한 파일"></ul>'
-            f'<details class="more" id="files-more"><summary>자세히 보기</summary><ul id="files-log" aria-label="파일별 등록 내역"></ul><p>{e(formats)}</p></details>'
+            f'<details class="more" id="files-more"><summary>지원 형식·등록 내역 자세히 보기</summary><ul id="files-log" aria-label="파일별 등록 내역"></ul><p>{e(formats)}</p></details>'
             '<div id="msg" role="status" aria-live="polite"></div></div>'
             f'<details class="examples" id="examples" open><summary>예시</summary><div class="cards" role="group" aria-label="예시">{cards}</div>'
             '<p class="hint">예시를 고르면 요청 문장이 입력칸에 들어갑니다. 고쳐 쓰거나 원하는 일을 자유롭게 적어 주세요.</p></details></main></div>'
