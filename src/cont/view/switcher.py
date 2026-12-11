@@ -47,9 +47,21 @@ function paint(){var c=ctx(),pn=OV.project||ss('cont.project_name'),t=OV.target|
  if(te){te.textContent='대상: '+(t||'없음')+(r?' · 결과 '+r.slice(0,8):'');te.hidden=!t}
  if(ce){var s=CT[conn()];ce.textContent=s[0];ce.dataset.s=s[1];ce.hidden=(s[1]==='ok')}links()}   // 정상 연결은 숨기고 문제가 있을 때만 알린다
 
+/* 이 기기에서 미저장 입력 지우기(공용 PC용 선택): 지금 로그인한 계정의 브라우저 임시 보관분만 지운다(조건 충돌 입력·검토 대화 초안·화면 상태).
+   서버에 저장된 것, 다른 계정의 보관분, 사용자 범위가 없던 예전 보관분은 건드리지 않는다. 계정 범위를 확인하지 못하면 아무것도 지우지 않고 -1을 돌려준다 */
+function wipeMine(){return fetch('/__scope',{cache:'no-store'}).then(function(r){return r.ok?r.json():null}).then(function(j){var s=j&&j.scope;if(!/^([0-9a-f]{16}|local)$/.test(s||''))return -1;
+ var n=0,ks=[];for(var i=0;i<localStorage.length;i++)ks.push(localStorage.key(i));
+ ks.forEach(function(k){var mine=k.indexOf('cont.gen.rdraft.'+s+'.')===0||k.indexOf('cont.gen.vstate.'+s+'.')===0;
+  if(!mine&&k.indexOf('cont.gen.condconf.')===0){try{var o=JSON.parse(localStorage.getItem(k)||'null');mine=!!o&&o.scope===s}catch(e){}}
+  if(mine){localStorage.removeItem(k);n++}});return n}).catch(function(){return -1})}
 (function(){if(location.protocol!=='https:')return;var am=document.getElementById('cont-am'),sl=document.getElementById('cont-aslot');if(!am||!sl||sl.querySelector('form'))return;
- var f=document.createElement('form');f.method='post';f.action='/logout';f.id='lo';var b=document.createElement('button');b.type='submit';b.id='lob';b.textContent='로그아웃';f.appendChild(b);sl.appendChild(f);am.hidden=false})();   // 초대 로그인 앞단 뒤(HTTPS)에서만 계정 메뉴를 보인다
-window.__contMenu={set:function(o){for(var k in o)OV[k]=o[k];paint()}};
+ var f=document.createElement('form');f.method='post';f.action='/logout';f.id='lo';var b=document.createElement('button');b.type='submit';b.id='lob';b.textContent='로그아웃';f.appendChild(b);sl.appendChild(f);
+ var w=document.createElement('button');w.type='button';w.id='lowipe';w.textContent='이 기기에서 미저장 입력 지우고 로그아웃';w.style.cssText='width:100%;min-height:36px;font:inherit;margin-top:6px';
+ var nt=document.createElement('div');nt.id='lowipenote';nt.setAttribute('role','status');nt.style.cssText='font-size:12px;color:#52616C;margin-top:4px;max-width:260px';nt.textContent='공용 PC에서 쓰세요. 서버에 저장된 내용은 지워지지 않습니다.';
+ w.onclick=function(){if(!confirm('이 브라우저에 남아 있는 내 미저장 입력을 지우고 로그아웃합니다.\n서버에 저장된 내용은 지워지지 않습니다. 저장하지 못한 입력은 되돌릴 수 없습니다.'))return;w.disabled=true;
+  wipeMine().then(function(n){if(n<0){w.disabled=false;nt.textContent='계정을 확인하지 못해 지우지 않았고 로그아웃도 하지 않았습니다. 잠시 뒤 다시 시도하세요.';return}f.submit()})};
+ sl.appendChild(w);sl.appendChild(nt);am.hidden=false})();   // 초대 로그인 앞단 뒤(HTTPS)에서만 계정 메뉴를 보인다
+window.__contMenu={set:function(o){for(var k in o)OV[k]=o[k];paint()},wipeMine:wipeMine};
 bar.addEventListener('click',links,true);bar.addEventListener('focusin',links);
 paint();if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',paint);setInterval(paint,500)})();</script>"""
 
