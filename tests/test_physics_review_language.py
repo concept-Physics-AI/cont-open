@@ -300,11 +300,19 @@ def _conflict_flow(gw, br, plate_file, vp, mobile):
     p2.fill(r2 + " textarea.grin", "제3 저장이 끼어든 글")
     _until_server_draft(pg, a, "제3 저장이 끼어든 글")
     pg.click(f"{root} [data-act=draftlocal]")
-    pg.wait_for_selector(f"{root} .grdconf", timeout=15000)
-    assert "제3 저장이 끼어든 글" in pg.inner_text(f"{root} .grdconf")                 # 다시 비교한다
+    pg.wait_for_function("(w)=>{const c=document.querySelector(w+' .grdconf');return c&&c.innerText.includes('제3 저장이 끼어든 글')&&!c.querySelector('[data-act=draftlocal]').disabled}", arg=root, timeout=15000)   # 거절 응답이 온 뒤 최신 서버 내용으로 다시 비교한다
     assert _server_draft(pg, a) == "제3 저장이 끼어든 글"                                 # 조용히 덮어쓰지 않았다
+    def slow(route):                                                                # 저장 응답이 늦는 환경(CI에서 본 실패의 조건)
+        if route.request.method == "POST" and '"review_draft"' in (route.request.post_data or ""):
+            pg.wait_for_timeout(1200)
+        route.continue_()
+    pg.route("**/api/target*", slow)
     pg.click(f"{root} [data-act=draftlocal]")                                       # 최신 개정을 보고 다시 고른다
+    pg.wait_for_timeout(300)
+    assert "저장하는 중" in pg.inner_text(f"{root} .grdconf") and pg.is_disabled(f"{root} .grdconf [data-act=draftlocal]")   # 저장이 확인되기 전에는 안내를 닫지 않는다
+    assert _server_draft(pg, a) == "제3 저장이 끼어든 글"
     pg.wait_for_function("(w)=>!document.querySelector(w+' .grdconf')", arg=root, timeout=15000)
+    pg.unroute("**/api/target*", slow)
     assert _server_draft(pg, a) == "X가 나중에 쓴 글"
     assert prov.seen == [] and not errs, (prov.seen, errs)
     ctx2.close()
