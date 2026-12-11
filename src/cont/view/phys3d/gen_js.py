@@ -428,7 +428,7 @@ function rvDraftPaint(rid){const had=RV.sig[rid+':c']||'',now=['chat','cond'].ma
 function rvDiffParts(a,b){a=String(a),b=String(b);let i=0;while(i<a.length&&i<b.length&&a[i]===b[i])i++;let j=0;while(j<a.length-i&&j<b.length-i&&a[a.length-1-j]===b[b.length-1-j])j++;return{same_head:a.slice(0,i),a:a.slice(i,a.length-j),b:b.slice(i,b.length-j),same_tail:j?a.slice(a.length-j):''}}
 function rvDraftConf(rid,kind){const key=dk(rid,kind),cf=RV.dconf[key];if(!cf)return '';const show=v=>esc(v==null||v===''?'없음(비어 있음)':typeof v==='string'?v:(kind==='cond'&&typeof v==='object'?condDesc(v):JSON.stringify(v))),txt=v=>typeof v==='string'?v:JSON.stringify(v==null?'':v);
  let cmp='';if((RV.dcmp||(RV.dcmp={}))[key]){const d=rvDiffParts(txt(cf.local),txt(cf.server.value));cmp='<div class="note grcmp" data-cmp="1">같은 앞부분: '+esc(d.same_head||'(없음)')+'<br>이 기기에서만 다른 부분: <b>'+esc(d.a||'(없음)')+'</b><br>서버에서만 다른 부분: <b>'+esc(d.b||'(없음)')+'</b>'+(d.same_tail?'<br>같은 끝부분: '+esc(d.same_tail):'')+'</div>'}
- return '<div class="gunsup grdconf" role="alert"><b>다른 곳에서 먼저 수정했습니다</b><div class="note">이 기기에서 쓴 내용: '+show(cf.local)+'</div><div class="note">서버 내용: '+show(cf.server.value)+'</div>'+cmp+'<div class="row"><button type="button" data-act="draftserver" data-kind="'+kind+'">서버 내용 사용</button><button type="button" data-act="draftlocal" data-kind="'+kind+'">내 내용으로 저장</button><button type="button" data-act="draftcmp" data-kind="'+kind+'">두 내용 비교</button></div></div>'}
+ return '<div class="gunsup grdconf" role="alert"><b>다른 곳에서 먼저 수정했습니다</b><div class="note">이 기기에서 쓴 내용: '+show(cf.local)+'</div><div class="note">서버 내용: '+show(cf.server.value)+'</div>'+cmp+(cf.pending?'<div class="note" role="status">내 내용을 저장하는 중…</div>':'')+'<div class="row"><button type="button" data-act="draftserver" data-kind="'+kind+'"'+(cf.pending?' disabled':'')+'>서버 내용 사용</button><button type="button" data-act="draftlocal" data-kind="'+kind+'"'+(cf.pending?' disabled':'')+'>내 내용으로 저장</button><button type="button" data-act="draftcmp" data-kind="'+kind+'">두 내용 비교</button></div></div>'}
 /* ---------- MP-22 공유 재료: 조건 적용 범위 · 공유 설정 보조창(미리보기 → 취소/적용) ---------- */
 const SD={open:false,mode:'create',rid:'',sid:'',sel:{},mat:'steel',name:'공유 재료',pv:null,err:'',stale:false,busy:false,done:''};
 const sharedOf=r=>{const l=r&&r.cond_link;return l&&l.shared_id?((W.T.shared_conditions||{})[l.shared_id]||null):null};
@@ -654,9 +654,12 @@ function rvBind(host,ridOf){const RID=()=>typeof ridOf==='function'?ridOf():ridO
   if(a==='close'){rvLayout({[rid]:{open:false}}).then(()=>paintRev());paintRev();return}
   if(a==='float'||a==='dock'){const fl=a==='float';const bad=()=>{rvListError('표시 방식을 저장하지 못했습니다(화면에는 선택이 유지됩니다). 같은 버튼을 다시 눌러 저장을 재시도하세요.');paintRev();paintMobileDetail()};rvLayout({[rid]:fl?{floating:true,open:true}:{floating:false}},rid).then(x=>{if(x&&!x.ok)bad();else{paintRev();paintMobileDetail()}}).catch(bad);RV.sig[rid]='';RV.sig._m='';paintRev();paintMobileDetail();return}
   if(a==='draftcmp'){const key=dk(rid,b.dataset.kind);RV.dcmp=RV.dcmp||{};RV.dcmp[key]=!RV.dcmp[key];RV.sig[rid]='';RV.sig._m='';paintRev();paintMobileDetail();return}
-  if(a==='draftlocal'||a==='draftserver'){const kind=b.dataset.kind,key=dk(rid,kind),cf=RV.dconf[key];if(!cf)return;delete RV.dconf[key];
-   if(a==='draftlocal'){rvDraftPush(rid,kind,kind==='chat'?getDraft(rid):RV.cdraft[rid],cf.server.rev)}
-   else{RV.drev[key]=cf.server.rev;if(kind==='chat')setDraft(rid,cf.server.value||'');else RV.cdraft[rid]=cf.server.value;RV.dstate[key]='server'}
+  if(a==='draftlocal'||a==='draftserver'){const kind=b.dataset.kind,key=dk(rid,kind),cf=RV.dconf[key];if(!cf||cf.pending)return;
+   /* '내 내용으로 저장'은 서버가 저장을 확인한 뒤에 안내를 닫는다: 먼저 닫으면 아직 저장되지 않았는데 끝난 것처럼 보인다. 실패하면 안내가 남아 다시 고를 수 있다 */
+   if(a==='draftlocal'){const again=()=>{rvDraftPaint(rid);RV.sig[rid]='';RV.sig._m='';paintRev();paintMobileDetail()};cf.pending=1;again();
+    rvDraftPush(rid,kind,kind==='chat'?getDraft(rid):RV.cdraft[rid],cf.server.rev).then(ok=>{if(RV.dconf[key]===cf){if(ok)delete RV.dconf[key];else{delete cf.pending;RV.dstate[key]='conflict'}}again()});return}
+   delete RV.dconf[key];
+   {RV.drev[key]=cf.server.rev;if(kind==='chat')setDraft(rid,cf.server.value||'');else RV.cdraft[rid]=cf.server.value;RV.dstate[key]='server'}
    rvDraftPaint(rid);RV.sig[rid]='';RV.sig._m='';paintRev();paintMobileDetail();return}
   if(a==='tab'){RV.tab[rid]=b.dataset.tab;host.querySelectorAll('.grpane').forEach(n=>{n.hidden=n.dataset.tab!==b.dataset.tab});host.querySelectorAll('[data-act=tab]').forEach(n=>n.setAttribute('aria-selected',String(n.dataset.tab===b.dataset.tab)));RV.sig[rid]=rvSig(rvById(rid));return}
   rvAct(host,rid,a,b)});
