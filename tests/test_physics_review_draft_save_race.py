@@ -177,7 +177,12 @@ def test_draft05_without_a_save_the_stale_draft_is_still_retried_once_and_stored
         x.wait_for_function("window.__gen && window.__gen.W.T && window.__gen.W.T.reviews.length===2", timeout=30000)
         x.wait_for_selector(w1, timeout=20000)
         _tab(x, w1, "cond")
-        assert x.input_value(f"{w1} [data-k=load]") == "3200" and not errs, errs                       # 서버에 임시 저장된 입력이 돌아온다
+        # 이 초안은 Y가 저장하기 전의 조건에서 쓴 것이다: 다시 열면 저장된 조건(3100)이 기본이고, 초안은 따로 보여 주며 불러오면 돌아온다(v2.9d 정책. 그 전에는 3200이 바로 입력칸에 들어왔다)
+        assert x.input_value(f"{w1} [data-k=load]") == "3100" and "이전 개정의 미저장 초안" in x.inner_text(f"{w1} .grodraft")
+        x.click(f"{w1} [data-act=odview]")
+        x.click(f"{w1} [data-act=odload]")
+        x.wait_for_function("(s)=>!document.querySelector(s+' .grodraft')", arg=w1, timeout=10000)
+        assert x.input_value(f"{w1} [data-k=load]") == "3200" and not errs, errs
     finally:
         ctx2.close()
 
@@ -189,7 +194,8 @@ def _draft_on_server(pg, rid):
 @pytest.mark.parametrize("other_tab_draft", [False, True])
 def test_draft04b_a_held_draft_409_released_after_the_save_succeeded(gw, br, plate_file, other_tab_draft):
     """DRAFT-04B: X의 첫 조건 초안 409를 붙잡아 두고, X의 조건 저장이 200으로 끝난 것을 확인한 뒤에 풀어 준다.
-    ① 다른 탭의 활성 초안 없음(초안 기준 개정만 낡음) ② Y가 저장하지 않은 3050 초안을 서버에 남겨 둠. 관측값을 그대로 남긴다."""
+    ① 다른 탭의 활성 초안 없음(초안 기준 개정만 낡음): 재전송 0, 내 초안 정리 1건, 다시 열면 3400.
+    ② Y가 저장하지 않은 3050 초안을 서버에 남겨 둠: 재전송 0, Y의 초안은 정리하지 않고 남기며, 다시 열면 입력칸은 저장된 3400이고 초안은 따로 보인다."""
     x, y, ctx2, r1, r2, w1, w2, tid, posts, errs = _pair(gw, br, plate_file)
     try:
         if other_tab_draft:
@@ -233,7 +239,11 @@ def test_draft04b_a_held_draft_409_released_after_the_save_succeeded(gw, br, pla
         print("DRAFT04B", {"other_tab_draft": other_tab_draft, "held_409_current_draft": held_current, "after_release": after, "shown": shown, "server[draft,saved]": server, "reopened": reopened})
         assert stale == [], wire.log                                                                 # 저장이 끝난 뒤에 풀려도 옛 초안(3400)을 다시 보내지 않는다
         assert reopened["saved"] == 3400
-        if not other_tab_draft:
-            assert reopened["input"] == "3400" and shown["dconf_card"] == 0 and not errs, (reopened, shown, errs)
+        assert reopened["input"] == "3400" and shown["dconf_card"] == 0 and shown["cond_card"] == 0 and not errs, (reopened, shown, errs)   # 다시 열면 저장된 조건이 기본, 저장 성공을 충돌로 보이지 않는다
+        if other_tab_draft:                                                                            # v2.9d: Y의 초안은 지우지 않고 따로 보여 준다(그 전에는 다시 열면 3050이 입력칸에 들어왔다)
+            assert server[0]["load"] == "3050" and [e for e in after if e[1] == "draft:cond:clear"] == [], (server, after)
+            assert x.locator(f"{w1} .grodraft").count() == 1
+        else:
+            assert server[0] is None and [e[:3] for e in after] == [("start", "draft:cond:clear", None), ("reply", "draft:cond:clear", 200)], (server, after)
     finally:
         ctx2.close()
