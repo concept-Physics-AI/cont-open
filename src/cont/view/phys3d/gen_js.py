@@ -159,7 +159,7 @@ function scopeLive(force){if(W.dead)return Promise.resolve(false);if(!W.scope)re
  return SL.p=scopeNow().then(s=>{if(s.gone||(s.scope&&s.scope!==W.scope)){lockOut(s.gone?'expired':'changed');return false}return !W.dead})}
 function lockOut(why){if(W.dead)return;W.dead=why;for(const k in RV.dtimer){clearTimeout(RV.dtimer[k]);delete RV.dtimer[k]}clearTimeout(W.saveT);
  const ws=$('gws');if(ws){ws.hidden=true;ws.dataset.locked=why;for(const e of ws.querySelectorAll('input,textarea,select,button'))e.disabled=true;for(const e of ws.querySelectorAll('textarea,input:not([type=file]):not([type=checkbox]):not([type=radio])'))e.value=''}
- for(const id of['cont-project','cont-target']){const e=document.getElementById(id);if(e){e.textContent='';e.hidden=true}}
+ if(!document.getElementById('glockcss')){const st=document.createElement('style');st.id='glockcss';st.textContent='#cont-project,#cont-target{display:none!important}';document.head.appendChild(st)}
  let n=document.getElementById('glocked');if(!n){n=document.createElement('div');n.id='glocked';n.className='gunsup';n.setAttribute('role','alert');n.style.cssText='margin:24px auto;max-width:560px';if(ws&&ws.parentNode)ws.parentNode.insertBefore(n,ws);else document.body.appendChild(n)}
  n.innerHTML='<b>'+(why==='expired'?'로그인이 끝났습니다':'로그인한 계정이 바뀌었습니다')+'</b><div class="note">이 화면에 열려 있던 이전 내용은 숨겼고, 여기서는 아무것도 저장하거나 보내지 않습니다. 서버에 저장된 내용은 그대로입니다.</div><a href="'+location.pathname+'">'+(why==='expired'?'다시 로그인':'지금 계정으로 다시 열기')+'</a>'}
 function scopeWatch(){if(!W.scope)return;const chk=()=>{if(document.visibilityState!=='hidden')scopeLive(true)};addEventListener('focus',chk);document.addEventListener('visibilitychange',chk);addEventListener('pageshow',ev=>{if(ev.persisted)chk()});
@@ -488,13 +488,13 @@ function rvBody(r){const sel=r.selection,sv=SV(),runs=rvRuns(r),last=runs[runs.l
   +'<form class="grchat" onsubmit="return false"><label class="note" for="grq-'+esc(r.review_id)+'">이 부위에 대해 궁금한 내용을 입력하세요.</label><textarea class="grin" id="grq-'+esc(r.review_id)+'" data-k="chat" rows="2" maxlength="500" aria-label="'+esc(r.badge)+' 검토에 질문하기">'+esc(getDraft(r.review_id))+'</textarea>'+rvDraftNote(r.review_id,'chat')+'<div class="row"><button type="button" data-act="send">질문 보내기</button></div></form>';
  if(RV.err[r.review_id])c+='<div class="note grmsg" role="status">'+esc(RV.err[r.review_id])+'</div>';
  const shLock=!!(r.cond_link&&r.cond_link.shared_id&&!r.cond_link.override&&sharedOf(r));
- let q='<b>계산 조건</b>'+rvDraftConf(r.review_id,'cond')+rvScope(r);
+ let q='<b>계산 조건</b>'+(RV.cconf[r.review_id]?rcCard(r.review_id):'')+rvDraftConf(r.review_id,'cond')+rvScope(r);
  if(!sv.supported)q+='<div class="note grunsup">이 형상은 현재 계산을 지원하지 않습니다. 부위 선택, 대화, 가설·근거는 이용할 수 있습니다. <span class="note">('+esc(sv.detail||'')+')</span></div>';
  else q+='<div class="kv"><label>재료 <select data-k="mat" aria-label="이 검토의 재료"'+(shLock?' disabled title="공유 재료를 따릅니다"':'')+'><option value="">재료 선택</option>'+Object.keys(CMAT).map(k=>'<option value="'+k+'"'+(cv.mat===k?' selected':'')+'>'+CMAT[k]+'</option>').join('')+'</select></label>'
   +(cv.mat==='custom'?'<label>E (MPa) <input data-k="E" type="number" step="any" value="'+esc(cv.E)+'"></label><label>ν <input data-k="nu" type="number" step="any" value="'+esc(cv.nu)+'"></label>':'')
   +'<label>하중 (N) <input data-k="load" type="number" min="1" step="any" value="'+esc(cv.load)+'" aria-label="이 검토의 하중 N"></label>'
   +'<label>힘을 가할 면 <select data-k="face" aria-label="힘을 가할 면">'+['edge.x0','edge.x1','edge.y0','edge.y1'].map(k=>'<option value="'+k+'"'+(cv.face===k?' selected':'')+'>'+FACES[k]+'</option>').join('')+'</select></label>'
-  +(RV.cconf[r.review_id]?rcCard(r.review_id):(RV.cdraft[r.review_id]?'<div class="note grdirty" role="status">저장하지 않은 변경이 있습니다.</div>':''))
+  +(!RV.cconf[r.review_id]&&RV.cdraft[r.review_id]?'<div class="note grdirty" role="status">저장하지 않은 변경이 있습니다.</div>':'')
   +'<div class="row"><button type="button" data-act="savecond"'+(RV.cconf[r.review_id]?' disabled title="위에서 먼저 고르세요"':'')+'>조건 저장</button><button type="button" data-act="calc"'+(inFlight||!r.valid||RV.cconf[r.review_id]?' disabled':'')+'>계산 시작</button>'+(inFlight?'<button type="button" data-act="cancel">계산 취소</button>':'')+'</div></div>';
  if(RV.note[r.review_id])q+='<div class="note grmsg grok" role="status">'+esc(RV.note[r.review_id])+'</div>';
  if(RV.err[r.review_id])q+='<div class="note grmsg" role="status">'+esc(RV.err[r.review_id])+'</div>';

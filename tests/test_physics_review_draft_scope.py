@@ -176,6 +176,7 @@ def test_a_tab_left_open_hides_the_previous_account_and_sends_nothing(gw, br, pl
         assert pg.evaluate("document.getElementById('gws').hidden") is True
         text = pg.inner_text("body")
         assert DRAFT not in text and ("로그인이 끝났습니다" if now is None else "로그인한 계정이 바뀌었습니다") in text, text[:300]
+        assert pg.evaluate("['cont-project','cont-target'].every(i=>{const e=document.getElementById(i);return !e||e.offsetParent===null})")   # 상단 줄의 이전 대상·프로젝트 표시도 숨긴다
         assert pg.evaluate("[...document.querySelectorAll('#gws textarea')].every(t=>t.value==='')")      # 숨긴 입력칸에도 이전 글이 남지 않는다
         assert posts == [] and len(sent) == n0, (posts, sent[n0:])                                      # 전송 시도 0(서버 수락 0)
         who["scope"] = A                                                                              # A가 다시 로그인해 연다

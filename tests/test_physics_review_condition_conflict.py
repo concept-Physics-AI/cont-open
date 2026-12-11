@@ -125,6 +125,8 @@ def test_rejected_review_condition_card_is_readable_and_survives_reload_and_reop
         assert "저장하지 못한 내 값: 강재 · 하중 3200 N" in t and f"서버 최신 값(개정 {rev}): 강재 · 하중 3100 N" in t, t   # D1: 값·단위·개정을 읽을 수 있다
         assert "null" not in t and "{" not in t and "undefined" not in t, t
         assert _writes(posts) == {"review_conditions": 1}, posts                                     # 충돌을 낸 최초 쓰기 1건뿐
+        seen = x.evaluate("(s)=>[...document.querySelectorAll(s+' .grcconf button')].map(e=>{const r=e.getBoundingClientRect(),h=e.closest('.grbody').getBoundingClientRect();return r.top>=h.top&&r.bottom<=h.bottom&&r.bottom<=innerHeight})", w1)
+        assert seen == [True, True], seen                                                              # 떠 있는 창에서 스크롤 없이 두 버튼이 보인다
         x.wait_for_timeout(1200)                                                                    # 초안 저장 지연이 지나도 조건 초안을 따로 보내지 않는다
         assert _writes(posts) == {"review_conditions": 1}, posts
         x.fill(f"{w1} [data-k=load]", "3250")                                                        # 거절 뒤 추가 편집
