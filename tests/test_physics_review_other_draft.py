@@ -319,3 +319,235 @@ def test_mobile_390_the_other_draft_card_sits_in_the_same_review_and_works_by_ke
         assert x.input_value(f"{D} [data-k=load]") == "3050" and x.evaluate(where)[1] is True and wr.count() == {} and not errs, (x.evaluate(where), wr.log, errs)
     finally:
         ctx2.close()
+
+
+# ---------- v2.9h 보강: 필드 병합(H02), 최신 조회 실패·역전·조회 중 새 입력·이동(H07), 버리기 확인 중 초안 갱신(H03) ----------
+M0, M1, F0, F1 = "steel", "aluminum", "edge.x1", "edge.y0"          # 합성 기준 M0=강재·F0=끝면 x1(_pair의 저장값), X가 저장하는 M1=알루미늄·F1=끝면 y0
+
+
+def _form(pg, w1):
+    return [pg.input_value(f"{w1} [data-k=load]"), pg.input_value(f"{w1} [data-k=mat]"), pg.input_value(f"{w1} [data-k=face]")]
+
+
+def _saved(pg, rid):
+    return pg.evaluate("async(r)=>{const u=new URL(location.href),j=await (await fetch(u.pathname.replace(/physics.*/,'')+'physics-api/api/target?id='+window.__gen.W.T.target_id+'&project='+u.searchParams.get('project'))).json();"
+                       "const v=(j.reviews||(j.target||{}).reviews||[]).find(q=>q.review_id===r),p=(v.conditions||{}).params||{};return [String(p.load_n),p.material,p.load_face,(v.conditions||{}).rev,v.run_count,j.revision]}", rid)
+
+
+def _parked_fields(gw, br, plate_file):
+    """기준 3000/M0/F0. Y는 하중만 3050으로 바꾼 초안을 남기고, X는 3400/M1/F1을 명시 저장한 뒤 다시 연다."""
+    x, y, ctx2, r1, r2, w1, w2, tid, posts, errs = _pair(gw, br, plate_file)
+    _y_draft(y, w1, 3050)
+    _tab(x, w1, "cond")
+    x.select_option(f"{w1} [data-k=mat]", M1)
+    x.select_option(f"{w1} [data-k=face]", F1)
+    assert _save(x, w1, 3400) == 200
+    x.wait_for_function("(r)=>window.__gen.W.T.reviews.find(q=>q.review_id===r).conditions.load_n===3400", arg=r1, timeout=10000)
+    x.wait_for_timeout(1200)
+    _reopen(x, w1)
+    return x, y, ctx2, r1, r2, w1, w2, errs
+
+
+def _strip(x, keys):
+    """서버 응답에서 초안의 기록 항목을 빼 예전 데이터를 흉내 낸다(읽기 응답만)."""
+    def old(route):
+        resp = route.fetch()
+        j = resp.json()
+        for v in (j.get("reviews") or []):
+            d = (v.get("drafts") or {}).get("cond")
+            for k in keys:
+                if d:
+                    d.pop(k, None)
+        route.fulfill(response=resp, json=j)
+    x.route(lambda u: "/api/target" in u, lambda route: old(route) if route.request.method == "GET" else route.continue_())
+
+
+@pytest.mark.parametrize("record", ["full", "no_base_params", "legacy"])
+def test_h02_loading_takes_only_what_the_draft_changed_and_says_which_fields(gw, br, plate_file, record):
+    """H02: Y 하중만 3050, X 3400/M1/F1 저장. full: 불러오면 3050/M1/F1(초안이 바꾼 하중만). 기준값이 없는 기록(no_base_params·legacy): 무엇을 가져오는지 밝히고 저장 조건과 다른 칸을 모두 가져온다.
+    어느 경우에도 불러오기는 쓰기 0이고 서버 저장 조건은 3400/M1/F1 그대로다."""
+    x, y, ctx2, r1, r2, w1, w2, errs = _parked_fields(gw, br, plate_file)
+    try:
+        if record != "full":
+            _strip(x, ["base_params"] if record == "no_base_params" else ["base_params", "cond_rev"])
+            _reopen(x, w1)
+        s0 = _saved(x, r1)
+        d0 = _server(x, r1)[0]
+        assert s0[:3] == ["3400", M1, F1] and _form(x, w1) == ["3400", M1, F1] and d0["value"]["load"] == "3050" and d0["value"]["mat"] == M0 and d0["value"]["face"] == F0
+        wr = Writes(x)
+        x.click(f"{w1} [data-act=odview]")
+        rows = x.evaluate("(s)=>[...document.querySelectorAll(s+' .grodraft .grorow')].map(e=>[e.dataset.f,e.dataset.diff,e.dataset.take,e.children[1].textContent])", w1)
+        card = x.inner_text(f"{w1} .grodraft")
+        assert [r[:2] for r in rows] == [["mat", "1"], ["load", "1"], ["face", "1"]] and "저장 조건 3400 / 초안 3050" in rows[1][3] and "알루미늄" in rows[0][3] and "강재" in rows[0][3], rows   # 세 칸 모두 두 값이 구분된다
+        take = [r[0] for r in rows if r[2] == "1"]
+        x.click(f"{w1} [data-act=odcancel]")
+        assert _form(x, w1) == ["3400", M1, F1] and wr.count() == {}                                    # 보기·닫기: 그대로, 쓰기 0
+        x.click(f"{w1} [data-act=odview]")
+        x.click(f"{w1} [data-act=odload]")
+        x.wait_for_function("(s)=>!document.querySelector(s+' .grodraft')", arg=w1, timeout=10000)
+        x.wait_for_timeout(1500)
+        if record == "full":
+            assert take == ["load"] and "초안이 바꾼 칸만" in card and _form(x, w1) == ["3050", M1, F1], (take, card, _form(x, w1))
+        else:
+            assert take == ["mat", "load", "face"] and "기록이 없어" in card and "재료" in card and "하중 면" in card and _form(x, w1) == ["3050", M0, F0], (take, card, _form(x, w1))
+            assert ("이전 개정" in card) == (record == "no_base_params")                                # 조건 개정 기록까지 없으면 어느 개정인지 말하지 않는다
+        s1 = _saved(x, r1)
+        assert s1 == s0 and wr.count() == {} and _server(x, r1)[0]["rev"] == d0["rev"] and x.locator(f"{w1} .grdirty").count() == 1 and not errs, (s1, wr.log, errs)
+        print("H02", record, {"form[load,mat,face]": _form(x, w1), "saved[load,mat,face,cond_rev,runs,target_rev]": s1, "draft[load,rev,cond_rev]": [d0["value"]["load"], d0["rev"], d0.get("cond_rev")], "take": take, "writes": wr.count(), "gets": wr.gets})
+        if record == "full":
+            with x.expect_response(lambda r: r.request.method == "POST" and '"review_conditions"' in (r.request.post_data or "")) as info:
+                x.click(f"{w1} [data-act=savecond]")
+            assert info.value.status == 200
+            x.wait_for_timeout(1200)
+            s2 = _saved(x, r1)
+            assert s2[:3] == ["3050", M1, F1] and s2[4] == s0[4] and wr.count() == {"draft:cond:clear": 1, "review_conditions": 1}, (s2, wr.log)   # 명시 저장 1, 정리 1, 계산 0
+    finally:
+        ctx2.close()
+
+
+class Gets:
+    """이 페이지의 대상 조회(GET)를 붙잡아 순서를 정한다."""
+
+    def __init__(self, pg):
+        self.pg, self.on, self.held = pg, False, []
+        pg.route(lambda u: "/api/target" in u, self._h)
+
+    def _h(self, route):
+        if route.request.method == "GET" and self.on:
+            self.held.append(route)
+        else:
+            route.continue_()
+
+    def wait(self, n):
+        for _ in range(200):
+            if len(self.held) >= n:
+                return
+            self.pg.wait_for_timeout(50)
+        raise AssertionError(f"조회 {n}건을 붙잡지 못함: {len(self.held)}")
+
+
+def _viewing(gw, br, plate_file):
+    x, y, ctx2, r1, r2, w1, errs = _parked(gw, br, plate_file)
+    _reopen(x, w1)
+    x.click(f"{w1} [data-act=odview]")
+    return x, y, ctx2, r1, r2, w1, errs
+
+
+def test_h07_if_the_latest_read_fails_nothing_is_loaded_and_the_user_is_told(gw, br, plate_file):
+    x, y, ctx2, r1, r2, w1, errs = _viewing(gw, br, plate_file)
+    try:
+        wr = Writes(x)
+        g = Gets(x)
+        g.on = True
+        x.click(f"{w1} [data-act=odload]")
+        g.wait(1)
+        g.on = False
+        g.held[0].abort()
+        x.wait_for_timeout(1500)
+        text = x.inner_text(f"{w1} .grodraft") if x.locator(f"{w1} .grodraft").count() else ""
+        print("H07-fail", {"input": x.input_value(f"{w1} [data-k=load]"), "card": text[-90:], "writes": wr.count()})
+        assert x.input_value(f"{w1} [data-k=load]") == "3400" and wr.count() == {} and _server(x, r1)[0]["value"]["load"] == "3050"   # 적용 0, 초안 보존, 쓰기 0
+        assert "확인하지 못해 불러오지 않았습니다" in text, text                                         # 다시 확인하라고 알린다
+    finally:
+        ctx2.close()
+
+
+def test_h07_a_read_overtaken_by_another_read_does_not_count_as_the_latest(gw, br, plate_file):
+    """불러오기의 조회(1)가 다른 조회(2)에 밀려 화면에 반영되지 않은 채 끝난다. 그사이 Y는 초안을 3150으로 고쳤다. 최신이 확인되기 전에는 3050을 적용하지 않는다."""
+    x, y, ctx2, r1, r2, w1, errs = _viewing(gw, br, plate_file)
+    try:
+        _y_draft(y, w1, 3150)
+        wr = Writes(x)
+        g = Gets(x)
+        g.on = True
+        x.click(f"{w1} [data-act=odload]")
+        g.wait(1)
+        x.evaluate("()=>{window.__gen.reload()}")
+        g.wait(2)
+        g.on = False
+        g.held[0].continue_()                                                                          # 조회 1의 응답만 먼저 온다(이미 조회 2에 밀렸다)
+        x.wait_for_timeout(1200)
+        early = x.input_value(f"{w1} [data-k=load]")
+        g.held[1].continue_()
+        x.wait_for_timeout(2000)
+        print("H07-overtaken", {"input_before_read2": early, "input_after": x.input_value(f"{w1} [data-k=load]"), "writes": wr.count(), "card": x.locator(f"{w1} .grodraft").count()})
+        assert early == "3400", early                                                                  # 확인되지 않은 적용 0
+        assert x.input_value(f"{w1} [data-k=load]") == "3400" and "초안 3150" in x.inner_text(f"{w1} .grodraft") and wr.count() == {} and not errs   # 최신 초안을 보여 주고 다시 고르게 한다
+    finally:
+        ctx2.close()
+
+
+def test_h07_what_i_type_while_the_read_is_on_its_way_is_not_overwritten(gw, br, plate_file):
+    x, y, ctx2, r1, r2, w1, errs = _viewing(gw, br, plate_file)
+    try:
+        wr = Writes(x)
+        g = Gets(x)
+        g.on = True
+        x.click(f"{w1} [data-act=odload]")
+        g.wait(1)
+        x.fill(f"{w1} [data-k=load]", "3700")                                                          # 조회를 기다리는 동안 X가 새로 입력
+        g.on = False
+        g.held[0].continue_()
+        x.wait_for_timeout(2000)
+        print("H07-typed", {"input": x.input_value(f"{w1} [data-k=load]"), "writes": wr.count(), "card": x.locator(f"{w1} .grodraft").count()})
+        assert x.input_value(f"{w1} [data-k=load]") == "3700"                                           # 새 입력을 덮지 않는다
+        assert x.locator(f"{w1} .grodraft").count() == 1 and _server(x, r1)[0]["value"]["load"] == "3050" and wr.count() == {} and not errs, wr.log
+    finally:
+        ctx2.close()
+
+
+def test_h07_a_late_read_after_i_moved_to_another_review_changes_nothing_there_or_here(gw, br, plate_file):
+    """390: 검토 A에서 불러오기를 누른 뒤 응답이 오기 전에 검토 B로 옮긴다. 늦은 응답은 A의 입력을 조용히 바꾸지 않는다."""
+    x, y, ctx2, r1, r2, w1, errs = _parked(gw, br, plate_file)
+    try:
+        x.set_viewport_size({"width": 390, "height": 844})
+        x.reload()
+        x.wait_for_function(READY, timeout=30000)
+        x.wait_for_timeout(500)
+        x.evaluate("()=>{const b=document.querySelector('#gseg button[data-aux=rev]');if(b&&b.getAttribute('aria-pressed')!=='true')b.click()}")
+        chip = lambda r: f".grchip[data-review='{r}']"
+        x.wait_for_selector(chip(r1), timeout=20000)
+        x.click(chip(r1))
+        D = "#grevdetail"
+        x.wait_for_selector(f"{D} [data-act=tab][data-tab=cond]", timeout=10000)
+        x.click(f"{D} [data-act=tab][data-tab=cond]")
+        x.click(f"{D} [data-act=odview]")
+        x.wait_for_timeout(1500)
+        wr = Writes(x)
+        b_before = x.evaluate("(r)=>JSON.stringify(window.__gen.RV.cdraft[r]||null)", r2)
+        g = Gets(x)
+        g.on = True
+        x.click(f"{D} [data-act=odload]")
+        g.wait(1)
+        g.on = False
+        x.click(chip(r2))
+        x.wait_for_function("b=>document.getElementById('grevdetail').dataset.review===b", arg=r2)
+        for h in g.held:
+            h.continue_()
+        x.wait_for_timeout(2000)
+        state = x.evaluate("([a,b])=>[JSON.stringify(window.__gen.RV.cdraft[a]||null),JSON.stringify(window.__gen.RV.cdraft[b]||null),!!window.__gen.RV.odraft[a]]", [r1, r2])
+        print("H07-moved", {"A_edit_buffer": state[0], "B_edit_buffer": state[1], "A_other_draft_kept": state[2], "writes": [a for a in wr.log if a != "review_layout"], "layout_writes": wr.log.count("review_layout")})
+        assert state == ["null", b_before, True], state                                                 # A에 적용 0, B 불변, A의 초안 카드는 남는다
+        assert [a for a in wr.log if a != "review_layout"] == [] and _server(x, r1)[0]["value"]["load"] == "3050" and not errs
+    finally:
+        ctx2.close()
+
+
+def test_h03_a_newer_draft_that_reaches_my_screen_during_the_discard_question_cancels_that_question(gw, br, plate_file):
+    """H03(화면 갱신 뒤): 버리기 확인이 떠 있는 동안 Y의 3150이 조회로 X 화면에 들어온다. 예전 확인은 무효가 되고 3150은 지워지지 않는다. (갱신 전 변형은 위의 discard 시험: 409로 거절)"""
+    x, y, ctx2, r1, r2, w1, errs = _viewing(gw, br, plate_file)
+    try:
+        wr = Writes(x)
+        x.click(f"{w1} [data-act=oddrop]")
+        assert x.locator(f"{w1} [data-act=oddropok]").count() == 1 and "초안 개정" in x.inner_text(f"{w1} .grodraft")
+        old_rev = _server(x, r1)[0]["rev"]
+        _y_draft(y, w1, 3150)
+        x.evaluate("()=>window.__gen.reload()")
+        x.wait_for_function("(s)=>/초안 3150/.test((document.querySelector(s+' .grodraft')||{}).textContent||'')", arg=w1, timeout=10000)
+        card = x.inner_text(f"{w1} .grodraft")
+        assert x.locator(f"{w1} [data-act=oddropok]").count() == 0 and "그사이 초안이 바뀌었습니다" in card, card      # 확인 화면이 닫히고 바뀌었다고 알린다
+        d = _server(x, r1)[0]
+        assert d["value"]["load"] == "3150" and d["rev"] > old_rev and wr.count() == {} and not errs      # 삭제 요청 0, 3150 유지
+        print("H03-after-refresh", {"draft": [d["value"]["load"], d["rev"]], "confirm_rev_was": old_rev, "writes": wr.count()})
+    finally:
+        ctx2.close()
