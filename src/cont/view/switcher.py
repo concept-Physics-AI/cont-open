@@ -47,21 +47,29 @@ function paint(){var c=ctx(),pn=OV.project||ss('cont.project_name'),t=OV.target|
  if(te){te.textContent='대상: '+(t||'없음')+(r?' · 결과 '+r.slice(0,8):'');te.hidden=!t}
  if(ce){var s=CT[conn()];ce.textContent=s[0];ce.dataset.s=s[1];ce.hidden=(s[1]==='ok')}links()}   // 정상 연결은 숨기고 문제가 있을 때만 알린다
 
-/* 이 기기에서 미저장 입력 지우기(공용 PC용 선택): 지금 로그인한 계정의 브라우저 임시 보관분만 지운다(조건 충돌 입력·검토 대화 초안·화면 상태).
-   서버에 저장된 것, 다른 계정의 보관분, 사용자 범위가 없던 예전 보관분은 건드리지 않는다. 계정 범위를 확인하지 못하면 아무것도 지우지 않고 -1을 돌려준다 */
-function wipeMine(){return fetch('/__scope',{cache:'no-store'}).then(function(r){return r.ok?r.json():null}).then(function(j){var s=j&&j.scope;if(!/^([0-9a-f]{16}|local)$/.test(s||''))return -1;
- var n=0,ks=[];for(var i=0;i<localStorage.length;i++)ks.push(localStorage.key(i));
- ks.forEach(function(k){var mine=k.indexOf('cont.gen.rdraft.'+s+'.')===0||k.indexOf('cont.gen.vstate.'+s+'.')===0;
-  if(!mine&&k.indexOf('cont.gen.condconf.')===0){try{var o=JSON.parse(localStorage.getItem(k)||'null');mine=!!o&&o.scope===s}catch(e){}}
-  if(mine){localStorage.removeItem(k);n++}});return n}).catch(function(){return -1})}
+/* 이 기기에서 미저장 입력 지우기(공용 PC용 선택): 지금 로그인한 계정이 '지금 열어 둔 프로젝트'에서 남긴 브라우저 임시 보관분만 지운다
+   (조건 충돌 입력·검토별 조건 충돌 입력·검토 대화 초안·화면 상태). 같은 계정의 다른 프로젝트, 다른 계정, 사용자 범위가 없던 예전 보관분, 서버에 저장된 것은 건드리지 않는다.
+   계정을 확인하지 못했거나, 이 화면을 열 때의 계정과 지금 로그인한 계정이 다르면 아무것도 지우지 않고 -1을 돌려준다 */
+var S0=null;
+function getScope(){return fetch('/__scope',{cache:'no-store'}).then(function(r){return r.ok?r.json():null}).then(function(j){var s=j&&j.scope;return /^([0-9a-f]{16}|local)$/.test(s||'')?s:null}).catch(function(){return null})}
+function scope0(){return S0||(S0=getScope())}
+function wipeProject(){return ctx().project||new URLSearchParams(location.search).get('project')||''}
+function wipeMine(){var pj=wipeProject();return Promise.all([scope0(),getScope()]).then(function(a){var s=a[1];if(!s||!pj||(a[0]&&a[0]!==s))return -1;
+ var n=0,ks=[],own=['cont.gen.rdraft.'+s+'.','cont.gen.vstate.'+s+'.','cont.gen.rcconf.'+s+'.'];for(var i=0;i<localStorage.length;i++)ks.push(localStorage.key(i));
+ ks.forEach(function(k){var mine=own.some(function(p){return k.indexOf(p)===0})||k.indexOf('cont.gen.condconf.')===0;if(!mine)return;
+  try{var o=JSON.parse(localStorage.getItem(k)||'null');mine=!!o&&o.scope===s&&o.project===pj}catch(e){mine=false}
+  if(mine){localStorage.removeItem(k);n++}});
+ try{var bc=new BroadcastChannel('cont.gen');bc.postMessage({wipe:1,scope:s,project:pj});bc.close()}catch(e){}   // 같은 계정으로 열어 둔 다른 탭이 늦게 저장해 되살리지 않도록 알린다
+ return n}).catch(function(){return -1})}
 (function(){if(location.protocol!=='https:')return;var am=document.getElementById('cont-am'),sl=document.getElementById('cont-aslot');if(!am||!sl||sl.querySelector('form'))return;
- var f=document.createElement('form');f.method='post';f.action='/logout';f.id='lo';var b=document.createElement('button');b.type='submit';b.id='lob';b.textContent='로그아웃';f.appendChild(b);sl.appendChild(f);
- var w=document.createElement('button');w.type='button';w.id='lowipe';w.textContent='이 기기에서 미저장 입력 지우고 로그아웃';w.style.cssText='width:100%;min-height:36px;font:inherit;margin-top:6px';
- var nt=document.createElement('div');nt.id='lowipenote';nt.setAttribute('role','status');nt.style.cssText='font-size:12px;color:#52616C;margin-top:4px;max-width:260px';nt.textContent='공용 PC에서 쓰세요. 서버에 저장된 내용은 지워지지 않습니다.';
- w.onclick=function(){if(!confirm('이 브라우저에 남아 있는 내 미저장 입력을 지우고 로그아웃합니다.\n서버에 저장된 내용은 지워지지 않습니다. 저장하지 못한 입력은 되돌릴 수 없습니다.'))return;w.disabled=true;
-  wipeMine().then(function(n){if(n<0){w.disabled=false;nt.textContent='계정을 확인하지 못해 지우지 않았고 로그아웃도 하지 않았습니다. 잠시 뒤 다시 시도하세요.';return}f.submit()})};
+ scope0();var f=document.createElement('form');f.method='post';f.action='/logout';f.id='lo';var b=document.createElement('button');b.type='submit';b.id='lob';b.textContent='로그아웃';f.appendChild(b);sl.appendChild(f);
+ var w=document.createElement('button');w.type='button';w.id='lowipe';w.textContent='이 기기에서 이 프로젝트의 미저장 입력 지우고 로그아웃';w.style.cssText='width:100%;min-height:36px;font:inherit;margin-top:6px';
+ var nt=document.createElement('div');nt.id='lowipenote';nt.setAttribute('role','status');nt.style.cssText='font-size:12px;color:#52616C;margin-top:4px;max-width:260px';var NT0='공용 PC에서 쓰세요. 이 브라우저에 남은 사본만 지웁니다. 서버에 임시 저장된 초안·조건은 지워지지 않아 다시 로그인하면 나옵니다. 다른 프로젝트의 입력은 그대로 둡니다.';nt.textContent=NT0;
+ am.addEventListener('toggle',function(){var has=!!wipeProject();w.disabled=!has;nt.textContent=has?NT0:'프로젝트를 연 화면에서 쓸 수 있습니다.'});
+ w.onclick=function(){if(!confirm('이 브라우저에 남아 있는, 지금 연 프로젝트의 내 미저장 입력을 지우고 로그아웃합니다.\n서버에 저장된 내용과 다른 프로젝트의 입력은 지워지지 않습니다. 지운 입력은 되돌릴 수 없습니다.'))return;w.disabled=true;
+  wipeMine().then(function(n){if(n<0){w.disabled=false;nt.textContent='지금 로그인한 계정을 확인하지 못했거나 이 화면을 연 계정과 달라, 지우지 않았고 로그아웃도 하지 않았습니다. 화면을 새로 연 뒤 다시 시도하세요.';return}f.submit()})};
  sl.appendChild(w);sl.appendChild(nt);am.hidden=false})();   // 초대 로그인 앞단 뒤(HTTPS)에서만 계정 메뉴를 보인다
-window.__contMenu={set:function(o){for(var k in o)OV[k]=o[k];paint()},wipeMine:wipeMine};
+window.__contMenu={set:function(o){for(var k in o)OV[k]=o[k];paint()},wipeMine:wipeMine,scope0:scope0};
 bar.addEventListener('click',links,true);bar.addEventListener('focusin',links);
 paint();if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',paint);setInterval(paint,500)})();</script>"""
 
