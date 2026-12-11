@@ -177,6 +177,10 @@ def make_server(port: int = 8801, build: str = "", provider=None) -> ThreadingHT
             runlog.set_exec(self.headers.get("X-Exec-Id"), self.headers.get("X-Request-Id"))
             if u.path in ("/", "/index.html"):
                 return self._send(200, html, "text/html; charset=utf-8")
+            if u.path == "/__scope":                           # 브라우저 임시 보관의 사용자 범위: 로그인 앞단 없이 이 서버를 직접 띄운 실행만 'local'. 앞단 뒤에서는 앞단이 사용자별 값을 준다
+                if os.environ.get("CONT_BEHIND_FRONT"):
+                    return self._send(404, b'{"error":"not here"}', "application/json")
+                return self._send(200, b'{"scope":"local"}', "application/json", {"Cache-Control": "no-store"})
             if u.path == "/favicon.ico":
                 return self._send(204, b"", "image/x-icon")
             if u.path == "/api/info":

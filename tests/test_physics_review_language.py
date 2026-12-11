@@ -245,7 +245,7 @@ def test_390px_chip_switches_the_review_on_screen_without_waiting_for_the_layout
     pg.fill("#grevdetail textarea.grin", "A에 쓰는 질문(390px)")
     pg.wait_for_timeout(2500)                                                              # 늦은 배치 응답이 도착한 뒤에도
     text = pg.evaluate("(()=>{const t=document.querySelector('#grevdetail textarea.grin');return t?t.value:null})()")
-    keys = pg.evaluate("Object.keys(localStorage).filter(k=>k.includes('.draft.'))")
+    keys = pg.evaluate("Object.keys(localStorage).filter(k=>k.includes('.rdraft.'))")
     assert pg.evaluate("document.querySelector('#grevdetail').dataset.review") == a and text == "A에 쓰는 질문(390px)", (text, keys)
     assert any(k.endswith(a) for k in keys) and not any(k.endswith(c) for k in keys), (keys, a, c)
     assert not errs, errs
@@ -339,7 +339,7 @@ def test_hangul_composition_then_switching_review_keeps_the_text_on_the_original
         pg.wait_for_selector(f".grw[data-review='{others[0]}'] textarea.grin", state="visible", timeout=10000)
         pg.click(f".grw[data-review='{others[0]}'] textarea.grin")
     pg.wait_for_timeout(1800)                                                                # 초안 저장 지연이 지나도록
-    keys = pg.evaluate("Object.keys(localStorage).filter(k=>k.includes('.draft.')).map(k=>[k,localStorage.getItem(k)])")
+    keys = pg.evaluate("Object.keys(localStorage).filter(k=>k.includes('.rdraft.')).map(k=>[k,localStorage.getItem(k)])")
     on_a = [v for k, v in keys if k.endswith(a)]
     assert on_a and "압력" in on_a[0], keys
     assert not [1 for k, v in keys if not k.endswith(a) and "압력" in (v or "")], keys          # 다른 검토에는 들어가지 않는다

@@ -106,7 +106,12 @@ const W={T:null,sel:null,V:null,mesh:null,seq:0,showSeq:0,fileErr:null,calcMsg:'
 const MAT={steel:'강재',aluminum:'알루미늄',copper:'구리',silicon:'실리콘',unset:'미지정'};
 const CMAT={steel:'강재',aluminum:'알루미늄',copper:'구리',custom:'직접 입력(E·ν)'};
 const FACES={'edge.x0':'끝면 x0','edge.x1':'끝면 x1','edge.y0':'끝면 y0','edge.y1':'끝면 y1',top:'윗면',bottom:'아랫면'};
-const VKEY='cont.gen.view.'+TID;
+/* 이 브라우저에 두는 화면 상태·검토 대화 초안. 로그인 사용자 범위(W.scope)·프로젝트·대상(·검토)이 모두 같을 때만 읽고 쓴다.
+   범위를 확인할 수 없으면(로그인 만료·연결 실패) 읽지도 쓰지도 않는다. 사용자 범위가 없던 예전 보관분(cont.gen.view.*, cont.gen.draft.*)은 누구 것인지 알 수 없어 읽지 않고 지우지도 않는다 */
+const LSV=1;
+function lsKey(kind,rid){return W.scope?'cont.gen.'+kind+'.'+W.scope+'.'+TID+(rid?'.'+rid:''):null}
+function lsPut(kind,rid,val){const k=lsKey(kind,rid);if(!k)return;try{if(val==null||val==='')localStorage.removeItem(k);else localStorage.setItem(k,JSON.stringify({v:LSV,scope:W.scope,project:PJ,target:TID,review:rid||null,val}))}catch(e){}}
+function lsGet(kind,rid){const k=lsKey(kind,rid);if(!k)return null;try{const o=JSON.parse(localStorage.getItem(k)||'null');return o&&o.v===LSV&&o.scope===W.scope&&o.project===PJ&&o.target===TID&&(o.review||null)===(rid||null)?o.val:null}catch(e){return null}}
 function mapP(p){return[p[0],p[2],-p[1]]}   // CAD(Z 위) → 화면(Y 위), 회전이라 감김은 유지된다
 function build(T,asField){const m=new window.PhysMesh();for(const p of T.parts){const a=T.mesh[String(p.id)]||[];for(let i=0;i+8<a.length;i+=9){const P=[mapP([a[i],a[i+1],a[i+2]]),mapP([a[i+3],a[i+4],a[i+5]]),mapP([a[i+6],a[i+7],a[i+8]])];
   const u=window.PhysVec.sub(P[1],P[0]),v=window.PhysVec.sub(P[2],P[0]),n=window.PhysVec.norm(window.PhysVec.cross(u,v));m.tri(P[0],P[1],P[2],n,Number(p.id),asField?0:3,n)}}return m.finish()}
@@ -168,8 +173,8 @@ async function condUseServer(){const c=W.conf;if(!c)return;await reload();if(W.c
 function flushSave(base){W.saveN=(W.saveN||0)+1;paintCondSave();W.saveP=(W.saveP||Promise.resolve()).then(async()=>{try{const sentForm=Object.assign({},W.form),b=base!=null?base:W.T.revision;const r=await jpost({action:'conditions',id:W.T.target_id,part_id:W.sel,params:formParams(),base_revision:b});if(r.status===409){W.saveErr='';const cf=W.conf={mine:sentForm,base:b,server:null,rev:null};await reload();cf.server=W.T.conditions||null;cf.rev=W.T.revision;W.confReveal=true;paint();return}if(r.ok){W.saveErr='';const had=W.conf,ml=W.matLater;W.conf=null;W.T=Object.assign(W.T,{conditions:r.j.conditions,current_fingerprint:r.j.current_fingerprint,revision:r.j.revision,materials:r.j.materials});syncCtx();paintResult();if(had){condResolved();/* 충돌 해결: 성공한 저장분의 보관만 정리한다. 미뤄 둔 재료 연결을 보내고, 저장을 기다리는 동안 고친 입력은 평소 자동 저장으로 잇는다 */if(ml){const x=await jpost({action:'material',id:W.T.target_id,part_id:ml.part_id,material:ml.material});if(x.ok){W.T.materials=x.j.materials;W.T.revision=x.j.revision}}if(JSON.stringify(W.form)!==JSON.stringify(sentForm))saveForm()}}else{W.saveErr=(r.j&&r.j.error)||'서버가 저장 요청을 처리하지 못했습니다.'}}catch(e){W.saveErr='서버 연결을 확인하세요. 입력한 내용은 화면에 남아 있습니다.'}finally{W.saveN--;paintCondSave();paintCondConf()}});return W.saveP}
 async function saveForm(){if(!SV().supported||!W.form.mat)return;if(W.conf){paintCondConf();return}clearTimeout(W.saveT);W.saveT=setTimeout(()=>{W.saveT=null;flushSave()},350)}
 /* 화면 상태 저장·복원(이 브라우저에 저장: 선택 부위·카메라·열린 보조창·선택 상자 위치·보고 있는 결과) */
-function saveView(){try{const V=W.V,bx=$('gbox');localStorage.setItem(VKEY,JSON.stringify({sel:W.sel,aux:$('gws').dataset.aux,show:W.show,cam:V&&V.cam?{az:V.cam.az,el:V.cam.el,dist:V.cam.dist,t:V.cam.t}:null,box:bx&&bx.style.left?{l:bx.style.left,t:bx.style.top}:null}))}catch(e){}}
-function loadView(){try{return JSON.parse(localStorage.getItem(VKEY)||'null')}catch(e){return null}}
+function saveView(){try{const V=W.V,bx=$('gbox');lsPut('vstate',null,{sel:W.sel,aux:$('gws').dataset.aux,show:W.show,cam:V&&V.cam?{az:V.cam.az,el:V.cam.el,dist:V.cam.dist,t:V.cam.t}:null,box:bx&&bx.style.left?{l:bx.style.left,t:bx.style.top}:null})}catch(e){}}
+function loadView(){return lsGet('vstate',null)}
 /* 다른 작업 공간(Studio·FAB)으로 가는 메뉴가 같은 대상·결과·개정·입력 지문을 싣도록 문맥을 맞춘다 */
 function syncCtx(){try{const T=W.T;let o={};try{o=JSON.parse(sessionStorage.getItem('cont.ctx')||'{}')||{}}catch(e){}
  const r=curRun();o.target=T.target_id;o.trev=String(T.revision);if(r){o.tres=r.result_id;o.tfp=r.fingerprint}else{delete o.tres;delete o.tfp}
@@ -326,9 +331,10 @@ const rvNarrow=()=>matchMedia('(max-width:1000px)').matches;
 const rvFloat=rid=>!rvNarrow()&&!!((rvLay().panels[rid]||{}).floating);
 const rvCol=r=>RVCOL[(String(r.badge||'A').charCodeAt(0)-65+RVCOL.length*4)%RVCOL.length];
 const rvRuns=r=>(W.T.runs||[]).filter(x=>x.review_id===r.review_id);
-const dKey=id=>'cont.gen.draft.'+TID+'.'+id;
-function getDraft(id){try{return localStorage.getItem(dKey(id))||''}catch(e){return ''}}
-function setDraft(id,v){try{if(v)localStorage.setItem(dKey(id),v);else localStorage.removeItem(dKey(id))}catch(e){}}
+/* 검토 대화 초안: 이 화면에서 입력한 값은 메모리에 두고, 브라우저 보관은 사용자 범위가 확인될 때만 한다(위 lsPut·lsGet) */
+const LDRAFT={};
+function getDraft(id){if(id in LDRAFT)return LDRAFT[id];const v=lsGet('rdraft',id);return typeof v==='string'?v:''}
+function setDraft(id,v){LDRAFT[id]=v||'';lsPut('rdraft',id,v||'')}
 async function rpost(b){return jpost(Object.assign({id:TID},b))}
 const dk=(rid,k)=>rid+':'+k;
 async function rvDraftPush(rid,kind,value,force){const key=dk(rid,kind);clearTimeout(RV.dtimer[key]);RV.dstate[key]='saving';RV.dpend[key]=(RV.dpend[key]||0)+1;
@@ -562,9 +568,11 @@ function rvLines(){const svg=$('grevlines'),V=W.V;if(!svg||!V||!V.ok||!W.T||rvNa
   out+='<g data-review="'+r.review_id+'">'+ln+'<circle cx="'+x.toFixed(1)+'" cy="'+y.toFixed(1)+'" r="9" fill="'+c+'" stroke="#fff" stroke-width="2"/><text x="'+x.toFixed(1)+'" y="'+(y+4).toFixed(1)+'" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">'+esc(r.badge)+'</text></g>'}
  if(out!==RV.lines){RV.lines=out;svg.innerHTML=out}}
 function rvLoop(){try{rvLines()}catch(e){}requestAnimationFrame(rvLoop)}
-async function workspace(){document.body.dataset.mode='gen';$('gws').hidden=false;const sv0=loadView();$('gws').dataset.aux=(sv0&&sv0.aux)||(matchMedia('(max-width:1000px)').matches?'tree':'none');
+async function workspace(){document.body.dataset.mode='gen';$('gws').hidden=false;W.scope=await condScope();const sv0=loadView();$('gws').dataset.aux=(sv0&&sv0.aux)||(matchMedia('(max-width:1000px)').matches?'tree':'none');
  const j=await fetch(api('/api/target?id='+encodeURIComponent(TID)+keep())).then(r=>r.json().then(x=>({ok:r.ok,x})));
- if(!j.ok){$('gwho').innerHTML='<b>대상을 열지 못했습니다</b><div class="note">'+esc(j.x.error||'')+'</div><a href="'+location.pathname+'">시작 화면으로</a>';return}
+ if(!j.ok){$('gwho').innerHTML='<b>대상을 열지 못했습니다</b><div class="note">'+esc(j.x.error||'')+'</div><a href="'+location.pathname+'">시작 화면으로</a>';
+  /* 열지 못한 대상(없음·내 것이 아님)에는 입력·버튼을 남기지 않는다: 보낼 곳이 없는 대화·메모·조건 입력을 막는다(서버 권한 판정과는 별개의 화면 상태) */
+  $('gws').dataset.notarget='1';for(const e of $('gws').querySelectorAll('input,textarea,select,button'))e.disabled=true;return}
  W.T=j.x;initForm();const V=new window.PhysViewer($('gcv'),{onPick:h=>pick(h)});W.V=V;
  if(V.ok&&W.T.parts.length){const m=build(W.T,false);W.mesh=m;V.setMeshes([m]);const bb=bboxOf(m);V.fit(bb);V.floorY=bb[1]-Math.max(2,(bb[4]-bb[1])*0.02)}
  else if(!W.T.parts.length){$('gcv').style.background='#eef3f8'}
@@ -579,7 +587,7 @@ async function workspace(){document.body.dataset.mode='gen';$('gws').hidden=fals
  const arr=await arrival();
  if(!W.show&&sv0&&sv0.show&&runById(sv0.show))W.show=sv0.show;
  if(!W.show){const c=curRun();if(c&&!Q.get('noresult'))W.show=c.result_id}
- W.scope=await condScope();condRestore();paint();if(W.show)await showResult(W.show);
+ condRestore();paint();if(W.show)await showResult(W.show);
  setInterval(()=>{if(W.V&&W.V.cam){const k=JSON.stringify(W.V.cam);if(k!==W.camK){W.camK=k;saveView()}}},600);
  window.__gen={W,select,reload,showResult,RV,paint};}
 addEventListener('DOMContentLoaded',()=>{if(TID)workspace();else if(ENTRY)entry()});
