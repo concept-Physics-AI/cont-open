@@ -422,7 +422,7 @@ function rcReveal(host,rid){const cc=host.querySelector('.grcconf'),K=RV.cshown|
  requestAnimationFrame(()=>{const c2=host.querySelector('.grcconf');if(!c2)return;c2.scrollIntoView({block:'start'});const row=c2.querySelector('.grcbtn');if(row&&row.getBoundingClientRect().bottom>innerHeight)row.scrollIntoView({block:'end'})})}
 function rvDraftReconcile(){rcRestore();for(const r of(W.T.reviews||[])){const rid=r.review_id,ds=r.drafts||{};
   for(const kind of['chat','cond']){const key=dk(rid,kind),sv=ds[kind]||{rev:0,value:null};if(RV.dseen[key]){if(kind==='cond'&&!RV.dpend[key]&&!RV.dtimer[key]&&!RV.csave[rid]){const od=RV.odraft[rid];   /* 따로 보여 주는 초안은 서버의 최신 상태를 따라간다. 내 편집이 없을 때만 새로 생긴 오래된 초안을 알린다 */
-     if(od){if(sv.rev>od.rev){if(sv.value==null||sv.value==='')delete RV.odraft[rid];else RV.odraft[rid]=sv;if(RV.oview[rid]){if(RV.odraft[rid])RV.oview[rid]='view';else delete RV.oview[rid]}}}   /* 화면이 가진 목록이 더 오래됐으면(응답으로 먼저 안 경우) 되돌리지 않는다 */
+     if(od){if(sv.rev>od.rev){if(sv.value==null||sv.value==='')delete RV.odraft[rid];else RV.odraft[rid]=sv;if(RV.oview[rid]){if(RV.odraft[rid]){RV.oview[rid]='view';RV.omsg[rid]='그사이 초안이 바뀌었습니다. 아래 최신 초안을 다시 확인하세요.'}else delete RV.oview[rid]}}}   /* 화면이 가진 목록이 더 오래됐으면(응답으로 먼저 안 경우) 되돌리지 않는다 */
      else if(!RV.cdraft[rid]&&!RV.dconf[key]&&!RV.cconf[rid]&&rcStale(r,sv))RV.odraft[rid]=sv}continue}RV.dseen[key]=1;RV.drev[key]=sv.rev;
    const loc=kind==='chat'?getDraft(rid):(RV.cdraft[rid]?JSON.stringify(RV.cdraft[rid]):''),srv=sv.value==null?'':(kind==='chat'?sv.value:JSON.stringify(sv.value));
    if(srv&&!loc&&kind==='cond'&&rcStale(r,sv)){RV.odraft[rid]=sv}   /* 저장된 조건이 이 초안보다 새롭다(또는 관계를 모른다): 편집기에는 저장 조건을 두고 초안은 따로 보여 준다 */
@@ -440,15 +440,15 @@ function rcStale(r,sv){return !!sv&&sv.value!=null&&sv.value!==''&&typeof sv.val
 /* 초안이 시작한 조건(base_params)을 알면 초안이 바꾼 칸만, 모르면 저장 조건과 다른 칸을 가져온다. 재료·E·ν는 한 묶음 */
 function rcODraftPlan(r,od){const sf=rcParamsForm(r&&r.conditions&&r.conditions.params),S=rcNorm(sf),D=rcNorm(od.value),known=od.cond_rev!=null&&od.base_params!=null,B=known?rcNorm(rcParamsForm(od.base_params)):S;
  let ch=RCF.map(x=>x[0]).filter(k=>D[k]!==B[k]);if(ch.some(k=>k==='mat'||k==='E'||k==='nu'))ch=[...new Set(ch.concat(['mat','E','nu']))];
- const merged={...sf};for(const k of ch)merged[k]=od.value[k]==null?'':od.value[k];return{S,D,known,ch,merged,same:JSON.stringify(rcNorm(merged))===JSON.stringify(S)}}
+ const merged={...sf};for(const k of ch)merged[k]=od.value[k]==null?'':od.value[k];const M=rcNorm(merged);return{S,D,known,ch,merged,take:RCF.map(x=>x[0]).filter(k=>M[k]!==S[k]),same:JSON.stringify(M)===JSON.stringify(S)}}   /* take: 불러오면 입력칸에서 실제로 바뀌는 칸 */
 function rcODraft(r){const rid=r.review_id,od=RV.odraft[rid];if(!od||RV.cconf[rid]||RV.dconf[dk(rid,'cond')])return '';const P=rcODraftPlan(r,od),st=RV.oview[rid]||'',cr=(r.conditions||{}).rev||0,old=od.cond_rev!=null&&od.cond_rev<cr;
  const fv=(k,v)=>esc(k==='mat'?(CMAT[v]||'미선택'):k==='face'?(FACES[v]||v):(v===''||v==null?'(없음)':String(v))),nm=k=>(RCF.find(x=>x[0]===k)||[])[1];
  let h='<div class="gunsup grodraft" role="status" data-drev="'+od.rev+'"><b class="grct">'+(old?'이전 개정의 미저장 초안이 있습니다':'미저장 초안이 있습니다')+'</b><div class="note">입력칸에는 저장된 조건을 표시했습니다. 초안은 서버에 그대로 있고, 고르기 전에는 아무것도 바뀌지 않습니다.</div>'+(RV.omsg[rid]?'<div class="note grcmsg" role="alert">'+esc(RV.omsg[rid])+'</div>':'');
  if(!st)return h+'<div class="row grcbtn"><button type="button" data-act="odview" aria-expanded="false">초안 보기</button></div></div>';
- h+=RCF.map(([k,t])=>{const d=P.S[k]!==P.D[k];if((k==='E'||k==='nu')&&P.S.mat!=='custom'&&P.D.mat!=='custom')return '';return '<div class="grcrow grorow" data-f="'+k+'" data-diff="'+(d?1:0)+'"><span>'+t+(d?' · 다름':'')+'</span><b>저장 조건 '+fv(k,P.S[k])+' / 초안 '+fv(k,P.D[k])+'</b></div>'}).join('');
- h+='<div class="note">'+(old?'이 초안은 조건 개정 '+od.cond_rev+'에서 쓴 것이고 지금 저장된 조건은 개정 '+cr+'입니다. 그 뒤에 다른 조건이 바뀌었을 수 있습니다. ':'')+(P.same?'초안이 바꾼 값은 저장된 조건과 같습니다. 불러올 것이 없습니다.':P.known?'불러오면 초안이 바꾼 칸만 입력칸에 가져옵니다: '+esc(P.ch.filter(k=>P.S[k]!==rcNorm(P.merged)[k]).map(nm).join(', '))+'.':'이 초안이 어느 조건에서 시작했는지 기록이 없어, 불러오면 저장 조건과 다른 칸을 모두 입력칸에 가져옵니다.')+' 불러오기만으로는 조건 저장도 계산도 하지 않습니다.</div>';
+ h+=RCF.map(([k,t])=>{const d=P.S[k]!==P.D[k];if((k==='E'||k==='nu')&&P.S.mat!=='custom'&&P.D.mat!=='custom')return '';const tk=P.take.includes(k);return '<div class="grcrow grorow" data-f="'+k+'" data-diff="'+(d?1:0)+'" data-take="'+(tk?1:0)+'"><span>'+t+(d?' · 다름':'')+(tk?' · 불러올 칸':'')+'</span><b>저장 조건 '+fv(k,P.S[k])+' / 초안 '+fv(k,P.D[k])+'</b></div>'}).join('');
+ h+='<div class="note">'+(old?'이 초안은 조건 개정 '+od.cond_rev+'에서 쓴 것이고 지금 저장된 조건은 개정 '+cr+'입니다. 그 뒤에 다른 조건이 바뀌었을 수 있습니다. ':'')+(P.same?'초안이 바꾼 값은 저장된 조건과 같습니다. 불러올 것이 없습니다.':P.known?'불러오면 초안이 바꾼 칸만 입력칸에 가져옵니다: '+esc(P.take.map(nm).join(', '))+'.':'이 초안이 시작한 조건 값의 기록이 없어 초안이 무엇을 바꿨는지 가릴 수 없습니다. 불러오면 저장 조건과 다른 칸을 모두 입력칸에 가져옵니다: '+esc(P.take.map(nm).join(', '))+'.')+' 불러오기만으로는 조건 저장도 계산도 하지 않습니다.</div>';
  if(st==='load?')return h+'<div class="note" role="alert">편집 중인 입력('+esc(condDesc(RV.cdraft[rid]||P.merged))+')을 초안 값으로 덮습니다.</div><div class="row grcbtn"><button type="button" data-act="odloadok">덮고 불러오기</button><button type="button" data-act="odcancel">취소</button></div></div>';
- if(st==='drop?')return h+'<div class="note" role="alert">이 검토의 조건 초안(초안 개정 '+od.rev+') 하나를 서버에서 지웁니다. 같은 계정으로 연 다른 창과 기기에서도 이 초안이 사라집니다. 저장된 조건, 질문 초안, 계산 결과는 바뀌지 않습니다.</div><div class="row grcbtn"><button type="button" data-act="oddropok">이 초안 지우기</button><button type="button" data-act="odcancel">취소</button></div></div>';
+ if(st==='drop?')return h+'<div class="note" role="alert">이 검토의 조건 초안(초안 개정 '+od.rev+') 하나를 서버에서 지웁니다. 같은 계정으로 연 다른 창과 기기에서도 이 초안이 사라집니다. 저장된 조건, 질문 초안, 계산 결과는 바뀌지 않습니다.</div><div class="row grcbtn"><button type="button" data-act="oddropok" data-drev="'+od.rev+'">이 초안 지우기</button><button type="button" data-act="odcancel">취소</button></div></div>';
  return h+'<div class="row grcbtn">'+(P.same?'':'<button type="button" data-act="odload">초안 불러오기</button>')+'<button type="button" data-act="oddrop">초안 버리기</button><button type="button" data-act="odcancel">닫기</button></div></div>'}
 function rvDiff(run,r){const c=r.conditions;if(!c||!run.inputs)return[];const i=run.inputs,im=i.material||{},d=[];if(im.name!==c.material.name||im.E_MPa!==c.material.E_MPa||im.nu!==c.material.nu)d.push('재료');if(i.load_n!==c.load_n)d.push('하중');if(i.load_face!==c.load_face)d.push('하중 면');return d}
 function rvCondVals(r){const d=RV.cdraft[r.review_id];if(d)return d;const c=r.conditions&&r.conditions.params;if(!c)return{mat:'',E:'',nu:'',load:'',face:'edge.x1'};const P=W.T.material_props||{};let mat=c.E_MPa!=null&&c.E_MPa!==''?'custom':(c.material||'');return{mat,E:c.E_MPa==null?'':c.E_MPa,nu:c.nu==null?'':c.nu,load:c.load_n,face:c.load_face||'edge.x1'}}
@@ -598,19 +598,22 @@ async function rvAct(host,rid,act,t){const r=rvById(rid);if(!r)return;const g=(r
   if(x.status===409){const got=await reloadSure();if(W.dead)return;if(!later)RV.cdraft[rid]=form;rcSet(rid,form);
    say(got?'그 사이 서버 값이 다시 바뀌어 저장하지 않았습니다. 위의 새 서버 값을 확인한 뒤 다시 고르세요.':'서버가 저장을 거절했지만 최신 값을 조회하지 못했습니다. 위의 서버 값은 이전에 본 값일 수 있습니다. 현재 입력은 그대로입니다.');again();return}
   say(x.j.error||'조건을 저장하지 못했습니다. 현재 입력은 그대로입니다.');again();return}
- if(act&&act.slice(0,2)==='od'){const od=RV.odraft[rid],key=dk(rid,'cond'),tid=W.T.target_id,again=()=>{RV.sig[rid]='';RV.sig._m='';paintRev();paintMobileDetail()},here=()=>!W.dead&&W.T&&W.T.target_id===tid&&rvById(rid);   /* 늦게 온 응답은 같은 대상·검토가 아직 화면에 있을 때만 반영한다 */
+ if(act&&act.slice(0,2)==='od'){const od=RV.odraft[rid],key=dk(rid,'cond'),tid=W.T.target_id,again=()=>{RV.sig[rid]='';RV.sig._m='';paintRev();paintMobileDetail()},nav0=RV.nav||0,here=()=>!W.dead&&W.T&&W.T.target_id===tid&&rvById(rid)&&host.isConnected&&(RV.nav||0)===nav0&&(!host.dataset.review||host.dataset.review===rid);   /* 늦게 온 응답은 같은 대상·검토가 아직 화면에 있을 때만 반영한다 */
   if(!od)return;RV.omsg[rid]='';
   if(act==='odview'){RV.oview[rid]='view';again();return}
   if(act==='odcancel'){if(RV.oview[rid]==='view')delete RV.oview[rid];else RV.oview[rid]='view';again();return}
   if(act==='oddrop'){RV.oview[rid]='drop?';again();return}
   if(act==='odload'||act==='odloadok'){const P0=rcODraftPlan(rvById(rid),od),cur=RV.cdraft[rid]?JSON.stringify(rcNorm(RV.cdraft[rid])):'';
    if(act==='odload'&&cur&&cur!==JSON.stringify(P0.S)&&cur!==JSON.stringify(rcNorm(P0.merged))){RV.oview[rid]='load?';again();return}   /* 편집 중인 내용이 있으면 덮기 전에 묻는다 */
-   const seen=[od.rev,rcCondRev(rid)];await reload();if(!here())return;const od1=RV.odraft[rid];   /* 읽기만 한다: 그사이 초안이나 저장 조건이 바뀌었으면 최신을 보여 주고 다시 고르게 한다 */
+   const seen=[od.rev,rcCondRev(rid)],buf=JSON.stringify(RV.cdraft[rid]||null),got=await reloadSure();if(!here())return;const od1=RV.odraft[rid];   /* 최신 대상을 실제로 받아 화면에 반영했을 때만 이어간다. 다른 조회에 밀린 응답이나 실패는 최신으로 치지 않는다 */
+   if(!got){if(RV.oview[rid])RV.oview[rid]='view';RV.omsg[rid]='최신 내용을 확인하지 못해 불러오지 않았습니다. 입력과 초안은 그대로입니다. 연결을 확인한 뒤 다시 시도하세요.';again();return}
+   /* 읽기만 한다: 그사이 초안이나 저장 조건이 바뀌었으면 최신을 보여 주고 다시 고르게 한다 */
    if(!od1){RV.note[rid]='그사이 초안이 서버에서 없어졌습니다. 불러오지 않았습니다.';again();return}
    if(od1.rev!==seen[0]||rcCondRev(rid)!==seen[1]){RV.oview[rid]='view';RV.omsg[rid]='그사이 초안 또는 저장된 조건이 바뀌었습니다. 불러오지 않았습니다. 아래 최신 내용을 확인한 뒤 다시 고르세요.';again();return}
+   if(JSON.stringify(RV.cdraft[rid]||null)!==buf){RV.oview[rid]='load?';RV.omsg[rid]='조회하는 동안 입력이 바뀌어 불러오지 않았습니다. 지금 입력을 초안 값으로 덮을지 다시 고르세요.';again();return}   /* 기다리는 동안 새로 입력한 값은 묻지 않고 덮지 않는다 */
    RV.cdraft[rid]=rcODraftPlan(rvById(rid),od1).merged;RV.cbase[rid]=seen[1];RV.drev[key]=od1.rev;RV.dstate[key]='server';delete RV.odraft[rid];delete RV.oview[rid];RV.tab[rid]='cond';
    RV.note[rid]='초안을 입력칸에 불러왔습니다. 아직 저장하지 않았습니다. 조건 저장과 계산은 시작하지 않았습니다.';again();return}
-  if(act==='oddropok'){let x;try{x=await rpost({action:'review_draft',review_id:rid,kind:'cond',value:'',base_draft_rev:od.rev})}catch(e){if(here()){RV.omsg[rid]='초안을 지우지 못했습니다. 연결을 확인하세요. 초안은 그대로입니다.';again()}return}
+  if(act==='oddropok'){if(t&&t.dataset&&t.dataset.drev!==String(od.rev)){RV.oview[rid]='view';RV.omsg[rid]='그사이 초안이 바뀌었습니다. 아래 최신 초안을 다시 확인하세요.';again();return}   /* 확인 화면에서 본 초안 개정만 지운다 */let x;try{x=await rpost({action:'review_draft',review_id:rid,kind:'cond',value:'',base_draft_rev:od.rev})}catch(e){if(here()){RV.omsg[rid]='초안을 지우지 못했습니다. 연결을 확인하세요. 초안은 그대로입니다.';again()}return}
    if(!here())return;
    if(x.ok){RV.drev[key]=Math.max(RV.drev[key]||0,x.j.draft.rev);delete RV.odraft[rid];delete RV.oview[rid];RV.note[rid]='미저장 초안을 지웠습니다. 저장된 조건과 계산 결과는 그대로입니다.';await reload();if(here()){if(RV.cdraft[rid])rvDraftLater(rid,'cond',RV.cdraft[rid]);again()}return}
    if(x.status===409&&x.j.draft_conflict){const cd=x.j.current_draft||{};RV.drev[key]=Math.max(RV.drev[key]||0,cd.rev||0);   /* 보던 초안이 그사이 바뀌었다: 새 초안은 지우지 않는다 */
@@ -758,7 +761,7 @@ function paintWins(){const layer=$('grevlayer');if(!layer)return;const L=rvList(
  rvMarkActive()}
 function paintMobileDetail(){const host=$('grevdetail');if(!host)return;const clear=()=>{host.dataset.review='';host.querySelector('.grbody').innerHTML='';host.querySelector('.grdockbar').hidden=true;RV.sig._m=''};
  const L=rvList(),r=rvById(rvLay().active)||L[0];if(!r){clear();return}
- if(host.dataset.review!==r.review_id){host.dataset.review=r.review_id;RV.sig._m=''}
+ if(host.dataset.review!==r.review_id){host.dataset.review=r.review_id;RV.sig._m='';RV.nav=(RV.nav||0)+1}   /* nav: 상세 영역이 다른 검토로 바뀐 횟수. 기다리던 응답이 그 뒤에 오면 반영하지 않는다 */
  const bar=host.querySelector('.grdockbar');bar.hidden=false;$('grdocktitle').textContent='검토 '+r.badge+' · '+r.selection.part_name;$('grfloat').hidden=rvNarrow();
  const fl=rvFloat(r.review_id),s=rvSig(r)+(fl?'|float':'|dock');
  if(RV.sig._m!==s){RV.sig._m=s;if(fl){host.querySelector('.grbody').innerHTML='<div class="grdocknote">이 검토는 장면 위 창에서 편집 중입니다. 같은 검토의 입력란을 두 곳에 두지 않습니다.<button type="button" data-act="dock">오른쪽으로 이동</button></div>';$('grfloat').hidden=true}else rvRender(host,r)}}
