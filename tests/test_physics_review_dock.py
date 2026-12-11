@@ -8,7 +8,7 @@ import pytest
 
 from occlusion_probe import measure
 from test_physics_review import _faces, _mk, _target, env, get, post  # noqa: F401  (fixtures)
-from test_physics_review_flow import _new, _open, _tab, br, gw, plate_file  # noqa: F401  (fixtures)
+from test_physics_review_flow import _new, _open, _shot, _tab, br, gw, plate_file  # noqa: F401  (fixtures)
 
 pytestmark = pytest.mark.browser
 
@@ -112,3 +112,89 @@ def test_legacy_layout_without_floating_is_read_as_dock(env):
     assert post(base, {"action": "review_layout", "id": tid, "project": "proj-a", "panels": {a["review_id"]: {"floating": True}}})[0] == 200
     lay = get(base, f"/api/target?id={tid}&project=proj-a")[1]["layout"]
     assert lay["panels"][a["review_id"]]["floating"] is True and lay["presentation_version"] == 2
+
+
+def test_review_pair_resize_move_and_reopen_from_project(gw, br, plate_file):
+    pg, prov, by, errs = _open(gw, br, plate_file, (1280, 720))
+    a, b, c = _three(pg, by)
+    target = pg.evaluate("window.__gen.W.T.target_id")
+    reviews = pg.evaluate("window.__gen.W.T.reviews")
+    posts = []
+    pg.on("request", lambda q: posts.append(q.post_data_json["action"]) if q.method == "POST" else None)
+
+    def layout_response(response):
+        request = response.request
+        return request.method == "POST" and request.post_data_json.get("action") == "review_layout"
+
+    def window(page, rid):
+        return page.locator(f".grw[data-review='{rid}']")
+
+    def drag(control, dx, dy):
+        box = control.bounding_box()
+        x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+        pg.mouse.move(x, y)
+        pg.mouse.down()
+        pg.mouse.move(x + dx, y + dy, steps=5)
+        pg.mouse.up()
+
+    with pg.expect_response(layout_response) as placed:
+        pg.get_by_role("button", name="A·B 나란히 배치").click()
+    assert placed.value.ok
+    wa, wb = window(pg, a), window(pg, b)
+    assert wa.get_attribute("data-collapsed") == wb.get_attribute("data-collapsed") == "false"
+    assert window(pg, c).count() == 0  # 세 번째 검토의 도킹 상태는 그대로
+    original_a, original_b = wa.bounding_box(), wb.bounding_box()
+    assert original_a["x"] + original_a["width"] < original_b["x"]
+    assert original_a["y"] == original_b["y"]
+    _shot(pg, "physics_review_ab_side_by_side_1280.png")
+
+    corner = wa.locator(".grresize")
+    with pg.expect_response(layout_response) as width_change:
+        drag(corner, -42, 0)
+    assert width_change.value.ok
+    narrower = wa.bounding_box()
+    assert narrower["width"] == pytest.approx(original_a["width"] - 42, abs=2)
+    assert narrower["height"] == pytest.approx(original_a["height"], abs=1)
+    with pg.expect_response(layout_response) as taller:
+        drag(corner, 0, 46)
+    assert taller.value.ok
+    resized = wa.bounding_box()
+    assert resized["width"] == pytest.approx(narrower["width"], abs=1)
+    assert resized["height"] == pytest.approx(narrower["height"] + 46, abs=2)
+    assert wb.bounding_box() == original_b
+
+    with pg.expect_response(layout_response) as moved:
+        drag(wa.locator(".grwh .grname"), 18, 30)
+    assert moved.value.ok
+    moved_a = wa.bounding_box()
+    assert moved_a["x"] == pytest.approx(resized["x"] + 18, abs=2)
+    assert moved_a["y"] == pytest.approx(resized["y"] + 30, abs=2)
+
+    assert posts == ["review_layout"] * 4
+    assert not prov.seen
+    pg.close()
+    reopened = br.new_page(viewport={"width": 1280, "height": 720})
+    reopened.on("pageerror", lambda error: errs.append(str(error)))
+    reopened_posts = []
+    reopened.on("request", lambda q: reopened_posts.append(q.url) if q.method == "POST" else None)
+    reopened.goto(gw[0] + "/physics?project=prj-rv")
+    reopened.locator(f"#oldlist button[data-target='{target}']").click()
+    window(reopened, a).wait_for()
+    assert window(reopened, a).bounding_box() == pytest.approx(moved_a, abs=1)
+    assert window(reopened, b).bounding_box() == pytest.approx(original_b, abs=1)
+    assert reopened.evaluate("window.__gen.W.T.reviews") == reviews
+    assert not reopened.evaluate("window.__gen.W.T.runs")
+    _shot(reopened, "physics_review_ab_reopened_1280.png")
+
+    reopened.set_viewport_size({"width": 1060, "height": 720})
+    reopened.wait_for_function("""([a, b]) => {
+      const bounds = id => document.querySelector('.grw[data-review="' + id + '"]').getBoundingClientRect();
+      return bounds(a).right < bounds(b).left;
+    }""", arg=[a, b], timeout=5000)
+    reopened.set_viewport_size({"width": 390, "height": 844})
+    window(reopened, a).wait_for(state="hidden")
+    assert not reopened.locator("#grevside").is_visible()
+    reopened.set_viewport_size({"width": 1280, "height": 720})
+    window(reopened, a).wait_for()
+    assert window(reopened, a).bounding_box() == pytest.approx(moved_a, abs=1)
+    assert not reopened_posts and not errs, (reopened_posts, errs)

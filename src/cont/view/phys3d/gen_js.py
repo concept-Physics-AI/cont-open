@@ -35,9 +35,12 @@ label.btn{display:inline-flex;align-items:center;justify-content:center;border:1
 #gstale{position:absolute;left:10px;bottom:10px;z-index:3;background:#fff3f1;border:1px solid #b3261e;color:#7a1a14;border-radius:8px;padding:6px 8px;font-size:12px;max-width:min(60%,420px)}
 .gcmp{width:100%;border-collapse:collapse;font-size:12px}.gcmp th,.gcmp td{border-bottom:1px solid var(--line);padding:3px 4px;text-align:right}.gcmp th:first-child,.gcmp th[scope=row]{text-align:left;font-weight:600}
 .grunshow{min-height:32px;margin-left:4px}
-.grw{position:absolute;z-index:4;width:clamp(230px,31%,340px);max-height:58%;overflow:auto;background:#fff;border:2px solid var(--teal);border-radius:10px;box-shadow:0 6px 18px rgba(24,44,64,.22);font-size:12.5px;pointer-events:auto}
-.grw[data-active=true]{z-index:5;max-height:calc(100% - 16px);box-shadow:0 0 0 3px rgba(224,138,0,.55),0 6px 18px rgba(24,44,64,.22)}.grw[data-collapsed=true] .grbody{display:none}
-.grwh{display:flex;align-items:center;gap:6px;padding:4px 6px;cursor:grab;background:#f4f7fa;position:sticky;top:0;z-index:1;touch-action:none}.grwh button{min-height:28px;min-width:28px}
+.grw{position:absolute;z-index:4;display:flex;flex-direction:column;box-sizing:border-box;width:clamp(230px,31%,340px);max-height:58%;overflow:hidden;background:#fff;border:2px solid var(--teal);border-radius:10px;box-shadow:0 6px 18px rgba(24,44,64,.22);font-size:12.5px;pointer-events:auto}
+.grw[data-active=true]{z-index:5;max-height:calc(100% - 16px);box-shadow:0 0 0 3px rgba(224,138,0,.55),0 6px 18px rgba(24,44,64,.22)}
+.grw[data-sized=true]{max-height:calc(100% - 4px)}.grw[data-collapsed=true] :is(.grbody,.grresize){display:none}
+.grwh{display:flex;flex:none;align-items:center;gap:6px;padding:4px 6px;cursor:grab;background:#f4f7fa;touch-action:none}.grwh button{min-height:28px;min-width:28px}
+.grw .grbody{flex:1 1 auto;min-height:0;overflow:auto;align-content:start;overflow-wrap:anywhere}.grw .grtabs{flex-wrap:wrap}
+.grresize{align-self:flex-end;flex:none;width:28px;height:24px;padding:0;border:0;border-radius:4px;background:#f4f7fa;color:#397f83;cursor:nwse-resize;touch-action:none}.grresize:focus-visible{outline:2px solid #397f83;outline-offset:-2px}
 .grb{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px;border-radius:11px;color:#fff;font-weight:700;font-size:12px}.grname{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.grstate{font-size:11px;color:#7a5a00;max-width:72px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.grw[data-collapsed=true]{width:min(204px,31%)}
 .grtabs{display:flex;gap:3px;flex-wrap:nowrap}.grtabs button{padding:4px 6px;white-space:nowrap;font-size:12px;border:1px solid var(--line);border-radius:8px;background:#fff;color:#1d3a4a}.grtabs button[aria-selected=true]{background:#e4f1f1;border-color:#397F83;font-weight:600}.grpane[hidden]{display:none}.grdet{border-top:1px solid var(--line);padding-top:6px}.gid{display:inline-block;vertical-align:baseline}.gid summary{cursor:pointer;color:#587083;font-size:11.5px}.grhelp{margin:4px 0}.grbody{padding:6px 8px;display:grid;gap:8px}.grsec{display:grid;gap:4px;border-top:1px solid var(--line);padding-top:6px}.grsec:first-of-type{border-top:0}
 .grthread{display:grid;gap:4px;max-height:150px;overflow:auto}.grthread .u{justify-self:end;background:#e4f1f2;border-radius:10px;padding:3px 7px}.grthread .a{background:#f3f5f8;border-radius:10px;padding:3px 7px}
@@ -490,17 +493,85 @@ async function rvAct(host,rid,act,t){const r=rvById(rid);if(!r)return;const g=(r
   const pr=rpost({action:'review_chat',review_id:rid,text,request_id:reqid});setTimeout(()=>reload(),250);const x=await pr;RV.hold[rid]=Math.max(0,(RV.hold[rid]||1)-1);if(!x.ok)RV.err[rid]=x.j.error||'보내지 못했습니다';await reload();return}
  if(act==='addhyp'){const claim=g(host,'hclaim').trim();if(!claim)return;const x=await rpost({action:'review_hyp',op:'add',review_id:rid,claim,test:g(host,'htest')});if(!x.ok)RV.err[rid]=x.j.error||'';await reload();return}
  if(act==='addev'){const hy=t.closest('[data-hyp]');const kind=g(hy,'ekind'),x=await rpost({action:'review_hyp',op:'evidence',review_id:rid,hyp_id:hy.dataset.hyp,role:g(hy,'erole'),kind,text:g(hy,'etext'),result_id:g(hy,'eres')});if(!x.ok)RV.err[rid]=x.j.error||'';await reload();return}}
-async function rvLayout(panels,active){if(W.T){const L=W.T.layout=W.T.layout||{panels:{},active:null,rev:0};for(const k in panels)L.panels[k]=Object.assign(L.panels[k]||{},panels[k]);if(active!=null)L.active=active||null}
- const b={action:'review_layout',panels:panels||{}};if(active!=null)b.active=active;const seq=RV.lseq=(RV.lseq||0)+1;const x=await rpost(b);if(x.ok&&W.T&&seq===RV.lseq){W.T.layout=x.j.layout}/* 더 새 배치 요청이 있으면 늦게 온 옛 응답으로 활성 검토를 되돌리지 않는다 */return x}
-function rvPlace(w,rid){const sc=$('gscene'),L=rvLay().panels[rid]||{x:.05,y:.06},SW=sc.clientWidth,SH=sc.clientHeight,ww=w.offsetWidth||300,wh=w.offsetHeight||200;w.style.left=Math.max(0,Math.min(L.x*SW,SW-ww-4))+'px';w.style.top=Math.max(0,Math.min(L.y*SH,SH-Math.min(wh,60)-4))+'px'}
+async function rvLayout(panels,active,optimistic=true){
+ if(W.T&&optimistic){const L=W.T.layout=W.T.layout||{panels:{},active:null,rev:0};for(const k in panels)L.panels[k]=Object.assign(L.panels[k]||{},panels[k]);if(active!=null)L.active=active||null}
+ const body={action:'review_layout',panels};if(active!=null)body.active=active;
+ const seq=RV.lseq=(RV.lseq||0)+1;
+ // 크기 조절·이동·배치를 연달아 해도 서버가 사용자 동작 순서대로 받는다.
+ const save=(RV.layoutSave||Promise.resolve()).catch(()=>{}).then(()=>rpost(body));
+ RV.layoutSave=save;
+ const result=await save;
+ if(result.ok&&W.T&&seq===RV.lseq)W.T.layout=result.j.layout;
+ return result
+}
+function rvSavePlacement(panels,active){
+ rvListError('');
+ const failed=()=>rvListError('창 배치를 저장하지 못했습니다. 화면의 배치는 유지됩니다. 다시 조절해 저장하세요.');
+ return rvLayout(panels,active).then(result=>{if(!result.ok)failed()},failed)
+}
+const rvClamp=(value,min,max)=>Math.max(Math.min(min,max),Math.min(value,max));
+function rvPlace(w,rid,layout=rvLay().panels[rid]||{}){
+ const scene=$('gscene'),sw=scene.clientWidth,sh=scene.clientHeight;
+ const sized=w.dataset.collapsed!=='true'&&Number.isFinite(layout.width)&&Number.isFinite(layout.height);
+ w.dataset.sized=String(sized);
+ w.style.width=sized?rvClamp(layout.width*sw,Math.min(230,sw*.46),Math.max(0,sw-4))+'px':'';
+ w.style.height=sized?rvClamp(layout.height*sh,150,Math.max(0,sh-4))+'px':'';
+ w.style.left=rvClamp((layout.x??.05)*sw,0,Math.max(0,sw-w.offsetWidth-4))+'px';
+ w.style.top=rvClamp((layout.y??.06)*sh,0,Math.max(0,sh-w.offsetHeight-4))+'px';
+}
+function rvBindResize(w,rid){
+ const handle=w.querySelector('.grresize'),scene=$('gscene');
+ let drag=null;
+ function resize(width,height){
+  const sw=scene.clientWidth,sh=scene.clientHeight;
+  const x=w.offsetLeft,y=w.offsetTop;
+  const nextWidth=rvClamp(width,Math.min(230,sw*.46),Math.max(0,sw-x-4));
+  const nextHeight=rvClamp(height,150,Math.max(0,sh-y-4));
+  w.dataset.sized='true';
+  w.style.width=nextWidth+'px';w.style.height=nextHeight+'px';
+  return {width:nextWidth/sw,height:nextHeight/sh}
+ }
+ handle.addEventListener('pointerdown',event=>{
+  if(event.button!==0)return;
+  RV.drag=w;
+  drag={id:event.pointerId,x:event.clientX,y:event.clientY,width:w.offsetWidth,height:w.offsetHeight};
+  handle.setPointerCapture(event.pointerId);
+ });
+ handle.addEventListener('pointermove',event=>{
+  if(drag?.id!==event.pointerId)return;
+  const dx=event.clientX-drag.x,dy=event.clientY-drag.y;
+  if(dx||dy||drag.size)drag.size=resize(drag.width+dx,drag.height+dy);
+ });
+ function finish(event,save){
+  if(drag?.id!==event.pointerId)return;
+  const size=drag.size;
+  drag=null;RV.drag=null;
+  if(save&&size){rvSavePlacement({[rid]:size},rid);rvMarkActive()}
+  else rvPlace(w,rid);
+ }
+ handle.addEventListener('pointerup',event=>finish(event,true));
+ handle.addEventListener('pointercancel',event=>finish(event,false));
+ handle.addEventListener('lostpointercapture',event=>finish(event,false));
+ handle.addEventListener('keydown',event=>{
+  const step={ArrowLeft:[-16,0],ArrowRight:[16,0],ArrowUp:[0,-16],ArrowDown:[0,16]}[event.key];
+  if(!step)return;
+  event.preventDefault();
+  const size=resize(w.offsetWidth+step[0],w.offsetHeight+step[1]);
+  rvSavePlacement({[rid]:size},rid);
+  rvMarkActive();
+ });
+}
 function rvMakeWin(r){const w=document.createElement('section');w.className='grw';w.dataset.review=r.review_id;w.setAttribute('role','dialog');w.setAttribute('aria-label','검토 '+r.badge);
- w.innerHTML='<header class="grwh" tabindex="0" role="group" aria-label="검토 '+esc(r.badge)+' 창 위치: 끌거나 화살표 키로 옮깁니다"><span class="grb"></span><b class="grname"></b><span class="grstate"></span><button type="button" data-act="collapse" aria-label="창 접기·펴기"></button><button type="button" data-act="dock" aria-label="오른쪽 고정 영역으로 이동" title="오른쪽으로 이동">⇥</button><button type="button" data-act="close" aria-label="창 닫기(자료·계산은 그대로 보존)">✕</button></header><div class="grbody"></div>';
- w.addEventListener('pointerdown',ev=>{if(ev.target.closest&&ev.target.closest('button[data-act=collapse]'))return;/* 펼치기·접기 버튼은 누르는 동안 창 크기가 바뀌지 않게 활성화를 클릭 처리에 맡긴다 */if(rvLay().active!==r.review_id){rvLayout({}, r.review_id);rvMarkActive()}});
+ w.innerHTML='<header class="grwh" tabindex="0" role="group" aria-label="검토 '+esc(r.badge)+' 창 위치: 끌거나 화살표 키로 옮깁니다"><span class="grb"></span><b class="grname"></b><span class="grstate"></span><button type="button" data-act="collapse" aria-label="창 접기·펴기"></button><button type="button" data-act="dock" aria-label="오른쪽 고정 영역으로 이동" title="오른쪽으로 이동">⇥</button><button type="button" data-act="close" aria-label="창 닫기(자료·계산은 그대로 보존)">✕</button></header><div class="grbody"></div><button type="button" class="grresize" aria-label="검토 '+esc(r.badge)+' 창 크기 조절. 끌거나 화살표 키를 사용하세요." title="창 크기 조절">◢</button>';
+ w.addEventListener('pointerdown',ev=>{if(ev.target.closest('button[data-act=collapse],.grresize'))return;/* 버튼을 누르는 동안 창 크기가 바뀌지 않게 클릭 처리에 맡긴다 */if(rvLay().active!==r.review_id){rvLayout({}, r.review_id);rvMarkActive()}},true);
  const hd=w.querySelector('.grwh');let d=null;
- hd.addEventListener('pointerdown',e=>{if(e.target.closest('button'))return;RV.drag=true;d={x:e.clientX-w.offsetLeft,y:e.clientY-w.offsetTop};hd.setPointerCapture(e.pointerId)});
- hd.addEventListener('pointermove',e=>{if(!d)return;const sc=$('gscene');w.style.left=Math.max(0,Math.min(e.clientX-d.x,sc.clientWidth-w.offsetWidth-4))+'px';w.style.top=Math.max(0,Math.min(e.clientY-d.y,sc.clientHeight-40))+'px'});
- hd.addEventListener('pointerup',()=>{if(!d)return;d=null;RV.drag=false;const sc=$('gscene');rvLayout({[r.review_id]:{x:w.offsetLeft/sc.clientWidth,y:w.offsetTop/sc.clientHeight}},r.review_id)});
- hd.addEventListener('keydown',e=>{const st={ArrowLeft:[-.02,0],ArrowRight:[.02,0],ArrowUp:[0,-.02],ArrowDown:[0,.02]}[e.key];if(!st)return;e.preventDefault();const L=rvLay().panels[r.review_id]||{x:.05,y:.06};const x=Math.max(0,Math.min(.9,L.x+st[0])),y=Math.max(0,Math.min(.9,L.y+st[1]));rvLayout({[r.review_id]:{x,y}},r.review_id);rvPlace(w,r.review_id)});
+ hd.addEventListener('pointerdown',e=>{if(e.button!==0||e.target.closest('button'))return;RV.drag=w;d={id:e.pointerId,x:e.clientX-w.offsetLeft,y:e.clientY-w.offsetTop};hd.setPointerCapture(e.pointerId)});
+ hd.addEventListener('pointermove',e=>{if(d?.id!==e.pointerId)return;const sc=$('gscene');w.style.left=rvClamp(e.clientX-d.x,0,Math.max(0,sc.clientWidth-w.offsetWidth-4))+'px';w.style.top=rvClamp(e.clientY-d.y,0,Math.max(0,sc.clientHeight-w.offsetHeight-4))+'px'});
+ hd.addEventListener('pointerup',e=>{if(d?.id!==e.pointerId)return;d=null;RV.drag=null;const sc=$('gscene');rvSavePlacement({[r.review_id]:{x:w.offsetLeft/sc.clientWidth,y:w.offsetTop/sc.clientHeight}},r.review_id)});
+ const cancel=e=>{if(d?.id!==e.pointerId)return;d=null;RV.drag=null;rvPlace(w,r.review_id)};
+ hd.addEventListener('pointercancel',cancel);hd.addEventListener('lostpointercapture',cancel);
+ hd.addEventListener('keydown',e=>{const st={ArrowLeft:[-.02,0],ArrowRight:[.02,0],ArrowUp:[0,-.02],ArrowDown:[0,.02]}[e.key];if(!st)return;e.preventDefault();const L=rvLay().panels[r.review_id]||{x:.05,y:.06};const x=Math.max(0,Math.min(.9,L.x+st[0])),y=Math.max(0,Math.min(.9,L.y+st[1]));rvSavePlacement({[r.review_id]:{x,y}},r.review_id);rvMarkActive();rvPlace(w,r.review_id)});
+ rvBindResize(w,r.review_id);
  rvBind(w,r.review_id);return w}
 function rvBind(host,ridOf){const RID=()=>typeof ridOf==='function'?ridOf():ridOf;host.addEventListener('click',ev=>{const b=ev.target.closest('button[data-act]');if(!b)return;const rid=RID(),a=b.dataset.act;
   if(a==='collapse'){const c=!rvCollapsed(rid);rvLayout({[rid]:{collapsed:c}},rid).then(()=>paintRev());paintRev();return}
@@ -520,16 +591,29 @@ function rvBind(host,ridOf){const RID=()=>typeof ridOf==='function'?ridOf():ridO
 function paintActiveLine(){const el=document.getElementById('gactive');if(!el||!W.T)return;const a=(W.T.layout||{}).active,r=(W.T.reviews||[]).find(v=>v.review_id===a);
  el.dataset.state=!r?'none':(r.valid?'active':'broken');
  el.innerHTML=r?'활성 검토 <b>'+esc(r.badge)+'</b> · 고정된 부위 <b>'+esc(r.selection.part_name)+'</b>'+(r.valid?'':' · <span style="color:#b3261e">부위를 다시 연결해야 합니다(가까운 면에 자동으로 잇지 않습니다)</span>')+'<br>검토의 고정 부위는 장면에서 다른 곳을 눌러도, 카메라를 돌려도 바뀌지 않습니다.':'활성 검토 없음 — 부위를 고른 뒤 [이 부위 검토하기]로 만듭니다.'}
-function rvMarkActive(){paintActiveLine();const a=rvLay().active;for(const w of document.querySelectorAll('.grw')){w.dataset.active=String(w.dataset.review===a);const col=rvCollapsed(w.dataset.review);w.dataset.collapsed=String(col);const cb=w.querySelector('[data-act=collapse]');if(cb){cb.textContent=col?'▢':'▁';cb.title=col?'펼치기':'접기'}}for(const c of document.querySelectorAll('.grchip'))c.setAttribute('aria-pressed',String(c.dataset.review===a))}
+function rvMarkActive(){
+ paintActiveLine();
+ const active=rvLay().active;
+ for(const w of document.querySelectorAll('.grw')){
+  const rid=w.dataset.review,collapsed=rvCollapsed(rid),on=String(rid===active),col=String(collapsed);
+  const changed=w.dataset.active!==on||w.dataset.collapsed!==col;
+  w.dataset.active=on;w.dataset.collapsed=col;
+  const button=w.querySelector('[data-act=collapse]');
+  button.textContent=collapsed?'▢':'▁';button.title=collapsed?'펼치기':'접기';
+  if(changed&&RV.drag!==w)rvPlace(w,rid);
+ }
+ for(const c of document.querySelectorAll('.grchip'))c.setAttribute('aria-pressed',String(c.dataset.review===active));
+}
 function paintWins(){const layer=$('grevlayer');if(!layer)return;const L=rvList(),lay=rvLay(),on=!rvNarrow();
  for(const w of [...layer.children])if(!on||!L.some(r=>r.review_id===w.dataset.review&&rvFloat(r.review_id)&&(lay.panels[r.review_id]||{open:true}).open!==false)){w.remove();delete RV.sig[w.dataset.review]}
  if(!on)return;
  for(const r of L){const p=lay.panels[r.review_id]||{open:true};if(p.open===false||!rvFloat(r.review_id))continue;let w=layer.querySelector('[data-review="'+r.review_id+'"]');const fresh=!w;if(fresh){w=rvMakeWin(r);layer.appendChild(w)}
+  w.dataset.active=String(lay.active===r.review_id);
   w.querySelector('.grb').textContent=r.badge;w.querySelector('.grb').style.background=rvCol(r);w.style.borderColor=rvCol(r);w.querySelector('.grname').textContent=r.name;
   const runs=rvRuns(r),last=runs[runs.length-1];w.querySelector('.grstate').textContent=(RV.hold[r.review_id]?'답 대기 · ':'')+(last&&(last.state==='running'||last.state==='cancel_requested')?(RUNL[last.state]):'');
   const col=rvCollapsed(r.review_id);w.dataset.collapsed=String(col);w.querySelector('[data-act=collapse]').textContent=col?'▢':'▁';w.querySelector('[data-act=collapse]').title=col?'펼치기':'접기';
   const s=rvSig(r);if(RV.sig[r.review_id]!==s||fresh){RV.sig[r.review_id]=s;rvRender(w,r)}
-  if(!RV.drag)rvPlace(w,r.review_id)}
+  if(RV.drag!==w)rvPlace(w,r.review_id)}
  rvMarkActive()}
 function paintMobileDetail(){const host=$('grevdetail');if(!host)return;const clear=()=>{host.dataset.review='';host.querySelector('.grbody').innerHTML='';host.querySelector('.grdockbar').hidden=true;RV.sig._m=''};
  const L=rvList(),r=rvById(rvLay().active)||L[0];if(!r){clear();return}
@@ -543,16 +627,22 @@ async function rvArrange(){
  /* 기존 저장 위치를 자동 변경하지 않는다. 사용자가 누른 경우 x/y만 정리하고 나머지 상태는 유지한다. */
  rvListError('');const panels={};rvList().filter(r=>rvFloat(r.review_id)).forEach((r,n)=>{panels[r.review_id]={x:.01+.325*(n%3),y:.15+.06*(Math.floor(n/3)%3)}});
  const b=$('grevarrange');if(b)b.disabled=true;
- const seq=RV.lseq=(RV.lseq||0)+1;
- try{const x=await rpost({action:'review_layout',panels});if(seq!==RV.lseq)return;if(x.ok){W.T.layout=x.j.layout}else{rvListError(x.j.error||'창 위치를 저장하지 못했습니다.')}paintRev()}
- catch(e){if(seq===RV.lseq){rvListError('창 위치 저장 결과를 확인하지 못했습니다. 다시 열어 확인하세요.');paintRev()}}
+ try{const x=await rvLayout(panels,null,false);if(!x.ok)rvListError(x.j.error||'창 위치를 저장하지 못했습니다.');paintRev()}
+ catch(e){rvListError('창 위치 저장 결과를 확인하지 못했습니다. 다시 열어 확인하세요.');paintRev()}
  finally{const b=$('grevarrange');if(b)b.disabled=false}
 }
+function rvSideBySide(a,b){
+ const tile=x=>({x,y:.16,width:.47,height:.60,open:true,collapsed:false,floating:true});
+ rvSavePlacement({[a]:tile(.02),[b]:tile(.51)},rvLay().active||a);
+ paintRev();
+}
 function paintRev(){const T=W.T;if(!T||!$('grevbody'))return;rvDraftReconcile();const L=rvList(),lay=rvLay(),p=W.sel==null?null:part(W.sel),pt=RV.lastHit&&String(RV.lastHit.part)===String(W.sel);
- $('grevbody').innerHTML='<div class="row"><button type="button" id="grevnew"'+(p?'':' disabled')+'>'+(p?esc(pt?'이 지점 검토하기':'이 부위 검토하기'):'부위를 먼저 고르세요')+'</button>'+(!rvNarrow()&&L.some(r=>rvFloat(r.review_id))?'<button type="button" id="grevarrange" title="떠 있는 창의 위치만 정리합니다. 질문·조건과 열림·접힘 상태는 유지합니다.">창 위치 정리</button>':'')+'</div><div id="greverror" class="gunsup" role="alert"'+(RV.listError?'':' hidden')+'>'+esc(RV.listError||'')+'</div><details class="grhelp" id="grevhint"><summary>검토할 수 있는 범위와 한계</summary><div class="note">부품·면·면 위의 점을 검토할 수 있습니다(모서리·영역은 아직 지원하지 않습니다). 검토를 만들어도 계산은 시작하지 않으며, 만든 검토의 부위는 다른 곳을 눌러도 바뀌지 않습니다. 구멍 판 계산은 판 전체를 대상으로 하므로 결과의 최대 응력은 선택한 지점의 값이 아닙니다.</div></details>'
+ const a=L.find(r=>r.badge==='A'),b=L.find(r=>r.badge==='B');
+ $('grevbody').innerHTML='<div class="row"><button type="button" id="grevnew"'+(p?'':' disabled')+'>'+(p?esc(pt?'이 지점 검토하기':'이 부위 검토하기'):'부위를 먼저 고르세요')+'</button>'+(!rvNarrow()&&L.some(r=>rvFloat(r.review_id))?'<button type="button" id="grevarrange" title="떠 있는 창의 위치만 정리합니다. 질문·조건과 열림·접힘 상태는 유지합니다.">창 위치 정리</button>':'')+(!rvNarrow()&&a&&b?'<button type="button" id="grevside">A·B 나란히 배치</button>':'')+'</div><div id="greverror" class="gunsup" role="alert"'+(RV.listError?'':' hidden')+'>'+esc(RV.listError||'')+'</div><details class="grhelp" id="grevhint"><summary>검토할 수 있는 범위와 한계</summary><div class="note">부품·면·면 위의 점을 검토할 수 있습니다(모서리·영역은 아직 지원하지 않습니다). 검토를 만들어도 계산은 시작하지 않으며, 만든 검토의 부위는 다른 곳을 눌러도 바뀌지 않습니다. 구멍 판 계산은 판 전체를 대상으로 하므로 결과의 최대 응력은 선택한 지점의 값이 아닙니다.</div></details>'
   +'<ul class="grlist" id="grlist">'+(L.map(r=>{const o=(lay.panels[r.review_id]||{open:true}).open!==false;return '<li data-review="'+esc(r.review_id)+'"><button type="button" class="grchip" data-review="'+esc(r.review_id)+'" aria-pressed="'+(lay.active===r.review_id)+'" style="border-color:'+rvCol(r)+'"><b style="color:'+rvCol(r)+'">'+esc(r.badge)+'</b> '+esc(r.name)+' <span class="note">'+esc(r.selection.part_name)+(rvFloat(r.review_id)?(o?' · 창':' · 창 닫힘'):'')+(r.valid?'':' · 재연결 필요')+'</span></button>'+(rvFloat(r.review_id)?'<button type="button" class="grtog" data-review="'+esc(r.review_id)+'" aria-label="'+esc(r.badge)+' 창 '+(o?'닫기':'열기')+'">'+(o?'창 닫기':'창 열기')+'</button>':'')+'<button type="button" class="grfork" data-review="'+esc(r.review_id)+'" aria-label="'+esc(r.badge)+' 위치·조건으로 대안 검토 만들기">대안 검토 만들기</button></li>'}).join('')||'<li class="note">부위를 선택해 질문과 조건을 따로 정리할 수 있습니다. 3D에서 부위를 누른 뒤 ‘이 부위 검토하기’를 누르세요.</li>')+'</ul>';
  const nb=$('grevnew');if(nb)nb.onclick=async()=>{const body={action:'review_create',part_id:W.sel};if(pt)body.point=RV.lastHit.cad;await rvCreate(body)};
  const arrange=$('grevarrange');if(arrange)arrange.onclick=rvArrange;
+ const side=$('grevside');if(side)side.onclick=()=>rvSideBySide(a.review_id,b.review_id);
  for(const b of $('grevbody').querySelectorAll('.grchip'))b.onclick=()=>{const r=rvById(b.dataset.review),o=(lay.panels[r.review_id]||{open:true}).open!==false;const p=rvLayout(o||rvNarrow()?{}:{[r.review_id]:{open:true}},r.review_id);paintMobileDetail();/* 390px·PC 고정: 서버 응답을 기다리지 않고 선택한 검토를 바로 보인다(느린 응답 동안 다른 검토에 입력되는 것을 막는다) */return p.then(()=>paintRev())};
  for(const b of $('grevbody').querySelectorAll('.grtog'))b.onclick=async()=>{const id=b.dataset.review,o=(rvLay().panels[id]||{open:true}).open!==false;await rvLayout({[id]:{open:!o}});paintRev()};
  for(const b of $('grevbody').querySelectorAll('.grfork'))b.onclick=async()=>{const r=rvById(b.dataset.review);await rvCreate({action:'review_create',part_id:r.selection.part_id,parent_id:r.review_id})};
@@ -584,6 +674,7 @@ async function workspace(){document.body.dataset.mode='gen';$('gws').hidden=fals
  /* 복원: 선택 부위·카메라·선택 상자 위치(열린 보조창은 위에서) */
  if(sv0){if(sv0.sel!=null&&part(sv0.sel))W.sel=Number(sv0.sel);if(sv0.cam&&V.ok){Object.assign(V.cam,sv0.cam);V.dirty=true}if(sv0.box){const bx=$('gbox');bx.style.left=sv0.box.l;bx.style.top=sv0.box.t}if(W.sel!=null&&V.ok)V.selPart=W.sel}
  rvBind($('grevdetail'),()=>$('grevdetail').dataset.review);rvLoop();matchMedia('(max-width:1000px)').addEventListener('change',()=>{RV.sig={};paintRev()});
+ new ResizeObserver(()=>{if(!rvNarrow())for(const w of $('grevlayer').children)if(RV.drag!==w)rvPlace(w,w.dataset.review)}).observe($('gscene'));
  const arr=await arrival();
  if(!W.show&&sv0&&sv0.show&&runById(sv0.show))W.show=sv0.show;
  if(!W.show){const c=curRun();if(c&&!Q.get('noresult'))W.show=c.result_id}

@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import re
 import secrets
@@ -473,7 +474,7 @@ def hypothesis(tid: str, review_id: Any, op: str, body: dict[str, Any]) -> dict[
 
 
 def layout(tid: str, panels: Any, active: Any = None, base: Any = None) -> dict[str, Any]:
-    """창 배치(위치·접기·열림·도킹)와 활성 창. 화면 배치일 뿐이라 검토·조건·실행에 영향이 없고 계산을 일으키지 않는다. 닫기(open=False)도 자료를 지우지 않는다."""
+    """창 배치(위치·크기·접기·열림·도킹)와 활성 창. 검토·조건·실행에는 영향을 주지 않는다."""
     if not isinstance(panels, dict):
         raise ReviewError("배치 형식이 올바르지 않습니다")
 
@@ -487,12 +488,15 @@ def layout(tid: str, panels: Any, active: Any = None, base: Any = None) -> dict[
             for key in ("open", "docked", "collapsed", "floating"):
                 if key in v:
                     cur[key] = bool(v[key])
-            for key in ("x", "y", "w"):
+            for key in ("x", "y", "w", "width", "height"):
                 if key in v:
                     try:
-                        cur[key] = max(0.0, min(1.0, float(v[key])))
-                    except (TypeError, ValueError):
+                        value = float(v[key])
+                    except (TypeError, ValueError, OverflowError):
                         pass
+                    else:
+                        if math.isfinite(value):
+                            cur[key] = max(0.0, min(1.0, value))
         if active is not None and (active in ids or active == ""):
             lay["active"] = active or None
         if any(isinstance(v, dict) and "floating" in v for v in panels.values()):
