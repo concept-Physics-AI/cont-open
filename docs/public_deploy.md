@@ -21,7 +21,7 @@ python -m cont.public_front revoke --data DATA --email USER@EXAMPLE
 - 보 프로젝트의 세 화면 왕복·업로드·3D 전체 교정은 아직 공개 범위가 아니다.
 
 ## NCP 서버 배포 (2026-12-04, cont.conception-ai.com)
-- 설치 위치(새 폴더, 기존과 분리): `/opt/cont-gateway/{releases/<SHA: 현재 f11f9e1>, s8/s8_287da9f, assets/runtime_v3, venv, state}`. 서비스: `cont-front-candidate`(127.0.0.1:8841, 앞단+사용자별 워커), `cont-s8-candidate`(127.0.0.1:8781, 내부 전용). 실행 사용자 `contgw`.
+- 설치 위치(새 폴더, 기존과 분리): `/opt/cont-gateway/{releases/<SHA>, s8/s8_287da9f, assets/runtime_v3, venv, state}`. 서비스: `cont-front-candidate`(127.0.0.1:8841, 앞단+사용자별 워커), `cont-s8-candidate`(127.0.0.1:8781, 내부 전용). 실행 사용자 `contgw`. 지금 실제로 실행 중인 SHA는 이 문서에 적지 않는다. 운영 정본 `docs/release_record.yaml`의 `current`를 따른다(이 줄의 경로·포트는 설치 구성의 설명이며 최근 관측값이 아니다).
 - nginx(`cont-dedicated`)가 기본으로 앞단(8841)으로 보낸다. 과거 ConT(정적 화면+`cont-backend-8001`, 데이터 `/opt/cont-backend/state`)는 삭제하지 않았다. 쿠키 `cont_legacy=1`(주소 `/__legacy_on`)인 브라우저만 과거 화면으로 간다. 과거 프로젝트 id(`proj_*`)가 달린 `/cont/studio|physics|fab` 링크는 과거 화면으로 열리고, 그 밖의 `/cont/*` 링크는 새 화면(`/`, `/physics`, `/fab`)으로 이동한다(쿼리 유지).
 - KEIT(`keit-idea`, keit.conception-ai.com)는 건드리지 않았다.
 - 대화 공급자는 **자체 실행 모델**이다(2026-12-04). 외부 유료 API 키는 필수 전제가 아니다. 공급자는 `/etc/cont-gateway/llm.env`의 `CONT_LLM`(기본 `ollama_local`, 시험용 `echo`)으로 고르고 키는 쓰지 않는다. 외부 API(anthropic·openai·gemini·openrouter)는 선택 사항이며 쓸 때만 키를 서버 비밀 설정(`bin/set-llm-key`, 숨김 입력)에 직접 넣는다.
