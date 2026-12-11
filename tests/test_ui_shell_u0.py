@@ -469,3 +469,31 @@ def test_files_only_in_a_new_project_does_not_carry_the_question_already_handed_
         pg.wait_for_function("(n)=>document.getElementById('dref').textContent.includes(n)", arg=f.name)
         assert prov.calls == before and not errors, errors
         browser.close()
+
+
+def test_recent_list_keeps_the_current_and_newest_projects_when_there_are_more_than_eight(u0):
+    """프로젝트가 9개를 넘어도 방금 만든(지금 쓰는) 프로젝트가 새로고침 뒤 최근 작업 맨 위에 있고, 눌러서 그 프로젝트의 Studio가 열린다.
+    예전에는 만든 순서의 앞 8개만 보여 새 프로젝트가 목록에서 빠졌다."""
+    base, _ = u0
+    with sync_api.sync_playwright() as p:
+        try:
+            browser = p.chromium.launch(args=ARGS)
+        except Exception as e:
+            pytest.skip(str(e)[:80])
+        pg = browser.new_page(viewport={"width": 1280, "height": 720})
+        pg.goto(base + "/")
+        pg.wait_for_function("!document.getElementById('attach').disabled")
+        ids = pg.evaluate("""async()=>{const out=[];for(let i=1;i<=9;i++){const r=await fetch('/api/project',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:'목록 시험 '+i})});out.push((await r.json()).new_project.id)}return out}""")
+        pg.click("#newtask")
+        pg.fill("#project-name", "가장 새 프로젝트")
+        pg.click("#project-create")
+        pg.wait_for_function("document.getElementById('msg').textContent.includes('만들었습니다')")
+        newest = pg.evaluate("sessionStorage.getItem('cont.project')")
+        pg.reload()
+        pg.wait_for_selector("#recent a")
+        hrefs = pg.evaluate("[...document.querySelectorAll('#recent a')].map(a=>a.getAttribute('href').split('project=')[1])")
+        assert len(hrefs) == 8 and hrefs[0] == newest and hrefs[1:4] == [ids[8], ids[7], ids[6]], hrefs
+        assert pg.get_attribute("#recent a >> nth=0", "aria-current") == "true"
+        pg.click("#recent a >> nth=0")
+        pg.wait_for_url(f"**/studio?project={newest}")
+        browser.close()

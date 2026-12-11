@@ -147,7 +147,10 @@ function paintRecent(error=''){
     list.append(li);
     return;
   }
-  for(const p of projects.slice(0,8)){
+  // 서버 목록은 만든 순서(오래된 것부터)다. 지금 프로젝트를 맨 위에, 나머지는 최근에 만든 것부터 보여 준다(마지막 사용 시각은 아직 기록하지 않는다).
+  const order = new Map(projects.map((p,i)=>[p.id,i]));
+  const recent = [...projects].sort((a,b)=>((project&&b.id===project.id)-(project&&a.id===project.id)) || String(b.created||'').localeCompare(String(a.created||'')) || order.get(b.id)-order.get(a.id));
+  for(const p of recent.slice(0,8)){
     const li = document.createElement('li'), a = document.createElement('a');
     a.href = '/studio?project='+encodeURIComponent(p.id);
     a.textContent = p.name||p.id;
