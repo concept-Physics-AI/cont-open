@@ -313,7 +313,9 @@ def make_handler(app: StudioApp, port: int, nav: dict[str, str] | None = None):
                     pg = pr.read_pin_in(s0.root, s0.project_id, mfp.group(1))
                     sr = ((pg.get("studio") or {}).get("studio_result") or {}) if pg.get("loadable") else {}
                     su = f"/?result={quote(str(sr['id']))}&project={quote(s0.project_id)}" if sr.get("id") else ""
-                    return self._send(200 if pg.get("loadable") else 404, pr.render_html(pg, back, su).encode("utf-8"), "text/html; charset=utf-8")
+                    ps = ((pg.get("source") or {}).get("session_id") or "") if pg.get("loadable") else ""
+                    pu = f"{app.physics_base}/?session={quote(str(ps))}&project={quote(s0.project_id)}" if ps and app.physics_base and re.fullmatch(r"[0-9a-f]{8,64}", str(ps)) else ""
+                    return self._send(200 if pg.get("loadable") else 404, pr.render_html(pg, back, su, pu).encode("utf-8"), "text/html; charset=utf-8")
                 got = sp.read_s8_pin(s0.root, s0.project_id, mfp.group(1))
                 return self._send(200 if got.get("loadable") else 404, sp.render_html(got, back).encode("utf-8"), "text/html; charset=utf-8")
             if path == "/api/identity":                     # 실행본: 시작 때 고정한 기록. 소스 폴더의 현재 HEAD가 아니다
@@ -785,7 +787,7 @@ main{display:flex;flex-direction:column;flex:1;min-width:0;height:100%;max-width
 #ctx{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;padding:6px 12px;margin-bottom:6px;border:1px solid var(--line);border-left:3px solid var(--hyp);border-radius:8px;background:#fff;font-size:14px;color:var(--sub)}#ctx button{min-height:40px;padding:0 10px;color:var(--sig);border-color:var(--sig)}
 #log{flex:1;overflow:auto;padding:8px 2px 16px;display:flex;flex-direction:column;gap:12px;min-height:200px}
 .empty{margin:auto;text-align:center;color:var(--sub);max-width:52ch}.empty b{display:block;font-size:22px;color:var(--ink);margin-bottom:6px}.empty p{margin:0 0 12px}.empty small{display:block;margin-top:12px;font-size:13px}
-.phl{font-size:13px;color:var(--sub)}.phl a,.phl span.t{display:block;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:#fff;margin-top:6px;overflow-wrap:anywhere}.phl a{color:var(--sig);text-decoration:none}.phl p{margin:6px 0 0}
+.phl{font-size:13px;color:var(--sub)}.phl a,.phl span.t{display:block;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:#fff;margin-top:6px;overflow-wrap:anywhere}.phl a{color:var(--sig);text-decoration:none}.phl p{margin:6px 0 0}.nextact{display:inline-flex;align-items:center;min-height:40px;margin:8px 0 0;padding:0 14px;border-radius:8px;background:var(--sig);color:#fff;font-weight:600;text-decoration:none}
 .start{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin:14px 0;text-align:left}.start button{font:inherit;display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:#fff;color:var(--ink);cursor:pointer;height:auto;text-align:left}.start button:hover:not(:disabled){border-color:var(--sig)}.start button:disabled{color:var(--sub);cursor:default;background:var(--panel)}.start b{font-size:15px}.start span{font-size:13px;color:var(--sub)}
 .vs{font-size:12.5px;color:var(--sig)}.vs.old{color:var(--hyp,#A96F4F)}
 .ex{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}.ex button{font:inherit;padding:6px 14px;border:1px solid var(--sig);border-radius:999px;background:#fff;color:var(--sig);cursor:pointer;min-height:40px}.ex button:hover{background:var(--me)}
@@ -885,8 +887,9 @@ function paint(s){const keep=near(),top=log.scrollTop;log.textContent="";total=s
  const imgs=s.turns.filter(t=>t.kind==="image"||t.kind==="scene"||t.kind==="structure").map(t=>Object.assign({project:pid,version:1,parent:null},t.kind==="scene"?t.data.scene:t.kind==="structure"?t.data.structure:Object.assign({kind:"image"},t.data.image)));
  if(s.turns_more)add("a","(이전 대화 "+(s.turns_total-s.turns.length)+"턴은 저장되어 있으며 이 화면에는 최근 "+s.turns.length+"턴만 보입니다.)");
  SEEN={};for(const r of imgs)if(r.kind==="structure"&&r.target_id)SEEN[r.target_id]=r.version;const lastTurn=s.turns[s.turns.length-1];
+ {const k=imgs.filter(r=>r.kind==="structure"&&r.structure_kind==="beam").map(r=>r.id).join(",");if(load.beams!==undefined&&load.beams!==k&&!$("phl").hidden)physList();load.beams=k}   /* 펼쳐 둔 보 목록은 보가 생기거나 바뀌면 다시 읽는다(예전의 빈 안내가 남지 않게) */
  for(const t of s.turns){if(t.text)add("u",t.text);{const dc=t.data&&t.data.draft_context;if(dc&&dc.length)add("u ref","참조한 자료: "+dc.map(c=>(c.name||c.id)+(c.kind==="material"?(c.read?" (내용 전달"+(c.truncated?", 일부":"")+")":" (본문 미전달)"):"")).join(" · "))}const d=add("a"+(t.kind==="refused"?" refused":""),t.reply);
-  if(t===lastTurn&&t.data&&Array.isArray(t.data.choices)&&!act.length){const bx=document.createElement("div");bx.className="chs";for(const c of t.data.choices){const b=document.createElement("button");b.type="button";b.textContent=c.label;b.onclick=()=>send(c.text,c.resolve?{resolve:c.resolve}:null);bx.appendChild(b)}d.appendChild(bx)}if(t.kind==="image")d.appendChild(card(imgs.find(x=>x.id===t.data.image.id),imgs));else if(t.kind==="scene")d.appendChild(card(imgs.find(x=>x.id===t.data.scene.id),imgs));else if(t.kind==="structure")d.appendChild(card(imgs.find(x=>x.id===t.data.structure.id),imgs))}
+  if(t===lastTurn&&t.data&&Array.isArray(t.data.choices)&&!act.length){const bx=document.createElement("div");bx.className="chs";for(const c of t.data.choices){const b=document.createElement("button");b.type="button";b.textContent=c.label;b.onclick=()=>send(c.text,c.resolve?{resolve:c.resolve}:null);bx.appendChild(b)}d.appendChild(bx)}if(t.kind==="image")d.appendChild(card(imgs.find(x=>x.id===t.data.image.id),imgs));else if(t.kind==="scene")d.appendChild(card(imgs.find(x=>x.id===t.data.scene.id),imgs));else if(t.kind==="structure"){const sr=imgs.find(x=>x.id===t.data.structure.id);d.appendChild(card(sr,imgs));const pu=sr&&sr.structure_kind==="beam"&&physUrl(sr);if(pu){const a=document.createElement("a");a.className="nextact";a.href=pu;a.dataset.rid=sr.id;a.textContent="Physics에서 계산";d.appendChild(a)}}}/* 보 결과의 다음 행동 하나: 같은 탭에서 이 결과로 Physics를 연다(확인 전에는 계산하지 않는다) */
  for(const j of act){add("u",j.text);log.appendChild(jobLine(j))}
  if(keep||pending){log.scrollTop=log.scrollHeight;pending=null}else log.scrollTop=top;
  $("caps").innerHTML=s.capabilities.map(c=>'<div class="cap1"><b>'+esc(c.name)+'</b><span class="st '+(c.state==="연결됨"?"on":"")+'">'+esc(c.state)+'</span><small>'+esc(c.note)+'</small></div>').join("");
@@ -902,8 +905,8 @@ async function physList(){const box=$("phl");box.textContent="";let all;
  const list=Object.values(best);
  if(!list.length){const p=document.createElement("p");p.textContent="이 프로젝트에는 아직 보 구조가 없습니다. 대화로 보를 만들면 여기서 열 수 있습니다.";box.appendChild(p);return}
  for(const r of list){const lab=r.name+" · "+r.target_id+" · v"+r.version;const u=physUrl(r);let e;
-  if(u){e=document.createElement("a");e.href=u;e.target="_blank";e.rel="noopener";e.textContent=lab+" 열기"}else{e=document.createElement("span");e.className="t";e.textContent=lab+" · Physics 작업 화면 주소가 정해지지 않았습니다"}box.appendChild(e)}
- const p=document.createElement("p");p.textContent="주소에는 프로젝트와 결과 ID만 담깁니다. 새 탭에서 Studio가 읽은 값이 표로 나타나고, 내가 확인한 값만 Physics가 이어 받습니다(확인 전에는 계산하지 않습니다).";box.appendChild(p)}
+  if(u){e=document.createElement("a");e.href=u;e.textContent=lab+" 열기"}/* 같은 탭에서 연다. 새 탭이 필요하면 브라우저의 새 탭 열기를 쓴다 */else{e=document.createElement("span");e.className="t";e.textContent=lab+" · Physics 작업 화면 주소가 정해지지 않았습니다"}box.appendChild(e)}
+ const p=document.createElement("p");p.textContent="주소에는 프로젝트와 결과 ID만 담깁니다. 이 탭에서 Physics로 이동하면 Studio가 읽은 값이 표로 나타나고, 내가 확인한 값만 Physics가 이어 받습니다(확인 전에는 계산하지 않습니다).";box.appendChild(p)}
 $("phb").onclick=()=>{const box=$("phl"),open=box.hidden;box.hidden=!open;$("phb").setAttribute("aria-expanded",String(open));if(open)physList()};
 async function aiStat(){const el=$("ai");if(!el)return;try{const r=await fetch("/api/ai/status");if(!r.ok){el.hidden=true;return}const a=await r.json();let t="",bad=false;
   if(a.state==="unreachable"){t="대화 AI와 연결되지 않았습니다. 지금은 새 대화를 보낼 수 없고, 입력한 문장은 그대로 남습니다. 로그인·프로젝트·저장된 결과 보기는 계속 쓸 수 있습니다. 연결이 돌아오면 이 안내가 사라집니다.";bad=true}
@@ -948,8 +951,8 @@ async function calcRes(){const box=$("galc");box.textContent="";let j;try{j=awai
  if(!j.results||!j.results.length)return;const h=document.createElement("h3");h.textContent="계산·고정 결과";box.appendChild(h);
  for(const r of j.results){const row=document.createElement("div");row.className="calcrow";const lab=document.createElement("span");lab.textContent=r.kind_label+" · "+r.title+(CK[r.status]?" · "+CK[r.status]:(CK[r.status]===undefined&&r.status!=="ok"?" · "+r.status:""));row.appendChild(lab);
   if(r.open){const b=document.createElement(r.kind==="pin"||r.kind==="physics_pin"?"a":"button");
-   if(r.kind==="physics_pin"){b.href="/fab/pin/"+encodeURIComponent(r.ref.id)+(PJ?"?project="+encodeURIComponent(PJ):"");b.target="_blank";b.rel="noopener";b.textContent="고정 결과 열기"}
-   else if(r.kind==="pin"){b.href="/fab/pin/"+encodeURIComponent(r.ref.id)+(PJ?"?project="+encodeURIComponent(PJ):"");b.target="_blank";b.rel="noopener";b.textContent="고정 결과 열기"}
+   if(r.kind==="physics_pin"){b.href="/fab/pin/"+encodeURIComponent(r.ref.id)+(PJ?"?project="+encodeURIComponent(PJ):"");b.textContent="고정 결과 열기"}
+   else if(r.kind==="pin"){b.href="/fab/pin/"+encodeURIComponent(r.ref.id)+(PJ?"?project="+encodeURIComponent(PJ):"");b.textContent="고정 결과 열기"}
    else{b.type="button";b.textContent="열전도 계산에서 열기";b.onclick=()=>{ConT.modal.close($("gal"));window.__s8open&&window.__s8open(r.ref.id)}}row.appendChild(b)}
   box.appendChild(row)}}
 $("f").addEventListener("submit",e=>{e.preventDefault();send()});
