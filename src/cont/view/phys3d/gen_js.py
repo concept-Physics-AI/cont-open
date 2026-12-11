@@ -343,7 +343,7 @@ async function reload(){if(W.dead)return;const seq=++W.seq;const j=await fetch(a
 async function reloadSure(){for(let i=0;i<3;i++){if(W.dead)return false;const seq=++W.seq;let j=null;try{const r=await fetch(api('/api/target?id='+encodeURIComponent(TID)+keep()),{cache:'no-store'});if(r.ok)j=await r.json()}catch(e){}
   if(W.dead||!j||!Array.isArray(j.reviews))return false;if(seq!==W.seq)continue;adopt(j);return true}return false}
 /* ---------- 독립 검토 창: 같은 CAD의 위치마다 대화·조건·가설·근거·실행을 따로 가진다(창 배치는 데이터와 별개) ---------- */
-const RV={cconf:{},busy:{},cmsg:{},copen:{},cshown:{},drev:{},dstate:{},dconf:{},dtimer:{},dq:{},dpend:{},dseen:{},tab:{},note:{},hold:{},cdraft:{},sig:{},lastHit:null,seq:0,timer:0,err:{},lines:''};
+const RV={cconf:{},csave:{},busy:{},cmsg:{},copen:{},cshown:{},drev:{},dstate:{},dconf:{},dtimer:{},dq:{},dpend:{},dseen:{},tab:{},note:{},hold:{},cdraft:{},sig:{},lastHit:null,seq:0,timer:0,err:{},lines:''};
 const RVCOL=['#397F83','#c46a00','#6a4fb3','#a33a5b','#2f6fb0','#5b7f2a'];
 const HYPL={unverified:'미검증',reviewing:'검토 중',supported:'지지',rejected:'기각',held:'판단 보류'};
 const ROLEL={support:'지지',oppose:'반대',insufficient:'부족',reference:'참고'};
@@ -378,7 +378,12 @@ async function rvDraftPush(rid,kind,value,force){const key=dk(rid,kind);clearTim
  RV.dq[key]=run;const out=await run;RV.dpend[key]--;
  if(out==='conflict')RV.dstate[key]='conflict';else if(RV.dpend[key]>0){}else RV.dstate[key]=out==='ok'?'server':'local';
  rvDraftPaint(rid);return out==='ok'}
-function rvDraftLater(rid,kind,value){if(kind==='cond'&&RV.cconf[rid]){rcKeep(rid);return}clearTimeout(RV.dtimer[dk(rid,kind)]);RV.dstate[dk(rid,kind)]='local';rvDraftPaint(rid);RV.dtimer[dk(rid,kind)]=setTimeout(()=>rvDraftPush(rid,kind,value),700)}
+/* 고른 뒤(내 값 저장·서버 값 사용)에는 서버에 남은 조건 임시 저장본을 비운다: 남겨 두면 새로고침 때 버린 입력이 되살아난다. 없으면 아무것도 보내지 않는다 */
+function rcClearDraft(rid){const r=rvById(rid),d=r&&r.drafts&&r.drafts.cond;if(!d||d.value==null||d.value==='')return false;rvDraftPush(rid,'cond','',d.rev||0);return true}
+function rvDraftLater(rid,kind,value){if(kind==='cond'&&RV.cconf[rid]){rcKeep(rid);return}
+ /* 조건 저장 응답을 기다리는 동안에는 조건 초안을 따로 보내지 않는다: 거절(409)되면 충돌 카드가 입력을 보관하고, 저장되면 초안이 정리된다 */
+ if(kind==='cond'&&RV.csave[rid]){clearTimeout(RV.dtimer[dk(rid,kind)]);RV.dstate[dk(rid,kind)]='local';rvDraftPaint(rid);return}
+ clearTimeout(RV.dtimer[dk(rid,kind)]);RV.dstate[dk(rid,kind)]='local';rvDraftPaint(rid);RV.dtimer[dk(rid,kind)]=setTimeout(()=>rvDraftPush(rid,kind,value),700)}
 /* 검토별 조건 저장이 거절(409)됐을 때의 내 입력. 사용자 범위·프로젝트·대상·검토가 같을 때만 이 브라우저에서 복원한다.
    복원은 읽기만 한다: 조건·초안을 서버에 보내지 않고 계산하지 않는다. 고르기 전에는 이 검토의 조건 초안 자동 저장도 멈춘다 */
 function rvForm(host){const g=k=>{const q=host.querySelector('[data-k="'+k+'"]');return q?q.value:''};return{mat:g('mat'),E:g('E'),nu:g('nu'),load:g('load'),face:g('face')||'edge.x1'}}
@@ -546,16 +551,17 @@ async function rvAct(host,rid,act,t){const r=rvById(rid);if(!r)return;const g=(r
    if(!got){say('서버의 최신 값을 조회하지 못했습니다. 아무것도 적용하지 않았고 현재 입력은 그대로입니다. 연결을 확인한 뒤 다시 고르세요.');again();return}
    if(rcServer(rvById(rid)).rev!==c.rev){rcSet(rid);say('서버 값이 그 사이 다시 바뀌었습니다. 위의 새 값을 확인한 뒤 다시 고르세요. 아직 아무것도 적용하지 않았습니다.');again();return}
    if(cur()!==b0){rcKeep(rid);say('확인하는 동안 입력이 바뀌어 서버 값을 적용하지 않았습니다. 입력은 그대로입니다. 다시 고르세요.');again();return}
-   delete RV.cdraft[rid];done('서버 값('+(c.server?condDesc(c.server):'저장된 조건 없음')+')을 입력칸에 반영했습니다. 저장하지 못한 내 입력은 버렸습니다. 서버에 쓰거나 계산하지 않았습니다.');again();return}
+   delete RV.cdraft[rid];const wiped=rcClearDraft(rid);done('서버 값('+(c.server?condDesc(c.server):'저장된 조건 없음')+')을 입력칸에 반영했습니다. 저장하지 못한 내 입력은 버렸습니다'+(wiped?'(서버의 임시 저장본도 비웠습니다)':'')+'. 조건을 저장하거나 계산하지 않았습니다.');again();return}
   const form=rvForm(host),sent=JSON.stringify(form);RV.cdraft[rid]=form;
   const x=await rpost({action:'review_conditions',review_id:rid,params:rvCond(host),base_revision:c.base}),later=cur()!==sent;   // later: 응답을 기다리는 동안 새로 입력했다
   if(x.ok){if(later){done('내 값('+condDesc(form)+')으로 조건을 저장했습니다. 저장하는 동안 새로 입력한 값은 저장하지 않은 변경으로 남아 있습니다. 계산은 시작하지 않았습니다.');rvDraftLater(rid,'cond',RV.cdraft[rid])}
-   else{delete RV.cdraft[rid];done('내 값으로 조건을 저장했습니다. 계산은 시작하지 않았습니다.');rvDraftPush(rid,'cond','')}await reload();again();return}
+   else{delete RV.cdraft[rid];done('내 값으로 조건을 저장했습니다. 계산은 시작하지 않았습니다.');rcClearDraft(rid)}await reload();again();return}
   if(x.status===409){const got=await reloadSure();if(W.dead)return;if(!later)RV.cdraft[rid]=form;rcSet(rid,form);
    say(got?'그 사이 서버 값이 다시 바뀌어 저장하지 않았습니다. 위의 새 서버 값을 확인한 뒤 다시 고르세요.':'서버가 저장을 거절했지만 최신 값을 조회하지 못했습니다. 위의 서버 값은 이전에 본 값일 수 있습니다. 현재 입력은 그대로입니다.');again();return}
   say(x.j.error||'조건을 저장하지 못했습니다. 현재 입력은 그대로입니다.');again();return}
- if(act==='savecond'){if(RV.busy[rid])return;RV.busy[rid]=1;const mine0=rvForm(host),sent=rvCond(host),snap=JSON.stringify(rvCondVals({review_id:rid}));const x=await rpost({action:'review_conditions',review_id:rid,params:sent,base_revision:W.T.revision});if(x.ok){const now=RV.cdraft[rid]?JSON.stringify(RV.cdraft[rid]):'';/* 저장하는 동안 새로 입력한 값은 지우지 않는다 */ if(now===snap||!now){delete RV.cdraft[rid];rvDraftPush(rid,'cond','').then(ok=>{if(!ok){RV.err[rid]='조건은 저장했지만 임시 저장본을 지우지 못했습니다. 입력한 값은 그대로입니다.';paintRev()}});RV.note[rid]='조건을 저장했습니다. 계산은 시작하지 않았습니다.'}else RV.note[rid]='조건을 저장했습니다. 저장하는 동안 새로 입력한 값은 저장하지 않은 변경으로 남아 있습니다.'}else RV.err[rid]=x.j.error||'조건을 저장하지 못했습니다. 입력한 값은 화면에 그대로 남아 있습니다.';if(x.status===409){const got=await reloadSure();delete RV.busy[rid];if(W.dead)return;{const now=RV.cdraft[rid]?JSON.stringify(RV.cdraft[rid]):'';if(!now||now===snap)RV.cdraft[rid]=mine0}   /* 응답을 기다리는 동안 새로 입력한 값은 그대로 둔다 */
-  rcSet(rid,mine0);RV.err[rid]='';if(got)delete RV.cmsg[rid];else RV.cmsg[rid]='최신 서버 값을 조회하지 못했습니다. 위의 서버 값은 이전에 본 값일 수 있습니다. 현재 입력은 그대로입니다.';RV.tab[rid]='cond';RV.sig[rid]='';RV.sig._m='';paintRev();paintMobileDetail();return}await reload();delete RV.busy[rid];return}
+ if(act==='savecond'){if(RV.busy[rid])return;RV.busy[rid]=1;RV.csave[rid]=1;clearTimeout(RV.dtimer[dk(rid,'cond')]);delete RV.dtimer[dk(rid,'cond')];   /* 저장을 눌렀으면 대기 중이던 조건 초안 전송은 취소한다 */
+  const mine0=rvForm(host),sent=rvCond(host),snap=JSON.stringify(rvCondVals({review_id:rid}));const x=await rpost({action:'review_conditions',review_id:rid,params:sent,base_revision:W.T.revision});if(x.status!==409)delete RV.csave[rid];if(x.ok){const now=RV.cdraft[rid]?JSON.stringify(RV.cdraft[rid]):'';/* 저장하는 동안 새로 입력한 값은 지우지 않는다 */ if(now===snap||!now){delete RV.cdraft[rid];rvDraftPush(rid,'cond','').then(ok=>{if(!ok){RV.err[rid]='조건은 저장했지만 임시 저장본을 지우지 못했습니다. 입력한 값은 그대로입니다.';paintRev()}});RV.note[rid]='조건을 저장했습니다. 계산은 시작하지 않았습니다.'}else{RV.note[rid]='조건을 저장했습니다. 저장하는 동안 새로 입력한 값은 저장하지 않은 변경으로 남아 있습니다.';rvDraftLater(rid,'cond',RV.cdraft[rid])}}else{RV.err[rid]=x.j.error||'조건을 저장하지 못했습니다. 입력한 값은 화면에 그대로 남아 있습니다.';if(x.status!==409&&RV.cdraft[rid])rvDraftLater(rid,'cond',RV.cdraft[rid])}if(x.status===409){const got=await reloadSure();delete RV.busy[rid];if(W.dead)return;{const now=RV.cdraft[rid]?JSON.stringify(RV.cdraft[rid]):'';if(!now||now===snap)RV.cdraft[rid]=mine0}   /* 응답을 기다리는 동안 새로 입력한 값은 그대로 둔다 */
+  rcSet(rid,mine0);delete RV.csave[rid];RV.err[rid]='';if(got)delete RV.cmsg[rid];else RV.cmsg[rid]='최신 서버 값을 조회하지 못했습니다. 위의 서버 값은 이전에 본 값일 수 있습니다. 현재 입력은 그대로입니다.';RV.tab[rid]='cond';RV.sig[rid]='';RV.sig._m='';paintRev();paintMobileDetail();return}await reload();delete RV.busy[rid];return}
  if(act==='calc'){if(RV.cconf[rid]){RV.err[rid]='저장하지 못한 조건이 있습니다. 조건 탭에서 먼저 고른 뒤 계산하세요.';RV.sig[rid]='';paintRev();paintMobileDetail();return}const snap=JSON.stringify(rvCondVals({review_id:rid}));const x=await rpost({action:'review_calc',review_id:rid,request_id:'rc-'+Date.now().toString(36)+(++RV.seq),params:rvCond(host)});if(!x.ok)RV.err[rid]=x.j.error||'계산을 시작하지 못했습니다';else{const now=RV.cdraft[rid]?JSON.stringify(RV.cdraft[rid]):'';if(now===snap||!now){delete RV.cdraft[rid];rvDraftPush(rid,'cond','')}}await reload();return}
  if(act==='cancel'){const run=rvRuns(r).filter(x=>x.state==='running').pop();if(run)await rpost({action:'review_cancel',run_id:run.run_id});await reload();return}
  if(act==='show'){showResult(t.dataset.res);return}
@@ -655,7 +661,11 @@ function rvBind(host,ridOf){const RID=()=>typeof ridOf==='function'?ridOf():ridO
   if(a==='tab'){RV.tab[rid]=b.dataset.tab;host.querySelectorAll('.grpane').forEach(n=>{n.hidden=n.dataset.tab!==b.dataset.tab});host.querySelectorAll('[data-act=tab]').forEach(n=>n.setAttribute('aria-selected',String(n.dataset.tab===b.dataset.tab)));RV.sig[rid]=rvSig(rvById(rid));return}
   rvAct(host,rid,a,b)});
  host.addEventListener('change',async ev=>{const n=ev.target,rid=RID();if(!n.dataset||!rid)return;if(n.dataset.k==='hstatus'){const hy=n.closest('[data-hyp]');const x=await rpost({action:'review_hyp',op:'status',review_id:rid,hyp_id:hy.dataset.hyp,status:n.value});if(!x.ok)RV.err[rid]=x.j.error||'';await reload();return}
-  if(['mat','E','nu','load','face'].includes(n.dataset.k)){RV.cdraft[rid]=(()=>{const g=k=>{const q=host.querySelector('[data-k="'+k+'"]');return q?q.value:''};return{mat:g('mat'),E:g('E'),nu:g('nu'),load:g('load'),face:g('face')||'edge.x1'}})();rvDraftLater(rid,'cond',RV.cdraft[rid]);if(n.dataset.k==='mat'||RV.cconf[rid]){const r=rvById(rid);if(r){RV.sig[rid]='';RV.sig._m='';paintRev();if(RV.cconf[rid])paintMobileDetail()}}}});
+  if(['mat','E','nu','load','face'].includes(n.dataset.k)){RV.cdraft[rid]=(()=>{const g=k=>{const q=host.querySelector('[data-k="'+k+'"]');return q?q.value:''};return{mat:g('mat'),E:g('E'),nu:g('nu'),load:g('load'),face:g('face')||'edge.x1'}})();rvDraftLater(rid,'cond',RV.cdraft[rid]);
+   /* 충돌 카드가 떠 있을 때 숫자칸의 change는 카드의 '현재 입력' 줄만 제자리에서 고친다. 여기서 패널을 통째로 다시 그리면, 입력칸에 포커스를 둔 채 카드 버튼을 마우스로 누를 때
+      (mousedown → 입력칸 change → 다시 그림 → 누르던 버튼이 사라짐) 첫 클릭이 사라진다. 재질 선택은 입력칸 구성이 바뀌므로 다시 그린다. */
+   if(n.dataset.k==='mat'){const r=rvById(rid);if(r){RV.sig[rid]='';RV.sig._m='';paintRev();if(RV.cconf[rid])paintMobileDetail()}}
+   else if(RV.cconf[rid]){document.querySelectorAll('.grcconf').forEach(cd=>{const h=cd.closest('[data-review]'),own=h?h.dataset.review===rid:host.contains(cd);const row=own&&cd.querySelectorAll('.grcrow')[1];if(row&&row.children[1])row.children[1].textContent=condDesc(RV.cdraft[rid])})}}});
  host.addEventListener('input',ev=>{const n=ev.target,rid=RID();if(!rid)return;if(n.dataset&&n.dataset.k==='chat'){setDraft(rid,n.value);rvDraftLater(rid,'chat',n.value)}if(n.dataset&&['load','E','nu'].includes(n.dataset.k)){const g=k=>{const q=host.querySelector('[data-k="'+k+'"]');return q?q.value:''};RV.cdraft[rid]={mat:g('mat'),E:g('E'),nu:g('nu'),load:g('load'),face:g('face')||'edge.x1'};rvDraftLater(rid,'cond',RV.cdraft[rid])}});
  host.addEventListener('keydown',ev=>{if(ev.key==='Enter'&&!ev.shiftKey&&!ev.isComposing&&ev.target.dataset&&ev.target.dataset.k==='chat'){ev.preventDefault();rvAct(host,RID(),'send',ev.target)}})}
 function paintActiveLine(){const el=document.getElementById('gactive');if(!el||!W.T)return;const a=(W.T.layout||{}).active,r=(W.T.reviews||[]).find(v=>v.review_id===a);

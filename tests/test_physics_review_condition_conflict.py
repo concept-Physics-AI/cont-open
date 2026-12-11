@@ -117,6 +117,12 @@ def _writes(posts):
     return {a: posts.count(a) for a in _ACTS if posts.count(a)}
 
 
+def _since_save(posts):
+    """조건 저장 요청이 나간 뒤의 쓰기만 센다. 그 전의 조건 초안 임시 저장(입력 뒤 0.7초)은 충돌 전의 정상 동작이라 따로 본다."""
+    i = posts.index("review_conditions") if "review_conditions" in posts else len(posts)
+    return _writes(posts[i:])
+
+
 def _srv(pg, rid):
     return pg.evaluate("(r)=>{const c=window.__gen.W.T.reviews.find(x=>x.review_id===r).conditions;return [c.load_n,c.rev]}", rid)
 
@@ -131,18 +137,18 @@ def test_rejected_review_condition_card_is_readable_and_survives_reload_and_reop
         t = _card(x, w1)
         assert "저장하지 못한 값: 강재 · 하중 3200 N" in t and f"서버 최신 값 · 개정 {rev}: 강재 · 하중 3100 N" in t, t   # D1: 값·단위·개정을 읽을 수 있다
         assert "null" not in t and "{" not in t and "undefined" not in t, t
-        assert _writes(posts) == {"review_conditions": 1}, posts                                     # 충돌을 낸 최초 쓰기 1건뿐
+        assert _since_save(posts) == {"review_conditions": 1}, posts                                     # 충돌을 낸 최초 쓰기 1건뿐
         seen = x.evaluate("(s)=>[...document.querySelectorAll(s+' .grcconf button')].map(e=>{const r=e.getBoundingClientRect(),h=e.closest('.grbody').getBoundingClientRect();return r.top>=h.top&&r.bottom<=h.bottom&&r.bottom<=innerHeight})", w1)
         assert seen == [True, True], seen                                                              # 떠 있는 창에서 스크롤 없이 두 버튼이 보인다
         x.wait_for_timeout(1200)                                                                    # 초안 저장 지연이 지나도 조건 초안을 따로 보내지 않는다
-        assert _writes(posts) == {"review_conditions": 1}, posts
+        assert _since_save(posts) == {"review_conditions": 1}, posts
         x.fill(f"{w1} [data-k=load]", "3250")                                                        # 거절 뒤 추가 편집
         x.press(f"{w1} [data-k=load]", "Tab")
         x.wait_for_function("(s)=>document.querySelector(s+' .grcconf').innerText.includes('3250')", arg=w1, timeout=10000)
         t = _card(x, w1)
         assert "저장하지 못한 값: 강재 · 하중 3200 N" in t and "현재 입력: 강재 · 하중 3250 N" in t, t
         x.wait_for_timeout(1200)
-        assert _writes(posts) == {"review_conditions": 1}, posts                                     # 편집만으로 쓰기 없음
+        assert _since_save(posts) == {"review_conditions": 1}, posts                                     # 편집만으로 쓰기 없음
         for b in ("ccmine", "ccserver"):                                                            # 두 버튼: 화면 안, 키보드로 닿는다
             box = x.evaluate("(s)=>{const e=document.querySelector(s);e.focus();const r=e.getBoundingClientRect();return [document.activeElement===e,r.top>=0,r.bottom<=innerHeight,r.left>=0,r.right<=innerWidth,e.disabled]}", f"{w1} [data-act={b}]")
             assert box == [True, True, True, True, True, False], (b, box)
@@ -165,6 +171,59 @@ def test_rejected_review_condition_card_is_readable_and_survives_reload_and_reop
         _tab(x, w2, "chat")
         assert x.input_value(f"{w2} textarea.grin") == OTHER
         assert x.evaluate("window.__gen.W.T.runs.length") == 0 and not x.evaluate("!!window.__gen.W.T.conditions")
+        assert not errs, errs
+    finally:
+        ctx2.close()
+
+
+def test_a_slow_save_sends_no_draft_after_the_request_and_a_dropped_input_does_not_come_back(gw, br, plate_file):
+    """CI에서 본 추가 초안 쓰기의 재현: 입력 뒤 초안 전송 대기(0.7초)가 저장 응답보다 먼저 끝나는 느린 환경.
+    구간별로 나눠 본다 - ① 저장 전 입력(초안 임시 저장 1건은 정상) ② 저장 요청~409~카드 ③ 서버 값 사용 ④ 새로고침."""
+    x, y, ctx2, r1, r2, w1, w2, tid, posts, errs = _pair(gw, br, plate_file)
+    try:
+        assert _save(y, w1, 3100) == 200
+        _tab(x, w1, "cond")
+        with x.expect_response(lambda r: r.request.method == "POST" and '"review_draft"' in (r.request.post_data or ""), timeout=15000):
+            x.fill(f"{w1} [data-k=load]", "3200")                                                    # ① 입력하고 기다리면 초안이 서버에 임시 저장된다
+        x.wait_for_timeout(1000)                                                                    # 다른 창의 저장으로 초안 개정이 바뀌어 있으면 최신 개정으로 한 번 다시 보낸다(초안 쓰기만)
+        assert set(_writes(posts)) == {"review_draft"}, posts
+        posts.clear()
+
+        def slow(route):
+            body = route.request.post_data or ""
+            if route.request.method == "POST" and '"review_conditions"' in body:
+                x.wait_for_timeout(1600)                                                             # 저장 응답이 초안 전송 대기보다 늦다
+            route.continue_()
+        x.route("**/api/target*", slow)
+        x.fill(f"{w1} [data-k=load]", "3210")                                                        # ② 고친 직후 바로 저장을 누른다(초안 전송 대기 중)
+        with x.expect_response(lambda r: r.request.method == "POST" and '"review_conditions"' in (r.request.post_data or ""), timeout=20000) as info:
+            x.click(f"{w1} [data-act=savecond]")
+        assert info.value.status == 409
+        x.wait_for_selector(f"{w1} .grcconf", timeout=10000)
+        x.wait_for_timeout(1500)
+        assert posts.count("review_conditions") == 1 and _since_save(posts) == {"review_conditions": 1}, posts   # 저장 요청 뒤에는 초안 쓰기 없음
+        assert "review_draft" not in posts, posts                                                    # 저장을 누르면 대기 중이던 초안 전송도 취소된다
+        x.unroute("**/api/target*", slow)
+        assert x.input_value(f"{w1} [data-k=load]") == "3210"                                        # 거절된 입력은 그대로
+        rev = _srv(x, r1)[1]
+
+        posts.clear()                                                                               # ③ 서버 값 사용
+        x.click(f"{w1} [data-act=ccserver]")
+        x.wait_for_function("(s)=>!document.querySelector(s+' .grcconf')", arg=w1, timeout=15000)
+        assert x.input_value(f"{w1} [data-k=load]") == "3100" and _srv(x, r1) == [3100, rev]
+        x.wait_for_timeout(800)
+        assert _writes(posts) == {"review_draft": 1}, posts                                          # 조건 쓰기·계산 없음. 서버에 남은 임시 저장본 1건만 비운다
+        assert "임시 저장본도 비웠습니다" in x.inner_text(w1)
+
+        posts.clear()                                                                               # ④ 새로고침: 버린 입력(①의 임시 저장본 3200)이 되살아나지 않는다
+        x.reload()
+        x.wait_for_function("window.__gen && window.__gen.W.T && window.__gen.W.T.reviews.length===2", timeout=30000)
+        x.wait_for_selector(w1, timeout=20000)
+        x.wait_for_timeout(1500)
+        _tab(x, w1, "cond")
+        assert x.input_value(f"{w1} [data-k=load]") == "3100", x.inner_text(w1)
+        assert x.locator(f"{w1} .grcconf").count() == 0
+        assert "review_conditions" not in posts and "review_calc" not in posts, posts
         assert not errs, errs
     finally:
         ctx2.close()
@@ -356,9 +415,15 @@ def test_use_server_value_records_the_lookup_and_survives_a_failed_lookup(gw, br
         del gets[:]
         x.click(f"{w1} [data-act=ccserver]")
         x.wait_for_function("(s)=>!document.querySelector(s+' .grcconf')", arg=w1, timeout=15000)
+        for _ in range(50):                                                                         # 조회 응답 기록은 화면 갱신보다 조금 늦게 도착할 수 있다
+            if gets:
+                break
+            x.wait_for_timeout(100)
         assert gets and gets[-1] == (200, rev_b), gets
         assert x.input_value(f"{w1} [data-k=load]") == "3600" and _srv(x, r1) == [3600, rev_b]
-        assert _writes(posts) == {} and "review_calc" not in posts, posts                            # 조건 쓰기·계산 0
+        x.wait_for_timeout(800)
+        assert "review_conditions" not in posts and "review_calc" not in posts and "conditions" not in posts, posts   # 조건 쓰기·계산 0(남은 임시 저장본 비우기는 초안 쓰기라 따로 센다)
+        assert posts.count("review_draft") <= 1, posts
         assert x.evaluate("(r)=>{const v=window.__gen.W.T.reviews.find(v=>v.review_id===r);return [v.conditions.load_n,v.drafts.chat.value]}", r2) == [4000, OTHER]
         assert x.evaluate("window.__gen.W.T.runs.length") == 0 and not errs, errs
     finally:
@@ -380,6 +445,100 @@ def test_conflict_card_shows_three_short_rows_and_keeps_the_rest_folded(gw, br, 
         assert "임시 보관되어 새로고침 뒤에도 남습니다" in _card_shown(x, w1)
         x.fill(f"{w1} [data-k=load]", "3260"); x.wait_for_timeout(400)
         assert x.evaluate("(s)=>document.querySelector(s+' .grcmore').open", w1)                      # 입력해도 펼친 상태가 유지된다
+        assert not errs, errs
+    finally:
+        ctx2.close()
+
+
+@pytest.mark.parametrize("mode", ["floating", "docked"])
+@pytest.mark.parametrize("choice", ["ccserver", "ccmine"])
+def test_first_mouse_click_with_focus_still_in_the_input_is_not_lost(gw, br, plate_file, mode, choice):
+    """입력칸에 포커스를 둔 채(값을 고치고 Tab을 누르지 않음) 마우스로 한 번 누른다.
+    누르는 순간 입력칸이 포커스를 잃으며 change가 나고 카드가 다시 그려지는데, 그 때문에 첫 클릭이 사라지면 안 된다.
+    사건 순서(focusout/change → 카드 렌더 → click → 요청 시작)를 기록해 판정한다."""
+    x, y, ctx2, r1, r2, w1, w2, tid, posts, errs = _pair(gw, br, plate_file)
+    try:
+        assert _save(y, w1, 3100) == 200
+        assert _save(x, w1, 3200) == 409
+        x.wait_for_selector(f"{w1} .grcconf", timeout=10000)
+        rev1 = _srv(x, r1)[1]
+        assert _save(y, w1, 3300) == 200                                                             # 그 사이 서버가 다시 바뀐다
+        if mode == "docked":
+            x.set_viewport_size({"width": 1280, "height": 720})
+            x.click(f"{w1} [data-act=dock]")
+            x.wait_for_selector("#grevdetail .grcconf", timeout=10000)
+            x.wait_for_timeout(500)
+        host = "#grevdetail" if mode == "docked" else w1
+        x.evaluate("""(h)=>{window.__ev=[];const log=(n)=>window.__ev.push(n);const el=document.querySelector(h);
+            el.addEventListener('focusout',e=>{if(e.target.dataset&&e.target.dataset.k==='load')log('focusout')},true);
+            el.addEventListener('change',e=>{if(e.target.dataset&&e.target.dataset.k==='load')log('change')},true);
+            el.addEventListener('mousedown',e=>{if(e.target.closest('[data-act^=cc]'))log('mousedown')},true);
+            el.addEventListener('click',e=>{if(e.target.closest('[data-act^=cc]'))log('click')},true);
+            new MutationObserver(()=>{if(window.__ev[window.__ev.length-1]!=='render')log('render')}).observe(el,{childList:true,subtree:true})}""", host)
+        gets = []
+        x.on("request", lambda r: (gets.append(r.method), x.evaluate("window.__ev.push('request')")) if "/api/target" in r.url and (r.method == "GET" or '"review_conditions"' in (r.post_data or "")) else None)
+        x.click(f"{host} [data-k=load]")
+        x.keyboard.press("Control+A")
+        x.keyboard.type("3250")                                                                     # Tab을 누르지 않는다: 포커스는 입력칸에 남아 있다
+        assert x.evaluate("document.activeElement.dataset.k") == "load"
+        posts.clear()
+        btn = x.locator(f"{host} [data-act={choice}]")
+        btn.scroll_into_view_if_needed()
+        bb = btn.bounding_box()
+        x.mouse.move(bb["x"] + bb["width"] / 2, bb["y"] + bb["height"] / 2)
+        x.mouse.down()
+        x.wait_for_timeout(120)                                                                     # 사람이 누르고 떼는 사이
+        x.mouse.up()
+        try:
+            x.wait_for_function("(s)=>{const c=document.querySelector(s+' .grcconf');return c&&c.textContent.includes('3300')}", arg=host, timeout=8000)   # 한 번의 클릭으로 최신 값이 보인다
+        except Exception:
+            raise AssertionError(("첫 클릭 뒤 최신 값이 보이지 않음", x.evaluate("window.__ev"), gets))
+        ev = x.evaluate("window.__ev")
+        assert "click" in ev and "request" in ev and ev.index("click") < ev.index("request"), ev
+        rev2 = _srv(x, r1)[1]
+        assert rev2 > rev1 and x.input_value(f"{host} [data-k=load]") == "3250", ev                  # 내 입력 유지
+        assert _srv(x, r1)[0] == 3300
+        if choice == "ccserver":
+            assert gets == ["GET"], gets                                                             # 대상 조회 1건
+            assert "review_conditions" not in posts and "review_calc" not in posts, posts            # 조건 쓰기·계산 0
+        else:
+            assert posts.count("review_conditions") == 1 and "review_calc" not in posts, posts       # 거절된 저장 1건
+        assert not errs, errs
+    finally:
+        ctx2.close()
+
+
+def test_docked_panel_scrolled_down_then_409_still_reaches_card_and_buttons(gw, br, plate_file):
+    """1280x720: 도킹한 패널을 아래로 스크롤해 둔 상태에서 저장이 409로 거절된다. 그 패널의 카드와 두 버튼에 마우스와 Tab/Enter로 닿는다."""
+    x, y, ctx2, r1, r2, w1, w2, tid, posts, errs = _pair(gw, br, plate_file)
+    try:
+        x.set_viewport_size({"width": 1280, "height": 720})
+        assert _save(y, w1, 3100) == 200
+        _tab(x, w1, "cond")                                                                          # 이 검토를 쓰던 중(활성)에 오른쪽으로 옮긴다
+        x.click(f"{w1} [data-act=dock]")
+        D = "#grevdetail"
+        x.wait_for_selector(f"{D} [data-act=tab][data-tab=cond]", timeout=10000)
+        assert x.get_attribute(D, "data-review") == r1
+        x.click(f"{D} [data-act=tab][data-tab=cond]")
+        x.fill(f"{D} [data-k=load]", "3200")
+        x.evaluate("(d)=>{let e=document.querySelector(d+' [data-act=savecond]');for(let p=e;p;p=p.parentElement){if(p.scrollHeight>p.clientHeight+2)p.scrollTop=p.scrollHeight}scrollTo(0,document.documentElement.scrollHeight)}", D)   # 패널을 맨 아래까지 내린다
+        with x.expect_response(lambda r: r.request.method == "POST" and '"review_conditions"' in (r.request.post_data or "")) as info:
+            x.click(f"{D} [data-act=savecond]")
+        assert info.value.status == 409
+        x.wait_for_selector(f"{D} .grcconf", timeout=10000)
+        x.wait_for_timeout(700)
+        seen = x.evaluate("(d)=>[...document.querySelectorAll(d+' .grcconf .grct,'+d+' .grcconf button')].map(e=>{const r=e.getBoundingClientRect(),t=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return [e.dataset.act||'title',r.top>=0&&r.bottom<=innerHeight,!!t&&(t===e||e.contains(t))]})", D)
+        assert seen == [["title", True, True], ["ccmine", True, True], ["ccserver", True, True]], seen   # 제목과 두 버튼이 화면 안, 가려지지 않음
+        x.focus(f"{D} [data-k=load]")
+        hops = 0
+        while x.evaluate("document.activeElement.dataset.act") != "ccserver" and hops < 40:            # Tab으로 닿는다
+            x.keyboard.press("Shift+Tab"); hops += 1
+        assert x.evaluate("document.activeElement.dataset.act") == "ccserver", hops
+        posts.clear()
+        x.keyboard.press("Enter")                                                                   # Enter: 같은 개정이면 서버 값 적용
+        x.wait_for_function("(d)=>!document.querySelector(d+' .grcconf')", arg=D, timeout=15000)
+        assert x.input_value(f"{D} [data-k=load]") == "3100"
+        assert "review_conditions" not in posts and "review_calc" not in posts, posts
         assert not errs, errs
     finally:
         ctx2.close()
