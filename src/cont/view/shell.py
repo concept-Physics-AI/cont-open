@@ -69,7 +69,7 @@ const $ = id => document.getElementById(id);
 const KEY = 'cont.start.q', q = $('q'), ask = $('ask'), picker = $('pick-files'), dialog = $('project-dialog');
 const maxRefs = Number(picker.dataset.maxRefs);
 const attachments = new Map();
-let projects = [], project = null, busy = false, examplesByUser = false;
+let projects = [], project = null, busy = false, examplesByUser = false, handed = false;
 function stored(key){try{return sessionStorage.getItem(key)||''}catch(e){return ''}}
 function remember(key,value){try{sessionStorage.setItem(key,value)}catch(e){}}
 function controls(){
@@ -304,6 +304,8 @@ async function send(){
     if(refs.length) await checkScope();
     const data=await jsonRequest('/api/draft',post({project:id,text:question || '이 자료를 함께 살펴보고 싶어요.',refs}));
     if(!data.draft_id) throw new Error('저장된 초안을 확인하지 못했습니다');
+    remember(KEY,''); // 넘긴 질문은 이제 Studio 초안에 있다. 시작 화면에 남겨 두면 다른 프로젝트의 질문칸에 다시 채워진다.
+    handed=true;
     location.href=studioUrl(id,data.draft_id); // Studio에서 보내기를 눌러야 모델이 실행된다.
   }catch(e){
     const button=document.createElement('button');
@@ -319,7 +321,18 @@ $('send').onclick=send;
 q.addEventListener('keydown',event=>{
   if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();send()}
 });
-window.addEventListener('pageshow',event=>{if(event.persisted){busy=false;controls()}});
+window.addEventListener('pageshow',event=>{
+  if(!event.persisted) return;
+  busy=false;
+  if(handed){ // 뒤로 가기로 돌아온 화면: 이미 넘긴 질문과 연결 자료를 다시 보내지 않게 비운다(자료는 프로젝트에 남아 있다).
+    handed=false;
+    q.value=stored(KEY);
+    attachments.clear();
+    paintFiles();
+    msg();
+  }
+  controls();
+});
 })();</script>"""
 
 

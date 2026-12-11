@@ -418,3 +418,54 @@ def test_start_examples_show_short_titles_fill_the_full_sentence_and_fold_while_
         pg.focus("#examples summary"); pg.keyboard.press("Enter"); assert not pg.is_visible(".card")   # 키보드로 여닫기
         pg.fill("#q", ""); assert not pg.evaluate("document.getElementById('examples').open") and not errs, errs
         b.close()
+
+
+def test_files_only_in_a_new_project_does_not_carry_the_question_already_handed_to_another_project(u0, tmp_path):
+    """같은 탭에서 프로젝트 A에 질문만 넘긴 뒤 시작 화면으로 돌아와 새 프로젝트 B에서 자료만 넘긴다.
+    이미 넘긴 A의 질문이 질문칸에 다시 채워지거나 B의 초안에 실려 가면 안 된다. 아직 넘기지 않은 질문은 새로고침 뒤에도 남는다."""
+    base, prov = u0
+    f = tmp_path / "B자료.txt"
+    f.write_text("synthetic B", encoding="utf-8")
+    with sync_api.sync_playwright() as p:
+        try:
+            browser = p.chromium.launch(args=ARGS)
+        except Exception as e:
+            pytest.skip(str(e)[:80])
+        pg = browser.new_page(viewport={"width": 1280, "height": 720})
+        errors = []
+        pg.on("pageerror", lambda error: errors.append(str(error)))
+        pg.goto(base + "/")
+        pg.wait_for_function("!document.getElementById('attach').disabled")
+        pid_a = pg.evaluate("sessionStorage.getItem('cont.project')")
+        pg.fill("#q", "아직 넘기지 않은 질문")
+        pg.reload()
+        pg.wait_for_function("!document.getElementById('attach').disabled")
+        assert pg.input_value("#q") == "아직 넘기지 않은 질문"                                        # 넘기기 전 입력은 그대로 복원된다
+        pg.fill("#q", Q)
+        before = prov.calls
+        with pg.expect_request(lambda r: r.method == "POST" and r.url.endswith("/api/draft")):
+            pg.click("#send")
+        pg.wait_for_url(f"**/studio?project={pid_a}&draft=*")
+        pg.goto(base + "/")
+        pg.wait_for_function("!document.getElementById('attach').disabled")
+        assert pg.input_value("#q") == ""                                                            # 넘긴 질문은 시작 화면에 다시 채우지 않는다
+        pg.click("#newtask")
+        pg.fill("#project-name", "자료만 B")
+        pg.click("#project-form button[type=submit]")
+        pg.wait_for_function("(a)=>sessionStorage.getItem('cont.project')&&sessionStorage.getItem('cont.project')!==a", arg=pid_a)
+        pid_b = pg.evaluate("sessionStorage.getItem('cont.project')")
+        assert pg.input_value("#q") == ""
+        with pg.expect_file_chooser() as fc:
+            pg.click("#attach")
+        fc.value.set_files([str(f)])
+        pg.wait_for_function("document.querySelectorAll('#attached li').length===1 && !document.getElementById('send').disabled")
+        with pg.expect_request(lambda r: r.method == "POST" and r.url.endswith("/api/draft")) as draft:
+            pg.click("#send")
+        body = draft.value.post_data_json
+        assert body["project"] == pid_b and body["text"] == "이 자료를 함께 살펴보고 싶어요." and len(body["refs"]) == 1, body
+        pg.wait_for_url(f"**/studio?project={pid_b}&draft=*")
+        pg.wait_for_function("document.getElementById('t') && document.getElementById('t').value.length>0")
+        assert pg.input_value("#t") == body["text"] and Q not in pg.inner_text("body")
+        pg.wait_for_function("(n)=>document.getElementById('dref').textContent.includes(n)", arg=f.name)
+        assert prov.calls == before and not errors, errors
+        browser.close()
