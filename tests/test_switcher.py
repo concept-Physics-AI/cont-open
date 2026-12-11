@@ -68,7 +68,7 @@ def test_env_urls_become_tab_links(monkeypatch):
 
 
 @pytest.mark.browser
-@pytest.mark.parametrize("vp", [(390, 844), (360, 740)])
+@pytest.mark.parametrize("vp", [(390, 844), (360, 740), (1280, 720), (1440, 900)])
 def test_narrow_logged_in_top_bar_keeps_account_and_tabs_inside_and_shows_full_project_name(vp):
     """HTTPS 로그인 상태, 긴 한글 프로젝트 이름: 계정·공간 탭·프로젝트가 화면 안에서 눌리고, 줄인 이름은 프로젝트 메뉴에서 전부 읽힌다.
     자동 브라우저(Chromium)의 화면 폭 흉내이며 실제 휴대폰 확인이 아니다."""
@@ -90,7 +90,8 @@ def test_narrow_logged_in_top_bar_keeps_account_and_tabs_inside_and_shows_full_p
         for sel in (".psn", ".psw nav a:nth-child(1)", ".psw nav a:nth-child(2)", ".psw nav a:nth-child(3)", "#cont-project", "#cont-am-s"):
             r = pg.evaluate(box, sel)
             assert r["l"] >= 0 and r["r"] <= vp[0] and r["hit"], (vp, sel, r)                        # 화면 안, 가려지지 않음
-        assert pg.evaluate(box, "#cont-am-s")["h"] >= 44 and pg.evaluate(box, "#cont-project")["h"] >= 44   # 누를 높이
+        if vp[0] <= 760:
+            assert pg.evaluate(box, "#cont-am-s")["h"] >= 44 and pg.evaluate(box, "#cont-project")["h"] >= 44   # 좁은 화면: 누를 높이
         assert pg.evaluate("document.documentElement.scrollWidth") <= vp[0]                           # 가로 스크롤 없음
         assert pg.evaluate("(()=>{const e=document.getElementById('cont-project');return e.scrollWidth>e.clientWidth})()")   # 상단의 이름은 줄여 보인다
         pg.click("#cont-project")
