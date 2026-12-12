@@ -70,7 +70,7 @@ import threading
 
 from cont.dialogue import studio_chat as sc
 from cont.dialogue.serve_studio import make_server
-from cont.llm.base import LLMResponse
+from cont_models.llm.base import LLMResponse
 
 
 class Canned:

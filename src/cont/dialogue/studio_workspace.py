@@ -99,6 +99,7 @@ class Workspace:
                 root = None if self.root is None else (self.root if info["dir"] == "." else self.root / info["dir"])
                 s = self._factory(root, info["id"], info["name"])
                 self._sessions[info["id"]] = s
+            s.asset_resolver = getattr(self, "asset_resolver", None)        # 실행 직전 자산 동일성 재검사 hook(서버가 정한다)
             return s
 
     def create(self, name: str) -> dict[str, Any]:
