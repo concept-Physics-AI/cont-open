@@ -458,7 +458,9 @@ const RVTABS=[['chat','대화'],['cond','조건'],['hyp','가설·근거'],['res
 function rvDraftText(rid,kind){const st=RV.dstate[dk(rid,kind)]||'local',what=kind==='chat'?'작성 중인 질문':'저장하지 않은 조건';
  return{st,t:{server:what+'은 서버에 임시 저장되었습니다. 다른 기기에서도 이어 쓸 수 있습니다.',saving:what+'을 서버에 저장하는 중입니다. 지금은 이 브라우저에 임시 저장되어 있습니다.',local:what+'은 이 브라우저에만 임시 저장되어 있습니다. 서버 저장이 확인되면 다른 기기에서도 이어집니다.',held:what+'은 이 화면에만 있습니다. 서버에 다른 미저장 초안이 있어 그 위에 임시 저장하지 않았습니다. 위에서 그 초안을 불러오거나 버리면 다시 임시 저장됩니다.',conflict:'다른 곳에서 바꾼 '+(kind==='chat'?'질문':'조건')+' 초안이 있습니다. 위에서 고르세요.'}[st]||''}}
 function rvDraftNote(rid,kind){const d=rvDraftText(rid,kind);return '<div class="note grdraftnote" data-rid="'+esc(rid)+'" data-kind="'+kind+'" data-dstate="'+esc(d.st)+'">'+esc(d.t)+'</div>'}
-function rvDraftPaint(rid){const had=RV.sig[rid+':c']||'',now=['chat','cond'].map(k=>RV.dconf[dk(rid,k)]?'!':'').join('')+(RV.odraft[rid]?'o'+RV.odraft[rid].rev:'');
+/* 본문을 다시 그려야 하는 초안 상태: 초안 충돌, 따로 보이는 초안(개정), 그리고 그 초안이 있을 때 내 편집이 생겼는지(카드의 안내가 달라진다) */
+const rvCSig=rid=>['chat','cond'].map(k=>RV.dconf[dk(rid,k)]?'!':'').join('')+(RV.odraft[rid]?'o'+RV.odraft[rid].rev+(RV.cdraft[rid]?'e':''):'');
+function rvDraftPaint(rid){const had=RV.sig[rid+':c']||'',now=rvCSig(rid);
  document.querySelectorAll('.grdraftnote[data-rid="'+rid+'"]').forEach(n=>{const d=rvDraftText(rid,n.dataset.kind);n.dataset.dstate=d.st;n.textContent=d.t});
  if(had!==now){RV.sig[rid+':c']=now;RV.sig[rid]='';RV.sig._m='';paintRev();paintMobileDetail()}}
 function rvDiffParts(a,b){a=String(a),b=String(b);let i=0;while(i<a.length&&i<b.length&&a[i]===b[i])i++;let j=0;while(j<a.length-i&&j<b.length-i&&a[a.length-1-j]===b[b.length-1-j])j++;return{same_head:a.slice(0,i),a:a.slice(i,a.length-j),b:b.slice(i,b.length-j),same_tail:j?a.slice(a.length-j):''}}
@@ -572,8 +574,12 @@ function rvBody(r){const sel=r.selection,sv=SV(),runs=rvRuns(r),last=runs[runs.l
  return h+sec('chat',c)+sec('cond',q)+sec('res',o)+sec('hyp',y)+det}
 function rvRender(host,r){const act=document.activeElement;let keep=null;const ka=act&&host.contains(act)&&act.dataset&&(['savecond','ccmine','ccserver'].includes(act.dataset.act)||String(act.dataset.act||'').slice(0,2)==='od')?act.dataset.act:null;   /* 다시 그려도 키보드로 서 있던 저장·카드 버튼에서 이어간다 */if(act&&host.contains(act)&&act.dataset&&act.dataset.k)keep={k:act.dataset.k,s:act.selectionStart,e:act.selectionEnd,h:(act.closest('[data-hyp]')||{dataset:{}}).dataset.hyp};
  host.querySelector('.grbody').innerHTML=rvBody(r);
+ RV.sig[r.review_id+':c']=rvCSig(r.review_id);   /* 방금 그린 본문이 이미 이 상태(초안 충돌·따로 보이는 초안)를 담고 있다: 다음 입력에서 같은 이유로 다시 그리지 않는다(첫 글자 뒤 입력칸이 교체돼 3400이 4003이 됐다) */
  if(ka){const n=host.querySelector('[data-act="'+ka+'"]')||(ka.slice(0,2)==='od'?(host.querySelector('.grodraft button')||host.querySelector('[data-k="load"]')):null);if(n&&!n.disabled)n.focus()}   /* 초안 카드의 버튼이 바뀌거나 사라져도 같은 검토 안(카드의 첫 버튼, 없으면 하중 입력칸)에서 이어간다 */
- if(keep){const root=keep.h?host.querySelector('[data-hyp="'+keep.h+'"]')||host:host;const n=root.querySelector('[data-k="'+keep.k+'"]');if(n){n.focus();try{if(keep.s!=null)n.setSelectionRange(keep.s,keep.e)}catch(e){}}}
+ if(keep){const root=keep.h?host.querySelector('[data-hyp="'+keep.h+'"]')||host:host;let n=root.querySelector('[data-k="'+keep.k+'"]');
+  /* 입력 중인 칸은 새로 만든 요소로 바꾸지 않고 쓰던 요소를 그 자리에 다시 넣는다: 값·캐럿·조합 중인 글자가 그대로다(숫자 칸은 캐럿 위치를 읽거나 되돌릴 수 없다) */
+  if(n&&n!==act&&/^(INPUT|TEXTAREA)$/.test(act.tagName)&&n.tagName===act.tagName&&n.type===act.type&&!n.disabled&&!n.readOnly){n.replaceWith(act);n=act}
+  if(n){n.focus();try{if(keep.s!=null)n.setSelectionRange(keep.s,keep.e)}catch(e){}}}
  {const d=host.querySelector('.grcmore');if(d)d.addEventListener('toggle',()=>{RV.copen[r.review_id]=d.open})}
  {const cc=host.querySelector('.grcconf');if(cc)cc.addEventListener('focusin',e=>{const b=e.target;if(!b.matches||cc.contains(e.relatedTarget)||!b.matches(':focus-visible'))return;   /* 키보드로 카드 안에 들어오면 무엇을 고르는지 보이도록 카드 제목부터 보여 준다. 마우스로 누를 때는 화면을 움직이지 않는다 */
    let sc=cc.parentElement;while(sc&&sc!==document.body&&!(sc.scrollHeight>sc.clientHeight+1&&/auto|scroll/.test(getComputedStyle(sc).overflowY)))sc=sc.parentElement;if(!sc||sc===document.body)return;requestAnimationFrame(()=>{if(!cc.isConnected||!cc.contains(document.activeElement))return;const cr=cc.getBoundingClientRect(),sr=sc.getBoundingClientRect();if(cr.top<sr.top&&cr.height<=sc.clientHeight)cc.scrollIntoView({block:'start'})})})}
