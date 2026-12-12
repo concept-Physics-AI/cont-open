@@ -114,3 +114,55 @@ def test_resume_candidates_only_match_the_same_project_result_revision_and_finis
     seed2 = _get(f"{base}/api/result/{rec2['id']}/physics_seed?project=prj-001")[1]
     assert pv(seed2)["resume"] == []
     assert link_open.handle({"mode": "preview", "project": "prj-002", "seed": seed})[1].get("resume", []) == []   # 다른 프로젝트
+
+
+def _save_state(base, sid, change):
+    body = _get(f"{base}/physics-api/api/session?id={sid}")[1]
+    st = body["state"]
+    change(st)
+    _post(f"{base}/physics-api/api/session", {"id": sid, "state": {k: st[k] for k in ("kind", "params", "sources", "holes", "features", "messages", "link", "link_pending") if k in st}, "base_revision": body["revision"]})
+
+
+def test_a_session_whose_elastic_modulus_changed_after_confirmation_is_not_reopened_silently(gateway):  # noqa: F811
+    """확인을 끝낸 세션이 하나뿐이어도 그 뒤 탄성계수 E만 바뀌었으면(Studio 기록에는 E가 없다) 자동으로 열지 않고 달라진 값·단위를 보여 준 뒤 고르게 한다.
+    기준은 확인을 끝낸 순간의 값(link.confirmed)이다. 그 기록이 없는 예전 세션은 현재 조건을 보여 주고 고르게 한다."""
+    base, rec, prov, tmp = gateway
+    seed = _get(f"{base}/api/result/{rec['id']}/physics_seed?project=prj-001")[1]
+    pv = lambda: _post(f"{base}/physics-api/api/link/open", {"mode": "preview", "project": "prj-001", "seed": seed})["resume"]
+    s1 = _post(f"{base}/physics-api/api/link/open", {"mode": "start", "project": "prj-001", "seed": seed, "set": {"e_mpa": 200000}, "confirm": ["width", "depth", "load_at", "support"]})["session"]["id"]
+    st = _get(f"{base}/physics-api/api/session?id={s1}")[1]["state"]
+    assert st["link"]["confirmed"]["e_mpa"] == 200000 and st["link"]["confirmed"]["length"] == 500
+    assert (pv()[0]["changed"], pv()[0]["unknown"]) == ([], [])
+    _save_state(base, s1, lambda s: s["params"]["beam"].update(e_mpa=70000))
+    got = pv()[0]
+    assert got["changed"] == ["e_mpa"] and got["unknown"] == [] and got["params"]["e_mpa"] == 70000 and got["units"]["e_mpa"] == "MPa"
+    assert _get(f"{base}/physics-api/api/session?id={s1}")[1]["state"]["link"]["confirmed"]["e_mpa"] == 200000      # 확인 당시 기록은 조건을 바꿔도 그대로다
+    reqs = []
+    with sync_api.sync_playwright() as p:
+        try:
+            b = p.chromium.launch(args=["--no-sandbox", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
+        except Exception as e:
+            pytest.skip(str(e)[:80])
+        pg = b.new_page(viewport={"width": 1440, "height": 900}); errs = []
+        pg.on("pageerror", lambda e: errs.append(str(e)))
+        pg.on("request", lambda r: reqs.append((r.method, r.url, r.post_data or "")))
+        _card(pg, base)
+        pg.wait_for_selector("#lkpresume button", timeout=20000)
+        assert "session=" not in pg.url
+        t = pg.inner_text("#lkpresume .lkpchanged")
+        assert "탄성계수 E" in t and "70000 MPa" in t, t
+        assert [(m, u) for m, u, d in reqs if m == "POST" and "/api/link/open" not in u or COMPUTE.search(f"{m} {u}")] == []      # 보여 주기만: 쓰기·계산 0
+        pg.click(f"#lkpresume button[data-sid='{s1}']")
+        pg.wait_for_url(f"**session={s1}*", timeout=20000)
+        # 확인 당시 기록이 없는 예전 세션: 견줄 기준이 없는 값을 현재 조건으로 보여 주고 고르게 한다
+        _save_state(base, s1, lambda s: (s["params"]["beam"].update(e_mpa=200000), s["link"].pop("confirmed")))
+        legacy = pv()[0]
+        if "confirmed" not in _get(f"{base}/physics-api/api/session?id={s1}")[1]["state"]["link"]:
+            assert legacy["changed"] == [] and "e_mpa" in legacy["unknown"]
+            _card(pg, base)
+            pg.wait_for_selector("#lkpresume .lkpunknown", timeout=20000)
+            assert "200000 MPa" in pg.inner_text("#lkpresume .lkpunknown") and "session=" not in pg.url
+        else:
+            raise AssertionError("예전 세션 준비가 되지 않았습니다(link.confirmed가 남아 있음)")
+        assert not errs, errs
+        b.close()

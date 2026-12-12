@@ -14,7 +14,8 @@ from cont.view.phys3d import beam_link, session
 def resumable(project: str, conv: dict[str, Any]) -> list[dict[str, Any]]:
     """이 Studio 결과(같은 프로젝트·대상·결과 ID·version·해시)로 이미 열어 확인을 끝낸 세션들. 읽기만 한다.
     이 프로젝트의 검토 목록에 담긴 세션만 본다(최근 세션이라는 이유로 다른 프로젝트·개정의 세션을 고르지 않는다).
-    changed: Studio 기록에서 온 값 가운데 그 세션에서 달라진 항목(Physics에서 조건을 바꾼 세션)."""
+    changed: 확인을 끝낸 순간의 값(link.confirmed)에서 달라진 항목. 그 기록이 없는 예전 세션은 Studio 기록에서 온 값만 견주고,
+    견줄 기준이 없는 항목(탄성계수 등)을 unknown에 적는다(자동으로 이어 열지 않고 현재 값을 보여 준 뒤 고르게 한다)."""
     from cont.view.phys3d import reviews
     want, tid = conv["link"].get("studio_result"), (conv["link"].get("world") or {}).get("target_id")
     try:
@@ -31,8 +32,14 @@ def resumable(project: str, conv: dict[str, Any]) -> list[dict[str, Any]]:
             continue                                                   # 확인이 끝나지 않은 세션은 이어 열 후보가 아니다
         p = ((st.get("params") or {}).get("beam") or {})
         inp = conv["inputs"]
-        changed = [k for k in beam_link.DIM_KEYS if inp[k]["status"] == beam_link.FROM_STUDIO and not beam_link._same(p.get(k), inp[k]["value"])]
-        out.append({"id": r["session_id"], "name": r.get("name"), "params": {k: p.get(k) for k in beam_link.DIM_KEYS + ("e_mpa",)}, "changed": changed,
+        keys = beam_link.DIM_KEYS + ("e_mpa",)
+        base = lk.get("confirmed")                                     # 확인을 끝낸 순간의 값(이 기록이 생기기 전에 연 세션에는 없다)
+        if base:
+            changed = [k for k in keys if not beam_link._same(p.get(k), base.get(k))]
+        else:                                                          # 기준이 Studio 기록뿐이다: Studio에 없던 값(탄성계수 등)은 그대로인지 알 수 없다
+            changed = [k for k in beam_link.DIM_KEYS if inp[k]["status"] == beam_link.FROM_STUDIO and not beam_link._same(p.get(k), inp[k]["value"])]
+        unknown = [] if base else [k for k in keys if inp[k]["status"] != beam_link.FROM_STUDIO]
+        out.append({"id": r["session_id"], "name": r.get("name"), "params": {k: p.get(k) for k in beam_link.DIM_KEYS + ("e_mpa",)}, "changed": changed, "unknown": unknown, "units": {k: beam_link.UNITS[k] for k in keys},
                     "has_result": bool((st.get("result_refs") or {}).get("current"))})
     return out
 
@@ -62,6 +69,7 @@ def handle(body: Any) -> tuple[int, dict[str, Any]]:
         if not allowed:
             out["change_error"] = "확인이 끝나지 않아 열지 않았습니다: " + "; ".join(reasons)
             return 200, out
+        state["link"] = {**state["link"], "confirmed": {k: state["params"]["beam"][k] for k in beam_link.DIM_KEYS + ("e_mpa",)}}   # 확인을 끝낸 순간의 값
         try:
             saved = session.save(state)
         except session.SessionError as e:

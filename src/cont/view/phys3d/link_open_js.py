@@ -29,7 +29,8 @@ LINK_OPEN_JS = r"""
   const ul=el('ul',null,'list-style:none;margin:0 0 10px;padding:0;display:grid;gap:8px');ul.id='lkpresume';
   for(const s of out.resume){const li=el('li',null,'border:1px solid #dbe3e8;border-radius:8px;padding:8px');
    li.appendChild(el('div',(s.name||'검토')+(s.has_result?' · 계산 결과 있음':' · 아직 계산 전'),'font-weight:600'));li.appendChild(el('div',line(s.params),'font-size:13px;color:#33424d'));
-   if(s.changed.length)li.appendChild(el('div','Studio 기록과 다른 값: '+s.changed.map(k=>KO[k]).join(', ')+' (Physics에서 바꾼 조건)','font-size:12px;color:#8a5a00'));
+   if(s.changed.length){const c=el('div','확인한 뒤 달라진 값: '+s.changed.map(k=>KO[k].replace(/ \(.*\)$/,'')+' → 지금 '+s.params[k]+' '+((s.units||{})[k]||'')).join(', '),'font-size:12px;color:#8a5a00');c.className='lkpchanged';li.appendChild(c)}
+   if((s.unknown||[]).length){const c=el('div','확인 당시 기록이 없어 그대로인지 알 수 없는 값(지금 조건): '+s.unknown.map(k=>KO[k].replace(/ \(.*\)$/,'')+' '+s.params[k]+' '+((s.units||{})[k]||'')).join(', '),'font-size:12px;color:#8a5a00');c.className='lkpunknown';li.appendChild(c)}
    const b=el('button','이 조건으로 이어 열기','margin-top:6px;padding:7px 12px;background:#1f6f78;color:#fff;border:0;border-radius:8px;cursor:pointer');b.type='button';b.dataset.sid=s.id;b.onclick=()=>openS(s.id,false);li.appendChild(b);ul.appendChild(li)}
   card.appendChild(ul);
   const nb=el('button','Studio 값으로 새로 확인해서 열기','padding:7px 12px;background:#fff;color:#1f6f78;border:1px solid #1f6f78;border-radius:8px;cursor:pointer');nb.type='button';nb.id='lkpnew';nb.onclick=()=>render(out);card.appendChild(nb);card.appendChild(el('span','  '));card.appendChild(back());
@@ -70,7 +71,7 @@ LINK_OPEN_JS = r"""
   try{const sr=await fetch('/api/result/'+encodeURIComponent(rid)+'/physics_seed?project='+encodeURIComponent(pj));
    if(!sr.ok){return fail('Studio에서 이 결과를 읽지 못했습니다('+sr.status+').','프로젝트 '+pj+' 에 결과 '+rid+' 가 있는지 확인하세요.')}
    seed=await sr.json();const out=await post({mode:'preview',project:pj,seed});const rs=q.get('new')==='1'?[]:((out&&out.resume)||[]);   /* 주소에 new=1: 이어 열지 않고 새로 확인한다(같은 보로 검토를 하나 더 만들 때) */
-   if(out.conversion&&out.conversion.status!=='rejected'&&rs.length===1&&!rs[0].changed.length){card.textContent='';card.appendChild(el('p','이전에 확인한 조건으로 이어 엽니다…'));return openS(rs[0].id,true)}   /* 확인을 끝낸 세션이 하나뿐이고 Studio 값 그대로면 다시 묻지 않는다(뒤로 가면 Studio) */
+   if(out.conversion&&out.conversion.status!=='rejected'&&rs.length===1&&!rs[0].changed.length&&!(rs[0].unknown||[]).length){card.textContent='';card.appendChild(el('p','이전에 확인한 조건으로 이어 엽니다…'));return openS(rs[0].id,true)}   /* 확인을 끝낸 세션이 하나뿐이고 Studio 값 그대로면 다시 묻지 않는다(뒤로 가면 Studio) */
    if(out.conversion&&out.conversion.status!=='rejected'&&rs.length)return choose(out);
    render(out)}catch(e){fail('Studio 기록을 읽지 못했습니다.',String(e&&e.message||e))}})();
 })();
