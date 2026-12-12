@@ -61,7 +61,7 @@ def _send(pg, text, n_before, base):
         if len(_structures(base)) > n_before:
             return
         pg.wait_for_timeout(100)
-    raise AssertionError("구조 결과가 생기지 않음")
+    raise AssertionError("구조 결과가 생기지 않음 " + pg.evaluate("document.body.innerText.slice(-400)"))
 
 
 def _confirm_open(pg):
@@ -140,7 +140,15 @@ def test_shelf_full_browser_flow(shelf_gateway):
         st = ctx.new_page(); st.on("pageerror", lambda e: errs.append(str(e)))
         # A) Studio에서 문장으로 만들고 고친다
         st.goto(f"{base}/?project=prj-001")
+        st.click("#phb")                                                                         # 보가 없을 때 목록을 펼쳐 둔다: 빈 안내
+        st.wait_for_function("document.getElementById('phl').textContent.includes('아직 보 구조가 없습니다')", timeout=20000)
         _send(st, "길이 600mm 깊이 20mm 폭 100mm 선반에 800N을 올려줘", 0, base)
+        st.wait_for_selector("#phl a", timeout=20000)                                            # 보가 생기면 펼쳐 둔 목록이 스스로 바뀐다(예전 빈 안내가 남지 않는다)
+        assert "아직 보 구조가 없습니다" not in st.inner_text("#phl")
+        st.click("#phb")
+        s0 = _structures(base)[0]
+        na = st.evaluate("[...document.querySelectorAll('a.nextact')].map(a=>[a.textContent,a.getAttribute('href'),a.getAttribute('target')])")
+        assert len(na) == 1 and na[0][0] == "Physics에서 계산" and s0["ref"]["id"] in na[0][1] and "project=prj-001" in na[0][1] and na[0][2] is None, na   # 결과 카드 아래 다음 행동 하나, 같은 탭
         s1 = [r for r in sess._all_results() if r["kind"] == "structure"][0]
         prov.r.append(_modify(s1["target_id"], depth=14))
         _send(st, "선반 깊이를 14mm로 바꿔줘", 1, base)
@@ -152,9 +160,8 @@ def test_shelf_full_browser_flow(shelf_gateway):
         phase["n"] = "B"
         st.click("#phb")
         st.wait_for_selector("#phl a", timeout=20000)
-        with ctx.expect_page() as pop2:
-            st.locator("#phl a").first.click()
-        pb = pop2.value; pb.on("pageerror", lambda e: errs.append(str(e)))
+        pb = ctx.new_page(); pb.on("pageerror", lambda e: errs.append(str(e)))                   # 목록의 링크는 같은 탭에서 열린다. 두 개정을 나란히 보려는 사용자는 직접 새 탭에서 연다
+        pb.goto(base + st.get_attribute("#phl a", "href") if st.get_attribute("#phl a", "href").startswith("/") else st.get_attribute("#phl a", "href"))
         sid_b = _confirm_open(pb)
         st.goto(f"{base}/?result={v1['id']}&project=prj-001")
         st.wait_for_selector("#vwo", timeout=20000)

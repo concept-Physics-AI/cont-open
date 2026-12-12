@@ -656,3 +656,27 @@ def test_old_pin_opens_unchanged_after_a_new_calculation_and_refuses_tampered_or
     assert bad["loadable"] is False and "payload" not in bad                                          # 변조는 값을 내주지 않는다
     os.unlink(f)
     assert pinned_ref.read_pin("prj-001", pid)["loadable"] is False
+
+
+_CALC = json.dumps({"structure": {"op": "calculate", "kind": "beam", "target": "target.beam.001", "conditions": {"load_n": 1500, "material": "steel"}}})
+
+
+def test_first_make_request_answered_as_calculate_is_asked_once_more_and_only_a_create_answer_is_used(tmp_path):
+    """아직 구조가 없는 대화에서 '만들어 줘'에 모델이 계산 요청으로 답한 경우(로컬 모델 실측 8회 중 3회): 한 번만 다시 묻고, 만들기 답일 때만 만든다.
+    모델이 지어낸 재질(steel)은 쓰이지 않는다. 만들어 달라는 말이 없으면 다시 묻지 않는다."""
+    s, prov = studio(tmp_path / "a", _CALC, _create(length=500, load_n=1500))
+    t = s.turn("길이 500 mm, 하중 1500 N인 단순 지지 보를 만들어 줘")
+    rec = t.data["structure"]
+    assert t.kind == "structure" and prov.calls == 2 and rec["target_id"] == "target.beam.001" and rec["version"] == 1
+    assert "steel" not in json.dumps(rec, ensure_ascii=False) and "강재" not in t.reply
+    s, prov = studio(tmp_path / "b", _CALC, _CALC)                                               # 다시 받은 답도 계산이면 지어서 만들지 않는다
+    t = s.turn("길이 500 mm, 하중 1500 N인 단순 지지 보를 만들어 줘")
+    assert t.kind == "chat" and prov.calls == 2 and "structure" not in (t.data or {}) and "없습니다" in t.reply
+    s, prov = studio(tmp_path / "c", _CALC, _create(length=500, load_n=1500))                    # 만들어 달라는 말이 없는 계산 요청은 그대로 거절(다시 묻지 않음)
+    t = s.turn("하중 1500 N일 때 처짐을 계산해 줘")
+    assert t.kind == "chat" and prov.calls == 1 and "없습니다" in t.reply
+    s, prov = studio(tmp_path / "d", _create(length=500, load_n=1500), _CALC, _create(length=300))  # 이미 구조가 있으면 다시 묻지 않는다
+    s.turn("길이 500 보에 1500N")
+    n = prov.calls
+    s.turn("target.beam.001 하중 1500 N으로 계산하고 하나 더 만들어 줘")
+    assert prov.calls == n + 1

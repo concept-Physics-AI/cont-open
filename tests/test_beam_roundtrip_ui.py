@@ -65,14 +65,11 @@ def test_beam_round_trip_keeps_project_target_revision_and_result(gateway):
         pg.on("request", lambda r: reqs[phase["n"]].append(f"{r.method} {r.url}"))
         # A) Studio 실제 카드의 'Physics에서 열기'로 시작(주소 직행 아님): 확인한 값만 열고 새 계산은 하지 않는다
         pg.goto(f"{base}/?project=prj-001")
-        pg.click("#phb")                                                                         # 입력 위 'Physics에서 열기' → 보 목록 → 새 탭
+        pg.click("#phb")                                                                         # 입력 위 'Physics에서 열기' → 보 목록 → 같은 탭
         pg.wait_for_selector("#phl a", timeout=20000)
-        with pg.context.expect_page() as popup:
-            pg.locator("#phl a").first.click()
+        assert pg.get_attribute("#phl a", "target") is None
+        pg.locator("#phl a").first.click()                                                       # 같은 탭에서 Physics로 이동한다(새 탭을 열지 않는다)
         studio_pg = pg
-        pg = popup.value
-        pg.on("pageerror", lambda e: errs.append(str(e)))
-        pg.on("request", lambda r: reqs[phase["n"]].append(f"{r.method} {r.url}"))
         pg.wait_for_load_state()
         pg.wait_for_selector("#lkp table", timeout=20000)
         assert f"result={rec['id']}" in pg.url and "project=prj-001" in pg.url
@@ -113,6 +110,13 @@ def test_beam_round_trip_keeps_project_target_revision_and_result(gateway):
         board = _get(f"{base}/api/fab/board?project=prj-001")[1]
         pins = [i for i in board["items"] if i.get("pin")]
         assert len(pins) == 1 and pins[0]["state"] == "ok"
+        # 고정 직후의 다음 행동은 방금 고정한 결과의 사람용 화면(원시 JSON이나 빈 배치 화면이 아니다). 같은 결과를 다시 담으면 쓰지 않고 기존 고정본을 가리킨다
+        assert pg.get_attribute("#fabpinopen", "href") == pins[0]["open_url"] == f"/fab/pin/{pins[0]['ref_id']}?project=prj-001"
+        n_post = len([u for u in reqs["C"] if u.startswith("POST") and "/api/fab/board" in u])
+        pg.click("#fabpin")
+        pg.wait_for_function("/이미 FAB에 담겨 있습니다/.test(document.getElementById('fabpinnote').textContent)", timeout=20000)
+        assert len([u for u in reqs["C"] if u.startswith("POST") and "/api/fab/board" in u]) == n_post == 1
+        assert pg.get_attribute("#fabpinopen", "href") == pins[0]["open_url"] and len(pg.context.pages) == 1        # 여기까지 한 탭
         assert pins[0]["pin_result_id"] == cur["result_id"]
         assert pins[0]["current_version"] == j1[1]["revision"]                                   # 고정한 Physics 세션 개정(결과 개정의 대체값이 아님)
         assert pins[0]["studio_url"] == f"/?result={rec['id']}&project=prj-001"
@@ -131,6 +135,21 @@ def test_beam_round_trip_keeps_project_target_revision_and_result(gateway):
         assert re.fullmatch(r"[0-9a-f]{64}", doc["source"]["payload_sha256"])
         assert doc["studio"]["studio_result"] == lk["studio_result"]                             # 고정에 담긴 Studio 원본 식별(ID·개정·해시)
         assert doc["studio"]["world"]["target_id"] == rec["target_id"]
+        pg.click("#fabpinopen")                                                                  # 같은 탭에서 고정 결과 화면
+        pg.wait_for_url("**/fab/pin/**")
+        first = pg.inner_text("main")
+        assert "최대 처짐" in first and " mm" in first and f"개정 {j1[1]['revision']}" in first and "읽기 전용" in first     # 값·단위·개정이 첫 화면에
+        assert pg.evaluate("document.querySelector('main table').rows[0].cells[0].textContent") == "최대 처짐"     # 기록되지 않은 '요약' 빈 줄을 두지 않는다: 값이 첫 줄
+        assert pg.evaluate("document.querySelector('details').open") is False                     # 식별자·해시는 접혀 있다
+        nx = pg.evaluate("[...document.querySelectorAll('.nx a')].map(a=>[a.textContent,a.getAttribute('href')])")
+        assert [n[0] for n in nx] == ["Physics로 돌아가기", "Studio에서 계속", "FAB 내 작업"] and f"session={sid}" in nx[0][1] and "project=prj-001" in nx[0][1] and nx[1][1] == f"/?result={rec['id']}&project=prj-001", nx
+        pg.click(".nx a:has-text('Physics로 돌아가기')")                                           # 같은 세션으로 돌아간다(다시 계산하지 않는다)
+        pg.wait_for_url("**session=*")
+        pg.wait_for_function("window.__phys&&window.__phys.S&&!!window.__phys.S.data", timeout=30000)
+        assert sid in pg.url and _get(f"{base}/physics-api/api/session?id={sid}")[1]["revision"] == j1[1]["revision"]
+        pg.goto(pg.url.replace("&project=prj-001", ""))                                          # 주소에 세션만 있어도 서버 세션에 저장된 프로젝트 연결을 확인해 보여 준다
+        pg.wait_for_function("(document.getElementById('linkstate')||{dataset:{}}).dataset.k==='linked'", timeout=30000)
+        assert "project=" not in pg.url and "prj-001" in pg.inner_text("#linkstate")
         pg.goto(f"{base}/fab/board?project=prj-001")
         pg.wait_for_selector("a.b:has-text('Studio에서 이 보 보기')", timeout=15000)
         pg.click("a.b:has-text('Studio에서 이 보 보기')")

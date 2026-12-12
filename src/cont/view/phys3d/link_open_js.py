@@ -63,16 +63,19 @@ FAB_PIN_JS = r"""
  const note=document.createElement('div');note.id='fabpinnote';note.setAttribute('role','status');note.style.cssText='position:fixed;left:12px;bottom:54px;z-index:40;max-width:340px;background:#fff;border:1px solid #c9d3da;border-radius:8px;padding:8px 10px;font:13px/1.4 system-ui,sans-serif;display:none';
  document.body.appendChild(btn);document.body.appendChild(note);
  const sid=()=>new URLSearchParams(location.search).get('session');
- const say=(t,bad,href)=>{note.textContent='';note.style.display='block';note.style.color=bad?'#9b2c2c':'#1d2a33';note.appendChild(document.createTextNode(t));if(href){const a=document.createElement('a');a.href=href;a.textContent=' FAB 내 작업 열기';a.style.color='#1f6f78';note.appendChild(a)}};
+ const say=(t,bad,href)=>{note.textContent='';note.style.display='block';note.style.color=bad?'#9b2c2c':'#1d2a33';note.appendChild(document.createTextNode(t));if(href){const a=document.createElement('a');a.id='fabpinopen';a.href=href;a.textContent=' FAB에서 보기';a.style.color='#1f6f78';a.style.fontWeight='600';note.appendChild(a)}};
+ /* 방금 고정한(또는 이미 담겨 있는) 이 결과의 고정본: 같은 세션 개정·같은 결과 ID인 보드 항목의 사람용 화면 주소 */
+ const pinOf=(bv,rev,rid)=>{const it=((bv&&bv.items)||[]).filter(x=>x.pin&&x.open_url&&x.current_version===rev&&(!rid||x.pin_result_id===rid)).pop();return it?it.open_url:''};
  setInterval(()=>{btn.style.display=sid()?'block':'none'},700);
  btn.onclick=async()=>{const id=sid();if(!id)return;btn.disabled=true;
   try{const sr=await fetch(API+'/api/session?id='+encodeURIComponent(id));const sb=await sr.json();if(!sr.ok){say(sb.error||'세션을 읽지 못했습니다.',true);return}
    const st=sb.state||{},pj=(st.link||{}).project_id;if(!pj){say('이 세션은 Studio 프로젝트에 연결돼 있지 않아 담을 수 없습니다.',true);return}
    if(!((st.result_refs||{}).current)){say('아직 계산한 결과가 없어 담을 수 없습니다. 먼저 계산하세요.',true);return}
-   const bv=await (await fetch('/api/fab/board?project='+encodeURIComponent(pj))).json();
+   const bv=await (await fetch('/api/fab/board?project='+encodeURIComponent(pj))).json();const rid=(st.result_refs.current||{}).result_id;
+   const had=pinOf(bv,sb.revision,rid);if(had){say('이 결과(세션 개정 '+sb.revision+')는 이미 FAB에 담겨 있습니다. 다시 담지 않았습니다.',false,had);return}   /* 같은 결과는 기존 고정본을 연다(쓰기 없음) */
    const r=await fetch('/api/fab/board',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({project:pj,op:'pin_session',session_id:id,session_revision:sb.revision,expected_revision:bv.revision})});
    const j=await r.json();if(!r.ok){say((j.error||'담지 못했습니다.')+(r.status===409?' 다른 창에서 보드가 바뀌었습니다. 다시 시도하세요.':''),true);return}
-   say('이 시점의 결과를 FAB 내 작업에 고정해 담았습니다.',false,'/fab?project='+encodeURIComponent(pj))}
+   say('이 시점의 결과(세션 개정 '+sb.revision+')를 FAB에 고정해 담았습니다.',false,pinOf(j,sb.revision,rid)||'/fab?project='+encodeURIComponent(pj))}
   catch(e){say('서버에 연결하지 못했습니다.',true)}finally{btn.disabled=false}};
 })();
 """
