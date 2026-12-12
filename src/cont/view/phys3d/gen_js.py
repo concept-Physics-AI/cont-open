@@ -337,7 +337,8 @@ async function arrival(){const tres=Q.get('tres'),tfp=Q.get('tfp'),trev=Q.get('t
  try{let o=JSON.parse(sessionStorage.getItem('cont.ctx')||'{}')||{};delete o.tres;delete o.tfp;delete o.trev;sessionStorage.setItem('cont.ctx',JSON.stringify(o))}catch(e){}
  return v}
 async function after(r){if(r.status===409&&r.j.current_revision!=null){const m=$('gcalcmsg');if(m)m.textContent='다른 곳에서 먼저 바꿨습니다. 최신 내용을 불러왔습니다.';W.calcMsg='다른 곳에서 먼저 바꿨습니다. 최신 내용을 불러왔습니다.'}await reload()}
-function adopt(j){W.T=j;if(!W.form||(!document.getElementById('gform2')&&!W.conf))initForm();paint();if(W.show&&W.field&&W.field.rid!==W.show)W.field=null;applyField()}
+/* 창 배치는 더 새 것을 지킨다: 내가 검토를 고른 뒤에, 그보다 먼저 보낸 조회가 늦게 도착하면 옛 배치가 들어 있다(고른 창이 다시 접혔다). 저장 중이거나 화면의 배치 개정이 더 높으면 화면 것을 둔다 */
+function adopt(j){const L0=W.T&&W.T.layout;if(L0&&j&&j.target_id===W.T.target_id&&((RV.lpend||0)>0||((j.layout||{}).rev||0)<(L0.rev||0)))j.layout=L0;W.T=j;if(!W.form||(!document.getElementById('gform2')&&!W.conf))initForm();paint();if(W.show&&W.field&&W.field.rid!==W.show)W.field=null;applyField()}
 async function reload(){if(W.dead)return;const seq=++W.seq;const j=await fetch(api('/api/target?id='+encodeURIComponent(TID)+keep())).then(r=>r.json());if(seq!==W.seq)return;adopt(j)}
 /* 충돌 처리용 조회: 서버의 최신 대상을 실제로 받아 화면에 반영했을 때만 true. 조회 실패·이상 응답은 false(아무것도 바꾸지 않는다). 다른 조회와 겹치면 다시 받는다 */
 async function reloadSure(){for(let i=0;i<3;i++){if(W.dead)return false;const seq=++W.seq;let j=null;try{const r=await fetch(api('/api/target?id='+encodeURIComponent(TID)+keep()),{cache:'no-store'});if(r.ok)j=await r.json()}catch(e){}
@@ -639,7 +640,7 @@ async function rvLayout(panels,active,optimistic=true){
  // 크기 조절·이동·배치를 연달아 해도 서버가 사용자 동작 순서대로 받는다.
  const save=(RV.layoutSave||Promise.resolve()).catch(()=>{}).then(()=>rpost(body));
  RV.layoutSave=save;
- const result=await save;
+ RV.lpend=(RV.lpend||0)+1;let result;try{result=await save}finally{RV.lpend--}
  if(result.ok&&W.T&&seq===RV.lseq)W.T.layout=result.j.layout;
  return result
 }
