@@ -8,9 +8,10 @@
 GEN_CSS = r"""
 body[data-mode=entry] .main,body[data-mode=gen] .main,body[data-mode=entry] #cases,body[data-mode=gen] #cases,body[data-mode] #addchips,body[data-mode=entry] #shot,body[data-mode=gen] #shot{display:none!important}
 body:not([data-mode]) #gentry,body:not([data-mode]) #gws{display:none}
-#gentry{padding:18px;display:grid;gap:14px;max-width:980px;margin:0 auto}#gentry h2{margin:0;font-size:18px}
+#gentry{padding:18px;display:grid;gap:14px;width:min(100%,980px);box-sizing:border-box;margin:0 auto}#gentry h2{margin:0;font-size:clamp(22px,3vw,30px);color:var(--ink)}
 #entrygrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}
 .ent{border:1px solid var(--line);border-radius:12px;background:#fff;padding:12px;display:grid;gap:8px;align-content:start}.ent h3{margin:0;font-size:15px}.ent button,.ent input,.ent label.btn{min-height:44px}.ent .note{margin:0}
+#ent_new{border-color:var(--teal);padding:clamp(14px,3vw,24px);gap:12px}#ent_new .entry-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}#ent_name{min-width:0;flex:1 1 200px;border:1px solid var(--line);border-radius:8px;padding:8px 12px}#ent_create{background:var(--teal);border-color:var(--teal);color:#fff;font-weight:700}#ent_create:disabled{opacity:.65;cursor:wait}
 label.btn{display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--teal);color:var(--teal);border-radius:8px;padding:0 12px;cursor:pointer;background:#fff}
 #oldlist{list-style:none;margin:0;padding:0;display:grid;gap:6px}#oldlist button{width:100%;text-align:left;min-height:44px}
 #gws{display:grid;grid-template-columns:210px minmax(0,1fr) 360px;gap:10px;padding:10px;height:calc(100vh - 66px);min-height:520px}
@@ -49,6 +50,14 @@ label.btn{display:inline-flex;align-items:center;justify-content:center;border:1
 #grevbody{display:grid;gap:6px}.grlist{list-style:none;margin:0;padding:0;display:grid;gap:4px}.grlist li{display:flex;gap:4px;flex-wrap:wrap;align-items:center}.grchip{flex:1;text-align:left;min-height:36px;border:2px solid var(--line);background:#fff;color:#1a2a3a;border-radius:8px}.grchip[aria-pressed=true]{background:#fff6e6;color:#1a2a3a}
 #grevdetail{display:block}.grdockbar{display:flex;align-items:center;gap:8px;justify-content:space-between;margin:0 0 6px}.grdockbar button{min-height:36px}.grdocknote{border:1px dashed var(--line);border-radius:8px;padding:8px;display:grid;gap:6px}#gws #grev{order:-1}
 #gseg{display:none}
+#gws #gwelcome{display:none}
+#gws[data-welcome]{grid-template-columns:minmax(0,760px);justify-content:center;align-content:start;padding:clamp(16px,4vw,52px) 16px;box-sizing:border-box;height:auto;min-height:0}
+#gws[data-welcome] #gcolL,#gws[data-welcome] #gscene,#gws[data-welcome] #gcolR>.gcard:not(#gchat){display:none}
+#gws[data-welcome] #gcolR{display:grid;min-width:0;overflow:visible;gap:16px}
+#gws[data-welcome] #gwelcome{display:grid;gap:10px}#gwelcome h2{font-size:clamp(22px,4vw,32px);margin:0}#gwelcome p{margin:0}#gwelcome button{min-height:44px}
+#gws[data-welcome] #gchat{padding:clamp(14px,3vw,24px);gap:12px}#gws[data-welcome] #gchatfor,#gws[data-welcome] #gnote,#gws[data-welcome] #gmsgs:empty{display:none}
+#gws[data-welcome] #gin{width:100%;box-sizing:border-box;min-height:90px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;font:inherit}#gws[data-welcome] #gsend{min-height:44px;justify-self:end;background:var(--teal);border-color:var(--teal);color:#fff}
+#gws[data-welcome] #gworkdetails{justify-self:start}body[data-mode=gen] #gws[data-welcome]~#gseg{display:none}
 @media(max-width:1000px){#grevdetail{display:block}.grdockbar #grfloat{display:none}#grevlayer,#grevlines{display:none}#gws{grid-template-columns:1fr;height:auto}#gscene{order:-1;height:clamp(260px,44vh,420px)}body[data-mode=gen] #gseg{display:inline-flex;position:fixed;left:0;right:0;bottom:0;z-index:30;background:#fff;border-top:1px solid var(--line);padding:6px;gap:6px;justify-content:center}#gseg button{min-height:44px;flex:1}
  #gws[data-aux=none] .gcol{display:none}#gws[data-aux=rev] #gcolL{display:none}#gws[data-aux=rev] .gcond,#gws[data-aux=rev] .gchat,#gws[data-aux=rev] .gevid,#gws[data-aux=cond] #grev,#gws[data-aux=chat] #grev,#gws[data-aux=evid] #grev{display:none}#gws[data-aux=tree] #gcolR,#gws[data-aux=cond] #gcolL,#gws[data-aux=chat] #gcolL,#gws[data-aux=evid] #gcolL{display:none}
  #gws[data-aux=cond] .gchat,#gws[data-aux=cond] .gevid,#gws[data-aux=chat] .gcond,#gws[data-aux=chat] .gevid,#gws[data-aux=evid] .gcond,#gws[data-aux=evid] .gchat{display:none}#gws{padding-bottom:70px}}
@@ -56,10 +65,16 @@ label.btn{display:inline-flex;align-items:center;justify-content:center;border:1
 
 GEN_HTML = r"""
 <section id="gentry" hidden aria-label="작업 시작">
- <h2>무엇을 열까요?</h2>
- <p class="note" style="margin:0">대상을 고르면 큰 장면에서 부위를 선택하고, 그 부위에 대해 조건·대화·근거를 한 곳에서 다룹니다. 계산 엔진이 없는 대상은 계산만 "계산 미지원"으로 표시됩니다.</p>
+ <div class="ent" id="ent_new">
+  <h2>무엇을 알아보고 싶으세요?</h2>
+  <p class="note">새 작업에서 궁금한 점을 대화로 이야기해 보세요.</p>
+  <form class="entry-actions" id="ent_start">
+   <input id="ent_name" type="text" maxlength="80" placeholder="작업 이름 (선택)" aria-label="새 작업 이름">
+   <button id="ent_create" type="submit">대화로 시작</button>
+  </form>
+  <p class="note" id="ent_status" role="status" hidden></p>
+ </div>
  <div id="entrygrid">
-  <div class="ent" id="ent_new"><h3>새 작업</h3><input id="ent_name" type="text" maxlength="80" placeholder="작업 이름" aria-label="새 작업 이름"><button id="ent_create" type="button">만들기</button><p class="note">빈 작업 공간을 만들고 이름을 붙여 저장합니다. 나중에 CAD를 연결할 수 있습니다.</p></div>
   <div class="ent" id="ent_cad"><h3>CAD 가져오기</h3><label class="btn" for="ent_file">STEP · STL 파일 선택</label><input id="ent_file" type="file" accept=".step,.stp,.stl" hidden><div class="note" id="ent_cadmsg">파일을 읽어 부품·면으로 나눕니다. 읽기만 하며 계산하지 않습니다.</div></div>
   <div class="ent" id="ent_old"><h3>기존 작업</h3><ul id="oldlist"><li class="note">목록을 불러오는 중…</li></ul></div>
   <div class="ent" id="ent_ex"><h3>예제</h3><button id="ent_beam" type="button">보 처짐(양 끝 단순 지지) — 계산 지원</button><p class="note">기존 보 계산 화면입니다. 하중을 바꿔 다시 계산할 수 있습니다.</p></div>
@@ -69,7 +84,17 @@ GEN_HTML = r"""
 <section id="gws" hidden aria-label="범용 작업 공간">
  <div class="gcol" id="gcolL"><div class="gcard" id="gtree"><h3>부품·면 목록</h3><div id="gtreebody"></div></div><div class="gcard gruns"><h3>실행 이력</h3><ol id="gruns" style="margin:0;padding-left:18px"></ol><div class="note" id="grunsnote"></div></div></div>
  <div id="gscene"><canvas id="gcv" aria-label="3D 보기: 끌어서 회전, 휠로 확대, 클릭으로 부위 선택" tabindex="0"></canvas><div id="gbox" hidden role="group" aria-label="선택한 부위 상자(끌어서 위치만 옮길 수 있음)"></div><div id="glegend" hidden aria-live="polite"></div><div id="gstale" hidden role="status"></div><svg id="grevlines" aria-hidden="true"></svg><div id="grevlayer"></div></div>
- <div class="gcol" id="gcolR"><div class="gcard" id="gwho" aria-live="polite"></div>
+ <div class="gcol" id="gcolR">
+  <header id="gwelcome">
+   <h2>무엇을 알아보고 싶으세요?</h2>
+   <p class="note">만들려는 것과 궁금한 점을 이야기해 보세요.</p>
+   <div class="row" id="gexamples" role="group" aria-label="예시 질문">
+    <button type="button">선반이 무게를 얼마나 버틸 수 있는지 알고 싶어요.</button>
+    <button type="button">부품에 열이 어떻게 전달되는지 보고 싶어요.</button>
+   </div>
+   <button type="button" id="gworkdetails">3D 작업 화면 열기</button>
+  </header>
+  <div class="gcard" id="gwho" aria-live="polite"></div>
   <div class="gcard grevcard" id="grev" data-panel="rev"><h3>검토 목록</h3><details class="grhelp"><summary>처음이라면</summary><div class="note">부위마다 따로 질문·조건·가설·근거를 정리하는 창을 만듭니다. 창을 옮기거나 접거나 닫아도 계산은 시작되지 않고 내용은 지워지지 않습니다. 하중은 부품에 작용하는 힘(N), 응력은 그 힘으로 재료 안에 생기는 힘의 세기(MPa)입니다. 가설은 확인이 필요한 설명이고, 근거는 가설을 뒷받침하거나 반대하는 관찰·측정·계산입니다.</div></details><div id="grevbody"></div><div id="grevdetail" data-review=""><div class="grdockbar"><b id="grdocktitle"></b><button type="button" data-act="float" id="grfloat" title="이 검토를 장면 위 독립 창으로 펼칩니다(질문·조건은 그대로)">창으로 펼치기</button></div><div class="grbody"></div></div></div>
   <div class="gcard gcond" id="gcond" data-panel="cond"><h3>조건</h3><div id="gcondbody"></div></div>
   <div class="gcard gchat" id="gchat" data-panel="chat"><h3>대화 <span class="note" id="gchatfor"></span></h3><div id="gmsgs" role="log" aria-live="polite"></div><form id="gform" style="display:grid;gap:6px"><textarea id="gin" rows="2" maxlength="500" aria-label="선택한 부위에 대해 말하기"></textarea><button id="gsend" type="submit">보내기</button></form><div class="row"><button id="gnote" type="button">메모로 저장</button></div></div>
@@ -93,7 +118,18 @@ async function jpost(b){if(!(await scopeLive()))return{ok:false,status:0,j:{erro
 function fmt(v,n){return typeof v==='number'&&isFinite(v)?String(Math.round(v*Math.pow(10,n))/Math.pow(10,n)):'—'}
 /* ---------- 진입 선택 ---------- */
 async function entry(){document.body.dataset.mode='entry';$('gentry').hidden=false;
- $('ent_create').onclick=async()=>{const r=await jpost({action:'create',name:$('ent_name').value});if(r.ok)go('target='+r.j.target_id);else $('ent_name').setAttribute('aria-invalid','true')};
+ $('ent_start').onsubmit=async ev=>{
+  ev.preventDefault();
+  const button=$('ent_create'),status=$('ent_status');
+  if(button.disabled)return;
+  button.disabled=true;status.hidden=false;status.textContent='작업을 만드는 중입니다…';
+  try{
+   const r=await jpost({action:'create',name:$('ent_name').value});
+   if(r.ok){go('target='+encodeURIComponent(r.j.target_id)+'&focus=chat');return}
+   status.textContent=r.j.error||'작업을 만들지 못했습니다. 다시 시도해 주세요.';
+  }catch(e){status.textContent='서버에 연결할 수 없습니다. 다시 시도해 주세요.'}
+  button.disabled=false;button.focus();
+ };
  $('ent_beam').onclick=()=>go('example=beam');
  $('ent_file').onchange=async ev=>{const f=ev.target.files[0];if(!f)return;const m=$('ent_cadmsg');m.textContent='읽는 중… ('+f.name+')';
   const buf=new Uint8Array(await f.arrayBuffer());let s='';for(let i=0;i<buf.length;i+=0x8000)s+=String.fromCharCode.apply(null,buf.subarray(i,i+0x8000));
@@ -198,7 +234,7 @@ async function condUseServer(){const c=W.conf;if(!c)return;await reload();if(W.c
 function flushSave(base){W.saveN=(W.saveN||0)+1;paintCondSave();W.saveP=(W.saveP||Promise.resolve()).then(async()=>{try{const sentForm=Object.assign({},W.form),b=base!=null?base:W.T.revision;const r=await jpost({action:'conditions',id:W.T.target_id,part_id:W.sel,params:formParams(),base_revision:b});if(r.status===409){W.saveErr='';const cf=W.conf={mine:sentForm,base:b,server:null,rev:null};await reload();cf.server=W.T.conditions||null;cf.rev=W.T.revision;W.confReveal=true;paint();return}if(r.ok){W.saveErr='';const had=W.conf,ml=W.matLater;W.conf=null;W.T=Object.assign(W.T,{conditions:r.j.conditions,current_fingerprint:r.j.current_fingerprint,revision:r.j.revision,materials:r.j.materials});syncCtx();paintResult();if(had){condResolved();/* 충돌 해결: 성공한 저장분의 보관만 정리한다. 미뤄 둔 재료 연결을 보내고, 저장을 기다리는 동안 고친 입력은 평소 자동 저장으로 잇는다 */if(ml){const x=await jpost({action:'material',id:W.T.target_id,part_id:ml.part_id,material:ml.material});if(x.ok){W.T.materials=x.j.materials;W.T.revision=x.j.revision}}if(JSON.stringify(W.form)!==JSON.stringify(sentForm))saveForm()}}else{W.saveErr=(r.j&&r.j.error)||'서버가 저장 요청을 처리하지 못했습니다.'}}catch(e){W.saveErr='서버 연결을 확인하세요. 입력한 내용은 화면에 남아 있습니다.'}finally{W.saveN--;paintCondSave();paintCondConf()}});return W.saveP}
 async function saveForm(){if(!SV().supported||!W.form.mat)return;if(W.conf){paintCondConf();return}clearTimeout(W.saveT);W.saveT=setTimeout(()=>{W.saveT=null;flushSave()},350)}
 /* 화면 상태 저장·복원(이 브라우저에 저장: 선택 부위·카메라·열린 보조창·선택 상자 위치·보고 있는 결과) */
-function saveView(){try{const V=W.V,bx=$('gbox');lsPut('vstate',null,{sel:W.sel,aux:$('gws').dataset.aux,show:W.show,cam:V&&V.cam?{az:V.cam.az,el:V.cam.el,dist:V.cam.dist,t:V.cam.t}:null,box:bx&&bx.style.left?{l:bx.style.left,t:bx.style.top}:null})}catch(e){}}
+function saveView(){try{const V=W.V,bx=$('gbox');lsPut('vstate',null,{sel:W.sel,aux:$('gws').dataset.aux,welcome:!!W.welcome,show:W.show,cam:V&&V.cam?{az:V.cam.az,el:V.cam.el,dist:V.cam.dist,t:V.cam.t}:null,box:bx&&bx.style.left?{l:bx.style.left,t:bx.style.top}:null})}catch(e){}}
 function loadView(){return lsGet('vstate',null)}
 /* 다른 작업 공간(Studio·FAB)으로 가는 메뉴가 같은 대상·결과·개정·입력 지문을 싣도록 문맥을 맞춘다 */
 function syncCtx(){try{const T=W.T;let o={};try{o=JSON.parse(sessionStorage.getItem('cont.ctx')||'{}')||{}}catch(e){}
@@ -214,6 +250,7 @@ function paint(){const T=W.T;if(!T)return;const p=W.sel==null?null:part(W.sel),t
  $('gtreebody').innerHTML=h;for(const b of $('gtreebody').querySelectorAll('button[data-part]'))b.onclick=()=>select(b.dataset.part);
  paintCond(p);paintChat(p);paintEvid(p);paintRuns();paintResult();paintRev();
  const bx=$('gbox');bx.hidden=!p;if(p){const raw=p.bbox==null,bb=raw?p.raw.bbox:p.bbox;const isFace=(raw?p.raw.volume:p.volume_mm3)==null,ar0=raw?p.raw.area:p.area_mm2;bx.innerHTML='<b>'+esc(p.name)+'</b> '+(isFace?'면적 '+fmt(ar0,1)+(raw?' (단위 확인 전·파일 단위²)':' mm²'):fmt(bb[3]-bb[0],1)+' × '+fmt(bb[4]-bb[1],1)+' × '+fmt(bb[5]-bb[2],1)+(raw?' (단위 확인 전·파일 단위)':' mm'))+'<br><span class="note">제목 표시줄을 끌어 창을 이동합니다.</span>'}
+ $('gws').toggleAttribute('data-welcome',Boolean(W.welcome&&T.kind==='blank'));
  const seg=$('gws').dataset.aux;for(const b of $('gseg').querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.aux===seg));syncCtx()}
 function paintCond(p){const T=W.T,sv=SV(),u=T.source&&T.source.unit;let c='';
  if(T.kind==='blank')c+='<div class="gunsup" id="gattachbox" style="border-color:#397F83;background:#f1f8f8"><b>CAD가 아직 없습니다</b> — 이 작업에 CAD를 붙이면 부위를 고르고 계산 범위를 확인할 수 있습니다.<div class="row"><label class="btn" for="gattach">CAD 붙이기 (STEP·STL)</label><input id="gattach" type="file" accept=".step,.stp,.stl" hidden></div><div class="note" id="gattachmsg" role="status"></div></div>';
@@ -263,7 +300,7 @@ async function fileB64(f){const buf=new Uint8Array(await f.arrayBuffer());let s=
 function paintChat(p){const T=W.T;
  $('gchatfor').textContent=p?'· '+p.name+' ('+T.target_id+')':'· 대상 전체';
  $('gmsgs').innerHTML=(T.chat||[]).map(m=>'<div class="'+(m.role==='user'?'u':'a')+'" data-part="'+esc(m.part_id==null?'':m.part_id)+'">'+(m.part_id!=null&&m.part_id!==''?'<span class="note">['+esc((part(m.part_id)||{}).name||m.part_id)+'] </span>':'')+esc(m.text)+'</div>').join('')||'<div class="note">아직 대화가 없습니다.</div>';
- $('gin').placeholder=p?'예: 이 부위의 크기를 알려줘':'부위를 고르면 그 부위에 대해 말할 수 있습니다';}
+ $('gin').placeholder=W.welcome&&T.kind==='blank'?'예: 선반 가운데에 10 kg을 올리면 얼마나 휠까요?':p?'예: 이 부위의 크기를 알려줘':'부위를 고르면 그 부위에 대해 말할 수 있습니다';}
 function paintEvid(p){const T=W.T,s=T.source,o=s&&s.original,u=s&&s.unit;
  $('gevidbody').innerHTML='<div class="kv"><div>대상 <b>'+esc(T.target_id)+'</b></div><div>선택 부위 <b>'+(p?esc(p.id+' · '+p.name+(p.key?' · 식별 '+p.key:'')):'없음')+'</b></div><div>저장 개정 <b>'+T.revision+'</b></div>'
   +(s?'<div>원본 파일 <b>'+esc(s.filename)+'</b> ('+esc(s.format)+')</div><div>단위 <b>'+esc(u?(u.status==='unconfirmed'?'미확정':u.value+' ('+(u.status==='declared'?'파일에 선언됨':'사용자 확인')+')'):'')+'</b></div>'
@@ -813,7 +850,9 @@ function rvLines(){const svg=$('grevlines'),V=W.V;if(!svg||!V||!V.ok||!W.T||rvNa
 function rvLoop(){try{rvLines()}catch(e){}requestAnimationFrame(rvLoop)}
 async function workspace(){document.body.dataset.mode='gen';$('gws').hidden=false;{let s0=await scopeNow();while(s0.unknown){holdNote(true);await new Promise(r=>{const t=setTimeout(r,3000),b=document.getElementById('gholdretry');if(b)b.onclick=()=>{clearTimeout(t);r()}});s0=await scopeNow()}
   holdNote(false);if(s0.gone){lockOut('expired');return}W.scope=s0.scope||null}scopeWatch();   /* 계정을 확인하기 전에는 대상을 읽지 않는다. 404는 계정 범위를 주지 않는 실행이다 */
- const sv0=loadView();$('gws').dataset.aux=(sv0&&sv0.aux)||(matchMedia('(max-width:1000px)').matches?'tree':'none');
+ const sv0=loadView(),startChat=sv0?sv0.welcome===true:Q.get('focus')==='chat';
+ W.welcome=startChat;
+ $('gws').dataset.aux=startChat?'chat':(sv0&&sv0.aux)||(matchMedia('(max-width:1000px)').matches?'tree':'none');
  const j=await fetch(api('/api/target?id='+encodeURIComponent(TID)+keep())).then(r=>r.json().then(x=>({ok:r.ok,x})));
  if(!j.ok){$('gwho').innerHTML='<b>대상을 열지 못했습니다</b><div class="note">'+esc(j.x.error||'')+'</div><a href="'+location.pathname+'">시작 화면으로</a>';
   /* 열지 못한 대상(없음·내 것이 아님)에는 입력·버튼을 남기지 않는다: 보낼 곳이 없는 대화·메모·조건 입력을 막는다(서버 권한 판정과는 별개의 화면 상태) */
@@ -824,6 +863,8 @@ async function workspace(){document.body.dataset.mode='gen';$('gws').hidden=fals
  $('gform').onsubmit=async ev=>{ev.preventDefault();const t=$('gin').value.trim();if(!t)return;$('gsend').disabled=true;const r=await jpost({action:'chat',id:TID,part_id:W.sel,text:t,base_revision:W.T.revision});$('gsend').disabled=false;if(r.ok)$('gin').value='';await after(r)};
  $('gin').onkeydown=ev=>{if(ev.key==='Enter'&&!ev.shiftKey&&!ev.isComposing){ev.preventDefault();$('gform').requestSubmit()}};
  $('gnote').onclick=async()=>{const t=$('gin').value.trim();if(!t||W.sel==null)return;const r=await jpost({action:'note',id:TID,part_id:W.sel,text:t,base_revision:W.T.revision});if(r.ok)$('gin').value='';await after(r)};
+ $('gworkdetails').onclick=()=>{W.welcome=false;paint();saveView();$('gin').focus()};
+ for(const b of $('gexamples').querySelectorAll('button'))b.onclick=()=>{const input=$('gin');if(!input.value.trim())input.value=b.textContent;input.focus()};
  for(const b of $('gseg').querySelectorAll('button'))b.onclick=()=>{const a=$('gws').dataset.aux===b.dataset.aux?'none':b.dataset.aux;$('gws').dataset.aux=a;paint();saveView()};
  {const bx=$('gbox');let d=null;bx.addEventListener('pointerdown',e=>{d={x:e.clientX-bx.offsetLeft,y:e.clientY-bx.offsetTop};bx.setPointerCapture(e.pointerId)});bx.addEventListener('pointermove',e=>{if(!d)return;bx.style.left=Math.max(0,e.clientX-d.x)+'px';bx.style.top=Math.max(0,e.clientY-d.y)+'px'});bx.addEventListener('pointerup',()=>{d=null;saveView()})}
  /* 복원: 선택 부위·카메라·선택 상자 위치(열린 보조창은 위에서) */
@@ -834,6 +875,7 @@ async function workspace(){document.body.dataset.mode='gen';$('gws').hidden=fals
  if(!W.show&&sv0&&sv0.show&&runById(sv0.show))W.show=sv0.show;
  if(!W.show){const c=curRun();if(c&&!Q.get('noresult'))W.show=c.result_id}
  condRestore();paint();if(W.show)await showResult(W.show);
+ if(startChat)$('gin').focus();
  setInterval(()=>{if(W.V&&W.V.cam){const k=JSON.stringify(W.V.cam);if(k!==W.camK){W.camK=k;saveView()}}},600);
  window.__gen={W,select,reload,showResult,RV,paint};}
 addEventListener('DOMContentLoaded',()=>{if(TID)workspace();else if(ENTRY)entry()});
