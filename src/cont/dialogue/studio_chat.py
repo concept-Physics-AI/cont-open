@@ -897,7 +897,7 @@ class StudioSession:
         try:
             if op == "create":
                 sst.check_names(kind, req["params"], "만들 때 쓰는")
-                params = sst.fill_unique_load(kind, req["params"], text)                                      # LLM이 빠뜨린 하중을 문장에 힘 숫자가 하나뿐일 때만 문장에서 채운다
+                params = sst.fill_stated_dimensions(kind, sst.fill_unique_load(kind, req["params"], text), text)                                      # LLM이 빠뜨린 하중을 문장에 힘 숫자가 하나뿐일 때만 문장에서 채운다
                 kept, dropped, evidence = sst.ground_items(params, text, kind=kind)                                      # 사용자가 그 항목을 말한 구절의 숫자만 쓴다
                 kept, dropped, evidence = sst.ground_center(kind, params, kept, dropped, evidence, text)      # '가운데·중앙'은 하중 위치 0.5L로 인정한다
                 spec = sst.build_spec(kind, kept, req.get("name") or None)

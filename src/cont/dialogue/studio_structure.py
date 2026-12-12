@@ -283,6 +283,22 @@ def fill_unique_load(kind: str | None, params: Mapping[str, Any], text: str) -> 
     return out
 
 
+def fill_stated_dimensions(kind: str | None, params: Mapping[str, Any], text: str) -> dict[str, Any]:
+    """보를 만들 때 LLM이 길이·폭·단면 높이를 빠뜨렸으면, 사용자가 그 항목 말('길이'·'폭'·'높이/단면 높이') 옆에 길이 단위로 말한 숫자가
+    정확히 하나일 때만 mm로 환산해 채운다. 값의 근거는 이어서 ground_items가 다시 확인한다. 항목 말 옆 숫자가 둘 이상이거나 단위가 길이가 아니면 채우지 않는다."""
+    out = dict(params)
+    if kind != "beam":
+        return out
+    qs = quantities(text)
+    for key, items in (("length", ("length",)), ("width", ("width",)), ("depth", ("depth", "height"))):
+        if out.get(key) is not None:
+            continue
+        hits = [q for q in qs if q["item"] in items and q["quantity"] == "length"]
+        if len(hits) == 1 and hits[0]["value"] > 0:
+            out[key] = hits[0]["value"] * hits[0]["factor"]
+    return out
+
+
 def stored_inputs(spec: "CupSpec | PipeSpec | BeamSpec") -> dict[str, dict[str, Any]]:
     """계산에 다시 쓸 수 있는, 이 구조에 이미 저장된 입력. 사용자가 말한 것(user_stated)으로 기록된 보 하중 항목만 인정한다.
     기본 가정값(출처 없음)이나 제안 수락 값은 사용자 입력으로 승격하지 않는다."""

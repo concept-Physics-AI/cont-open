@@ -102,3 +102,22 @@ def test_describes_new_beam_only_for_a_beam_with_length_and_force():
     assert not sst.describes_new_beam("하중 1500 N일 때 처짐을 계산해 줘")
     assert not sst.describes_new_beam("길이 500 mm 컵에 물을 채우면 얼마나 담기나요?")
     assert not sst.describes_new_beam("결과를 보여줘. 길이 500 mm, 1500 N")
+
+
+def test_dimensions_the_model_left_out_are_filled_only_from_the_users_own_item_phrases():
+    """실제 모델은 재질·치수를 일부만 돌려줬다(길이·하중만 반영, 폭 20·높이 30은 설명용 기본값). 사용자가 항목 말 옆에 길이 단위로 말한 값만 채운다."""
+    got = sst.fill_stated_dimensions("beam", {"length": 500.0, "load_n": 1500.0}, Q)
+    assert got == {"length": 500.0, "load_n": 1500.0, "width": 20.0, "depth": 30.0}
+    kept, dropped, _ = sst.ground_items(got, Q, kind="beam")
+    assert kept["width"] == 20.0 and kept["depth"] == 30.0 and not dropped
+    assert sst.fill_stated_dimensions("beam", {}, "길이 500 mm 또는 길이 600 mm인 보") == {}          # 같은 항목에 숫자가 둘이면 채우지 않는다
+    assert sst.fill_stated_dimensions("beam", {}, "폭 20 N인 보") == {}                              # 길이 단위가 아니면 채우지 않는다
+    assert sst.fill_stated_dimensions("cup", {}, "높이 30 mm 컵") == {}                              # 보가 아니면 건드리지 않는다
+    assert sst.fill_stated_dimensions("beam", {"depth": 25.0}, Q)["depth"] == 25.0                  # 모델이 준 값은 덮어쓰지 않는다(근거 검증이 따로 거른다)
+
+
+def test_studio_record_carries_width_and_height_even_if_the_model_returns_only_length_and_load(tmp_path, env):  # noqa: F811
+    s, _ = studio(tmp_path, _provider_reply(length=500, load_n=1500))
+    rec = s.turn(Q).data["structure"]
+    flat = str(rec).replace("30.0", "30").replace("20.0", "20")
+    assert "'width': 20" in flat and "'depth': 30" in flat and "1500" in flat
