@@ -142,6 +142,35 @@ def test_default_entry_offers_four_choices_and_does_not_open_a_beam(srv):
         b.close()
 
 
+def test_start_from_dialogue_opens_the_composer_in_the_same_project(srv):
+    base, prov = srv
+    with sync_api.sync_playwright() as p:
+        b, pg = _open(p, base, "/?project=prj-001", (1440, 900))
+        writes = []
+        pg.on("request", lambda r: writes.append(r.post_data_json) if r.method == "POST" else None)
+        pg.wait_for_selector("#gentry:not([hidden])")
+        assert pg.get_by_role("heading", name="무엇을 알아보고 싶으세요?").is_visible()
+        pg.get_by_role("button", name="대화로 시작").click()
+        pg.wait_for_function("window.__gen && document.activeElement.id === 'gin'")
+        assert "project=prj-001" in pg.url and pg.is_visible("#gchat")
+        assert pg.evaluate("window.__gen.W.T.kind") == "blank"
+        assert not pg.is_visible("#gscene") and not pg.is_visible("#gcond") and not pg.is_visible("#gevid")
+        example = pg.locator("#gexamples button").first
+        example.click()
+        assert pg.input_value("#gin") == example.inner_text()
+        pg.locator("#gexamples button").last.click()
+        assert pg.input_value("#gin") == example.inner_text()
+        pg.get_by_role("button", name="3D 작업 화면 열기").click()
+        assert pg.is_visible("#gscene") and pg.input_value("#gin") == example.inner_text()
+        pg.reload()
+        pg.wait_for_function("window.__gen && window.__gen.W.T.kind === 'blank'")
+        assert pg.is_visible("#gscene")
+        assert len(b.contexts[0].pages) == 1
+        assert writes == [{"action": "create", "name": "", "project": "prj-001"}]
+        assert not prov.seen and not pg.errs
+        b.close()
+
+
 def test_open_non_beam_cad_select_part_and_everything_points_at_it(srv, step_file):
     base, _ = srv
     with sync_api.sync_playwright() as p:
