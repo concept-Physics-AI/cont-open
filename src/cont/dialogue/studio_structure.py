@@ -98,6 +98,12 @@ def parse_structure_request(raw: str) -> dict[str, Any] | None:
     name = a.get("name")
     out["name"] = str(name) if name is not None else None
     out["ignored_extra"] = ignored
+    if kind == "beam":                                          # 실제 모델은 보 단면 높이를 height로 내기도 한다(실측). 보에는 depth뿐이라 같은 뜻으로 받는다. 값의 근거는 ground_items가 따로 확인한다
+        for key in ("params", "changes", "scale"):
+            d = out[key]
+            if "height" in d:
+                v = d.pop("height")
+                d.setdefault("depth", v)
     return out
 
 

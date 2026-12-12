@@ -121,3 +121,18 @@ def test_studio_record_carries_width_and_height_even_if_the_model_returns_only_l
     rec = s.turn(Q).data["structure"]
     flat = str(rec).replace("30.0", "30").replace("20.0", "20")
     assert "'width': 20" in flat and "'depth': 30" in flat and "1500" in flat
+
+
+def test_a_model_that_names_the_beam_section_height_height_is_read_as_depth_for_beams_only():
+    r = sst.parse_structure_request('{"structure": {"op": "create", "kind": "beam", "params": {"length": 500, "height": 30, "load_n": 1500}}}')
+    assert r["params"] == {"length": 500, "depth": 30, "load_n": 1500}
+    r = sst.parse_structure_request('{"structure": {"op": "create", "kind": "beam", "params": {"depth": 25, "height": 30}}}')
+    assert r["params"] == {"depth": 25}                              # 둘 다 있으면 depth를 우선한다
+    r = sst.parse_structure_request('{"structure": {"op": "create", "kind": "cup", "params": {"height": 30}}}')
+    assert r["params"] == {"height": 30}                             # 컵의 높이는 그대로
+
+
+def test_studio_record_keeps_30_mm_when_the_model_returns_height(tmp_path, env):  # noqa: F811
+    s, _ = studio(tmp_path, _provider_reply(length=500, width=20, height=30, load_n=1500))
+    rec = s.turn(Q).data["structure"]
+    assert "'depth': 30" in str(rec).replace("30.0", "30") and "1500" in str(rec)
