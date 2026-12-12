@@ -4049,3 +4049,78 @@ candidate_panels_and_f5_followup:   # 개발창(2026-12-12 17:45~18:25 KST). 운
   not_done:
     - "패널 분리의 열·CAD·업로드·GEN-1·3D 확대, 검토 창 탭 구조, Studio 대화 되묻기, 보 밖 예시, 독립 검수, 새 CI 판독(48952412137·48952416729·48952421520·48952424357 진행 중)"
 
+candidate_intermittent_ci_followup:   # 개발창(2026-12-12 18:10~19:05 KST). 제품 코드 변경 없음, 시험만 변경
+  scope: "CI 간헐 실패 3종의 원인 좁히기. #190 feat/ui-panels-01의 시험 변경이며 검수 후보 #189 48aabcc에는 영향이 없다"
+  incidents:
+    - id: "shell_u0 파일 선택기 대기 30초 초과"
+      seen_in: "48949825216(ba3e099), 48949831557(bff7934)"
+      test: "tests/test_ui_shell_u0.py::test_keyboard_upload_returns_focus_so_the_next_tab_continues"
+      reproduced: "부하 병렬 실행에서 10번 중 2번, 12번 중 3번 실패(합 22번 중 5번)"
+      first_failure_point: "Enter가 '자료 추가'(attach) 클릭 → 숨은 파일 입력(pick-files) 클릭까지 갔고(활성 요소·사용 가능 상태 정상), 선택기 열림 이벤트만 오지 않았다"
+      cause: "expect_file_chooser를 쓰는 순간에야 파일 선택기 가로채기가 켜져 부하가 크면 키 입력 뒤에 켜진다(시험 쪽 경쟁). 제품 동작이 아니다"
+      change: "선택기를 기다리는 시험 4개에서 페이지를 만들 때 가로채기를 미리 켠다(_arm_chooser). 시간 제한은 건드리지 않았다"
+      after: "미리 켠 시험을 같은 부하로 24번 실행해 24번 통과"
+    - id: "language 탭 전환 구간의 review_draft 쓰기 1건"
+      seen_in: "48949831557(bff7934)"
+      test: "tests/test_physics_review_language.py::test_four_tabs_do_not_call_server_keep_draft_and_hide_internal_ids"
+      cause: "입력한 질문의 임시 저장(입력 0.7초 뒤 자동)이 느린 실행에서 탭 클릭 구간에 걸린다. 390px 시험은 이미 같은 예외가 있었고 데스크톱 시험에만 없었다"
+      reproduced: "탭 클릭 전에 1.1초를 기다려 결정적으로 같은 실패 메시지를 재현"
+      change: "허용을 질문 초안(kind=chat) 저장으로만 좁혀 열고 그 밖의 호출은 실패로 둔다. 요청 본문 기록을 80자에서 200자로"
+    - id: "condition_conflict ccserver의 review_draft 1건"
+      seen_in: "48950035886(6b75da1)"
+      test: "tests/test_physics_review_condition_conflict.py::test_choice_after_the_server_changed_again_shows_the_new_value_first[ccserver]"
+      cause: "느린 실행에서 입력 0.7초 뒤 자동 보관이 저장 클릭 전에 나가 서버에 내 조건 초안이 이미 있고, 서버 값을 고르면 그 초안을 비우는 정상 정리 쓰기 1건이 생긴다. 시험은 새 쓰기가 없다고만 가정했다"
+      reproduced: "저장 클릭 전에 1초를 기다려 결정적으로 같은 실패 메시지(AssertionError: ['review_draft'])를 재현"
+      change: "허용을 조건 초안 비우기 1건(kind=cond, 값 없음)으로만 좁혀 연다. 값을 새로 쓰는 호출은 실패"
+  evidence:
+    - "수정 뒤 세 파일 65 통과·0 실패(688초): test_physics_review_language, test_physics_review_condition_conflict, test_ui_shell_u0. 로컬 통과를 근거로 CI의 간헐 실패를 닫지 않는다: 새 CI 실행에서 재발 여부를 본 뒤 닫는다"
+    - "제품 코드는 바뀌지 않았다. 그러나 두 draft 시험이 말하는 '느린 실행의 자동 보관'은 제품의 정상 동작이며 이번 확인으로 새 결함은 나오지 않았다"
+
+candidate_beam_flow_integration:   # 개발창(2026-12-12 19:10~19:20 KST)
+  base: "#191 50b098aa9f3849263da9fff70178b1c6a2641b42 + #190 e85d7ef4c5c4b9ddcd8049067955f28d2d07ee92 병합. #189 48aabcc·#190 3fc19b1은 #191에 이미 포함, #190 e85d7ef(시험 3개·원장)는 #191에 없어 병합했다"
+  scope: "문서 정합(ARCHITECTURE.md '3제품 1코어의 대화·실행·이어 하기', roadmap 화면 개편 순서)과 통합 후보의 보 왕복 시험. 제품 코드 변경 없음"
+  dev_run:
+    sha: "30161520c406efdda2f0c6064d190df671c7d6e2"
+    environment: "개발 PC, 자동 Chromium, 합성 데이터, 모델 공급자 없음(개발창 자체 조작)"
+    tests: "physics_flow_capture, beam_reopen_ui, fab_physics_roundtrip, fab_direct_project_header, physics_workspace, physics_panels_ui, physics_review_typing"
+    result: "33 통과 / 0 실패 / 0 건너뜀 (270초). 시험 중 ARCHITECTURE.md·roadmap 편집이 있었으나 시험 대상 파일이 아니다"
+  open:
+    - "Physics 확인 카드가 E 외에 지지(양 끝 단순 지지) 확인 체크를 하나 더 요구한다. Studio가 지지를 사용자 확인값(input_sources.support)으로 기록하지 않기 때문이다. 시안은 E 한 칸만 보인다. 조건 확정 경계가 바뀌므로 대표 결정 전에는 바꾸지 않았다"
+    - "#190 e85d7ef·#191 50b098a의 브라우저 CI는 이 기록 시점에 진행 중이다. 간헐 실패 3종은 CI 재발 여부를 본 뒤 닫는다"
+    - "모델 공급자를 쓴 실제 대화 왕복, 공식 주소·운영 증거는 이번에 수행하지 않았다"
+
+candidate_beam_standard_question_fix:   # 개발창(2026-12-12 19:20~20:15 KST). 위 candidate_beam_flow_integration(30161520, 문서·33건)과 별도 항목
+  scope: "v29Q 첫 차단(쉼표 표준 질문의 1,500 N→500 N, 높이 전달)과 Physics E 한 칸 확정, 실제 모델 왕복"
+  product_changes: "studio_structure.py(숫자 토큰·보 높이·누락 치수 보충·describes_new_beam·height→depth), studio_chat.py(재질문 조건·호출부), link_open_js.py(E 한 칸 카드), serve_studio.py(다음 행동 문구)"
+  before_after:
+    before: "수정 전 코드(50b098a 계열) 입력 해석: 공급자가 힘을 생략하면 load_n=500, 보 높이 30 mm는 버려짐(depth 제외)"
+    after: "같은 입력에서 load_n=1500, depth=30. 공급자가 문장과 다른 500을 내면 저장하지 않음(dropped)"
+  dev_run:
+    sha: "03180e66d9f6f48215242c3663c35476f77d739e"
+    environment: "개발 PC, 자동 Chromium, 합성 공급자(시험), 모델 호출 없음"
+    tests: "studio_beam_standard_question 외 20개 파일(Studio 입력·구조·채팅, link_open, beam_reopen/roundtrip, fab 왕복, 패널, 입력 경합, 보호 회귀 3개, shell_u0 포함)"
+    result: "252 통과 / 1 실패 / 0 건너뜀(945초). 실패 1건은 Windows 심볼릭 링크 권한(WinError 1314) 환경 한계의 test_pin_refuses_wrong_project_stale_revision_and_symlinked_dir이며 이전 SHA에서도 같다. CI 체크아웃 수치와 합산하지 않는다"
+  real_model_walkthrough:
+    sha: "c09e86011fd25dd21a2c0c1d2af054a5fb070028 (이후 변경은 Studio 다음 행동 문구와 문서뿐)"
+    environment: "개발 PC 로컬 게이트웨이(127.0.0.1, 이 PC에서만 열림), 공급자 gpt-oss:20b 로컬 실모델, 합성 프로젝트, 내장 브라우저(개발창 자체 조작)"
+    path: "시작 화면 질문 입력 → Studio 보내기 → Physics 조건 설정(E 200000 입력, 확정 1회) → 계산 1회 → FAB에 담기 → 고정 링크 새로고침 직접 열기. 새 탭 0"
+    observed: "원본 보 기록 length 500·width 20·depth 30·load_at 250·load_n 1500(모두 user_stated). 결과 0.434028 mm, 위치 250 mm, 세션 개정 2. 확인 카드는 입력 칸 1·체크 0"
+    server_counts: "모델 호출 2(만들기 재질문 포함), 계산 실행 1, 결과 1, 세션 1, 고정본 1. 재열기 뒤에도 같음. 미리보기·초안·조건 저장 호출은 요청 단위로 계수하지 않았다(HTTP 목적별 계수 미계측)"
+    model_variance_found: "첫 실행은 모델이 계산으로 답해 보가 만들어지지 않았고, 다음은 폭·높이 누락, 다음은 height 키로 요청 거절. 각각 수정. 모델 출력은 호출마다 다를 수 있어 한 번의 성공을 안정성 근거로 쓰지 않는다"
+  open:
+    - "패널 포커스 이탈 때 조건 저장·계산이 일어나는 기존 동작의 변경(별도 변경, 시작하지 않음)"
+    - "상황별 예시 문장표 반영, 지원 열·CAD 등 확대, 일반망·Z: 복원·노트북 24시간은 운영 담당 근거"
+    - "후보 CI(실제 병합 체크아웃)는 PR 열린 뒤 판독"
+
+  candidate_beam_condition_draft:
+    note: "보 조건 입력을 초안으로 바꿈(대표 승인 '네, 바꿔 주세요'). 입력·Tab·패널 이동·Esc는 저장·계산 0, '조건 적용'은 조건만 저장, 계산은 '적용한 조건으로 계산'에서만 1건. 열(heat) 화면은 기존 동작 유지(영향 범위는 따로 검토)."
+    evidence: "개발 PC 합성 데이터, 개발창 자체 조작. CI·공식 주소·독립 검토 아님. 새 시험 2건 + 영향 파일 11개 84 passed/0 failed. 수정 전 같은 조작에서 계산 GET과 세션 저장이 나갔음을 재현."
+    changed_tests: "입력 즉시 반영에 기대던 시험을 edit_beam(적용→계산) 도우미로 바꿈. FAB이 가져온 하중은 프로그램 적용이라 직접 commit."
+    open: "(1) 적용 저장과 계산 저장이 연달아 대기 중일 때 프로젝트를 바꾸면 새 프로젝트 개정이 한 번 더 오르는 것으로 보임 — race3를 단일 저장으로 바꿔 통과시켰으므로 별도 확인 필요. (2) 전체 배치 중 test_prior_a_survives_server_restart[heat]가 한 번 실패했다가 재실행에서 통과 — 간헐 여부 미판정. (3) F5 시 서버 보관 전 초안은 복원되지 않음. (4) 열 화면 정책 미결정."
+
+  candidate_beam_condition_draft_switch_safety:
+    note: "프로젝트 전환 중 늦은 저장·계산 응답 보호(1d88fac 뒤 후속). 1d88fac에서 계산 결과 저장만 늦춘 경합 3건이 재현됐다: B 서버 하중은 그대로였지만 B 서버 개정이 2→3으로 올랐다(대기하던 '한 번 더 저장'과 진행 중이던 계산이 전환 뒤 B 상태를 B에 썼다). 수정 f3e2deb: 대기 저장·계산에 전환 표지(SV.swGen)를 달아 다른 프로젝트로 전환한 뒤에는 쓰지 않는다. 같은 세션의 복원은 해당 없음."
+    regression: "tests/test_physics_condition_switch_race.py — 대조군(B를 대기 요청 없이 열기)과 적용만/계산만/순서대로/역순 5건. 수정 전 3건 실패(B 개정 2→3), 수정 후 5건 통과."
+    model_variance: "실제 로컬 모델(gpt-oss:20b)이 표준 질문에 구조 요청 없이 문장만 답하거나 두 번 다 계산으로 답하는 경우가 8895에서 관측됐다. df83bda·deb9a1b: 보를 길이·힘과 함께 직접 설명한 질문이면 한 번 더 묻고, 그래도 만들기가 아니면 사용자 문장의 값만으로 만든다(모델 값은 쓰지 않음). 관련 시험 갱신."
+    evidence: "개발 PC, 합성 프로젝트, 개발창 자체 조작(CI·공식 주소·독립 검토 아님). deb9a1b 깨끗한 작업트리 Physics 전체 묶음: 1028 passed, 2 failed, 4 skipped(5222 s). 실패 2건 = Windows 심볼릭 링크 권한 1건 + 새 규칙으로 기대가 바뀐 test_beam_link_contract 1건(시험만 갱신, 갱신 뒤 24 passed + 심볼릭 1건). 8895 실제 모델 왕복(deb9a1b, 합성 프로젝트): 1500 N·폭 20·높이 30 기록 → E 한 칸 확정 → 1500 N 계산 0.434 mm → 1700 N 입력(저장·계산 0) → 조건 적용(저장 1·계산 0) → 계산(1건 0.4919 mm, 해석 기준과 일치) → FAB 담기(고정 1) → 중복 담기(추가 고정 0) → FAB 고정 화면·보드·Physics 재열기(계산 2·결과 2·고정 1·세션 1·모델 호출 2 그대로)."
+    open: "(1) 복원 안내의 '색 범위 최댓값이 저장 때(0.43403 mm)와 달라졌습니다' 문구는 이전 계산의 범위를 가리켜 혼동을 줄 수 있음. (2) 이전 조건의 결과 상태에서 결과 줄이 '같은 입력 조건으로 계산됨'이라고 같이 표시됨. (3) Studio 안내문 '반영한 조건'에 폭·높이가 빠지지만 기록에는 있음. (4) 8895 외 일반망 주소·독립 검토·CI는 아직 없음. (5) 1d88fac 이후 전체 묶음의 CI 결과는 읽기 전."

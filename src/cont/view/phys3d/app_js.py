@@ -150,22 +150,41 @@ function playBeam(){if(!S.prev){setStatus('이전 계산이 없습니다. 하중
 function fillConditions(){const c=S.kind==='beam'?[['load_n','하중 (N)',100,5000,50],['length','길이 (mm)',100,1000,10],['width','폭 (mm)',5,100,1],['depth','높이 (mm)',5,100,1],['load_at','하중 위치 (mm)',0,1000,10],['e_mpa','탄성계수 E (MPa)',1000,400000,1000]]:
   [['t_init','초기 온도 (°C)',20,800,5],['t_edge','가장자리 온도 (°C)',-20,400,5],['duration','계산 시간 (s)',5,600,5],['lx','판 길이 (mm)',20,300,5],['ly','판 폭 (mm)',20,300,5],['thickness','두께 (mm, 표시용)',2,60,1],['nx','격자 수(길이 방향)',11,41,2]];
  let h='';if(S.kind==='heat'){h+='<label>재질 (열확산계수 α)<select id="c_material">'+Object.entries(window.MATS).map(([k,v])=>'<option value="'+k+'"'+(P.heat.material===k?' selected':'')+'>'+v.label+' · '+v.alpha+' m²/s</option>').join('')+'</select></label>'}
- for(const[k,l,lo,hi,st]of c)h+='<label>'+l+'<span class="row"><input type="range" id="r_'+k+'" min="'+lo+'" max="'+hi+'" step="'+st+'" value="'+P[S.kind][k]+'"><input type="number" id="c_'+k+'" min="'+lo+'" max="'+hi+'" step="'+st+'" value="'+P[S.kind][k]+'"></span></label>';
- $('cond').innerHTML=h;for(const[k]of c){const r=$('r_'+k),n=$('c_'+k);r.oninput=()=>{n.value=r.value;chg(k,+r.value)};n.onchange=()=>{r.value=n.value;chg(k,+n.value)}}
+ for(const[k,l,lo,hi,st]of c)h+='<label>'+l+'<span class="row"><input type="range" id="r_'+k+'" min="'+lo+'" max="'+hi+'" step="'+st+'" value="'+P[S.kind][k]+'"><input type="number" id="c_'+k+'" min="'+lo+'" max="'+hi+'" step="'+st+'" value="'+P[S.kind][k]+'"'+(S.kind==='beam'?' aria-describedby="e_'+k+'"':'')+'></span>'+(S.kind==='beam'?'<span class="cerr" id="e_'+k+'" role="alert" style="color:#9b2c2c;font-size:12px"></span>':'')+'</label>';
+ S.draft={};if(S.kind==='beam')h+='<div id="condact" class="note" role="status" hidden style="margin-top:8px"></div>';$('cond').innerHTML=h;for(const[k]of c){const r=$('r_'+k),n=$('c_'+k);r.oninput=()=>{n.value=r.value;chg(k,+r.value)};n.onchange=()=>{r.value=n.value;chg(k,+n.value)}}
  const m=$('c_material');if(m)m.onchange=()=>chg('material',m.value)}
 function commitConditions(patch,origin,opt){const k=S.kind;Object.assign(P[k],patch);if(k==='beam'&&patch.length!==undefined&&P.beam.load_at>patch.length)P.beam.load_at=patch.length/2;S.lastChange={origin,kind:k,patch:Object.assign({},patch),n:((S.lastChange&&S.lastChange.n)||0)+1};
  if(!(opt&&opt.noRecalc)){clearTimeout(chg.t);chg.t=setTimeout(recalc,200)}}
-function chg(k,v){commitConditions({[k]:v},'panel')}
+function chg(k,v){if(S.kind==='beam'){draftSet(k,v);return}commitConditions({[k]:v},'panel')}
+/* 보 조건 입력은 초안이다: 값을 입력하고 Tab·패널 이동·Esc를 해도 적용된 조건(P.beam)·저장본·결과는 그대로이고 계산·저장은 0이다.
+   '조건 적용'을 눌러야 조건만 저장하고(계산 0), 계산은 별도 버튼에서만 시작한다. 열(heat)은 기존 동작을 유지한다(영향 범위로 따로 검토). */
+const BEAM_FIELDS=['load_n','length','width','depth','load_at','e_mpa'];
+function draftN(){return Object.keys(S.draft||{}).length}
+function paintCondBadge(n){const sm=$('condBox')&&$('condBox').querySelector('summary');if(!sm)return;let b=$('condbadge');if(!b){b=document.createElement('span');b.id='condbadge';b.className='note';b.style.marginLeft='6px';sm.appendChild(b)}b.textContent=n?'(적용 전 '+n+'개)':''}   /* 패널을 접어도 적용 전 값이 있다는 표시가 남는다 */
+function paintCondAct(){paintCondBadge(S.kind==='beam'?draftN():0);const e=$('condact');if(!e)return;const n=draftN(),stale=S.kind==='beam'&&!n&&!!S.data&&S.data.kind==='beam'&&!S.noResult&&!condEq(S.dataCond,P.beam);
+ if(S.kind!=='beam'||(!n&&!stale)){e.hidden=true;e.textContent='';return}e.hidden=false;e.textContent='';
+ const t=document.createElement('span'),b=document.createElement('button');b.type='button';
+ if(n){t.textContent='변경한 값 '+n+'개는 아직 적용 전입니다. 계산·저장·대화에는 적용된 조건만 쓰입니다. ';b.id='condapply';b.textContent='조건 적용';b.onclick=applyDraft}
+ else{t.textContent='지금 결과는 이전 조건의 결과입니다. 적용한 조건으로는 아직 계산하지 않았습니다. ';b.id='condcalc';b.textContent='적용한 조건으로 계산';b.onclick=()=>{if(window.__reviewRun&&window.__reviewRun.managed()){window.__reviewRun.trigger();return}recalc()}}
+ e.appendChild(t);e.appendChild(b)}
+function draftSet(k,v){S.draft=S.draft||{};if(String(v)===String(P.beam[k]))delete S.draft[k];else S.draft[k]=v;const x=$('e_'+k);if(x)x.textContent='';paintCondAct()}
+function applyDraft(){const d=S.draft||{},bad=[];for(const k of Object.keys(d)){const n=$('c_'+k),v=d[k],lo=n?+n.min:-Infinity,hi=n?+n.max:Infinity,x=$('e_'+k);let m='';
+  if(n&&n.value.trim()==='')m='값을 입력하세요.';else if(!Number.isFinite(v))m='숫자를 입력하세요.';else if(v<lo||v>hi)m='범위는 '+lo+' 이상 '+hi+' 이하입니다.';
+  if(x)x.textContent=m;if(m)bad.push(k)}
+ if(bad.length){const n=$('c_'+bad[0]);if(n)n.focus();return}
+ if(!draftN())return;commitConditions(d,'panel',{noRecalc:true});S.draft={};
+ for(const k of BEAM_FIELDS){const r=$('r_'+k),n=$('c_'+k);if(n&&P.beam[k]!==undefined){n.value=P.beam[k];if(r)r.value=P.beam[k]}}
+ saveSession();paintCondAct()}
 function applyData(nd,pc){const k0=nd.kind;S.fromSaved=false;S.validity=null;S.unavail=[];S.noResult=null;S.resultRefs={};S.recomputedFrom=S.recomputedFrom||null;const sameRes=k0==='beam'&&!!(S.data&&S.data.kind==='beam'&&S.data.result_ref&&nd.result_ref&&S.data.result_ref.result_id&&S.data.result_ref.result_id===nd.result_ref.result_id);   // 같은 조건 재계산(result_id 동일)은 current의 실행만 바꾸고 이전 결과(prev)는 덮지 않는다
 if(k0==='beam'&&!sameRes){S.prevAt=S.dataAt||null;S.prevCond=S.dataCond||null}S.dataAt=new Date().toISOString();S.dataCond=pc||Object.assign({},P[k0]);$('tip').hidden=true;if(k0==='beam'){if(!sameRes)S.prev=S.data&&S.data.kind==='beam'?S.data:null;S.t01=1}S.data=nd;
  if(k0==='heat'){S.frame=Math.min(S.frame,nd.time.times.length-1);$('seek').max=nd.time.times.length-1;S.dataB=null;S.bPrior=null;S.bLoad=S.tab==='compare'?loadB():null}
- S.probe=k0==='heat'?null:S.probe;rebuild(true);if(k0==='heat')setFrame(S.frame);paintEvidence();paintSel();setStatus('')}
+ S.probe=k0==='heat'?null:S.probe;rebuild(true);if(k0==='heat')setFrame(S.frame);paintEvidence();paintSel();setStatus('');paintCondAct()}
 function bPriorNow(){const c=S.dataBCond||{},h=Object.assign({},P.heat||{},{material:S.B.material});const diff=Object.keys(c).filter(k=>String(c[k])!==String(h[k]));return diff.length?{diff}:null}
 function paintBPrior(){const e=$('bprior');if(!e)return;const b=S.bPrior;if(!b||!b.diff||!b.diff.length||!S.dataB){e.hidden=true;e.textContent='';return}e.hidden=false;e.textContent='B는 이전 조건의 결과입니다(다른 입력: '+b.diff.join(', ')+'). 새 조건으로는 계산되지 않았습니다.'}
-async function recalc(){const k0=S.kind,pc=Object.assign({},P[k0]),ex='recalc-'+Date.now().toString(36);window.__execId=ex;const pbd=k0==='heat'&&S.dataB&&S.dataB.result_ref?S.dataB:null;try{const nd=await solve(k0,P[k0]);if(k0!==S.kind)return;applyData(nd,pc);
- if(S.bLoad){const bl=S.bLoad;S.bLoad=null;const ok=await bl;if(k0!==S.kind)return;
+async function recalc(){const k0=S.kind,g0=SV.gen,pc=Object.assign({},P[k0]),ex='recalc-'+Date.now().toString(36);window.__execId=ex;const pbd=k0==='heat'&&S.dataB&&S.dataB.result_ref?S.dataB:null;try{const nd=await solve(k0,P[k0]);if(k0!==S.kind||(g0<SV.swGen))return;applyData(nd,pc);   /* 계산 중에 다른 프로젝트로 이동했으면 이 결과는 버린다(새 프로젝트 화면·저장본에 쓰지 않는다) */
+ if(S.bLoad){const bl=S.bLoad;S.bLoad=null;const ok=await bl;if(k0!==S.kind||(g0<SV.swGen))return;
   if(!ok&&!S.dataB&&pbd){S.dataB=pbd;S.bPrior=bPriorNow();rebuild(true);paintBPrior();S.compareNote='비교 대상(B) 재계산에 실패했습니다. 화면과 저장본의 B는 마지막으로 성공한 결과입니다(원래 조건·결과 ID 그대로).'+(S.bPrior?' 새 입력 조건으로 계산한 결과가 아닙니다.':'');setStatus(S.compareNote,'err')}}
- saveSession()}catch(e){if(!e.stale){setStatus(e.message,'err');if(S.data&&k0===S.kind)$('evidfor').textContent='· 계산 실패 — 아래는 이전 조건의 결과';saveSession()}}finally{if(window.__execId===ex)window.__execId=null}}
+ saveSession()}catch(e){if(!e.stale&&!(g0<SV.swGen)){setStatus(e.message,'err');if(S.data&&k0===S.kind)$('evidfor').textContent='· 계산 실패 — 아래는 이전 조건의 결과';saveSession()}}finally{if(window.__execId===ex)window.__execId=null}}
 async function setKind(k,opt){const old=S.kind;if(old==='heat'&&k!=='heat'&&(CH.holes.length||CH.features.length)){CH.stash={holes:CH.holes,prev:CH.prev,features:CH.features,prevF:CH.prevF,selRef:selRefId(),tab:S.tab,cmp:CH.cmp}}S.kind=k;showReady('prep');for(const b of document.querySelectorAll('#cases button'))b.setAttribute('aria-pressed',String(b.dataset.kind===k));play(false);S.prev=null;S.cadMesh=null;S.cadPrev=null;CH.holes=[];CH.prev=[];CH.features=[];CH.prevF=[];const kept=(k==='heat'&&CH.stash)?CH.stash:null;if(kept){CH.holes=kept.holes;CH.prev=kept.prev;CH.features=kept.features;CH.prevF=kept.prevF;CH.stash=null}S.probe=null;S.sel=-1;S.marker=false;S.dataB=null;S.bPrior=null;S.t01=1;$('tip').hidden=true;if(k!=='heat')CH.hole=null;$('sel').textContent='없음';if(V1){V1.selPart=-1}
  $('tabs').innerHTML='<span class="grp" title="실물 형상을 볼지, 해석 결과를 입힐지">'+'<button data-tab="struct">실물</button><button data-tab="field">'+(k==='beam'?'해석':'온도 해석')+'</button></span><span class="grp" title="내부를 잘라 봅니다(화면 표현)"><button data-tab="section">단면</button></span><span class="grp" title="'+(k==='beam'?'변형 전후를 겹쳐 비교':'재질 A와 B를 나란히 비교')+'"><button data-tab="compare">'+(k==='beam'?'변형 전후':'비교 A/B')+'</button></span>';
  for(const b of document.querySelectorAll('#tabs button'))b.onclick=()=>setTab(b.dataset.tab);
@@ -279,9 +298,9 @@ async function chatConflict(j,text,own){const why=j.error||'다른 창에서 먼
 function chatEvt(rid,phase,d){try{document.dispatchEvent(new CustomEvent('phys-chat',{detail:Object.assign({rid,phase},d||{})}))}catch(e){}}
 function noteRuns(rs){if(!Array.isArray(rs)||!rs.length)return;CH.runIds=(CH.runIds||[]).concat(rs.map(x=>x.run_id).filter(Boolean)).slice(-400)}
 async function saveFlush(){/* 대화 요청 전에 이 창의 직접 편집(슬라이더 등)을 한 번 저장해 서버가 확인한 기준 버전을 받는다(저장 중이면 끝날 때까지, 최대 3초) */if(CH.stale)return;if(SV.dirty&&!SV.busy)saveSession();for(let i=0;i<60&&SV.busy;i++)await new Promise(r=>setTimeout(r,50))}
-const SV={busy:false,again:false,fail:0,dirty:false,state:'idle',gen:0,nav:0,req:0,done:0,other:{}};   // state: idle|saving|saved|failed|conflict (단일 저장 상태)
+const SV={swGen:0,againGen:0,busy:false,again:false,fail:0,dirty:false,state:'idle',gen:0,nav:0,req:0,done:0,other:{}};   // state: idle|saving|saved|failed|conflict (단일 저장 상태)
 function saveState(t,k){SV.state=k||'idle';const e=$('sessid');e.textContent=t;e.dataset.state=k||'';const sb=$('savebar');if(!sb)return;sb.hidden=k!=='failed';sb.innerHTML='';if(k==='failed'){const m=document.createElement('span');m.textContent='저장되지 않은 변경이 이 창에 남아 있습니다.';const b=document.createElement('button');b.type='button';b.id='saveretry';b.textContent='다시 저장';b.onclick=()=>saveSession();sb.appendChild(m);sb.appendChild(b)}}
-function saveSession(){if(CH.stale)return;SV.dirty=true;if(SV.busy){SV.again=true;return}SV.busy=true;saveNow().finally(()=>{SV.busy=false;if(SV.again){SV.again=false;saveSession()}})}
+function saveSession(){if(CH.stale)return;SV.dirty=true;if(SV.busy){SV.again=true;SV.againGen=SV.gen;return}SV.busy=true;saveNow().finally(()=>{SV.busy=false;if(SV.again){SV.again=false;if(!(SV.againGen<SV.swGen))saveSession()}})}   /* 대기 중이던 '한 번 더 저장'은 요청한 세션에만 유효하다: 다른 프로젝트로 전환한 뒤에 풀려 그 프로젝트를 쓰지 않는다(같은 세션의 복원은 해당 없음) */
 addEventListener('beforeunload',ev=>{if(SV.dirty){ev.preventDefault();ev.returnValue=''}});
 function analyticNow(){const d=S.data;if(!d||!d.results)return null;const pm=d.provenance&&d.provenance.method;
  if(S.kind==='beam'&&d.results.deflection)return{kind:'beam',target_id:d.target_id,version:d.version,values:{max_mm:d.results.deflection.max_mm,max_at_x_mm:d.results.deflection.max_at_x_mm},units:{max_mm:'mm',max_at_x_mm:'mm'},method:pm};
@@ -357,7 +376,7 @@ function rsNotice(R){   // ⑤ 안내: 위 단계가 끝난 최종 상태(S·CH)
  const ri=$('ri_restore');if(ri)ri.textContent='세션 '+id.slice(0,8)+' · 형상 '+(rc.shape||'해당 없음')+(rc.version?' · 버전 '+rc.version+(rc.version_match===true?'(저장 때와 같음)':rc.version_match===false?'(저장 때와 다름)':''):'')+(rc.engine?' · CAD '+rc.engine.name+' '+(rc.engine.version||''):'')+((((rc.results||{}).unavailable)||[]).length?' · 사용할 수 없는 결과: '+rc.results.unavailable.map(i=>i.name).join(', '):'');PD.restored=true;PD.own=null;if(PD.el)pdSync();
  addMsg('a','저장한 '+kn+(sel?(kn==='보'?'와 ':'과 ')+sel.label+' 선택을 ':(kn==='보'?'를 ':'을 '))+'복원했습니다. '+(savedShown?'저장된 계산 결과를 표시합니다.':S.noResult?'입력은 복원했지만 저장 결과가 없습니다. 자동으로 다시 계산하지 않았습니다(재계산 0).':'저장된 결과를 화면에 표시하지 못했습니다(자동으로 다시 계산하지 않았습니다. 재계산 0).')+(nf?' FEM 결과 '+nf+'건은 저장된 산출물을 그대로 표시했습니다.':'')+(S.compareNote?' '+S.compareNote:'')+(S.camRestore==='default-fit'?' 저장된 카메라가 없어 기본 시점(전체 맞춤)으로 표시했습니다.':'')+cmpTxt);
  S.compareNote=null}
-async function restoreSession(id){const g=++SV.gen;CH.stash=null;try{history.replaceState(null,'','?session='+id);$('ri_sid').textContent=id}catch(e){}
+async function restoreSession(id){const g=++SV.gen;if(id!==CH.sid)SV.swGen=g;CH.stash=null;try{history.replaceState(null,'','?session='+id);$('ri_sid').textContent=id}catch(e){}
  const R={id,g,nav:SV.nav,cw:camWatch()};
  try{if(!await rsOwn(R))return false;rsResult(R);if(!await rsScene(R))return false;if(!await rsView(R))return false;if(!await rsCamera(R))return false;rsNotice(R);return rsLive(R)}   // true는 끝까지 반영됐고 그 사이 다른 복원이 끼어들지 않았을 때만
  catch(e){if(rsLive(R))addMsg('e','세션을 복원하지 못했습니다: '+e.message);return false}finally{R.cw.stop();if(R.g===SV.gen&&window.__execId===S.restoreExec)window.__execId=null}}

@@ -43,13 +43,16 @@ LINK_OPEN_JS = r"""
   const inputs=c.inputs,order=['length','width','depth','load_at','load_n','unit','support','e_mpa'],ctrl={};
   const known=order.filter(k=>inputs[k]&&inputs[k].status==='from_studio'),ask=order.filter(k=>inputs[k]&&inputs[k].status!=='from_studio');
   const miss=ask.filter(k=>inputs[k].status==='missing');
-  card.appendChild(el('p',miss.length===1&&miss[0]==='e_mpa'?'보가 얼마나 휘는지 계산하려면 재료의 탄성계수가 필요합니다. 아래 항목만 확인하면 열립니다. 이 단계에서는 계산하지 않습니다.':'확인이 필요한 항목만 아래에 있습니다. 직접 확인하거나 입력해야 열립니다. 이 단계에서는 계산하지 않습니다.','margin:0 0 8px'));
+  /* 한 칸 화면: 남은 것이 탄성계수 E(값 없음)와 서버가 지원 값으로 돌려준 지지 확정뿐이면, 지지는 체크 없이 문구로 보이고 확정 버튼이 E와 함께 확인한다 */
+  const one=ask.length===2&&ask.includes('support')&&ask.includes('e_mpa')&&inputs.support.status==='needs_confirmation'&&!!inputs.support.value&&inputs.e_mpa.status==='missing';
+  card.appendChild(el('p',one?'보가 얼마나 휘는지 계산하려면 재료의 탄성계수가 필요합니다. 지지는 아래에 표시된 조건으로 계산합니다. 이 단계에서는 계산하지 않습니다.':miss.length===1&&miss[0]==='e_mpa'?'보가 얼마나 휘는지 계산하려면 재료의 탄성계수가 필요합니다. 아래 항목만 확인하면 열립니다. 이 단계에서는 계산하지 않습니다.':'확인이 필요한 항목만 아래에 있습니다. 직접 확인하거나 입력해야 열립니다. 이 단계에서는 계산하지 않습니다.','margin:0 0 8px'));
   if(known.length){const sm=el('p','Studio 기록에서: '+known.map(k=>KO[k].replace(/ \(.*\)$/,'')+' '+(inputs[k].value==null?'':String(inputs[k].value)+(inputs[k].unit?' '+inputs[k].unit:''))).join(' · '),'margin:0 0 8px;color:#33424d');sm.id='lkpknown';card.appendChild(sm)}   /* 이미 확정된 값은 한 줄로만 */
   const tb=el('table',null,'width:100%;border-collapse:collapse');
   for(const k of ask){const it=inputs[k];if(!it)continue;const tr=el('tr',null,'border-top:1px solid #e3e8ec');tr.dataset.k=k;tr.dataset.status=it.status;
    tr.appendChild(el('th',KO[k],'text-align:left;padding:6px 4px;font-weight:600;vertical-align:top;width:34%'));
    const td=el('td',null,'padding:6px 4px');
-   if(it.status==='from_studio'){td.appendChild(el('span',(it.value==null?'':String(it.value)+(it.unit?' '+it.unit:''))+'  ('+ST.from_studio+')'))}
+   if(one&&k==='support'){tr.firstChild.textContent='계산에 적용할 지지';td.appendChild(el('span',inputs.support.value+'(왼쪽 핀·오른쪽 롤러)'))}
+   else if(it.status==='from_studio'){td.appendChild(el('span',(it.value==null?'':String(it.value)+(it.unit?' '+it.unit:''))+'  ('+ST.from_studio+')'))}
    else if(k==='unit'||k==='support'){const lab=el('label');const cb=document.createElement('input');cb.type='checkbox';ctrl[k]={cb};lab.appendChild(cb);lab.appendChild(document.createTextNode(' '+(k==='unit'?'길이 단위는 mm입니다':(it.value||'양 끝 핀·롤러 단순 지지')+'로 확인합니다')));td.appendChild(lab);td.appendChild(el('div',it.reason||'','color:#8a5a00;font-size:12px'))}
    else{const inp=document.createElement('input');inp.type='text';inp.inputMode='decimal';inp.style.cssText='width:9em;padding:4px';if(it.value!=null)inp.value=String(it.value);inp.setAttribute('aria-label',KO[k]);ctrl[k]={inp,orig:it.value};td.appendChild(inp);
     if(it.value!=null){const lab=el('label',null,'margin-left:8px');const cb=document.createElement('input');cb.type='checkbox';ctrl[k].cb=cb;lab.appendChild(cb);lab.appendChild(document.createTextNode(' 이 값으로 확인'));td.appendChild(lab)}
@@ -57,16 +60,19 @@ LINK_OPEN_JS = r"""
    tr.appendChild(td);tb.appendChild(tr)}
   card.appendChild(tb);
   const msg=el('p','','margin:8px 0;color:#9b2c2c;min-height:1.3em');card.appendChild(msg);
-  const go=el('button','확정하고 Physics에서 열기','padding:9px 14px;background:#1f6f78;color:#fff;border:0;border-radius:8px;cursor:pointer');go.type='button';
+  if(one)card.appendChild(el('p','표시된 지지와 입력한 탄성계수를 확정합니다. 계산은 다음 화면에서 시작할 수 있습니다.','margin:0 0 8px;color:#33424d'));
+  const go=el('button',one?'이 조건으로 확정하고 Physics 열기':'확정하고 Physics에서 열기','padding:9px 14px;background:#1f6f78;color:#fff;border:0;border-radius:8px;cursor:pointer');go.type='button';
   go.onclick=async()=>{const set={},confirm=[];msg.textContent='';
    for(const k in ctrl){const x=ctrl[k];
     if(x.inp){const t=x.inp.value.trim();if(t===''){if(inputs[k].status!=='from_studio'){msg.textContent=KO[k]+' 값을 입력하세요.';return}continue}const n=Number(t);if(!isFinite(n)){msg.textContent=KO[k]+': 숫자를 입력하세요.';return}
       if(x.orig==null||n!==x.orig)set[k]=n;if(x.orig!=null&&!x.cb.checked&&n===x.orig){msg.textContent=KO[k]+' 값을 확인(체크)하세요.';return}if(x.orig!=null)confirm.push(k)}
     else if(x.cb){if(!x.cb.checked){msg.textContent=KO[k]+' 항목을 확인(체크)하세요.';return}confirm.push(k)}}
+   if(one)confirm.push('support');
    go.disabled=true;let r;try{r=await post({mode:'start',project:pj,seed,set,confirm})}catch(e){go.disabled=false;msg.textContent='서버에 연결하지 못했습니다.';return}
    if(r.opened&&r.session){location.href='?session='+encodeURIComponent(r.session.id)+'&project='+encodeURIComponent(pj)}
    else{go.disabled=false;msg.textContent=r.change_error||(r.conversion&&r.conversion.reason)||'열지 못했습니다.'}};
-  card.appendChild(go);card.appendChild(el('span','  '));card.appendChild(back())}
+  card.appendChild(go);card.appendChild(el('span','  '));card.appendChild(back());
+  if(one){const ei=card.querySelector('input[type=text]');if(ei)ei.focus()}}
  (async()=>{card.appendChild(el('p','Studio 기록을 읽는 중…'));
   try{const sr=await fetch('/api/result/'+encodeURIComponent(rid)+'/physics_seed?project='+encodeURIComponent(pj));
    if(!sr.ok){return fail('Studio에서 이 결과를 읽지 못했습니다('+sr.status+').','프로젝트 '+pj+' 에 결과 '+rid+' 가 있는지 확인하세요.')}

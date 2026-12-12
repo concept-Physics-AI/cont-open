@@ -19,7 +19,7 @@ function condSha(){const d=P()&&P().S&&P().S.data;return d&&d.results&&d.results
 function fabHref(){const u=new URLSearchParams();if(PJ)u.set('project',PJ);u.set('block',FAB.block);u.set('from','physics');u.set('base',String(FAB.base));u.set('load',String(loadNow()));u.set('fp',condSha());const rid=P()&&P().S&&P().S.data&&P().S.data.result_ref&&P().S.data.result_ref.result_id;if(rid)u.set('result',rid);return FAB.ret+'?'+u.toString()}
 let fabStarted=false;
 async function fabStart(){if(fabStarted||!FAB.on||SES)return;const A=P();if(!A||!A.S||!A.S.data||A.S.kind!=='beam')return;fabStarted=true;{const t=$('railtoggle');if(t&&t.getAttribute('aria-pressed')!=='true')t.click()}   // FAB에서 왔으면 돌아가는 길이 있는 조건 창을 연다
- const setLoad=v=>{const e=$('c_load_n');if(!e)return false;e.value=String(v);e.dispatchEvent(new Event('change'));return true};
+ const setLoad=v=>{const e=$('c_load_n');if(!e)return false;e.value=String(v);const r=$('r_load_n');if(r)r.value=String(v);A.commitConditions({load_n:Number(v)},'panel');return true};   /* FAB이 가져온 값은 사용자 입력 초안이 아니라 프로그램의 적용이다 */
  const wait=async(fn)=>{for(let i=0;i<300;i++){if(fn())return true;await new Promise(r=>setTimeout(r,100))}return false};
  if(FAB.base>0&&loadOf(A.S.data)!==FAB.base){setLoad(FAB.base);await wait(()=>loadOf(A.S.data)===FAB.base)}
  if(FAB.load>0&&loadOf(A.S.data)!==FAB.load){setLoad(FAB.load);await wait(()=>loadOf(A.S.data)===FAB.load)}

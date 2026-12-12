@@ -5,7 +5,7 @@ from __future__ import annotations
 import threading
 
 import pytest
-from phys_panel import show
+from phys_panel import show, edit_beam
 
 from cont.view.phys3d.server import make_server
 
@@ -55,7 +55,7 @@ def test_tree_shows_parts_selects_in_scene_and_compares_before_after(base, vp):
         cur = pg.evaluate("window.__phys.S.data.results.deflection.max_mm")
         scale0 = pg.evaluate("window.__phys.S.scale")
         shot0 = pg.locator("#vp").screenshot()
-        pg.evaluate("const e=document.getElementById('c_load_n');e.value=2500;e.dispatchEvent(new Event('change'))")
+        edit_beam(pg, 2500)
         pg.wait_for_function("window.__phys.S.prev && window.__phys.S.data.results.deflection.max_mm !== %r" % cur, timeout=30000)
         pg.wait_for_selector("#ptree #ptplay", timeout=5000)
         # 비교 중에는 이전 결과와 같은 변형 배율·범례를 쓴다: 실제 처짐이 커진 만큼 화면의 휘어짐도 커 보여야 한다(계산값은 그대로)

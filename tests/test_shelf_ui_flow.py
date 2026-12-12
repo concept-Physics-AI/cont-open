@@ -148,7 +148,7 @@ def test_shelf_full_browser_flow(shelf_gateway):
         st.click("#phb")
         s0 = _structures(base)[0]
         na = st.evaluate("[...document.querySelectorAll('a.nextact')].map(a=>[a.textContent,a.getAttribute('href'),a.getAttribute('target')])")
-        assert len(na) == 1 and na[0][0] == "Physics에서 계산" and s0["ref"]["id"] in na[0][1] and "project=prj-001" in na[0][1] and na[0][2] is None, na   # 결과 카드 아래 다음 행동 하나, 같은 탭
+        assert len(na) == 1 and na[0][0] == "Physics에서 조건 설정" and s0["ref"]["id"] in na[0][1] and "project=prj-001" in na[0][1] and na[0][2] is None, na   # 결과 카드 아래 다음 행동 하나, 같은 탭
         s1 = [r for r in sess._all_results() if r["kind"] == "structure"][0]
         prov.r.append(_modify(s1["target_id"], depth=14))
         _send(st, "선반 깊이를 14mm로 바꿔줘", 1, base)

@@ -23,7 +23,7 @@ def test_four_tabs_do_not_call_server_keep_draft_and_hide_internal_ids(gw, br, p
     pg, prov, by, errs = _open(gw, br, plate_file, (1440, 900))
     a = _new(pg, by["hole.1"], False)
     wa = f".grw[data-review='{a}']"
-    pg.evaluate("()=>{window.__posts=[];const f=window.fetch;window.fetch=function(u,o){if(o&&o.method==='POST')window.__posts.push(String(u)+' '+(o.body||'').slice(0,80));return f.apply(this,arguments)}}")
+    pg.evaluate("()=>{window.__posts=[];const f=window.fetch;window.fetch=function(u,o){if(o&&o.method==='POST')window.__posts.push(String(u)+' '+(o.body||'').slice(0,200));return f.apply(this,arguments)}}")
     names = pg.evaluate("(w)=>[...document.querySelectorAll(w+' [data-act=tab]')].map(b=>b.textContent)", wa)
     assert names == ["대화", "조건", "가설·근거", "결과"]
     pg.fill(f"{wa} textarea.grin", "작성 중인 질문")
@@ -33,7 +33,10 @@ def test_four_tabs_do_not_call_server_keep_draft_and_hide_internal_ids(gw, br, p
         _tab(pg, wa, t)
     assert pg.input_value(f"{wa} textarea.grin") == "작성 중인 질문"
     assert pg.evaluate("(w)=>{const t=document.querySelector(w+' textarea.grin');return [t.selectionStart,t.selectionEnd]}", wa) == [2, 4]
-    assert [u for u in _posts(pg) if "/api/" in u] == [], _posts(pg)             # 탭 전환은 AI·계산·저장 호출 0
+    # 탭 전환은 AI·계산·저장 호출 0. 입력한 질문의 임시 저장(review_draft, 입력 0.7초 뒤 자동)은 탭 전환과 별개라 느린 실행에서는 이 구간에 걸릴 수 있다:
+    # 허용하는 것은 질문 초안(kind=chat) 저장뿐이고 그 밖의 호출은 모두 실패다(390px 시험과 같은 기준을 더 엄격하게)
+    api = [u for u in _posts(pg) if "/api/" in u]
+    assert all('"action":"review_draft"' in u.replace(" ", "") and '"kind":"chat"' in u.replace(" ", "") for u in api), api
     assert pg.evaluate("window.__gen.W.T.reviews[0].runs?.length||0") == 0
     # 기본 화면에 내부 ID·해시가 없고 상세 정보 안에 있다
     visible = pg.inner_text(f"{wa} .grloc")

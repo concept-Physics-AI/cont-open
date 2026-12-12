@@ -451,8 +451,9 @@ class StudioSession:
             sreq = sst.parse_structure_request(raw)
         except sst.StructureRequestError as e:
             return self._end(StudioTurn(text, "refused", f"구조 요청 형식이 맞지 않아 만들지 않았습니다: {e}"), job)
-        if sreq is not None and sreq["op"] in ("modify", "calculate") and not self._chain_structure_heads() and any(w in text for w in MAKE_WORDS):
-            # 아직 만든 구조가 하나도 없는데 사용자가 만들어 달라고 했고, 모델은 고치기·계산으로 답했다(실측: 같은 첫 문장 8회 중 3회).
+        if ((sreq is not None and sreq["op"] in ("modify", "calculate") and (any(w in text for w in MAKE_WORDS) or sst.describes_new_beam(text))) or (sreq is None and sst.describes_new_beam(text))) and not self._chain_structure_heads():
+            # 아직 만든 구조가 하나도 없는데 사용자가 만들어 달라고 했거나(또는 질문 안에서 보 하나를 길이·힘과 함께 직접 설명했고), 모델은 고치기·계산으로 답했다(실측: 같은 첫 문장 8회 중 3회).
+            # (모델이 구조 요청 없이 "보가 없어 계산할 수 없다"는 문장으로만 답한 경우도 같다: 질문에 길이·힘이 직접 적혀 있으면 한 번 더 묻는다)
             # 값을 지어 채우지 않고 한 번만 다시 묻는다. 다시 받은 답이 만들기일 때만 쓰고, 값은 만들기 경로가 사용자 문장에서만 인정한다.
             try:
                 sreq2 = sst.parse_structure_request(self.provider.complete(list(msgs) + [Message("assistant", raw), Message("user", NOTHING_YET_CORRECTION)], **self.llm_opts).text)
@@ -461,6 +462,10 @@ class StudioSession:
             tm["create_retry"] = 1
             if sreq2 is not None and sreq2["op"] == "create":
                 sreq = sreq2
+            elif sst.describes_new_beam(text):
+                # 모델이 두 번 다 만들기로 답하지 않았어도, 질문이 보 하나를 길이·힘과 함께 직접 설명하면 사용자 문장의 값만으로 만든다(모델의 값은 쓰지 않는다).
+                sreq = {"op": "create", "kind": "beam", "target": None, "params": {}, "changes": {}, "scale": {}, "conditions": {}, "material": None, "name": None, "ignored_extra": []}
+                tm["create_from_user_text"] = 1
             if job.cancelled():
                 raise Cancelled()
         if sreq is not None:
@@ -897,8 +902,8 @@ class StudioSession:
         try:
             if op == "create":
                 sst.check_names(kind, req["params"], "만들 때 쓰는")
-                params = sst.fill_unique_load(kind, req["params"], text)                                      # LLM이 빠뜨린 하중을 문장에 힘 숫자가 하나뿐일 때만 문장에서 채운다
-                kept, dropped, evidence = sst.ground_items(params, text)                                      # 사용자가 그 항목을 말한 구절의 숫자만 쓴다
+                params = sst.fill_stated_dimensions(kind, sst.fill_unique_load(kind, req["params"], text), text)                                      # LLM이 빠뜨린 하중을 문장에 힘 숫자가 하나뿐일 때만 문장에서 채운다
+                kept, dropped, evidence = sst.ground_items(params, text, kind=kind)                                      # 사용자가 그 항목을 말한 구절의 숫자만 쓴다
                 kept, dropped, evidence = sst.ground_center(kind, params, kept, dropped, evidence, text)      # '가운데·중앙'은 하중 위치 0.5L로 인정한다
                 spec = sst.build_spec(kind, kept, req.get("name") or None)
                 if kept:
@@ -937,7 +942,7 @@ class StudioSession:
             if op == "modify":
                 sst.check_names(spec.kind, req["changes"], "고칠 수 있는")
                 sst.check_names(spec.kind, req["scale"], "비율로 고칠 수 있는")
-                changes, bad, evidence = sst.ground_items(req["changes"], text)
+                changes, bad, evidence = sst.ground_items(req["changes"], text, kind=spec.kind)
                 scale, vague = sst.ground_scale(req["scale"], text)
                 if vague:
                     cur = sst.spec_params(spec)
@@ -972,7 +977,7 @@ class StudioSession:
                 if not req.get("material"):
                     req = {**req, "material": raw["material"]}
                 raw.pop("material")
-            cond, bad, evidence = sst.ground_items(raw, text)
+            cond, bad, evidence = sst.ground_items(raw, text, kind=spec.kind)
             bad.pop("youngs_modulus_mpa", None)                          # 탄성계수 숫자를 LLM이 채운 것은 쓰지 않는다. 재질 이름(material)이나 사용자가 말한 값만 쓴다
             stored = sst.stored_inputs(spec)                              # 이 대상·이 version에 저장된, 사용자가 말했다고 확인된 하중 입력
             for k in [k for k in bad if k in stored]:                    # 이번 문장에 숫자가 없으면 LLM이 채운 값은 버리고 저장된 값을 쓴다(과거 대화의 다른 숫자를 가져오지 않는다)
