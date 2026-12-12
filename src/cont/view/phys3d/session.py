@@ -310,7 +310,8 @@ def _stored_refs(p: Path) -> dict[str, Any]:
 # 프로젝트·Studio 결과·world·선택·형상 참조를 ID·개정·해시로만 담는다(값 복사 없음). 세션 스키마 문자열·세션 ID·결과 ID·형상 버전의 계산에는 들어가지 않는다.
 # 읽기(load·read_state)는 link를 해석하지도 쓰지도 않는다. 사용자가 수정·저장해 새 revision을 만들 때만 기록된다.
 LINK_V = 1
-_LINK_KEYS = ("v", "project_id", "studio_result", "world", "geom_at_open", "selection", "target")
+_LINK_KEYS = ("v", "project_id", "studio_result", "world", "geom_at_open", "selection", "target", "confirmed")
+_CONFIRMED_KEYS = ("length", "width", "depth", "load_at", "load_n", "e_mpa")
 _RE_PROJECT = re.compile(r"^prj-\d{3,}$")
 _RE_RESULT = re.compile(r"^(str|scn|img)-\d{3,}-[0-9a-f]{12}$")
 _RE_SHA64 = re.compile(r"^[0-9a-f]{64}$")
@@ -372,6 +373,11 @@ def validate_link(link: Any) -> dict[str, Any]:
         if t["kind"] != "cadmodel":
             raise SessionError("link.target.kind는 cadmodel만 읽기 참조로 담을 수 있습니다")
         out["target"] = {"kind": "cadmodel", "cad_version": _fmt(t["cad_version"], _RE_SHA12, "target.cad_version"), "geom_hash": _fmt(t["geom_hash"], _RE_SHA12, "target.geom_hash")}
+    if d.get("confirmed") is not None:            # 열기 확인을 끝낸 순간의 조건 값(선택). 같은 보를 다시 열 때 '확인한 조건 그대로인지'의 기준이다
+        c = _only(d["confirmed"], _CONFIRMED_KEYS, "confirmed")
+        if not all(isinstance(v, (int, float)) and not isinstance(v, bool) and v == v and abs(v) < 1e12 for v in c.values()):
+            raise SessionError("link.confirmed는 유한한 숫자여야 합니다")
+        out["confirmed"] = {k: c[k] for k in _CONFIRMED_KEYS if k in c}
     return out
 
 

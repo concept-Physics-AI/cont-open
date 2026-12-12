@@ -11,6 +11,24 @@ from cont.view.phys3d.tree_js import TREE_JS
 from cont.view.phys3d.mobile_layout import MOBILE_CSS
 from cont.view.phys3d.gen_js import GEN_CSS, GEN_HTML, GEN_JS
 from cont.view.phys3d.link_open_js import LINK_OPEN_JS, FAB_PIN_JS
+from cont.view.examples import EXAMPLES_CSS, EXAMPLES_JS
+
+# 예시 질문의 상태 고르기(Physics 보 흐름). 화면이 이미 가진 값만 본다: 확인 패널, 계산 결과, 고정 안내, 막힘 안내. 서버·모델을 부르지 않는다
+PHYS_EXAMPLES_JS = r"""
+(function(){const box=document.getElementById('exq'),inp=document.getElementById('chatin');if(!box||!inp||!window.ContExamples)return;const ex=ContExamples.mount(box,inp);
+ function pick(){const P=window.__phys,S=P&&P.S;
+  if(document.getElementById('lkp'))return ex.set('physics.beam.missing');
+  if(!S||S.kind!=='beam')return ex.set(null);                      /* 보 흐름부터 적용한다. 다른 대상에는 아직 예시를 내지 않는다(없는 기능을 제안하지 않음) */
+  const pin=(document.getElementById('fabpinnote')||{}).textContent||'';
+  if(S.data)return ex.set(/담았습니다|담겨 있습니다/.test(pin)?'physics.beam.pinned':'physics.beam.done');
+  const blocked=document.getElementById('recalcnow')&&document.getElementById('recalcnow').disabled;
+  ex.set(blocked?'physics.blocked':'physics.beam.ready')}
+ window.__exq={pick:pick,state:()=>ex.state()};
+ let q=0;const mo=new MutationObserver(()=>{if(q)return;q=1;setTimeout(()=>{q=0;pick()},0)});   /* 화면 글자가 바뀔 때만 다시 고른다(같은 상태면 예시는 그대로) */
+ mo.observe(document.body,{childList:true,characterData:true,subtree:true});
+ pick();
+})();
+"""
 from cont.view.phys3d.reviews_js import REVIEWS_JS
 from cont.view.phys3d.cad_form import CAD_FORM_JS
 from cont.view.phys3d.renderer_js import RENDERER_JS
@@ -94,7 +112,7 @@ details.obs{padding:8px 12px}details.obs>summary{min-height:40px;display:flex;al
 """
 
 HTML = """<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ConT Physics</title><style>""" + CSS + MOBILE_CSS + GEN_CSS + """</style></head><body>
+<title>ConT Physics</title><style>""" + CSS + MOBILE_CSS + GEN_CSS + EXAMPLES_CSS + """</style></head><body>
 <header><h1>물리 검토</h1>
 <span id="cases" role="group" aria-label="사례"><button data-kind="beam" aria-pressed="true">보 3D</button> <button data-kind="heat" aria-pressed="false">열전달 4D</button></span>
 <span id="addchips" role="group" aria-label="물리 작업"><button id="addphysb" type="button" aria-expanded="false" aria-controls="addphys">＋ 물리</button><button id="obsbtn" type="button" aria-expanded="false" aria-controls="obsPanel">관측 연결</button><button id="cmpbtn" type="button" aria-expanded="false" aria-controls="obsPanel">비교</button></span>
@@ -138,6 +156,7 @@ HTML = """<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name=
   <div id="selbar" class="selbar" aria-live="polite"></div>
   <div id="msgs" class="msgs" role="log" aria-live="polite" tabindex="0" aria-label="대화 기록"></div><button id="newmsg" type="button" hidden>새 응답 보기 ↓</button>
   <div id="sugg" class="sugg"></div>
+  <div id="exq" hidden></div>
   <form id="chatform" class="chatform"><div class="inwrap"><div id="intarget" class="intarget" aria-live="polite"></div><textarea id="chatin" rows="2" maxlength="500" autocomplete="off" placeholder="예: 이 하중을 반으로 줄여줘" aria-label="ConT에게 말하기"></textarea><div class="note small" id="inhelp">Enter 전송 · Shift+Enter 줄바꿈</div></div><button id="chatsend" type="submit">보내기</button></form>
  </section>
  <div class="detail" id="detail">
@@ -157,7 +176,7 @@ HTML = """<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name=
 <script type="application/json" id="cfg">__CFG__</script>
 <script type="application/json" id="mats">__MATS__</script>
 <script type="application/json" id="looks">__LOOKS__</script>
-<script>""" + RENDERER_JS + APP_JS + REDESIGN_JS + TREE_JS + LINK_OPEN_JS + FAB_PIN_JS + REVIEWS_JS + CAD_FORM_JS + GEN_JS + """
+<script>""" + RENDERER_JS + APP_JS + REDESIGN_JS + TREE_JS + LINK_OPEN_JS + FAB_PIN_JS + REVIEWS_JS + CAD_FORM_JS + GEN_JS + EXAMPLES_JS + PHYS_EXAMPLES_JS + """
 document.addEventListener('DOMContentLoaded',()=>{document.getElementById('fitbtn').onclick=()=>window.__phys.V1.fit(window.__phys.V1.bb);});
 </script></body></html>"""
 
