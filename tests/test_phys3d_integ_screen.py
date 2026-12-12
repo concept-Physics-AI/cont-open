@@ -2,7 +2,7 @@
 재접속·서버 재시작 복원 전후 수치 대조, 비교 대상 누락 시 안내. 테스트 모드(고정 응답) 기준이며 실제 AI 모델 확인이 아니다."""
 from __future__ import annotations
 
-from phys_panel import show
+from phys_panel import show, edit_beam
 import json
 import os
 import threading
@@ -71,7 +71,7 @@ def _say(pg, text):
 
 
 def _set_panel_load(pg, v):
-    pg.evaluate(f"const e=document.getElementById('c_load_n');e.value={v};e.dispatchEvent(new Event('change'))")
+    edit_beam(pg, v)
     pg.wait_for_function(f"window.__phys.S.data.geometry.parts.find(p=>p.kind==='load').magnitude_N==={v}", timeout=10000)
 
 
@@ -221,7 +221,7 @@ def test_missing_compare_target_is_announced_and_not_silently_renormalized(env, 
 
 # ------------------------------------------------------------------ 3) 저장 경쟁 6종
 def _panel_set(pg, v):
-    pg.evaluate(f"const e=document.getElementById('c_load_n');e.value={v};e.dispatchEvent(new Event('change'))")
+    edit_beam(pg, v)
     pg.wait_for_function(f"window.__phys.S.data.geometry.parts.find(p=>p.kind==='load').magnitude_N==={v}", timeout=10000)
 
 
@@ -288,7 +288,7 @@ def test_race3_old_project_save_response_does_not_overwrite_current_project(env,
     def hold(route):
         held["r"] = route                                                            # A의 저장 요청을 붙잡아 둔다
     a.route("**/api/session", hold)
-    _panel_set(a, 1300)
+    edit_beam(a, 1300, calc=False)                                                   # 적용(저장)만: 붙잡힌 저장 요청 하나를 만든다
     a.wait_for_function("true")
     for _ in range(50):
         if "r" in held:

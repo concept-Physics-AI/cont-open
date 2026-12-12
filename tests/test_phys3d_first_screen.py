@@ -2,7 +2,7 @@
 Chrome/Playwright가 없으면 건너뛴다. 새 해석 기능은 없고, 표시용 설정이 계산으로 이어지지 않는지도 확인한다."""
 from __future__ import annotations
 
-from phys_panel import show
+from phys_panel import show, edit_beam
 import threading
 
 import pytest
@@ -160,7 +160,7 @@ def test_display_settings_never_recalculate_or_change_physics(page):
 
 
 def test_panel_and_chat_use_the_same_change_service(page):
-    page.evaluate("const e=document.getElementById('c_load_n');e.value=1500;e.dispatchEvent(new Event('change'))")
+    edit_beam(page, 1500)
     page.wait_for_function("window.__phys.S.lastChange && window.__phys.S.lastChange.origin==='panel'")
     assert page.evaluate("window.__phys.S.lastChange.patch.load_n") == 1500
     n0 = page.evaluate("window.__phys.S.lastChange.n")
@@ -173,7 +173,7 @@ def test_panel_and_chat_use_the_same_change_service(page):
 
 
 def test_panel_change_is_saved_and_restorable(page, base):
-    page.evaluate("const e=document.getElementById('c_load_n');e.value=1500;e.dispatchEvent(new Event('change'))")
+    edit_beam(page, 1500)
     page.wait_for_function("window.__phys.S.data.geometry.parts.some(p=>p.magnitude_N===1500)", timeout=10000)
     page.wait_for_function("document.getElementById('sessid').dataset.state==='saved'", timeout=10000)
     import json, urllib.request
@@ -191,7 +191,7 @@ def _load_mag(pg):
 
 
 def _set_panel_load(pg, v):
-    pg.evaluate(f"const e=document.getElementById('c_load_n');e.value={v};e.dispatchEvent(new Event('change'))")
+    edit_beam(pg, v)
     pg.wait_for_function(f"window.__phys.S.data.geometry.parts.find(p=>p.kind==='load').magnitude_N==={v}", timeout=10000)
 
 

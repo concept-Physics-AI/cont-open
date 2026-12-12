@@ -2,7 +2,7 @@
 관측은 화면에 연결되지 않았으므로 '연결 전' 표시와, 합성 데이터로 채운 차이 목록(테스트용)만 확인한다."""
 from __future__ import annotations
 
-from phys_panel import show
+from phys_panel import show, edit_beam
 import re
 import threading
 
@@ -335,7 +335,7 @@ def test_plan_not_completed_by_other_request_or_other_computation(pg):
     assert _phase(pg) == "accepted"
     # (2) 같은 화면의 다른 계산(슬라이더 값 변경)이 새 결과를 만들어도 이 요청은 끝나지 않는다
     at0 = pg.evaluate("window.__phys.S.dataAt")
-    pg.evaluate("const e=document.getElementById('c_load_n');e.value=2500;e.dispatchEvent(new Event('change'))")
+    edit_beam(pg, 2500)
     pg.wait_for_function("a=>window.__phys.S.dataAt!==a", arg=at0, timeout=20000)
     pg.wait_for_timeout(800)
     assert _phase(pg) == "accepted" and "계산 완료" not in pg.inner_text("#plannote")
@@ -371,7 +371,7 @@ def test_plan_undo_is_disabled_with_reason(pg):
 def test_plan_refuses_stale_preview_when_current_value_changed(pg):
     _select_load(pg)
     pg.fill("#planin", "3000")
-    pg.evaluate("const e=document.getElementById('c_load_n');e.value=2500;e.dispatchEvent(new Event('change'))")   # 미리본 뒤에 현재 값이 바뀜
+    edit_beam(pg, 2500)   # 미리본 뒤에 현재 값이 바뀜
     pg.wait_for_function("window.__phys.S.data.geometry.parts.find(p=>p.kind==='load').magnitude_N===2500", timeout=20000)
     u0 = pg.evaluate("document.querySelectorAll('#msgs .m.u').length")
     pg.evaluate("window.__physUi.applyPlan()")
@@ -466,7 +466,7 @@ def test_plan_not_done_when_response_has_no_payload_even_if_other_result_appears
     pg.click("#planapply")
     _wait_phase(pg, "calc")
     at0 = pg.evaluate("window.__phys.S.dataAt")
-    pg.evaluate("const e=document.getElementById('c_load_n');e.value=2500;e.dispatchEvent(new Event('change'))")   # 다른 계산이 새 결과 ID를 만든다
+    edit_beam(pg, 2500)   # 다른 계산이 새 결과 ID를 만든다
     pg.wait_for_function("a=>window.__phys.S.dataAt!==a", arg=at0, timeout=20000)
     pg.wait_for_timeout(1200)
     assert _phase(pg) != "done" and "계산 완료" not in pg.inner_text("#plannote")
