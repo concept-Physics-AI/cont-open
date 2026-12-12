@@ -21,17 +21,40 @@ def _screen(pg):
     return pg.evaluate("({sid:window.__phys.CH.sid,rev:window.__phys.CH.rev,load:window.__phys.S.data.geometry.parts.find(p=>p.kind==='load').magnitude_N,field:document.getElementById('c_load_n').value})")
 
 
+def _calculated_and_saved(pg, load, base):
+    """조건 적용·계산이 모두 끝나고 그 결과까지 서버에 저장될 때까지 기다린다(저장 응답만 보고 '준비됨'으로 읽으면 결과 없는 저장본이 B가 된다)."""
+    edit_beam(pg, load)
+    pg.wait_for_function(f"window.__phys.S.data.geometry.parts.find(p=>p.kind==='load').magnitude_N==={load}", timeout=30000)
+    sid = _first_saved(pg)
+    last = None
+    for _ in range(30):
+        cur = _srv(base, sid)
+        if cur == last and pg.evaluate("document.getElementById('sessid').dataset.state") == "saved":
+            return sid
+        last = cur
+        pg.wait_for_timeout(1000)
+    return sid
+
+
 def _prepare(browser, base):
     a = _open(browser, base + "/?example=beam")
-    edit_beam(a, 1100); sid_a = _first_saved(a)
+    sid_a = _calculated_and_saved(a, 1100, base)
     b = _open(browser, base + "/?example=beam")
-    edit_beam(b, 2200); sid_b = _first_saved(b)
+    sid_b = _calculated_and_saved(b, 2200, base)
     b.close()
     return a, sid_a, sid_b
 
 
 def _settle(pg):
-    pg.wait_for_timeout(2500)
+    """복원이 끝나 화면이 더 바뀌지 않을 때까지(1초 간격 두 번 같은 값) 기다린다. 느린 CI에서 복원 진행 중의 값을 '전'으로 읽지 않게 한다."""
+    pg.wait_for_timeout(1500)
+    last = None
+    for _ in range(20):
+        cur = _screen(pg)
+        if cur == last:
+            return
+        last = cur
+        pg.wait_for_timeout(1000)
 
 
 def test_control_opening_b_without_pending_requests_is_stable(env, browser):  # noqa: F811
@@ -41,8 +64,10 @@ def test_control_opening_b_without_pending_requests_is_stable(env, browser):  # 
     _settle(a)
     s1, v1 = _srv(env["base"], sid_b), _screen(a)
     _settle(a)
-    assert _srv(env["base"], sid_b) == s1 and _screen(a) == v1 and s1["load"] == 2200 and v1["load"] == 2200
-    pytest.ctrl = (s1, v1)
+    s2, v2 = _srv(env["base"], sid_b), _screen(a)
+    assert s2 == s1, ("서버 변화", s1, s2)
+    assert v2 == v1, ("화면 변화", v1, v2)
+    assert s1["load"] == 2200 and v1["load"] == 2200, (s1, v1)
 
 
 @pytest.mark.parametrize("order", ["in_order", "reverse", "apply_only", "calc_only"])
