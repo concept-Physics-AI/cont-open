@@ -462,6 +462,10 @@ class StudioSession:
             tm["create_retry"] = 1
             if sreq2 is not None and sreq2["op"] == "create":
                 sreq = sreq2
+            elif sst.describes_new_beam(text):
+                # 모델이 두 번 다 만들기로 답하지 않았어도, 질문이 보 하나를 길이·힘과 함께 직접 설명하면 사용자 문장의 값만으로 만든다(모델의 값은 쓰지 않는다).
+                sreq = {"op": "create", "kind": "beam", "target": None, "params": {}, "changes": {}, "scale": {}, "conditions": {}, "material": None, "name": None, "ignored_extra": []}
+                tm["create_from_user_text"] = 1
             if job.cancelled():
                 raise Cancelled()
         if sreq is not None:

@@ -89,9 +89,10 @@ def test_standard_question_without_make_word_is_created_after_one_retry_when_the
     t = s.turn(Q)
     rec = t.data["structure"]
     assert t.kind == "structure" and prov.calls == 2 and rec["version"] == 1 and "1500" in str(rec) and "'depth': 30" in str(rec).replace("30.0", "30")
-    s, prov = studio(tmp_path / "b", _CALC, _CALC)                         # 다시 받은 답도 계산이면 지어서 만들지 않는다
+    s, prov = studio(tmp_path / "b", _CALC, _CALC)                         # 다시 받은 답도 계산이면 모델 값은 쓰지 않고 사용자 문장의 값만으로 만든다
     t = s.turn(Q)
-    assert t.kind == "chat" and prov.calls == 2 and "structure" not in (t.data or {})
+    flat = str(t.data["structure"]).replace("30.0", "30").replace("20.0", "20")
+    assert t.kind == "structure" and prov.calls == 2 and "1500" in flat and "'width': 20" in flat and "'depth': 30" in flat
     s, prov = studio(tmp_path / "c", _CALC, _provider_reply(length=500))   # 보를 설명하지 않은 계산 요청은 다시 묻지 않는다
     t = s.turn("하중 1500 N일 때 처짐을 계산해 줘")
     assert t.kind == "chat" and prov.calls == 1
@@ -146,9 +147,12 @@ def test_prose_only_answer_without_a_structure_request_is_asked_once_more_and_cr
     s, prov = studio(tmp_path / "a", _PROSE, _provider_reply(length=500, width=20, depth=30))
     t = s.turn(Q)
     assert t.kind == "structure" and prov.calls == 2 and "1500" in str(t.data["structure"])
-    s, prov = studio(tmp_path / "b", _PROSE, _PROSE)                        # 다시 받은 답도 문장이면 지어서 만들지 않는다
+    s, prov = studio(tmp_path / "b", _PROSE, _PROSE)                        # 다시 받은 답도 문장이면 사용자 문장의 값만으로 만든다
     t = s.turn(Q)
-    assert t.kind == "chat" and prov.calls == 2 and "structure" not in (t.data or {})
+    assert t.kind == "structure" and prov.calls == 2 and "1500" in str(t.data["structure"])
+    s, prov = studio(tmp_path / "d", _PROSE, _PROSE)                        # 보를 설명하지 않은 질문은 지어서 만들지 않는다
+    t = s.turn("보 처짐은 어떻게 계산하나요?")
+    assert t.kind == "chat" and "structure" not in (t.data or {})
     s, prov = studio(tmp_path / "c", "열 전달은 전도·대류·복사로 나뉩니다.", _provider_reply(length=500))
     t = s.turn("뜨거운 컵이 식는 이유를 쉽게 설명해줘")                     # 보 설명이 아닌 일반 질문은 다시 묻지 않는다
     assert t.kind == "chat" and prov.calls == 1
