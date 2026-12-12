@@ -4076,3 +4076,15 @@ candidate_intermittent_ci_followup:   # 개발창(2026-12-12 18:10~19:05 KST). �
     - "수정 뒤 세 파일 65 통과·0 실패(688초): test_physics_review_language, test_physics_review_condition_conflict, test_ui_shell_u0. 로컬 통과를 근거로 CI의 간헐 실패를 닫지 않는다: 새 CI 실행에서 재발 여부를 본 뒤 닫는다"
     - "제품 코드는 바뀌지 않았다. 그러나 두 draft 시험이 말하는 '느린 실행의 자동 보관'은 제품의 정상 동작이며 이번 확인으로 새 결함은 나오지 않았다"
 
+candidate_beam_flow_integration:   # 개발창(2026-12-12 19:10~19:20 KST)
+  base: "#191 50b098aa9f3849263da9fff70178b1c6a2641b42 + #190 e85d7ef4c5c4b9ddcd8049067955f28d2d07ee92 병합. #189 48aabcc·#190 3fc19b1은 #191에 이미 포함, #190 e85d7ef(시험 3개·원장)는 #191에 없어 병합했다"
+  scope: "문서 정합(ARCHITECTURE.md '3제품 1코어의 대화·실행·이어 하기', roadmap 화면 개편 순서)과 통합 후보의 보 왕복 시험. 제품 코드 변경 없음"
+  dev_run:
+    sha: "30161520c406efdda2f0c6064d190df671c7d6e2"
+    environment: "개발 PC, 자동 Chromium, 합성 데이터, 모델 공급자 없음(개발창 자체 조작)"
+    tests: "physics_flow_capture, beam_reopen_ui, fab_physics_roundtrip, fab_direct_project_header, physics_workspace, physics_panels_ui, physics_review_typing"
+    result: "33 통과 / 0 실패 / 0 건너뜀 (270초). 시험 중 ARCHITECTURE.md·roadmap 편집이 있었으나 시험 대상 파일이 아니다"
+  open:
+    - "Physics 확인 카드가 E 외에 지지(양 끝 단순 지지) 확인 체크를 하나 더 요구한다. Studio가 지지를 사용자 확인값(input_sources.support)으로 기록하지 않기 때문이다. 시안은 E 한 칸만 보인다. 조건 확정 경계가 바뀌므로 대표 결정 전에는 바꾸지 않았다"
+    - "#190 e85d7ef·#191 50b098a의 브라우저 CI는 이 기록 시점에 진행 중이다. 간헐 실패 3종은 CI 재발 여부를 본 뒤 닫는다"
+    - "모델 공급자를 쓴 실제 대화 왕복, 공식 주소·운영 증거는 이번에 수행하지 않았다"
