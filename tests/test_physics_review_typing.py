@@ -82,3 +82,87 @@ def test_a_redraw_between_keystrokes_keeps_the_caret_and_the_same_input(gw, br, 
     assert x.input_value(f"{w1} [data-k=load]") == "340780" and not errs
     x.fill(f"{w1} [data-k=load]", "3400")                                                      # 값을 한꺼번에 넣는 경로(fill)는 따로 확인
     assert x.input_value(f"{w1} [data-k=load]") == "3400"
+
+
+def _reload_and_wait(x):
+    """검토 데이터 재조회(window.__gen.reload)를 보내고 응답이 적용될 때까지 기다린다."""
+    with x.expect_response(lambda r: r.request.method == "GET" and "/api/target" in r.url, timeout=15000):
+        x.evaluate("()=>{window.__gen.reload()}")
+    x.wait_for_timeout(500)
+
+
+@pytest.mark.parametrize("split", ["34|00", "3|400", "3400|"])
+def test_in02_review_data_refresh_between_real_keystrokes_keeps_3400_on_screen_and_in_the_server_draft(gw, br, plate_file, split):
+    """카드 없음 + 실제 키 입력 사이에 검토 데이터 재조회와 응답 적용이 끼어든다. 화면과 마지막 서버 초안이 모두 3400, 저장 조건·개정 불변, 조건 저장·계산 0."""
+    from test_physics_review_other_draft import Writes, _server
+    x, prov, by, errs = _open(gw, br, plate_file, (1440, 900))
+    r1 = _new(x, by["hole.1"], False)
+    w1 = f".grw[data-review='{r1}']"
+    _tab(x, w1, "cond")
+    d0, saved0, rev0, *_ = _server(x, r1)
+    wr = Writes(x)
+    x.click(f"{w1} [data-k=load]"); x.keyboard.press("Control+A")
+    first, second = split.split("|")
+    t = []
+    for k in first:
+        x.keyboard.press(k); x.wait_for_timeout(100)
+    t.append(("after_first", x.input_value(f"{w1} [data-k=load]")))
+    _reload_and_wait(x)
+    t.append(("after_reload", x.input_value(f"{w1} [data-k=load]"), x.evaluate("document.activeElement.dataset.k")))
+    for k in second:
+        x.keyboard.press(k); x.wait_for_timeout(100)
+    x.wait_for_timeout(2500)                                                                         # 정상 자동 보관 완료
+    d1, saved1, rev1, *_ = _server(x, r1)
+    shown = x.input_value(f"{w1} [data-k=load]")
+    print("IN02", split, t, "final screen", shown, "server draft", (d1 or {}).get("value", {}), "rev", (d1 or {}).get("rev"), "saved", saved0, saved1, "cond_rev", rev0, rev1, "writes", wr.count())
+    assert shown == "3400" and (saved1, rev1) == (saved0, rev0), (shown, saved1, rev1)
+    assert str(((d1 or {}).get("value") or {}).get("load")) in ("3400", "3400.0"), d1
+    c = wr.count()
+    assert not any(k in c for k in ("save_conditions", "run", "compute")) and not errs, c
+
+
+@pytest.mark.parametrize("timing", ["reload_right_after_key", "reload_while_autosave_in_flight", "reload_after_autosave_done"])
+@pytest.mark.parametrize("split", ["34|00", "3|400"])
+def test_in02_with_a_saved_condition_and_overlapping_refresh(gw, br, plate_file, split, timing):
+    """저장된 조건 3000(개정 있음)에서 실제 키 입력 + 검토 데이터 재조회가 겹친다(검토창이 서버 초안 4003을 남긴 구성). 화면·서버 초안 3400, 저장 조건·개정 불변."""
+    from test_physics_review_other_draft import Writes, _server, _pair
+    x, y, ctx2, r1, r2, w1, w2, tid, posts, errs = _pair(gw, br, plate_file)       # 저장 조건 3000(개정 있음)이 준비된 검토. Y 창은 쓰지 않는다
+    _tab(x, w1, "cond")
+    x.wait_for_timeout(800)
+    d0, saved0, rev0, *_ = _server(x, r1)
+    wr = Writes(x)
+    held, hold = [], {"on": True}
+    if timing == "reload_while_autosave_in_flight":
+        def h(route):
+            if hold["on"] and route.request.method == "POST" and '"review_draft"' in (route.request.post_data or ""):
+                held.append(route)
+            else:
+                route.continue_()
+        x.route(lambda u: "/api/target" in u, h)
+    x.click(f"{w1} [data-k=load]"); x.keyboard.press("Control+A")
+    first, second = split.split("|")
+    for k in first:
+        x.keyboard.press(k)
+    if timing == "reload_after_autosave_done":
+        x.wait_for_timeout(1800)
+    elif timing == "reload_while_autosave_in_flight":
+        for _ in range(80):
+            if held:
+                break
+            x.wait_for_timeout(50)
+    _reload_and_wait(x)
+    if held:
+        hold["on"] = False                                                                           # 이후 요청은 그대로 보낸다
+        for r in held:
+            r.continue_()
+        x.wait_for_timeout(500)
+    mid = x.input_value(f"{w1} [data-k=load]")
+    for k in second:
+        x.keyboard.press(k); x.wait_for_timeout(60)
+    x.wait_for_timeout(2500)
+    d1, saved1, rev1, *_ = _server(x, r1)
+    shown = x.input_value(f"{w1} [data-k=load]")
+    print("IN02S", split, timing, "mid", mid, "final screen", shown, "server draft", ((d1 or {}).get("value") or {}).get("load"), "rev", (d1 or {}).get("rev"), "saved", saved0, saved1, "cond_rev", rev0, rev1, "writes", wr.count())
+    assert shown == "3400" and (saved1, rev1) == (saved0, rev0), (shown, saved1, rev1)
+    assert str(((d1 or {}).get("value") or {}).get("load")) in ("3400", "3400.0"), d1
+    assert not errs
