@@ -573,3 +573,43 @@ def test_h07_an_edit_made_just_before_loading_is_not_sent_over_the_other_draft_a
         assert (d1["value"]["load"], d1["rev"], saved) == ("3050", d0["rev"], 3400) and not errs           # 서버 초안과 저장값 그대로
     finally:
         ctx2.close()
+
+
+def test_h07_two_reads_with_different_drafts_delivered_in_reverse_keep_the_newer_one(gw, br, plate_file):
+    """조회 1은 초안 3050을, 조회 2는 Y가 고친 3150을 서버에서 받아 온다(응답을 받아 둔 채 전달만 보류). 2를 먼저, 1을 나중에 전달한다.
+    늦게 온 옛 응답(3050)이 화면의 최신 초안(3150)과 편집기를 되돌리지 않는다. 쓰기 0."""
+    x, y, ctx2, r1, r2, w1, errs = _viewing(gw, br, plate_file)
+    try:
+        held, on = [], {"v": True}
+
+        def h(route):
+            if route.request.method == "GET" and on["v"]:
+                held.append((route, route.fetch()))
+            else:
+                route.continue_()
+        x.route(lambda u: "/api/target" in u, h)
+        wr = Writes(x)
+        x.evaluate("()=>{window.__gen.reload()}")                                                    # 조회 1: 3050을 담은 응답
+        for _ in range(100):
+            if len(held) >= 1:
+                break
+            x.wait_for_timeout(50)
+        _y_draft(y, w1, 3150)
+        x.evaluate("()=>{window.__gen.reload()}")                                                    # 조회 2: 3150을 담은 응답
+        for _ in range(100):
+            if len(held) >= 2:
+                break
+            x.wait_for_timeout(50)
+        on["v"] = False
+        vals = [((next(r for r in resp.json()["reviews"] if r["review_id"] == r1)["drafts"].get("cond") or {}).get("value") or {}).get("load") for _, resp in held[:2]]
+        held[1][0].fulfill(response=held[1][1]); x.wait_for_timeout(800)
+        mid = x.inner_text(f"{w1} .grodraft")
+        held[0][0].fulfill(response=held[0][1]); x.wait_for_timeout(1500)
+        end = x.inner_text(f"{w1} .grodraft")
+        d1, saved, *_ = _server(x, r1)
+        print("H07-reverse", {"responses[load]": vals, "card_has_3150_after_newer": "3150" in mid, "card_has_3150_after_older": "3150" in end, "input": x.input_value(f"{w1} [data-k=load]"), "writes": wr.count(), "server_draft": d1["value"]["load"], "saved": saved})
+        assert vals == ["3050", "3150"], vals                                                         # 두 응답은 서로 다른 초안을 담고 있다
+        assert "3150" in end and "초안 3050" not in end and x.input_value(f"{w1} [data-k=load]") == "3400"
+        assert wr.count() == {} and (d1["value"]["load"], saved) == ("3150", 3400) and not errs
+    finally:
+        ctx2.close()
