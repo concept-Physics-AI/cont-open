@@ -4038,3 +4038,14 @@ candidate_typing_and_reentry_followup:   # 개발창(2026-12-12 16:50~17:10 KST)
   not_done:
     - "3차 상세 설정 분리, 보 밖 예시 질문 확대, Studio 대화의 값 되묻기, 이번 SHA들의 CI 판독, 검토창 독립 확인, 공식 주소·운영 비교표(운영 담당)"
 
+candidate_panels_and_f5_followup:   # 개발창(2026-12-12 17:45~18:25 KST). 운영에는 반영하지 않았다
+  code_candidate_sha: "#190 feat/ui-panels-01(베이스 #189 48aabcc). 이 원장을 담은 커밋이 후보 끝"
+  done_in_candidate:
+    - "Physics 상세 패널(조건 편집·화면 표현·근거) 한 번에 하나 열기, 열린 패널 안 Esc로 닫고 연 버튼(요약 줄)에 초점 복귀. 목록 상자의 Esc는 상자만 닫는다. 열고 닫기·배율 변경만으로 쓰기·계산 0. 변경 파일: page.py(PHYS_PANELS_JS), 시험 test_physics_panels_ui.py"
+    - "IN-02 F5 대조 시험(tests/test_physics_review_typing.py): 전체 새로고침은 조회 응답 갱신과 다르다. 자동 보관 전 F5: 입력 34는 서버에 없어 새로고침으로 사라지고 저장값 3000으로 돌아오며 끝에 00을 치면 300000(화면=서버 초안). 보관 200 뒤 F5: 서버 초안 34가 되살아나고 이어 치면 3400. 두 경우 저장 조건·개정 불변. 검토창이 본 300000은 보관 전 입력이 사라지는 정상 경계로 설명되며 결함 여부 정책 판단은 검토창·대표 몫"
+  evidence_scope:
+    - "개발 PC 자동 Chromium·합성 데이터(개발창 자체 조작). 관련 묶음 42 통과·0 실패(18:00:46~18:05:01, 254초): 패널·부품 UI·예시·재진입·복원·검토·CAD 폼·정적→서버. 좁은 확인 40 통과(language·shell_u0, 368초)"
+    - "CI: 48949831557(bff7934)에서 2건 실패 — test_physics_review_language::test_four_tabs_do_not_call_server_keep_draft_and_hide_internal_ids(탭 전환 구간에 review_draft 쓰기 1건 관측)와 test_ui_shell_u0::test_keyboard_upload_returns_focus_so_the_next_tab_continues(파일 선택기 대기 30초 초과). 로컬에서는 같은 시험이 통과(language는 4회 연속, shell_u0 1회). 한 번의 통과로 닫지 않는다: 간헐 실패로 열어 둔다. 48949860091(20a7be1)은 캡처 단계 #lkp table 대기 — 시험 도우미 new=1 수정 전 사건"
+  not_done:
+    - "패널 분리의 열·CAD·업로드·GEN-1·3D 확대, 검토 창 탭 구조, Studio 대화 되묻기, 보 밖 예시, 독립 검수, 새 CI 판독(48952412137·48952416729·48952421520·48952424357 진행 중)"
+
