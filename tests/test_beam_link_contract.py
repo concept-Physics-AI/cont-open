@@ -669,8 +669,12 @@ def test_first_make_request_answered_as_calculate_is_asked_once_more_and_only_a_
     rec = t.data["structure"]
     assert t.kind == "structure" and prov.calls == 2 and rec["target_id"] == "target.beam.001" and rec["version"] == 1
     assert "steel" not in json.dumps(rec, ensure_ascii=False) and "강재" not in t.reply
-    s, prov = studio(tmp_path / "b", _CALC, _CALC)                                               # 다시 받은 답도 계산이면 지어서 만들지 않는다
+    s, prov = studio(tmp_path / "b", _CALC, _CALC)                                               # 다시 받은 답도 계산이면 모델 값은 쓰지 않고, 사용자가 문장에 직접 쓴 길이·하중만으로 만든다
     t = s.turn("길이 500 mm, 하중 1500 N인 단순 지지 보를 만들어 줘")
+    flat = json.dumps(t.data["structure"], ensure_ascii=False)
+    assert t.kind == "structure" and prov.calls == 2 and "1500" in flat and "steel" not in flat and "강재" not in t.reply
+    s, prov = studio(tmp_path / "b2", _CALC, _CALC)                                              # 길이·힘 없이 만들어 달라고만 하면 지어서 만들지 않는다
+    t = s.turn("보를 하나 만들어 줘")
     assert t.kind == "chat" and prov.calls == 2 and "structure" not in (t.data or {}) and "없습니다" in t.reply
     s, prov = studio(tmp_path / "c", _CALC, _create(length=500, load_n=1500))                    # 만들어 달라는 말이 없는 계산 요청은 그대로 거절(다시 묻지 않음)
     t = s.turn("하중 1500 N일 때 처짐을 계산해 줘")
