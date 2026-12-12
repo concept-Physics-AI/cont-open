@@ -1,0 +1,80 @@
+"""표준 질문(쉼표 포함)의 하중·높이가 보 입력으로 정확히 전달되는지(v29Q 첫 차단)."""
+import pytest
+
+from cont.dialogue import studio_structure as sst
+
+Q = "양끝을 받친 길이 500 mm, 폭 20 mm, 높이 30 mm인 보에 가운데로 1,500 N이 걸리면 얼마나 휘나요?"
+Q_PLAIN = Q.replace("1,500", "1500")
+
+
+def _ground(text, provider):
+    params = sst.fill_unique_load("beam", dict(provider), text)
+    kept, dropped, ev = sst.ground_items(params, text, kind="beam")
+    kept, dropped, ev = sst.ground_center("beam", params, kept, dropped, ev, text)
+    return kept, dropped
+
+
+@pytest.mark.parametrize("text", [Q, Q_PLAIN])
+@pytest.mark.parametrize("provider_load", [None, 1500.0])
+def test_standard_question_keeps_1500_n_and_section_height(text, provider_load):
+    prov = {"length": 500.0, "width": 20.0, "depth": 30.0}
+    if provider_load is not None:
+        prov["load_n"] = provider_load
+    kept, dropped = _ground(text, prov)
+    assert kept["load_n"] == 1500.0 and kept["depth"] == 30.0 and kept["length"] == 500.0 and kept["width"] == 20.0
+    assert kept["load_at"] == 250.0 and not dropped
+
+
+@pytest.mark.parametrize("text", [Q, Q_PLAIN])
+def test_a_provider_load_that_differs_from_the_sentence_is_not_stored(text):
+    kept, dropped = _ground(text, {"length": 500.0, "width": 20.0, "depth": 30.0, "load_n": 500.0})
+    assert "load_n" not in kept and dropped.get("load_n") == 500.0
+
+
+def test_comma_inside_a_number_is_not_a_clause_separator_but_a_clause_comma_still_is():
+    qs = sst.quantities(Q)
+    assert [(q["value"], q["unit"], q["item"]) for q in qs] == [
+        (500.0, "mm", "length"), (20.0, "mm", "width"), (30.0, "mm", "height"), (1500.0, "N", None)]   # 힘 단위가 항목을 정한다(하중 말이 없어도 N은 힘)
+
+
+@pytest.mark.parametrize("bad", ["1,50 N", "1,5000 N", "12,34 N", "1,,500 N"])
+def test_malformed_grouping_is_not_read_as_a_partial_number(bad):
+    text = f"길이 500 mm, 폭 20 mm, 높이 30 mm인 보에 가운데로 {bad}이 걸리면?"
+    kept, dropped = _ground(text, {"length": 500.0, "width": 20.0, "depth": 30.0, "load_n": 50.0})
+    assert "load_n" not in kept
+    assert not any(q["quantity"] == "force" for q in sst.quantities(text))
+
+
+def test_height_means_depth_only_for_a_beam():
+    kept, _, _ = sst.ground_items({"depth": 30.0}, "높이 30 mm", kind="beam")
+    assert kept == {"depth": 30.0}
+    kept, dropped, _ = sst.ground_items({"depth": 30.0}, "높이 30 mm", kind="cup")
+    assert "depth" not in kept
+    k2, _, _ = sst.ground_items({"height": 30.0}, "높이 30 mm", kind="cup")
+    assert k2 == {"height": 30.0}
+
+
+def test_explicit_cross_section_height_and_depth_words_still_work_for_a_beam():
+    kept, _, _ = sst.ground_items({"depth": 30.0, "width": 20.0}, "폭 20 mm, 단면 높이 30 mm", kind="beam")
+    assert kept == {"depth": 30.0, "width": 20.0}
+
+
+# --- Studio 대화 전체(합성 공급자, 모델 호출 없음): 원본 보 기록의 하중·단면 높이·입력 출처 ---
+from test_beam_link_contract import env, studio, _create as _provider_reply  # noqa: E402,F401
+
+
+@pytest.mark.parametrize("label,kw", [("힘 생략", dict(length=500, width=20, depth=30)),
+                                      ("1500 명시", dict(length=500, width=20, depth=30, load_n=1500)),
+                                      ("500 오기", dict(length=500, width=20, depth=30, load_n=500))])
+@pytest.mark.parametrize("text", [Q, Q_PLAIN])
+def test_studio_record_keeps_1500_n_and_30_mm_height_or_asks_instead_of_storing_500(tmp_path, env, label, kw, text):  # noqa: F811
+    s, _ = studio(tmp_path, _provider_reply(**kw))
+    t = s.turn(text)
+    rec = t.data["structure"]
+    spec = rec.get("spec") or rec
+    flat = str(rec)
+    if label == "500 오기":
+        assert "'magnitude': 500" not in flat and "500.0 N" not in t.reply.replace("1500", "")
+        return
+    assert "1500" in flat and "'depth': 30" in flat.replace("30.0", "30")
+    assert rec.get("input_sources", {}).get("load_n") == "user_stated" or "user_stated" in flat

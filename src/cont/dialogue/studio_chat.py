@@ -898,7 +898,7 @@ class StudioSession:
             if op == "create":
                 sst.check_names(kind, req["params"], "만들 때 쓰는")
                 params = sst.fill_unique_load(kind, req["params"], text)                                      # LLM이 빠뜨린 하중을 문장에 힘 숫자가 하나뿐일 때만 문장에서 채운다
-                kept, dropped, evidence = sst.ground_items(params, text)                                      # 사용자가 그 항목을 말한 구절의 숫자만 쓴다
+                kept, dropped, evidence = sst.ground_items(params, text, kind=kind)                                      # 사용자가 그 항목을 말한 구절의 숫자만 쓴다
                 kept, dropped, evidence = sst.ground_center(kind, params, kept, dropped, evidence, text)      # '가운데·중앙'은 하중 위치 0.5L로 인정한다
                 spec = sst.build_spec(kind, kept, req.get("name") or None)
                 if kept:
@@ -937,7 +937,7 @@ class StudioSession:
             if op == "modify":
                 sst.check_names(spec.kind, req["changes"], "고칠 수 있는")
                 sst.check_names(spec.kind, req["scale"], "비율로 고칠 수 있는")
-                changes, bad, evidence = sst.ground_items(req["changes"], text)
+                changes, bad, evidence = sst.ground_items(req["changes"], text, kind=spec.kind)
                 scale, vague = sst.ground_scale(req["scale"], text)
                 if vague:
                     cur = sst.spec_params(spec)
@@ -972,7 +972,7 @@ class StudioSession:
                 if not req.get("material"):
                     req = {**req, "material": raw["material"]}
                 raw.pop("material")
-            cond, bad, evidence = sst.ground_items(raw, text)
+            cond, bad, evidence = sst.ground_items(raw, text, kind=spec.kind)
             bad.pop("youngs_modulus_mpa", None)                          # 탄성계수 숫자를 LLM이 채운 것은 쓰지 않는다. 재질 이름(material)이나 사용자가 말한 값만 쓴다
             stored = sst.stored_inputs(spec)                              # 이 대상·이 version에 저장된, 사용자가 말했다고 확인된 하중 입력
             for k in [k for k in bad if k in stored]:                    # 이번 문장에 숫자가 없으면 LLM이 채운 값은 버리고 저장된 값을 쓴다(과거 대화의 다른 숫자를 가져오지 않는다)

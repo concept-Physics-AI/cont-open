@@ -216,13 +216,23 @@ _KEYS = (("throat_length", r"(?:수축부|목)\s*길이"), ("throat_center", r"(
 _KEY_RE = tuple((k, re.compile(p)) for k, p in _KEYS)
 
 
+_GROUPED = re.compile(r"(?<![\d,.])\d{1,3}(?:,\d{3})+(?![\d,])")      # 올바른 천 단위 표기: 1,500 · 12,345,678
+
+
 def _blank_targets(text: str) -> str:
     return _TARGET_REF.sub(lambda m: " " * len(m.group(0)), text or "")
 
 
+def _normalize_numbers(text: str) -> str:
+    """숫자 안의 올바른 천 단위 쉼표는 절 구분보다 먼저 숫자로 묶고(1,500 → 1500), 그룹이 맞지 않는 표기(1,50 · 1,5000)는
+    일부 숫자만 취하지 않도록 통째로 비운다(그 값은 근거가 없어 되묻게 된다). 숫자 뒤 쉼표+공백('20 mm, 폭')은 절 구분이라 건드리지 않는다."""
+    t = _GROUPED.sub(lambda m: m.group(0).replace(",", ""), text or "")
+    return re.sub(r"\d[\d,]*\d(?:\.\d+)?", lambda m: " " * len(m.group(0)) if "," in m.group(0) else m.group(0), t)
+
+
 def quantities(text: str) -> list[dict[str, Any]]:
     """문장에서 (값·단위·물리량·가까운 항목 말·구절)을 뽑는다. 대상 번호('관 1')는 값이 아니다."""
-    t = _blank_targets(text)
+    t = _blank_targets(_normalize_numbers(text))
     out: list[dict[str, Any]] = []
     pos = 0
     for part in _CLAUSE.split(t):
@@ -272,7 +282,7 @@ def stored_inputs(spec: "CupSpec | PipeSpec | BeamSpec") -> dict[str, dict[str, 
     return out
 
 
-def ground_items(values: Mapping[str, Any], text: str) -> tuple[dict[str, Any], dict[str, Any], list[dict[str, Any]]]:
+def ground_items(values: Mapping[str, Any], text: str, kind: str | None = None) -> tuple[dict[str, Any], dict[str, Any], list[dict[str, Any]]]:
     """LLM이 낸 항목별 값을, 사용자가 그 항목을 말한 구절의 숫자와 맞는 것만 남긴다.
     맞는 조건: ① 같은 항목 말 옆의 숫자 ② 단위가 그 항목의 물리량과 같음(길이·힘·압력·비율) ③ 단위 환산 뒤 값이 같음.
     항목 말이 없는 숫자는 문장에 숫자가 하나뿐이고 요청한 값도 하나뿐일 때만 그 항목에 쓴다(예: '5mm로 바꿔줘').
@@ -281,6 +291,7 @@ def ground_items(values: Mapping[str, Any], text: str) -> tuple[dict[str, Any], 
     kept: dict[str, Any] = {}
     dropped: dict[str, Any] = {}
     ev: list[dict[str, Any]] = []
+    alias = {"depth": "height"} if kind == "beam" else {}            # 보에서 '높이'는 단면 높이(depth)다. 컵·관의 높이와 섞지 않는다
     for k, v in values.items():
         want = QUANTITY.get(k)
         if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or want is None:
@@ -290,7 +301,7 @@ def ground_items(values: Mapping[str, Any], text: str) -> tuple[dict[str, Any], 
         for q in qs:
             by_unit = (q["item"] is None and q["quantity"] in ("force", "pressure") and q["quantity"] == want       # 단위가 물리량을 정한다: N은 힘, MPa는 압력
                        and sum(1 for kk in values if QUANTITY.get(kk) == want) == 1 and sum(1 for x in qs if x["quantity"] == want) == 1)
-            if q["item"] != k and not (q["item"] is None and len(qs) == 1 and len(values) == 1) and not by_unit:
+            if q["item"] != k and q["item"] != alias.get(k) and not (q["item"] is None and len(qs) == 1 and len(values) == 1) and not by_unit:
                 continue
             if q["quantity"] not in (None, want):
                 continue                                           # 예: 벽 두께에 '5N'은 단위 종류가 다르다
@@ -303,7 +314,7 @@ def ground_items(values: Mapping[str, Any], text: str) -> tuple[dict[str, Any], 
         else:
             kept[k] = v
             ev.append({"item": k, "label": LABELS.get(k, k), "value": v, "unit": hit["unit"] or {"length": "mm", "force": "N", "pressure": "MPa", "ratio": ""}[want],
-                       "phrase": hit["phrase"], "link": "item_phrase" if hit["item"] == k else ("unit_kind" if hit["item"] is None and hit["quantity"] else "single_value")})
+                       "phrase": hit["phrase"], "link": "item_phrase" if (hit["item"] is not None and hit["item"] in (k, alias.get(k))) else ("unit_kind" if hit["item"] is None and hit["quantity"] else "single_value")})
     return kept, dropped, ev
 
 
