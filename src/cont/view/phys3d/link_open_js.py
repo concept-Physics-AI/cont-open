@@ -1,5 +1,6 @@
 """Studio 보를 Physics에서 여는 확인 패널(화면 층). 주소의 ?project=&result= 가 있을 때만 나타난다.
-미리보기는 서버에 아무것도 쓰지 않고, 사용자가 '확정하고 열기'를 눌러야 새 세션이 만들어진다. 계산·모형 호출은 하지 않는다."""
+미리보기는 서버에 아무것도 쓰지 않고, 사용자가 '확정하고 열기'를 눌러야 새 세션이 만들어진다. 계산·모형 호출은 하지 않는다.
+같은 결과로 이미 확인을 끝낸 세션이 하나뿐이면 다시 묻지 않고 그 세션을 연다(새 세션을 만들지 않는다). 여럿이거나 조건이 달라졌으면 고르게 한다."""
 
 LINK_OPEN_JS = r"""
 (function(){
@@ -18,14 +19,33 @@ LINK_OPEN_JS = r"""
  const back=()=>{const a=el('a','Studio로 돌아가기','display:inline-block;margin-top:10px;color:#1f6f78');a.href='/?project='+encodeURIComponent(pj);return a};
  const fail=(t,d)=>{card.textContent='';card.appendChild(el('h2','Studio 보를 열지 못했습니다','margin:0 0 8px;font-size:17px'));card.appendChild(el('p',t));if(d)card.appendChild(el('p',d,'color:#5a6670;font-size:13px'));card.appendChild(back())};
  let seed=null;
+ const openS=(id,rep)=>{const u='?session='+encodeURIComponent(id)+'&project='+encodeURIComponent(pj);if(rep)location.replace(u);else location.href=u};
+ const PK=['length','width','depth','load_at','load_n','e_mpa'];
+ const line=p=>PK.filter(k=>p[k]!=null).map(k=>KO[k].replace(/ \(.*\)$/,'')+' '+p[k]+' '+(k==='load_n'?'N':k==='e_mpa'?'MPa':'mm')).join(' · ');
+ /* 같은 결과로 이미 확인을 끝낸 세션이 여럿이거나, 그 세션에서 조건을 바꿨을 때만 묻는다. 고르기만으로는 계산·저장하지 않는다 */
+ function choose(out){
+  card.textContent='';card.appendChild(el('h2','이전에 확인한 조건이 있습니다','margin:0 0 4px;font-size:17px'));
+  card.appendChild(el('p','프로젝트 '+pj+' · 결과 '+rid+'. 이어 열 조건을 고르세요. 여는 것만으로는 계산하지 않습니다.','margin:0 0 8px;color:#5a6670;font-size:13px'));
+  const ul=el('ul',null,'list-style:none;margin:0 0 10px;padding:0;display:grid;gap:8px');ul.id='lkpresume';
+  for(const s of out.resume){const li=el('li',null,'border:1px solid #dbe3e8;border-radius:8px;padding:8px');
+   li.appendChild(el('div',(s.name||'검토')+(s.has_result?' · 계산 결과 있음':' · 아직 계산 전'),'font-weight:600'));li.appendChild(el('div',line(s.params),'font-size:13px;color:#33424d'));
+   if(s.changed.length)li.appendChild(el('div','Studio 기록과 다른 값: '+s.changed.map(k=>KO[k]).join(', ')+' (Physics에서 바꾼 조건)','font-size:12px;color:#8a5a00'));
+   const b=el('button','이 조건으로 이어 열기','margin-top:6px;padding:7px 12px;background:#1f6f78;color:#fff;border:0;border-radius:8px;cursor:pointer');b.type='button';b.dataset.sid=s.id;b.onclick=()=>openS(s.id,false);li.appendChild(b);ul.appendChild(li)}
+  card.appendChild(ul);
+  const nb=el('button','Studio 값으로 새로 확인해서 열기','padding:7px 12px;background:#fff;color:#1f6f78;border:1px solid #1f6f78;border-radius:8px;cursor:pointer');nb.type='button';nb.id='lkpnew';nb.onclick=()=>render(out);card.appendChild(nb);card.appendChild(el('span','  '));card.appendChild(back());
+  const f=ul.querySelector('button');if(f)f.focus()}
  function render(out){
   card.textContent='';card.appendChild(el('h2','Studio에서 만든 보 열기','margin:0 0 4px;font-size:17px'));
   const c=out.conversion;
   card.appendChild(el('p','프로젝트 '+pj+' · 결과 '+rid+(c.studio&&c.studio.latest===false?' · 같은 보에 더 새 버전이 있습니다(이 버전 그대로 엽니다)':''),'margin:0 0 8px;color:#5a6670;font-size:13px'));
   if(c.status==='rejected')return fail(c.reason||'열 수 없는 결과입니다','값을 바꿔 맞추지 않았고 세션도 만들지 않았습니다.');
-  card.appendChild(el('p','아래 값은 Studio 기록 그대로입니다. 확인이 필요한 항목은 직접 확인하거나 입력해야 열립니다. 이 단계에서는 계산하지 않습니다.','margin:0 0 8px'));
-  const tb=el('table',null,'width:100%;border-collapse:collapse');const inputs=c.inputs,order=['length','width','depth','load_at','load_n','unit','support','e_mpa'],ctrl={};
-  for(const k of order){const it=inputs[k];if(!it)continue;const tr=el('tr',null,'border-top:1px solid #e3e8ec');
+  const inputs=c.inputs,order=['length','width','depth','load_at','load_n','unit','support','e_mpa'],ctrl={};
+  const known=order.filter(k=>inputs[k]&&inputs[k].status==='from_studio'),ask=order.filter(k=>inputs[k]&&inputs[k].status!=='from_studio');
+  const miss=ask.filter(k=>inputs[k].status==='missing');
+  card.appendChild(el('p',miss.length===1&&miss[0]==='e_mpa'?'보가 얼마나 휘는지 계산하려면 재료의 탄성계수가 필요합니다. 아래 항목만 확인하면 열립니다. 이 단계에서는 계산하지 않습니다.':'확인이 필요한 항목만 아래에 있습니다. 직접 확인하거나 입력해야 열립니다. 이 단계에서는 계산하지 않습니다.','margin:0 0 8px'));
+  if(known.length){const sm=el('p','Studio 기록에서: '+known.map(k=>KO[k].replace(/ \(.*\)$/,'')+' '+(inputs[k].value==null?'':String(inputs[k].value)+(inputs[k].unit?' '+inputs[k].unit:''))).join(' · '),'margin:0 0 8px;color:#33424d');sm.id='lkpknown';card.appendChild(sm)}   /* 이미 확정된 값은 한 줄로만 */
+  const tb=el('table',null,'width:100%;border-collapse:collapse');
+  for(const k of ask){const it=inputs[k];if(!it)continue;const tr=el('tr',null,'border-top:1px solid #e3e8ec');tr.dataset.k=k;tr.dataset.status=it.status;
    tr.appendChild(el('th',KO[k],'text-align:left;padding:6px 4px;font-weight:600;vertical-align:top;width:34%'));
    const td=el('td',null,'padding:6px 4px');
    if(it.status==='from_studio'){td.appendChild(el('span',(it.value==null?'':String(it.value)+(it.unit?' '+it.unit:''))+'  ('+ST.from_studio+')'))}
@@ -49,7 +69,10 @@ LINK_OPEN_JS = r"""
  (async()=>{card.appendChild(el('p','Studio 기록을 읽는 중…'));
   try{const sr=await fetch('/api/result/'+encodeURIComponent(rid)+'/physics_seed?project='+encodeURIComponent(pj));
    if(!sr.ok){return fail('Studio에서 이 결과를 읽지 못했습니다('+sr.status+').','프로젝트 '+pj+' 에 결과 '+rid+' 가 있는지 확인하세요.')}
-   seed=await sr.json();render(await post({mode:'preview',project:pj,seed}))}catch(e){fail('Studio 기록을 읽지 못했습니다.',String(e&&e.message||e))}})();
+   seed=await sr.json();const out=await post({mode:'preview',project:pj,seed});const rs=q.get('new')==='1'?[]:((out&&out.resume)||[]);   /* 주소에 new=1: 이어 열지 않고 새로 확인한다(같은 보로 검토를 하나 더 만들 때) */
+   if(out.conversion&&out.conversion.status!=='rejected'&&rs.length===1&&!rs[0].changed.length){card.textContent='';card.appendChild(el('p','이전에 확인한 조건으로 이어 엽니다…'));return openS(rs[0].id,true)}   /* 확인을 끝낸 세션이 하나뿐이고 Studio 값 그대로면 다시 묻지 않는다(뒤로 가면 Studio) */
+   if(out.conversion&&out.conversion.status!=='rejected'&&rs.length)return choose(out);
+   render(out)}catch(e){fail('Studio 기록을 읽지 못했습니다.',String(e&&e.message||e))}})();
 })();
 """
 
