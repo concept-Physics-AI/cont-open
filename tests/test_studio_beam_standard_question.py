@@ -136,3 +136,19 @@ def test_studio_record_keeps_30_mm_when_the_model_returns_height(tmp_path, env):
     s, _ = studio(tmp_path, _provider_reply(length=500, width=20, height=30, load_n=1500))
     rec = s.turn(Q).data["structure"]
     assert "'depth': 30" in str(rec).replace("30.0", "30") and "1500" in str(rec)
+
+
+_PROSE = "죄송하지만 현재 저장된 보가 없으므로 처짐 계산을 바로 수행할 수 없습니다. 보를 먼저 만들어 주세요."
+
+
+def test_prose_only_answer_without_a_structure_request_is_asked_once_more_and_created(tmp_path, env):  # noqa: F811
+    """실제 모델(gpt-oss)은 같은 표준 질문에 구조 요청 없이 '저장된 보가 없어 계산할 수 없다'는 문장만 답하기도 했다(2026-12-12 8895). 보를 직접 설명한 질문이면 한 번만 다시 묻는다."""
+    s, prov = studio(tmp_path / "a", _PROSE, _provider_reply(length=500, width=20, depth=30))
+    t = s.turn(Q)
+    assert t.kind == "structure" and prov.calls == 2 and "1500" in str(t.data["structure"])
+    s, prov = studio(tmp_path / "b", _PROSE, _PROSE)                        # 다시 받은 답도 문장이면 지어서 만들지 않는다
+    t = s.turn(Q)
+    assert t.kind == "chat" and prov.calls == 2 and "structure" not in (t.data or {})
+    s, prov = studio(tmp_path / "c", "열 전달은 전도·대류·복사로 나뉩니다.", _provider_reply(length=500))
+    t = s.turn("뜨거운 컵이 식는 이유를 쉽게 설명해줘")                     # 보 설명이 아닌 일반 질문은 다시 묻지 않는다
+    assert t.kind == "chat" and prov.calls == 1

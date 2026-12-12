@@ -451,8 +451,9 @@ class StudioSession:
             sreq = sst.parse_structure_request(raw)
         except sst.StructureRequestError as e:
             return self._end(StudioTurn(text, "refused", f"구조 요청 형식이 맞지 않아 만들지 않았습니다: {e}"), job)
-        if sreq is not None and sreq["op"] in ("modify", "calculate") and not self._chain_structure_heads() and (any(w in text for w in MAKE_WORDS) or sst.describes_new_beam(text)):
+        if ((sreq is not None and sreq["op"] in ("modify", "calculate") and (any(w in text for w in MAKE_WORDS) or sst.describes_new_beam(text))) or (sreq is None and sst.describes_new_beam(text))) and not self._chain_structure_heads():
             # 아직 만든 구조가 하나도 없는데 사용자가 만들어 달라고 했거나(또는 질문 안에서 보 하나를 길이·힘과 함께 직접 설명했고), 모델은 고치기·계산으로 답했다(실측: 같은 첫 문장 8회 중 3회).
+            # (모델이 구조 요청 없이 "보가 없어 계산할 수 없다"는 문장으로만 답한 경우도 같다: 질문에 길이·힘이 직접 적혀 있으면 한 번 더 묻는다)
             # 값을 지어 채우지 않고 한 번만 다시 묻는다. 다시 받은 답이 만들기일 때만 쓰고, 값은 만들기 경로가 사용자 문장에서만 인정한다.
             try:
                 sreq2 = sst.parse_structure_request(self.provider.complete(list(msgs) + [Message("assistant", raw), Message("user", NOTHING_YET_CORRECTION)], **self.llm_opts).text)
