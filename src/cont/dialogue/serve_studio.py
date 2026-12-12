@@ -23,6 +23,7 @@ from cont.dialogue.studio_jobs import JobError, PersistFailed, QueueFull, Reques
 from cont.dialogue.studio_workspace import Workspace, WorkspaceError
 from cont.view.result_viewer import CSS as VIEWER_CSS, HTML as VIEWER_HTML, JS as VIEWER_JS
 from cont.view.switcher import with_switcher
+from cont.view.examples import EXAMPLES_CSS, EXAMPLES_JS
 from cont.view.iso_svg import iso_svg
 from cont.view.scene4d import scene4d_page
 from cont.view.viewer3d import viewer_data
@@ -820,7 +821,7 @@ main.is-empty #log{flex:0 0 auto;min-height:0;padding-top:12vh}.empty .qa{displa
 """
 
 PAGE = """<!doctype html><html lang="ko" data-ui-tokens="ui-tokens-2.0"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ConT Studio</title><style>""" + VIEWER_CSS + PAGE_CSS + S8_CSS + TOKENS_CSS.replace(".cont-ui", "body") + """</style></head><body>
+<title>ConT Studio</title><style>""" + VIEWER_CSS + EXAMPLES_CSS + PAGE_CSS + S8_CSS + TOKENS_CSS.replace(".cont-ui", "body") + """</style></head><body>
 <div class="shell"><aside id="side" aria-label="작업 목록"><button type="button" id="sbx" aria-label="목록 닫기">닫기 ✕</button><button type="button" id="np" class="pri" title="새 프로젝트를 만들어 새 작업을 시작합니다">＋ 새 작업</button><input type="search" id="hq" placeholder="작업 검색" aria-label="작업 검색"><h2>최근 작업</h2><div id="hl" class="hl" role="list" aria-label="최근 작업 목록"></div><button type="button" id="pb">전체 보기 <span id="pn"></span></button><div class="grow"></div></aside>
 <main>
 <div class="bar"><button type="button" id="sb" aria-controls="side" aria-expanded="true" aria-label="왼쪽 목록 접기·펼치기">☰</button><h1 id="h1">대화</h1><details class="mm" id="mm"><summary aria-label="더 보기">⋯</summary><div><div id="pjw"><label for="pj">프로젝트</label><select id="pj" aria-label="프로젝트"></select></div><button type="button" id="sv" title="지금 대화 위치를 검토 기록으로 남깁니다(모델 호출·계산 없음)">검토 기록 저장</button><button type="button" id="ib">설정 · 개발 정보</button></div></details></div>
@@ -833,7 +834,7 @@ PAGE = """<!doctype html><html lang="ko" data-ui-tokens="ui-tokens-2.0"><head><m
  <p class="matfmt" id="matfmt"></p><ul id="matl" aria-label="이 프로젝트의 자료"></ul></div></details>
 <div id="ai" class="aistat" role="status" aria-live="polite" hidden></div>
 <div id="dref" class="note" role="status" hidden></div>
-<form id="f"><textarea id="t" rows="1" placeholder="무엇이든 말씀해 보세요" aria-label="말 입력" aria-describedby="tcount"></textarea><button id="b" class="pri" type="submit">보내기</button></form><div id="tcount" class="note" role="status" aria-live="polite" hidden></div></div>
+<div id="exq" hidden></div><form id="f"><textarea id="t" rows="1" placeholder="무엇이든 말씀해 보세요" aria-label="말 입력" aria-describedby="tcount"></textarea><button id="b" class="pri" type="submit">보내기</button></form><div id="tcount" class="note" role="status" aria-live="polite" hidden></div></div>
 </main></div>
 <div class="ov" id="gal" role="dialog" aria-modal="true" aria-labelledby="galt" hidden><div class="box"><header><h2 id="galt">결과 모음</h2><button type="button" id="galx" aria-label="닫기">닫기</button></header>
  <div class="gal" id="galg"></div><div id="galc" class="galc" aria-label="계산·고정 결과"></div><div class="vtools"><span id="galn" class="badge"></span><span class="sp"></span><button type="button" id="galm">더 보기</button></div></div></div>
@@ -843,7 +844,7 @@ PAGE = """<!doctype html><html lang="ko" data-ui-tokens="ui-tokens-2.0"><head><m
 <div class="ov" id="inf" role="dialog" aria-modal="true" aria-labelledby="inft" hidden><div class="box" style="width:min(560px,100%)"><header><h2 id="inft">지금 할 수 있는 일과 실행 정보</h2><button type="button" id="infx" aria-label="닫기">닫기</button></header>
  <div class="pane"><div id="caps"></div><div id="env"></div></div></div></div>
 """ + S8_HTML + VIEWER_HTML + """
-<script>""" + VIEWER_JS + r"""
+<script>""" + VIEWER_JS + EXAMPLES_JS + r"""
 const $=id=>document.getElementById(id),log=$("log"),esc=ConT.esc;let busy=false,total=0,galItems=[],galOff=0,PJ=null,ptsOff=0;
 try{PJ=new URLSearchParams(location.search).get("project")||sessionStorage.getItem("cont.project")}catch(e){PJ=new URLSearchParams(location.search).get("project")}
 const U=u=>PJ?u+(u.includes("?")?"&":"?")+"project="+encodeURIComponent(PJ):u;
@@ -861,7 +862,7 @@ function emptyState(){const d=document.createElement("div");d.className="empty";
  return d}
 function verState(r,list){if(!r.target_id)return"";const newer=list.some(x=>x.kind==="structure"&&x.target_id===r.target_id&&x.version>r.version);
  if(newer)return'<span class="vs old">이전 버전 · 더 새 version이 있음</span>';return r.version>1?'<span class="vs">최신 version</span>':""}
-function card(r,list){const sc=r.kind==="scene",st=r.kind==="structure",b=document.createElement("button");b.type="button";b.className="rc";b.dataset.rid=r.id;b.setAttribute("aria-pressed","false");b.setAttribute("aria-label",(st?"구조 단면 ":sc?"장면 ":"이미지 ")+num(r.id)+" 크게 보기");
+function card(r,list){const sc=r.kind==="scene",st=r.kind==="structure",b=document.createElement("button");b.type="button";b.className="rc";b.dataset.rid=r.id;b.dataset.k=st?(r.structure_kind==="beam"?"beam":"structure"):sc?"scene":"image";b.setAttribute("aria-pressed","false");b.setAttribute("aria-label",(st?"구조 단면 ":sc?"장면 ":"이미지 ")+num(r.id)+" 크게 보기");
  const src=R.thumb(r);
  b.innerHTML='<img loading="lazy" decoding="async" alt="" src="'+src+'"><span class="cap">'+(st?R.stbadge(r):sc?sbadge(r):badge(r))+'<span>'+(st?esc(r.name)+(r.version>1?" · v"+r.version:""):sc?"장면 "+esc(num(r.id))+" · "+esc(r.name):"이미지 "+esc(num(r.id))+" · "+esc(r.model))+'</span>'+(st?verState(r,list):"")+'<span class="go">'+(st?"크게 보기":sc?"크게 보기 · 돌려보기·4D 재생":"크게 보기")+'</span></span>';
  try{b.dataset.nm=item(r).title}catch(e){}   // 선택 칩에 쓸 이름(뷰어 제목과 같다)
@@ -888,6 +889,7 @@ function paint(s){const keep=near(),top=log.scrollTop;log.textContent="";total=s
  if(s.turns_more)add("a","(이전 대화 "+(s.turns_total-s.turns.length)+"턴은 저장되어 있으며 이 화면에는 최근 "+s.turns.length+"턴만 보입니다.)");
  SEEN={};for(const r of imgs)if(r.kind==="structure"&&r.target_id)SEEN[r.target_id]=r.version;const lastTurn=s.turns[s.turns.length-1];
  {const k=imgs.filter(r=>r.kind==="structure"&&r.structure_kind==="beam").map(r=>r.id).join(",");if(load.beams!==undefined&&load.beams!==k&&!$("phl").hidden)physList();load.beams=k}   /* 펼쳐 둔 보 목록은 보가 생기거나 바뀌면 다시 읽는다(예전의 빈 안내가 남지 않게) */
+ EXLAST=s.turns.length?s.turns[s.turns.length-1].kind:"";
  for(const t of s.turns){if(t.text)add("u",t.text);{const dc=t.data&&t.data.draft_context;if(dc&&dc.length)add("u ref","참조한 자료: "+dc.map(c=>(c.name||c.id)+(c.kind==="material"?(c.read?" (내용 전달"+(c.truncated?", 일부":"")+")":" (본문 미전달)"):"")).join(" · "))}const d=add("a"+(t.kind==="refused"?" refused":""),t.reply);
   if(t===lastTurn&&t.data&&Array.isArray(t.data.choices)&&!act.length){const bx=document.createElement("div");bx.className="chs";for(const c of t.data.choices){const b=document.createElement("button");b.type="button";b.textContent=c.label;b.onclick=()=>send(c.text,c.resolve?{resolve:c.resolve}:null);bx.appendChild(b)}d.appendChild(bx)}if(t.kind==="image")d.appendChild(card(imgs.find(x=>x.id===t.data.image.id),imgs));else if(t.kind==="scene")d.appendChild(card(imgs.find(x=>x.id===t.data.scene.id),imgs));else if(t.kind==="structure"){const sr=imgs.find(x=>x.id===t.data.structure.id);d.appendChild(card(sr,imgs));const pu=sr&&sr.structure_kind==="beam"&&physUrl(sr);if(pu){const a=document.createElement("a");a.className="nextact";a.href=pu;a.dataset.rid=sr.id;a.textContent="Physics에서 계산";d.appendChild(a)}}}/* 보 결과의 다음 행동 하나: 같은 탭에서 이 결과로 Physics를 연다(확인 전에는 계산하지 않는다) */
  for(const j of act){add("u",j.text);log.appendChild(jobLine(j))}
@@ -987,7 +989,12 @@ let SEL=null,SELNAME="",knownLast=null,pjSeen=null,matPj=null;
 const selKey=()=>"cont.sel."+PJ;
 function selSave(v){try{if(v)sessionStorage.setItem(selKey(),JSON.stringify(v));else sessionStorage.setItem(selKey(),"")}catch(e){}}
 function selLoad(){try{const t=sessionStorage.getItem(selKey());if(t===null)return undefined;return t?JSON.parse(t):null}catch(e){return undefined}}
-function selChip(){const c=$("selc");document.querySelectorAll("#log button.rc").forEach(b=>b.setAttribute("aria-pressed",String(!!SEL&&b.dataset.rid===SEL)));
+/* 상황별 예시 질문: 선택한 결과·자료·마지막 답으로 고른다(모델·서버 호출 없음). 누르면 입력칸만 채운다 */
+let EXQ=null,EXLAST="";
+function exq(){if(!EXQ){if(!window.ContExamples||!$("exq"))return;EXQ=ContExamples.mount($("exq"),$("t"))}
+ const b=SEL?[...document.querySelectorAll("#log button.rc")].find(x=>x.dataset.rid===SEL):null,k=b?b.dataset.k:"";
+ EXQ.set(k==="beam"?"studio.beam":k==="structure"?"studio.structure":k==="image"?"studio.image":EXLAST==="refused"?"studio.blocked":(typeof MATS!=="undefined"&&MATS.length)?"studio.materials":"studio.empty")}
+function selChip(){exq();const c=$("selc");document.querySelectorAll("#log button.rc").forEach(b=>b.setAttribute("aria-pressed",String(!!SEL&&b.dataset.rid===SEL)));
  if(!SEL){c.hidden=true;return}c.hidden=false;c.textContent="선택한 결과: "+SELNAME+" ✕";c.title="후속 요청이 이 결과를 가리킵니다. 누르면 선택을 해제합니다(결과는 지워지지 않습니다)";c.setAttribute("aria-label",c.title)}
 function setSel(rid,name){SEL=rid||null;SELNAME=rid?(name||rid):"";selSave(rid?{rid:SEL,name:SELNAME}:null);selChip()}
 function cardName(b){return b.dataset.nm||b.dataset.rid}
@@ -1019,7 +1026,7 @@ function matPaint(){const ul=$("matl");ul.textContent="";for(const m of MATS){co
   if(m.kind==="image"){const im=document.createElement("img");im.alt="";im.loading="lazy";im.src="/api/material/"+m.id+"/file"+matQ();lb.appendChild(im)}
   const nm=document.createElement("span");nm.className="nm";nm.textContent=m.name;nm.title=m.name;lb.appendChild(nm);li.appendChild(lb);
   const st=document.createElement("span");st.className="st";st.textContent=m.state;li.appendChild(st);ul.appendChild(li)}
- matCount();matFmtText()}
+ matCount();matFmtText();exq()}
 async function matLoad(){const pj0=PJ;try{const r=await fetch("/api/materials"+matQ());const j=await r.json();if(PJ!==pj0)return;if(!r.ok){matSt(j.error||"자료 목록을 읽지 못했습니다",true);return}
   MATS=j.materials;MFMT=j.formats;let saved=[];try{saved=JSON.parse(sessionStorage.getItem(matKey())||"[]")}catch(e){}MSEL=new Set(saved.filter(i=>MATS.some(m=>m.id===i)));matPaint();if(DRAFT&&DRAFT.pj===PJ)draftChip()}catch(e){if(PJ===pj0)matSt("자료 목록을 읽지 못했습니다. 잠시 뒤 다시 열어 주세요",true)}}
 async function matUpload(files){const pj0=PJ;for(const f of files){
