@@ -139,6 +139,7 @@ def test_beam_round_trip_keeps_project_target_revision_and_result(gateway):
         pg.wait_for_url("**/fab/pin/**")
         first = pg.inner_text("main")
         assert "최대 처짐" in first and " mm" in first and f"개정 {j1[1]['revision']}" in first and "읽기 전용" in first     # 값·단위·개정이 첫 화면에
+        assert pg.evaluate("document.querySelector('main table').rows[0].cells[0].textContent") == "최대 처짐"     # 기록되지 않은 '요약' 빈 줄을 두지 않는다: 값이 첫 줄
         assert pg.evaluate("document.querySelector('details').open") is False                     # 식별자·해시는 접혀 있다
         nx = pg.evaluate("[...document.querySelectorAll('.nx a')].map(a=>[a.textContent,a.getAttribute('href')])")
         assert [n[0] for n in nx] == ["Physics로 돌아가기", "Studio에서 계속", "FAB 내 작업"] and f"session={sid}" in nx[0][1] and "project=prj-001" in nx[0][1] and nx[1][1] == f"/?result={rec['id']}&project=prj-001", nx

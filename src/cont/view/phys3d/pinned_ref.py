@@ -247,11 +247,11 @@ def render_html(got: dict[str, Any], back_url: str = "", studio_url: str = "", p
     if p.get("kind") == "heat":
         tt = ((p.get("results") or {}).get("temperature") or {})
         tu = units.get("temperature", "°C")
-        res = "".join([row("요약", got.get("headline")), row("전체 최저 온도", f"{tt['min']:.6g} {tu}" if isinstance(tt.get("min"), (int, float)) else None),
+        res = "".join([(row("요약", got.get("headline")) if got.get("headline") else ""), row("전체 최저 온도", f"{tt['min']:.6g} {tu}" if isinstance(tt.get("min"), (int, float)) else None),
                        row("전체 최고 온도", f"{tt['max']:.6g} {tu}" if isinstance(tt.get("max"), (int, float)) else None),
                        row("계산 시간", f"{(p.get('time') or {}).get('times', [None])[-1]} {units.get('time', 's')}" if (p.get('time') or {}).get('times') else None)])
     else:
-        res = "".join([row("요약", got.get("headline")), row("최대 처짐", (f"{defl['max_mm']:.6g} {units.get('deflection', 'mm')}" if isinstance(defl.get("max_mm"), (int, float)) else None)),
+        res = "".join([(row("요약", got.get("headline")) if got.get("headline") else ""), row("최대 처짐", (f"{defl['max_mm']:.6g} {units.get('deflection', 'mm')}" if isinstance(defl.get("max_mm"), (int, float)) else None)),
                        row("최대 처짐 위치", (f"{defl['max_at_x_mm']:.6g} {units.get('length', 'mm')}" if isinstance(defl.get("max_at_x_mm"), (int, float)) else None))])
     cond = "".join(row(str(k), v) for k, v in (got.get("conditions") or {}).items())
     unit_line = ", ".join(f"{k} {v}" for k, v in units.items()) or "기록 없음"

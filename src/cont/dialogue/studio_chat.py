@@ -78,6 +78,9 @@ SYSTEM_PROMPT = (
 
 # 물리 단위가 붙은 숫자(예: 100 °C, 250MPa, 3.5 mm). 계산·측정 결과가 아니라는 표시를 코드가 붙이는 기준이다.
 _PHYS_NUM = re.compile(r"\d[\d,]*(?:\.\d+)?\s*(?:°\s?[CF]|℃|K\b|MPa|GPa|kPa|Pa\b|N·m|Nm\b|kN|N\b|W/m|W\b|J\b|kJ|mm|µm|μm|um|nm|cm|kg|g/cm|m/s|℃/s|도\b|켈빈|메가파스칼|기가파스칼|뉴턴)")
+MAKE_WORDS = ("만들", "생성", "그려")          # 사용자가 새로 만들어 달라고 한 문장인지(코드가 판단한다)
+NOTHING_YET_CORRECTION = ("이 대화에는 아직 만든 구조가 하나도 없어 고치거나 계산할 대상이 없다. 사용자의 요청이 새 구조를 만드는 것이면 "
+                          "op를 create로 하고 사용자가 말한 값만 params에 넣어 JSON으로 다시 답하라. 말하지 않은 재질·값은 넣지 않는다.")
 from cont.dialogue.unit_guard import CORRECTION as UNIT_CORRECTION, SAFE_REPLY as UNIT_SAFE_REPLY, unit_issues  # noqa: E402
 NUMERIC_NOTICE = "※ 위 숫자는 일반 설명용 예시이며 이 대화에서 계산·측정한 결과가 아닙니다."
 MATERIAL_NOTICE = "※ 위 숫자는 연결한 자료에 적힌 값이며, 이 대화에서 계산·측정한 결과가 아닙니다."
@@ -448,6 +451,18 @@ class StudioSession:
             sreq = sst.parse_structure_request(raw)
         except sst.StructureRequestError as e:
             return self._end(StudioTurn(text, "refused", f"구조 요청 형식이 맞지 않아 만들지 않았습니다: {e}"), job)
+        if sreq is not None and sreq["op"] in ("modify", "calculate") and not self._chain_structure_heads() and any(w in text for w in MAKE_WORDS):
+            # 아직 만든 구조가 하나도 없는데 사용자가 만들어 달라고 했고, 모델은 고치기·계산으로 답했다(실측: 같은 첫 문장 8회 중 3회).
+            # 값을 지어 채우지 않고 한 번만 다시 묻는다. 다시 받은 답이 만들기일 때만 쓰고, 값은 만들기 경로가 사용자 문장에서만 인정한다.
+            try:
+                sreq2 = sst.parse_structure_request(self.provider.complete(list(msgs) + [Message("assistant", raw), Message("user", NOTHING_YET_CORRECTION)], **self.llm_opts).text)
+            except Exception:
+                sreq2 = None
+            tm["create_retry"] = 1
+            if sreq2 is not None and sreq2["op"] == "create":
+                sreq = sreq2
+            if job.cancelled():
+                raise Cancelled()
         if sreq is not None:
             self._ignored_notice = list(sreq.get("ignored_extra") or [])
             try:
