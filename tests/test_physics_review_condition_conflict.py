@@ -241,6 +241,8 @@ def test_choice_after_the_server_changed_again_shows_the_new_value_first(gw, br,
         x.press(f"{w1} [data-k=load]", "Tab")
         assert _save(y, w1, 3300) == 200                                                             # X가 고르기 전에 서버가 다시 바뀐다
         posts.clear()
+        drafts = []                                                                                  # 이 구간의 초안 쓰기 본문(느린 실행의 자동 보관 때문에 서버에 내 초안이 이미 있었는지 가린다)
+        x.on("request", lambda r: drafts.append(json.loads(r.post_data)) if r.method == "POST" and "/api/target" in r.url and r.post_data and '"review_draft"' in r.post_data else None)
         x.click(f"{w1} [data-act={choice}]")
         x.wait_for_function("(s)=>document.querySelector(s+' .grcconf')&&document.querySelector(s+' .grcconf').innerText.includes('3300')", arg=w1, timeout=15000)
         rev2 = _srv(x, r1)[1]
@@ -260,7 +262,12 @@ def test_choice_after_the_server_changed_again_shows_the_new_value_first(gw, br,
             x.click(f"{w1} [data-act=ccserver]")
             x.wait_for_function("(s)=>!document.querySelector(s+' .grcconf')", arg=w1, timeout=15000)
             assert x.input_value(f"{w1} [data-k=load]") == "3300" and _srv(x, r1)[0] == 3300
-            assert _writes(posts) == {}, posts
+            # 서버 값을 쓰면 새 쓰기는 없다. 단 입력 0.7초 뒤의 자동 보관이 저장 클릭 전에 나간 느린 실행에서는 서버에 내 초안이 이미 있어, 그것을 비우는 쓰기 1건(정상 정리)이 있다:
+            # 그 경우 허용하는 것은 조건 초안 비우기 1건뿐이고 값을 새로 쓰는 호출은 실패다
+            w = _writes(posts)
+            assert w in ({}, {"review_draft": 1}), (posts, drafts)
+            if w:
+                assert len(drafts) == 1 and drafts[0].get("kind") == "cond" and not drafts[0].get("value"), drafts
         x.reload()                                                                                  # 고른 뒤에는 보관분이 남지 않는다
         x.wait_for_function("window.__gen && window.__gen.W.T && window.__gen.W.T.reviews.length===2", timeout=30000)
         x.wait_for_selector(w1, timeout=20000)
