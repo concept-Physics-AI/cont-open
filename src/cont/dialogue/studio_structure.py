@@ -258,6 +258,19 @@ def quantities(text: str) -> list[dict[str, Any]]:
     return out
 
 
+_BEAM_WORD = re.compile(r"(?<![가-힣])보(?:에|의|를|가|는|인|이|와|도)?(?![가-힣])")
+
+
+def describes_new_beam(text: str) -> bool:
+    """'만들어 줘'가 없어도 사용자가 문장 안에서 보 하나를 직접 설명했는지: '보'라는 말과 길이(길이 말 옆의 길이 단위 숫자), 힘 단위 숫자가 함께 있을 때만.
+    '하중 1500 N일 때 처짐을 계산해 줘'처럼 대상을 설명하지 않은 문장은 해당하지 않는다."""
+    t = text or ""
+    if not _BEAM_WORD.search(t):
+        return False
+    qs = quantities(t)
+    return any(q["item"] == "length" and q["quantity"] == "length" for q in qs) and any(q["quantity"] == "force" for q in qs)
+
+
 def fill_unique_load(kind: str | None, params: Mapping[str, Any], text: str) -> dict[str, Any]:
     """보를 만들 때 LLM이 하중(load_n)을 빠뜨렸으면, 사용자 문장에 힘 단위 숫자가 정확히 하나일 때만 그 값을 N으로 환산해 채운다.
     값의 근거는 이어서 ground_items가 다시 확인한다(같은 문장·단위 종류·환산값). 숫자가 둘 이상이거나 힘 단위가 없으면 채우지 않는다."""

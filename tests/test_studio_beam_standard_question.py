@@ -78,3 +78,27 @@ def test_studio_record_keeps_1500_n_and_30_mm_height_or_asks_instead_of_storing_
         return
     assert "1500" in flat and "'depth': 30" in flat.replace("30.0", "30")
     assert rec.get("input_sources", {}).get("load_n") == "user_stated" or "user_stated" in flat
+
+
+_CALC = '{"structure": {"op": "calculate", "kind": "beam", "target": "target.beam.001", "conditions": {"load_n": 1500}}}'
+
+
+def test_standard_question_without_make_word_is_created_after_one_retry_when_the_model_answers_calculate(tmp_path, env):  # noqa: F811
+    """실제 모델은 표준 질문('…얼마나 휘나요?')을 계산으로 답해 '만든 보가 없습니다'로 끝났다. 보를 직접 설명한 질문이면 한 번만 다시 묻고 만들기일 때만 만든다."""
+    s, prov = studio(tmp_path / "a", _CALC, _provider_reply(length=500, width=20, depth=30))
+    t = s.turn(Q)
+    rec = t.data["structure"]
+    assert t.kind == "structure" and prov.calls == 2 and rec["version"] == 1 and "1500" in str(rec) and "'depth': 30" in str(rec).replace("30.0", "30")
+    s, prov = studio(tmp_path / "b", _CALC, _CALC)                         # 다시 받은 답도 계산이면 지어서 만들지 않는다
+    t = s.turn(Q)
+    assert t.kind == "chat" and prov.calls == 2 and "structure" not in (t.data or {})
+    s, prov = studio(tmp_path / "c", _CALC, _provider_reply(length=500))   # 보를 설명하지 않은 계산 요청은 다시 묻지 않는다
+    t = s.turn("하중 1500 N일 때 처짐을 계산해 줘")
+    assert t.kind == "chat" and prov.calls == 1
+
+
+def test_describes_new_beam_only_for_a_beam_with_length_and_force():
+    assert sst.describes_new_beam(Q) and sst.describes_new_beam(Q_PLAIN)
+    assert not sst.describes_new_beam("하중 1500 N일 때 처짐을 계산해 줘")
+    assert not sst.describes_new_beam("길이 500 mm 컵에 물을 채우면 얼마나 담기나요?")
+    assert not sst.describes_new_beam("결과를 보여줘. 길이 500 mm, 1500 N")
