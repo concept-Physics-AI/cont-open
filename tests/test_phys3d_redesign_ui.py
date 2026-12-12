@@ -2,7 +2,7 @@
 관측은 화면에 연결되지 않았으므로 '연결 전' 표시와, 합성 데이터로 채운 차이 목록(테스트용)만 확인한다."""
 from __future__ import annotations
 
-from phys_panel import show, edit_beam
+from phys_panel import show, edit_beam, open_more
 import re
 import threading
 
@@ -80,7 +80,7 @@ def test_three_column_layout_with_big_center_stage(pg):
 
 
 def test_header_has_title_and_three_chips(pg):
-    assert pg.inner_text("header h1") == "물리 검토"
+    assert pg.inner_text("#wh_title") in ("물리 검토", "보 3D 해석", "열판 해석")
     assert pg.eval_on_selector_all("#addchips button", "e=>e.map(b=>b.textContent)") == ["＋ 물리", "관측 연결", "비교"]
     assert pg.eval_on_selector_all("#cases button", "e=>e.map(b=>b.textContent)") == ["보 3D", "열전달 4D"]
 
@@ -92,12 +92,14 @@ def test_detail_panels_default_collapsed(pg):
 
 
 def test_add_physics_menu_lists_supported_and_unconnected(pg):
+    open_more(pg)
     pg.click("#addphysb")
     assert pg.is_visible("#addphys") and pg.get_attribute("#addphysb", "aria-expanded") == "true"
     assert pg.is_disabled("#addphys button:disabled")
     assert "연결 전" in pg.inner_text("#addphys")
     pg.keyboard.press("Escape")
     assert not pg.is_visible("#addphys")
+    open_more(pg)
     pg.click("#addphysb")
     pg.click("#addphys button[data-kind=heat]")
     pg.wait_for_function("window.__phys.S.kind==='heat' && window.__phys.ready===true", timeout=20000)
@@ -164,12 +166,14 @@ def test_view_manipulation_leaves_calc_inputs_unchanged(pg):
     pg.click("#fitbtn")
     pg.click("#modeSeg button[data-mode=struct]")
     pg.click("#tabs button[data-tab=section]")
+    open_more(pg)
     pg.click("#cmpbtn")
     assert pg.evaluate(snap) == before and _solves(pg) == n
 
 
 # ------------------------------------------------------------------ 관측과 예측
 def test_obs_panel_states_not_connected_and_two_separate_legends(pg):
+    open_more(pg)
     pg.click("#cmpbtn")
     assert pg.evaluate("document.getElementById('obsPanel').open")
     t = pg.inner_text("#obsPanel")
@@ -179,11 +183,13 @@ def test_obs_panel_states_not_connected_and_two_separate_legends(pg):
     assert "별개" in pg.inner_text("#lg_res") and "부호" in pg.inner_text("#lg_diff")
     assert pg.inner_text("#diffempty").startswith("연결된 관측이 없어")
     assert not re.search(r"가짜|fake|dummy", pg.inner_text("body"), re.I)
+    open_more(pg)
     pg.click("#obsbtn")                                                       # 관측 연결 칩은 같은 패널을 연다
     assert pg.evaluate("document.getElementById('obsPanel').open")
 
 
 def test_obs_panel_keeps_prediction_graphs(pg):
+    open_more(pg)
     pg.click("#cmpbtn")
     pg.click("#graphsBox > summary")
     assert pg.is_visible("#g1") and pg.evaluate("document.getElementById('g1').innerHTML.length") > 50
@@ -192,6 +198,7 @@ def test_obs_panel_keeps_prediction_graphs(pg):
 # ------------------------------------------------------------------ P02 숨은 물리
 def test_hidden_physics_hypotheses_labeled_and_no_certainty(pg):
     pg.evaluate("window.__physUi.setDifferences(%s)" % __import__("json").dumps(SYN))
+    open_more(pg)
     pg.click("#cmpbtn")
     assert pg.is_disabled("#hypbtn")                                          # 차이를 고르기 전에는 쓸 수 없다
     assert "합성 데이터" in pg.inner_text("#difflist")
@@ -405,6 +412,7 @@ def test_mobile_390_no_horizontal_scroll_and_controls_reachable(base):
     with sync_api.sync_playwright() as p:
         b, page = _open(p, base, (390, 844))
         assert not page.evaluate("document.documentElement.scrollWidth>innerWidth+1")
+        open_more(page)                                                                # 더보기를 열어야 ＋ 물리·관측 연결·비교에 닿는다(작업 헤더 정리)
         for sel in ("#modeSeg button[data-mode=struct]", "#railtoggle", "#aitoggle", "#addphysb", "#obsbtn", "#cmpbtn", "#chatin"):
             # 한 줄 도구줄은 가로로 밀어 닿는다: 사용자가 밀어서 보이게 한 뒤 화면 안에 들어오는지 본다
             box = page.evaluate("s=>{const e=document.querySelector(s);e.scrollIntoView({block:'nearest',inline:'center'});const b=e.getBoundingClientRect();return [b.left,b.right,b.height]}", sel)
@@ -413,6 +421,7 @@ def test_mobile_390_no_horizontal_scroll_and_controls_reachable(base):
         for sel in ("#modeSeg button", "#addchips button", "#railtoggle", "#aitoggle"):
             hs = page.eval_on_selector_all(sel, "e=>e.map(b=>b.getBoundingClientRect().height)")
             assert min(hs) >= 40, (sel, hs)
+        open_more(page)
         page.click("#cmpbtn")
         assert not page.evaluate("document.documentElement.scrollWidth>innerWidth+1")
         assert not page.errs, page.errs

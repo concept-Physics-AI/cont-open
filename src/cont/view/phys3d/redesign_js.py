@@ -131,7 +131,31 @@ function wirePlan(){$('planin').oninput=previewPlan;$('planin').onkeydown=ev=>{i
  $('planapply').onclick=applyPlan;$('plancancel').onclick=clearPlan;document.addEventListener('phys-chat',onChat);
  const poll=()=>{paintPlan();checkReq()};setInterval(poll,300)}
 
-function init(){wireFold();wireMode();wireObs();wireHyp();wireAdd();wirePlan();paintDiffs();paintMode();
+/* ---------- 작업 헤더(대상·개정·결과 상태 한 줄, 주 동작 하나, 더보기) ----------
+   주 동작은 기존 단추(조건 적용·적용한 조건으로 계산·계산·FAB에 담기)를 그대로 누르는 것이다. 새 저장·계산 경로를 만들지 않는다. */
+const KINDN={beam:'보 3D 해석',heat:'열판 해석'};
+function headNow(){const p=P();if(!p||!p.S)return null;const S=p.S,d=S.data,k=KINDN[S.kind]||'물리 검토';
+ const ap=$('condapply'),cc=$('condcalc'),rc=$('recalcnow'),pin=$('fabpin'),pn=($('fabpinnote')||{}).textContent||'';
+ let meta=[],prim=null;
+ if(p.CH&&p.CH.rev)meta.push('세션 개정 '+p.CH.rev);
+ if(!d)meta.push('결과 없음');
+ else if(cc)meta.push('이전 조건의 결과');
+ else meta.push('최신 결과');
+ const n=Object.keys(S.draft||{}).length;if(n)meta.push('적용 전 '+n+'개');
+ if(ap)prim={t:'조건 적용',el:ap};else if(cc)prim={t:'적용한 조건으로 계산',el:cc};
+ else if(!d&&rc&&!rc.disabled)prim={t:'계산',el:rc};
+ else if(d&&pin&&!/담았습니다|담겨 있습니다/.test(pn))prim={t:'FAB에 담기',el:pin};
+ return{title:k,meta:meta.join(' · '),prim}}
+function paintHead(){const h=headNow();if(!h)return;const t=$('wh_title'),m=$('wh_meta'),b=$('wh_primary');
+ if(t.textContent!==h.title)t.textContent=h.title;if(m.textContent!==h.meta)m.textContent=h.meta;
+ if(!h.prim){b.hidden=true;b.__el=null;return}b.hidden=false;b.__el=h.prim.el;if(b.textContent!==h.prim.t)b.textContent=h.prim.t}
+function wireHead(){const b=$('wh_primary');b.onclick=()=>{const el=b.__el;if(el&&document.contains(el))el.click()};
+ const tt=$('treetoggle');tt.onclick=()=>{const m=$('mainGrid'),on=m.dataset.tree!=='open';m.dataset.tree=on?'open':'';tt.setAttribute('aria-expanded',String(on))};
+ const mo=$('whmore');addEventListener('keydown',ev=>{if(ev.key==='Escape'&&mo.open){mo.open=false;mo.querySelector('summary').focus()}});
+ document.addEventListener('click',ev=>{if(mo.open&&!mo.contains(ev.target))mo.open=false});
+ setInterval(paintHead,300);paintHead()}
+
+function init(){wireFold();wireMode();wireObs();wireHyp();wireAdd();wirePlan();wireHead();paintDiffs();paintMode();
  window.__physUi={UI,setMode,aux,openObs,previewPlan,applyPlan,reqActive,
   setDifferences(list){UI.diffs=Array.isArray(list)?list.slice():[];UI.selDiff=null;$('hypPanel').hidden=true;paintDiffs()}}}
 addEventListener('DOMContentLoaded',init);

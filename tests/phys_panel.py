@@ -17,3 +17,9 @@ def edit_beam(pg, v, key="c_load_n", calc=True):
     if calc:
         pg.wait_for_function("document.getElementById('condcalc')", timeout=10000)
         pg.evaluate("document.getElementById('condcalc').click()")
+
+
+def open_more(pg):
+    """작업 헤더의 '더보기'(＋ 물리·관측 연결·비교·화면 저장)를 연다. 이미 열려 있으면 그대로 둔다."""
+    if not pg.evaluate("document.getElementById('whmore').open"):
+        pg.click("#whmore > summary")
