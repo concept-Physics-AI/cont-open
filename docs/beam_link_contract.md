@@ -66,3 +66,13 @@ Studio 대상 열기 → 시드 변환 → 명시적 조건 변경 → 결과 �
 | Studio가 Physics 변경·결과 읽기(U6) | `dialogue/serve_studio.py`(Studio 서버) 또는 화면 | 같은 PC면 `studio_read.read_for_studio`, 다른 서버면 `GET /api/link/session` |
 | Physics 결과를 FAB에 고정(U4) | `fab/workspace_ui.py`, FAB 서버 라우트 | `pinned_ref.pin_result` → `Board.add(**pin["board"], expected_revision=…)` |
 | FAB 카드에서 고정 본문 열기 | `fab/workspace_ui.py` | `pinned_ref.read_board_pin(project, item_id)`(`not_a_pin`이면 기존 결과 해석) |
+
+## 7. 표준 질문의 근거 검증 → Physics 명시 확정 → 명시 계산 (2026-12-12)
+
+표준 질문: "양끝을 받친 길이 500 mm, 폭 20 mm, 높이 30 mm인 보에 가운데로 1,500 N이 걸리면 얼마나 휘나요?"
+
+1. **Studio 근거 검증** — `studio_structure.quantities()`가 숫자 안의 올바른 천 단위 쉼표(1,500)를 절 구분(`, `)보다 먼저 한 수치로 묶는다. 그룹이 맞지 않는 표기(`1,50`·`1,5000`)는 일부만 취하지 않고 근거에서 빼 되묻게 한다. 하중·길이·폭·단면 높이는 사용자가 항목 말 옆에 말한 값만 `ground_items`가 인정한다. 보에서는 '높이'를 단면 높이(depth)로 읽고(컵·관의 높이와 섞지 않는다), 모델이 `height`로 내도 depth로 받는다. 모델이 빠뜨린 길이·폭·높이·하중은 사용자 문장에 근거가 하나뿐일 때만 채우고(`fill_stated_dimensions`·`fill_unique_load`), 문장과 다른 값(예: 1,500 N 문장에 500 N)은 저장하지 않는다. 질문 안에서 보를 길이·힘과 함께 직접 설명했는데 모델이 계산으로 답하면 한 번만 다시 묻고 만들기일 때만 만든다(`describes_new_beam`).
+2. **Physics 명시 확정** — 남은 항목이 E(값 없음)와 서버가 지원 값(양 끝 핀·롤러)으로 돌려준 지지 확정뿐이면 확인 카드는 E 입력 한 칸과 '계산에 적용할 지지' 문구를 보이고, 버튼 한 번("이 조건으로 확정하고 Physics 열기")이 기존 `POST /api/link/open`의 `mode:"start"`에 `set.e_mpa`와 `confirm:["support"]`를 보낸다. 서버의 변환·`apply_condition_change`·`compute_allowed`는 바뀌지 않았다. 지지·단위가 누락·모호·미지원이면 기존 체크 확인 또는 서버 거절이 그대로 나온다. 확정까지 계산 0.
+3. **명시 계산** — 계산은 다음 화면의 "계산" 버튼에서만 일어난다. 미리보기·E 입력·확정·재열기는 계산하지 않는다.
+
+시험: `tests/test_studio_beam_standard_question.py`, `tests/test_link_open_one_cell_ui.py`. 개정 기록에서 이전 결과를 소급해 바꾸지 않는다.
