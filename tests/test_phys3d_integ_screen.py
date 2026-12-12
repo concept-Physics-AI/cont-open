@@ -288,7 +288,7 @@ def test_race3_old_project_save_response_does_not_overwrite_current_project(env,
     def hold(route):
         held["r"] = route                                                            # A의 저장 요청을 붙잡아 둔다
     a.route("**/api/session", hold)
-    edit_beam(a, 1300, calc=False)                                                   # 적용(저장)만: 붙잡힌 저장 요청 하나를 만든다
+    _panel_set(a, 1300)                                                              # 적용 저장과 계산 저장이 함께 대기할 수 있다(두 요청 경합은 test_physics_condition_switch_race에서도 따로 본다)
     a.wait_for_function("true")
     for _ in range(50):
         if "r" in held:
