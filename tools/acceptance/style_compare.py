@@ -15,7 +15,7 @@ import subprocess
 import time
 from pathlib import Path
 
-from cont.generation import ImageRequest, apply_style, get_generator
+from cont_models.generation import ImageRequest, apply_style, get_generator
 
 SUBJECTS = {
     "cup": ("컵 냉각", "a ceramic cup of hot coffee cooling on a table, heat rising from the surface and spreading into the surrounding air"),

@@ -399,10 +399,10 @@ jobs:
   depends_on:
   - CT01
   reuse_paths:
-  - src/cont/llm
-  - src/cont/generation
-  - config/llm/providers.yaml
-  - config/generation/models.yaml
+  - src/cont_models/llm
+  - src/cont_models/generation
+  - config/models/llm/providers.yaml
+  - config/models/generation/models.yaml
   deliverables:
   - 선택 공급자의 텍스트 응답·이미지 생성 실행 절차와 결과
   - 실제/시험용 공급자 표시 및 환경 준비 점검
@@ -653,7 +653,7 @@ jobs:
   - GF01
   - GF02
   reuse_paths:
-  - src/cont/generation
+  - src/cont_models/generation
   - src/cont/service/ledger.py
   - src/cont/objspec
   - src/cont/objspec/image.py
@@ -906,8 +906,8 @@ jobs:
   - GF05
   - GF08
   reuse_paths:
-  - src/cont/generation/base.py
-  - src/cont/generation/registry.py
+  - src/cont_models/generation/base.py
+  - src/cont_models/generation/registry.py
   - src/cont/service/ledger.py
   deliverables:
   - 편집 지원 공급자 계약과 부모 이미지·마스크 입력
@@ -1100,7 +1100,7 @@ jobs:
   - src/cont/signal/csvio.py
   - src/cont/shape
   - src/cont/service/ledger.py
-  - src/cont/llm
+  - src/cont_models/llm
   deliverables:
   - 이미지/문서 입력 경로와 OCR/VLM 추출 계약
   - 페이지·영역·단위·표 열·원본 위치 확인 UI

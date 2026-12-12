@@ -8,7 +8,7 @@ import pytest
 from cont.dialogue.context import ContextLimits, build_messages
 from cont.dialogue.fastening_chat import Session
 from cont.dialogue.serve_fastening import example, make_server
-from cont.llm import LLMResponse
+from cont_models.llm import LLMResponse
 from cont.packs.fastening.pack import answer
 
 

@@ -7,7 +7,7 @@ from typing import Sequence
 
 import yaml
 
-from cont.llm import Message
+from cont_models.llm import Message
 from cont.tolerance import CONFIG_DIR
 
 
