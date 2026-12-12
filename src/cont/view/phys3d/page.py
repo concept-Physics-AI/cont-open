@@ -14,6 +14,15 @@ from cont.view.phys3d.link_open_js import LINK_OPEN_JS, FAB_PIN_JS
 from cont.view.examples import EXAMPLES_CSS, EXAMPLES_JS
 
 # 예시 질문의 상태 고르기(Physics 보 흐름). 화면이 이미 가진 값만 본다: 확인 패널, 계산 결과, 고정 안내, 막힘 안내. 서버·모델을 부르지 않는다
+PHYS_PANELS_JS = r"""
+/* 상세 설정(조건 편집·화면 표현·근거)은 요청했을 때 한 번에 하나만 펼친다. 접어도 입력·선택·결과는 그대로(숨기기만 한다), 열고 닫는 것은 조건 개정·저장·계산을 부르지 않는다.
+   키보드: 요약 줄에서 Enter/Space로 열고 닫는다. 열린 패널 안에서 Esc를 누르면 그 패널을 닫고 초점을 연 버튼(요약 줄)으로 돌려준다(목록 상자가 열려 있을 때의 Esc는 건드리지 않는다). */
+(function(){const ids=['condBox','viewBox'],ev=()=>document.querySelector('#evid details.more'),all=()=>ids.map(i=>document.getElementById(i)).concat([ev()]).filter(Boolean);
+ function wire(d){if(d.__pn)return;d.__pn=1;d.addEventListener('toggle',()=>{if(!d.open)return;all().forEach(o=>{if(o!==d&&o.open)o.open=false});window.__panelOpen=d.id||'evid'});
+  d.addEventListener('keydown',e=>{if(e.key!=='Escape'||!d.open||e.defaultPrevented)return;const a=document.activeElement;if(a&&a.tagName==='SELECT')return;   /* 목록 상자의 Esc는 상자만 닫는다 */
+   d.open=false;const sm=d.querySelector('summary');if(sm)sm.focus();window.__panelOpen=(all().find(o=>o.open)||{}).id||null;e.preventDefault()})}
+ all().forEach(wire);window.__panels={all,open:()=>(all().find(o=>o.open)||{}).id||null}})();
+"""
 PHYS_EXAMPLES_JS = r"""
 (function(){const box=document.getElementById('exq'),inp=document.getElementById('chatin');if(!box||!inp||!window.ContExamples)return;const ex=ContExamples.mount(box,inp);
  function pick(){const P=window.__phys,S=P&&P.S;
@@ -176,7 +185,7 @@ HTML = """<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name=
 <script type="application/json" id="cfg">__CFG__</script>
 <script type="application/json" id="mats">__MATS__</script>
 <script type="application/json" id="looks">__LOOKS__</script>
-<script>""" + RENDERER_JS + APP_JS + REDESIGN_JS + TREE_JS + LINK_OPEN_JS + FAB_PIN_JS + REVIEWS_JS + CAD_FORM_JS + GEN_JS + EXAMPLES_JS + PHYS_EXAMPLES_JS + """
+<script>""" + RENDERER_JS + APP_JS + REDESIGN_JS + TREE_JS + LINK_OPEN_JS + FAB_PIN_JS + REVIEWS_JS + CAD_FORM_JS + GEN_JS + EXAMPLES_JS + PHYS_EXAMPLES_JS + PHYS_PANELS_JS + """
 document.addEventListener('DOMContentLoaded',()=>{document.getElementById('fitbtn').onclick=()=>window.__phys.V1.fit(window.__phys.V1.bb);});
 </script></body></html>"""
 
