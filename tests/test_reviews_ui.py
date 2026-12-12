@@ -18,7 +18,7 @@ def _get(url):
 
 
 def _open_beam(pg, base, rec):
-    pg.goto(f"{base}/physics/?project=prj-001&result={rec['id']}")
+    pg.goto(f"{base}/physics/?project=prj-001&result={rec['id']}&new=1")      # new=1: 확인한 보를 이어 열지 않고 새로 확인한다(같은 보로 검토를 하나 더 만드는 경로)
     pg.wait_for_selector("#lkp table", timeout=20000)
     for cb in pg.locator("#lkp input[type=checkbox]").all():
         cb.check()
