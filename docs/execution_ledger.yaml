@@ -4088,3 +4088,26 @@ candidate_beam_flow_integration:   # 개발창(2026-12-12 19:10~19:20 KST)
     - "Physics 확인 카드가 E 외에 지지(양 끝 단순 지지) 확인 체크를 하나 더 요구한다. Studio가 지지를 사용자 확인값(input_sources.support)으로 기록하지 않기 때문이다. 시안은 E 한 칸만 보인다. 조건 확정 경계가 바뀌므로 대표 결정 전에는 바꾸지 않았다"
     - "#190 e85d7ef·#191 50b098a의 브라우저 CI는 이 기록 시점에 진행 중이다. 간헐 실패 3종은 CI 재발 여부를 본 뒤 닫는다"
     - "모델 공급자를 쓴 실제 대화 왕복, 공식 주소·운영 증거는 이번에 수행하지 않았다"
+
+candidate_beam_standard_question_fix:   # 개발창(2026-12-12 19:20~20:15 KST). 위 candidate_beam_flow_integration(30161520, 문서·33건)과 별도 항목
+  scope: "v29Q 첫 차단(쉼표 표준 질문의 1,500 N→500 N, 높이 전달)과 Physics E 한 칸 확정, 실제 모델 왕복"
+  product_changes: "studio_structure.py(숫자 토큰·보 높이·누락 치수 보충·describes_new_beam·height→depth), studio_chat.py(재질문 조건·호출부), link_open_js.py(E 한 칸 카드), serve_studio.py(다음 행동 문구)"
+  before_after:
+    before: "수정 전 코드(50b098a 계열) 입력 해석: 공급자가 힘을 생략하면 load_n=500, 보 높이 30 mm는 버려짐(depth 제외)"
+    after: "같은 입력에서 load_n=1500, depth=30. 공급자가 문장과 다른 500을 내면 저장하지 않음(dropped)"
+  dev_run:
+    sha: "03180e66d9f6f48215242c3663c35476f77d739e"
+    environment: "개발 PC, 자동 Chromium, 합성 공급자(시험), 모델 호출 없음"
+    tests: "studio_beam_standard_question 외 20개 파일(Studio 입력·구조·채팅, link_open, beam_reopen/roundtrip, fab 왕복, 패널, 입력 경합, 보호 회귀 3개, shell_u0 포함)"
+    result: "252 통과 / 1 실패 / 0 건너뜀(945초). 실패 1건은 Windows 심볼릭 링크 권한(WinError 1314) 환경 한계의 test_pin_refuses_wrong_project_stale_revision_and_symlinked_dir이며 이전 SHA에서도 같다. CI 체크아웃 수치와 합산하지 않는다"
+  real_model_walkthrough:
+    sha: "c09e86011fd25dd21a2c0c1d2af054a5fb070028 (이후 변경은 Studio 다음 행동 문구와 문서뿐)"
+    environment: "개발 PC 로컬 게이트웨이(127.0.0.1, 이 PC에서만 열림), 공급자 gpt-oss:20b 로컬 실모델, 합성 프로젝트, 내장 브라우저(개발창 자체 조작)"
+    path: "시작 화면 질문 입력 → Studio 보내기 → Physics 조건 설정(E 200000 입력, 확정 1회) → 계산 1회 → FAB에 담기 → 고정 링크 새로고침 직접 열기. 새 탭 0"
+    observed: "원본 보 기록 length 500·width 20·depth 30·load_at 250·load_n 1500(모두 user_stated). 결과 0.434028 mm, 위치 250 mm, 세션 개정 2. 확인 카드는 입력 칸 1·체크 0"
+    server_counts: "모델 호출 2(만들기 재질문 포함), 계산 실행 1, 결과 1, 세션 1, 고정본 1. 재열기 뒤에도 같음. 미리보기·초안·조건 저장 호출은 요청 단위로 계수하지 않았다(HTTP 목적별 계수 미계측)"
+    model_variance_found: "첫 실행은 모델이 계산으로 답해 보가 만들어지지 않았고, 다음은 폭·높이 누락, 다음은 height 키로 요청 거절. 각각 수정. 모델 출력은 호출마다 다를 수 있어 한 번의 성공을 안정성 근거로 쓰지 않는다"
+  open:
+    - "패널 포커스 이탈 때 조건 저장·계산이 일어나는 기존 동작의 변경(별도 변경, 시작하지 않음)"
+    - "상황별 예시 문장표 반영, 지원 열·CAD 등 확대, 일반망·Z: 복원·노트북 24시간은 운영 담당 근거"
+    - "후보 CI(실제 병합 체크아웃)는 PR 열린 뒤 판독"
