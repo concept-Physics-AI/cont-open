@@ -4049,3 +4049,30 @@ candidate_panels_and_f5_followup:   # 개발창(2026-12-12 17:45~18:25 KST). 운
   not_done:
     - "패널 분리의 열·CAD·업로드·GEN-1·3D 확대, 검토 창 탭 구조, Studio 대화 되묻기, 보 밖 예시, 독립 검수, 새 CI 판독(48952412137·48952416729·48952421520·48952424357 진행 중)"
 
+candidate_intermittent_ci_followup:   # 개발창(2026-12-12 18:10~19:05 KST). 제품 코드 변경 없음, 시험만 변경
+  scope: "CI 간헐 실패 3종의 원인 좁히기. #190 feat/ui-panels-01의 시험 변경이며 검수 후보 #189 48aabcc에는 영향이 없다"
+  incidents:
+    - id: "shell_u0 파일 선택기 대기 30초 초과"
+      seen_in: "48949825216(ba3e099), 48949831557(bff7934)"
+      test: "tests/test_ui_shell_u0.py::test_keyboard_upload_returns_focus_so_the_next_tab_continues"
+      reproduced: "부하 병렬 실행에서 10번 중 2번, 12번 중 3번 실패(합 22번 중 5번)"
+      first_failure_point: "Enter가 '자료 추가'(attach) 클릭 → 숨은 파일 입력(pick-files) 클릭까지 갔고(활성 요소·사용 가능 상태 정상), 선택기 열림 이벤트만 오지 않았다"
+      cause: "expect_file_chooser를 쓰는 순간에야 파일 선택기 가로채기가 켜져 부하가 크면 키 입력 뒤에 켜진다(시험 쪽 경쟁). 제품 동작이 아니다"
+      change: "선택기를 기다리는 시험 4개에서 페이지를 만들 때 가로채기를 미리 켠다(_arm_chooser). 시간 제한은 건드리지 않았다"
+      after: "미리 켠 시험을 같은 부하로 24번 실행해 24번 통과"
+    - id: "language 탭 전환 구간의 review_draft 쓰기 1건"
+      seen_in: "48949831557(bff7934)"
+      test: "tests/test_physics_review_language.py::test_four_tabs_do_not_call_server_keep_draft_and_hide_internal_ids"
+      cause: "입력한 질문의 임시 저장(입력 0.7초 뒤 자동)이 느린 실행에서 탭 클릭 구간에 걸린다. 390px 시험은 이미 같은 예외가 있었고 데스크톱 시험에만 없었다"
+      reproduced: "탭 클릭 전에 1.1초를 기다려 결정적으로 같은 실패 메시지를 재현"
+      change: "허용을 질문 초안(kind=chat) 저장으로만 좁혀 열고 그 밖의 호출은 실패로 둔다. 요청 본문 기록을 80자에서 200자로"
+    - id: "condition_conflict ccserver의 review_draft 1건"
+      seen_in: "48950035886(6b75da1)"
+      test: "tests/test_physics_review_condition_conflict.py::test_choice_after_the_server_changed_again_shows_the_new_value_first[ccserver]"
+      cause: "느린 실행에서 입력 0.7초 뒤 자동 보관이 저장 클릭 전에 나가 서버에 내 조건 초안이 이미 있고, 서버 값을 고르면 그 초안을 비우는 정상 정리 쓰기 1건이 생긴다. 시험은 새 쓰기가 없다고만 가정했다"
+      reproduced: "저장 클릭 전에 1초를 기다려 결정적으로 같은 실패 메시지(AssertionError: ['review_draft'])를 재현"
+      change: "허용을 조건 초안 비우기 1건(kind=cond, 값 없음)으로만 좁혀 연다. 값을 새로 쓰는 호출은 실패"
+  evidence:
+    - "수정 뒤 세 파일 65 통과·0 실패(688초): test_physics_review_language, test_physics_review_condition_conflict, test_ui_shell_u0. 로컬 통과를 근거로 CI의 간헐 실패를 닫지 않는다: 새 CI 실행에서 재발 여부를 본 뒤 닫는다"
+    - "제품 코드는 바뀌지 않았다. 그러나 두 draft 시험이 말하는 '느린 실행의 자동 보관'은 제품의 정상 동작이며 이번 확인으로 새 결함은 나오지 않았다"
+

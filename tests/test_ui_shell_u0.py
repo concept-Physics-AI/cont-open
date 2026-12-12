@@ -196,6 +196,12 @@ def test_start_creates_a_project_and_passes_only_its_selected_files_to_studio(u0
         browser.close()
 
 
+def _arm_chooser(pg):
+    """파일 선택기 가로채기를 페이지를 만들 때 미리 켠다. expect_file_chooser를 쓰는 순간에야 켜지면, 부하가 큰 실행에서 키를 누른 뒤에 켜져
+    선택기 이벤트가 오지 않는 경우가 있었다(Enter가 '자료 추가' 클릭까지 가고 열림 이벤트만 사라짐, 부하 병렬 실행 22번 중 5번 재현·미리 켠 뒤 24번 모두 통과)."""
+    pg.on("filechooser", lambda chooser: None)
+
+
 def test_keyboard_upload_returns_focus_so_the_next_tab_continues(u0, tmp_path):
     """키보드로 '자료 추가'를 눌러 파일 선택기로 올린 뒤 포커스가 버튼으로 돌아오고, 다음 Tab이 다음 조작으로 간다.
     자동 브라우저가 파일 선택기에 파일을 넣는다(실제 OS 파일 선택 창·실제 키보드가 아니다)."""
@@ -212,6 +218,7 @@ def test_keyboard_upload_returns_focus_so_the_next_tab_continues(u0, tmp_path):
             pytest.skip(str(e)[:80])
         for vp in ((1440, 900), (390, 844)):
             pg = browser.new_page(viewport={"width": vp[0], "height": vp[1]})
+            _arm_chooser(pg)
             errors = []
             pg.on("pageerror", lambda error: errors.append(str(error)))
             pg.goto(base + "/")
@@ -266,6 +273,7 @@ def test_start_hands_question_files_or_both_to_studio_in_the_same_project_withou
         except Exception as e:
             pytest.skip(str(e)[:80])
         pg = browser.new_page(viewport={"width": 390, "height": 844})
+        _arm_chooser(pg)
         errors, calls = [], []
         pg.on("pageerror", lambda error: errors.append(str(error)))
         pg.on("request", lambda r: calls.append(r.url) if r.method == "POST" and any(k in r.url for k in ("/api/chat", "/api/generate", "/api/s8", "/api/run", "/api/target")) else None)
@@ -310,6 +318,7 @@ def test_upload_that_reaches_the_attachment_limit_moves_focus_to_the_question(u0
         except Exception as e:
             pytest.skip(str(e)[:80])
         pg = browser.new_page(viewport={"width": 390, "height": 844})
+        _arm_chooser(pg)
 
         def low_limit(route):
             r = route.fetch()
@@ -432,6 +441,7 @@ def test_files_only_in_a_new_project_does_not_carry_the_question_already_handed_
         except Exception as e:
             pytest.skip(str(e)[:80])
         pg = browser.new_page(viewport={"width": 1280, "height": 720})
+        _arm_chooser(pg)
         errors = []
         pg.on("pageerror", lambda error: errors.append(str(error)))
         pg.goto(base + "/")
