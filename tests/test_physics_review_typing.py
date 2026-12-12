@@ -166,3 +166,36 @@ def test_in02_with_a_saved_condition_and_overlapping_refresh(gw, br, plate_file,
     assert shown == "3400" and (saved1, rev1) == (saved0, rev0), (shown, saved1, rev1)
     assert str(((d1 or {}).get("value") or {}).get("load")) in ("3400", "3400.0"), d1
     assert not errs
+
+
+@pytest.mark.parametrize("when", ["f5_before_autosave", "f5_after_autosave_200"])
+def test_in02_full_page_reload_between_real_keystrokes(gw, br, plate_file, when):
+    """브라우저 전체 새로고침(F5)은 검토 조회 응답 갱신과 다르다. 자동 보관 전/후에 F5를 누르고 이어서 입력한다(캐럿은 칸을 눌러 끝으로 보낸다).
+    경계: 새로고침으로 사라지는 입력(보관 전)은 서버·화면에 없고, 보관된 입력은 서버 초안으로 되살아난다. 어느 쪽도 저장 조건·개정은 그대로이고 값이 섞이지 않는다."""
+    from test_physics_review_other_draft import Writes, _server, _pair, _reopen
+    x, y, ctx2, r1, r2, w1, w2, tid, posts, errs = _pair(gw, br, plate_file)
+    _tab(x, w1, "cond")
+    x.wait_for_timeout(800)
+    d0, saved0, rev0, *_ = _server(x, r1)
+    x.click(f"{w1} [data-k=load]"); x.keyboard.press("Control+A")
+    for k in "34":
+        x.keyboard.press(k)
+    if when == "f5_after_autosave_200":
+        x.wait_for_timeout(1800)
+    mid_server = _server(x, r1)[0]
+    _reopen(x, w1)
+    after_f5 = x.input_value(f"{w1} [data-k=load]")
+    d1 = _server(x, r1)[0]
+    x.click(f"{w1} [data-k=load]"); x.keyboard.press("End")
+    for k in "00":
+        x.keyboard.press(k); x.wait_for_timeout(80)
+    x.wait_for_timeout(2500)
+    d2, saved2, rev2, *_ = _server(x, r1)
+    shown = x.input_value(f"{w1} [data-k=load]")
+    print("F5", when, "server_before_f5", ((mid_server or {}).get("value") or {}).get("load"), "after_f5 screen", after_f5, "server_after_f5", ((d1 or {}).get("value") or {}).get("load"), "-> typed 00 at end -> screen", shown, "server", ((d2 or {}).get("value") or {}).get("load"), "saved", saved0, saved2, "cond_rev", rev0, rev2)
+    assert (saved2, rev2) == (saved0, rev0) and not errs
+    if when == "f5_before_autosave":                  # 보관 전 입력(34)은 새로고침으로 사라지고 저장값 3000으로 돌아온다. 그 끝에 00을 치면 300000이다(화면=서버 초안, 섞이지 않음)
+        assert (mid_server, after_f5, d1, shown, ((d2 or {}).get("value") or {}).get("load")) == (None, "3000", None, "300000", "300000")
+    else:                                             # 보관(200)된 입력은 새로고침 뒤에도 서버 초안으로 되살아나고 이어 치면 3400이다
+        assert (((mid_server or {}).get("value") or {}).get("load"), after_f5, shown, ((d2 or {}).get("value") or {}).get("load")) == ("34", "34", "3400", "3400")
+    ctx2.close()
