@@ -449,3 +449,17 @@ def test_explicit_hash_keeps_the_explore_tab_even_with_pins(browser, page):
         assert pg.evaluate("document.body.dataset.tab") == "fx"
     finally:
         ctx.close()
+
+
+def test_reference_only_project_keeps_the_explore_tab(browser, page):
+    ctx = browser.new_context(viewport={"width": 1440, "height": 900})
+    try:
+        pg = ctx.new_page()
+        pg.route("http://fab.test/api/fab/board*", lambda r: r.fulfill(status=200, content_type="application/json", body=json.dumps({"items": [{"title": "참조 이미지", "kind": "asset", "pin": False}]})))
+        pg.route("http://fab.test/fab*", lambda r: r.fulfill(status=200, content_type="text/html; charset=utf-8", body=page))
+        pg.goto("http://fab.test/fab?project=prj-002")
+        pg.wait_for_selector("#wkp-l .mi", state="attached", timeout=10000)
+        pg.wait_for_timeout(500)
+        assert pg.evaluate("document.body.dataset.tab") == "fx"                                      # 고정 결과가 없으면 자동으로 옮기지 않는다
+    finally:
+        ctx.close()

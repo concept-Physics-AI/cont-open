@@ -34,4 +34,9 @@ def test_conversation_is_the_widest_column_with_preview_on_the_right(gateway, vp
         pg.click("#log button.rc")                                                               # 결과를 선택해 미리보기에 둔다
         pg.wait_for_timeout(600)
         assert prov.calls == calls0                                                              # 미리보기 조작은 모델 호출 0
+        before = _w(pg, "main")["w"]
+        pg.click("#vw .vhead button, #vw header button:has-text('닫기')")                           # 미리보기를 닫으면 빈 오른쪽 칸이 사라지고 대화가 넓어진다
+        pg.wait_for_timeout(500)
+        assert not pg.is_visible("#vw") and _w(pg, "main")["w"] > before, (before, _w(pg, "main"))
+        assert prov.calls == calls0
         b.close()
