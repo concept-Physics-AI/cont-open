@@ -6,6 +6,7 @@ from __future__ import annotations
 import threading
 
 import pytest
+from phys_panel import show
 
 from cont.view.phys3d.server import make_server
 from test_phys3d_final_restore import _heat_scenario, _open, _restored, _save, _say  # noqa: F401
@@ -79,9 +80,13 @@ def test_restored_canvas_size_and_pick_match_saved_screen_at_1366x768(browser, b
         _heat_scenario(a, "field", "mid")
     a.wait_for_timeout(600)
     size_a = a.evaluate("(()=>{const c=document.getElementById('cv');return [c.clientWidth,c.clientHeight]})()")
+    show(a, "chat"); a.wait_for_timeout(500)                                                             # 보조 패널 열림 상태는 저장하지 않으므로 두 창을 같은 상태로 맞춘다
+    size_a = a.evaluate("(()=>{const c=document.getElementById('cv');return [c.clientWidth,c.clientHeight]})()")
     sid = _save(a)
     b = open_small(f"{base}/?session={sid}")
     _restored(b)
+    show(b, "chat")                                                                                      # 보조 패널 열림 상태는 저장하지 않으므로, 저장 때(대화 사용 중)와 같은 상태로 맞춘다
+    b.wait_for_timeout(500)
     size_b = b.evaluate("(()=>{const c=document.getElementById('cv');return [c.clientWidth,c.clientHeight]})()")
     assert size_a == size_b, (size_a, size_b)                                                            # 복원 때문에 표시 영역이 달라지지 않는다
     # 같은 화면 좌표(캔버스 중앙)의 클릭이 같은 부위를 고른다

@@ -274,9 +274,12 @@ def test_actions_needing_server_show_connection_required(browser, static_server,
     assert posts() == 0 and pg.is_enabled("#chatsend")                                     # 버튼도 Enter와 같은 규칙: 눌러서 안내를 받는다
     msgs0 = pg.evaluate("document.querySelectorAll('#msgs .m').length")
     # 대화: 추천 질문 클릭 / 입력 후 Enter
+    show(pg, "chat")
     pg.click("#sugg button >> nth=0")
     assert pg.is_visible("#stnotice") and "보내지 않았습니다" in pg.inner_text("#stnotice")
+    show(pg, "chat")
     pg.fill("#chatin", "이 하중을 반으로 줄여줘")
+    show(pg, "chat")
     pg.press("#chatin", "Enter")
     note = pg.inner_text("#stnotice")
     assert "보내지 않았습니다" in note and pg.input_value("#chatin") == "이 하중을 반으로 줄여줘"
@@ -300,6 +303,7 @@ def test_actions_needing_server_show_connection_required(browser, static_server,
 
 def test_recheck_reprobes_without_reload_and_keeps_draft_and_state(browser, static_server, site):
     pg = _open_work(browser, static_server(site))
+    show(pg, "chat")
     pg.fill("#chatin", "작성 중인 문장입니다")
     pg.click('#tabs button[data-tab="section"]')
     pg.evaluate("window.__marker = 'same-page'; window.__phys.S.explode = 0.5")
@@ -348,6 +352,7 @@ def test_recheck_succeeds_when_server_appears(browser, static_server, site_with_
         pg.wait_for_function("document.getElementById('connreq').dataset.state === 'failed'", timeout=15000)       # 확인 중에는 안내 표시가 먼저 뜰 수 있다(느린 환경에서 CI가 이 순간을 잡았다). 최종 상태가 장애로 정해지는 것을 기다린다
         assert pg.get_attribute("#connreq", "data-state") == "failed" and "연결 장애" in pg.inner_text("#connreq")   # 서버 주소는 있는데 응답이 없다: 의도된 미연결과 구분
         assert pg.evaluate("window.__phys.S.data.preserved.label") == se.LABEL and pg.is_enabled("#cases button >> nth=0")
+        show(pg, "chat")
         pg.fill("#chatin", "서버가 켜지면 보낼 문장")
         pg.click('#tabs button[data-tab="section"]')
         pg.click("#recheck")
@@ -403,9 +408,11 @@ def test_send_button_enter_popup_and_suggestions_share_one_rule(browser, static_
     pg = _open_work(browser, static_server(site))
     n0 = pg.evaluate("window.__reqlog.length")
     assert pg.is_enabled("#chatsend")
+    show(pg, "chat")
     pg.fill("#chatin", "하중을 800N으로 바꿔줘")
     pg.click("#chatsend")
     a = pg.inner_text("#stnotice")
+    show(pg, "chat")
     pg.press("#chatin", "Enter")
     assert pg.inner_text("#stnotice") == a and "보내지 않았습니다" in a and pg.input_value("#chatin") == "하중을 800N으로 바꿔줘"
     pg.wait_for_selector("#loadtag:not([hidden])", timeout=30000)

@@ -65,6 +65,7 @@ def _open(browser, url, vp=(1440, 960)):
 
 def _say(pg, text):
     show(pg, "chat")
+    show(pg, "chat")
     pg.fill("#chatin", text)
     pg.click("#chatsend")
     pg.wait_for_function("!document.getElementById('chatsend').disabled", timeout=20000)
@@ -147,6 +148,7 @@ def _both(pg, label):
 @pytest.mark.parametrize("vp", VIEWPORTS)
 def test_no_overlap_in_default_panel_open_long_chat_and_save_error(env, browser, vp):
     pg = _open(browser, env["base"] + "/?example=beam", vp)
+    show(pg, "chat")                                                            # 보조 패널은 기본으로 닫혀 있어, 대화를 열고 잰다
     m = _both(pg, "기본")
     pg.evaluate("document.getElementById('condBox').open=true;document.getElementById('viewBox').open=true;document.getElementById('runinfo').open=true")
     for i in range(30):                                                         # 대화를 길게
