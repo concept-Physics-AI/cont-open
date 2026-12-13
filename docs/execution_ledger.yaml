@@ -4129,3 +4129,14 @@ candidate_beam_standard_question_fix:   # 개발창(2026-12-12 19:20~20:15 KST).
     note: "Physics 작업 공간 개편 1단계(2026-12-12 화면 개편 명령). 한 줄 작업 헤더(대상·개정·결과 상태·주 동작 하나·더보기), 왼쪽 모델·검토 트리, 중앙 장면, 오른쪽 대화·조건·근거(하나씩). 주 동작은 기존 단추(조건 적용·적용한 조건으로 계산·계산·FAB에 담기)를 그대로 누르며 새 저장·계산 경로를 만들지 않는다. 좁은 화면은 '트리' 단추로 연다. 기준 가지는 #193(feat/ui-beam-flow-01) fb92c52 위의 가지 feat/ui-workspace-physics-01."
     evidence: "개발 PC, 합성 프로젝트, 개발창 자체 조작(CI·공식 주소·독립 검토 아님). 4231f96 깨끗한 작업트리 관련 17개 파일 130 passed, 0 failed, 2 skipped(715 s). 새 시험 tests/test_physics_workspace_layout.py 4건(1440×900·1280×720 배치, 주 동작이 적용 저장 1·계산 0 → 계산 1, 390 폭 트리 단추). 개편 전 deb9a1b와 같은 프로젝트·세션 전후 캡처 1440×900·1280×720."
     not_done: "Studio·FAB 배치, 시작·인계·계산 전·결과 네 상태 각각의 전후 캡처, 일반망 주소, 독립 검토, CI. 1280×720에서 보조 패널 전환 단추가 중앙 위쪽에 한 줄 더 차지함."
+
+  candidate_studio_fab_physics_simplification_1:
+    note: "Studio·FAB 단순화와 Physics 기본 배치·새 프로젝트 진입(2026-12-13 지시, PR #195). Studio: 대화 가장 넓게·미리보기 닫으면 대화가 넓어짐·결과 모음 등은 ⋯ 메뉴·자료는 ＋·새 보 답변 두 문장과 접힌 조건. '새 작업'은 브라우저 입력창(prompt)이 막히면 열리지 않던 문제를 기본 이름으로 바로 만들고 선택하도록 고침. Physics: 트리·오른쪽 패널 기본 닫힘(한 번에 하나), 저장 실패·충돌 때는 대화 패널을 자동으로 엶, 떠 있던 FAB 담기 단추 제거. FAB: 고정본이 있을 때만 내 작업을 먼저 열고 결과 카드, 없으면 짧은 빈 상태, 배치 장면은 배치 편집에서만."
+    evidence_roundtrip: "SHA e8c78cbedcb728ba3da09ffdcd8494ffa5fe90d5, 개발 PC 8896(code_sha 일치), 합성 프로젝트 prj-003, 개발창 자체 조작(CI·공식 주소·독립 검토 아님). Studio 새 작업(prj-001→prj-003, 입력창 0회) → 질문 → Physics에서 조건 설정 → E만 입력(길이 500·폭 20·높이 30·하중 위치 250·1500 N·지지는 그대로) → 확정(세션 1, 계산 0) → 패널 열기·닫기 8회(저장·계산 0) → 계산 1회(개정 1→2, 0.434028 mm @250 mm) → FAB에 담기 1회(POST 200 한 번, 고정본 +1, 완료 문구 확인) → 결과 열기·새로고침·뒤로·앞으로·Physics 복귀(같은 세션 865482f55adbbbd5, 개정 2, 추가 계산 0·고정 0). 인계 링크를 다시 열면 기존 세션으로 가며 새 세션이 생기지 않음. 캡처 1440×900·1280×720 각 6장은 개발창 보관본."
+    evidence_tests: "e8c78cb 우선 3건(tests/test_beam_roundtrip_ui.py::test_beam_round_trip_keeps_project_target_revision_and_result, tests/test_phys3d_save_ui.py::test_failed_save_keeps_changes_and_retry_button_saves_them, ::test_two_window_conflict_shows_diff_and_needs_explicit_choice) CONT_REQUIRE_BROWSER=1: 3 passed(30초). 785ea33 광범위 UI 묶음(r28): 1319 passed, 25 failed, 5 skipped — 대부분 '패널 기본 닫힘'을 전제하지 않은 시험이라 기대값 갱신, 심볼릭 링크 1건은 환경 원인. 00bc87c 11개 파일: 95 passed, 1 failed(그 SHA의 기록, 심볼릭 링크 권한). 전체 회귀 r29(e8c78cb, 로그 scratch r29_full.log): 진행 중 — 종료 후 시험 SHA·환경·대상·통과/실패/건너뜀·실패 시험명을 이 항목에 갱신한다."
+    open:
+      - "Physics 확정 뒤 주소창에서 project=가 사라진다(세션·개정은 같은 것으로 이어짐). 같은 프로젝트가 주소로 이어져야 한다는 요구에는 미달 — 별도 수정 필요."
+      - "조건 적용(저장 1·계산 0)은 이번 왕복에서 직접 조작하지 않았다. 저장 실패·두 창 충돌은 자동 시험으로만 확인(직접 재현 안 함)."
+      - "test_s8_panel_ui.py는 묶음 부하 중 1건 실패했고 단독에서는 3 passed를 두 번 확인 — 간헐 가능성, 해결 처리하지 않음."
+      - "공식 주소는 로그인 없이 읽기만 했다(2026-12-13 17:17 +09:00, 개발 PC, Tailscale 켜짐: 첫 화면 200 제목 ConT, /healthz 200, 공개 응답에 SHA 없음 → 운영 SHA는 운영 담당 확인). 일반망 로그인·계정 격리·복귀판 bf09c65 대조·50종 이미지는 운영 담당 몫."
+      - "Studio '계산' 답변 문구는 아직 길다. 공통 글자·간격 토큰 정리, 휴대폰(390px)은 후속."
