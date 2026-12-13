@@ -26,7 +26,7 @@ async function fabStart(){if(fabStarted||!FAB.on||SES)return;const A=P();if(!A||
  last='';paint()}
 const KIND={beam:'보 3D 해석',heat:'열판 해석'};
 const PARTK={beam:'보',support:'지지',load:'하중',plate:'판'};
-function box(){let b=$('ptree');if(b)return b;const rb=$('railbody');if(!rb)return null;
+function box(){let b=$('ptree');if(b)return b;const rb=$('lefttree')||$('railbody');if(!rb)return null;
  b=document.createElement('section');b.className='card';b.id='ptree';b.setAttribute('aria-label','대상 트리와 결과 비교');
  rb.insertBefore(b,rb.firstChild);return b}
 function fmt(v,n){return typeof v==='number'&&isFinite(v)?String(Math.round(v*Math.pow(10,n))/Math.pow(10,n)):'—'}

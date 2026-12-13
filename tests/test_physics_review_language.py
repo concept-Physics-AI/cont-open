@@ -44,7 +44,7 @@ def test_four_tabs_do_not_call_server_keep_draft_and_hide_internal_ids(gw, br, p
     pg.click(f"{wa} .grdet summary")
     assert a in pg.inner_text(f"{wa} .grdet")
     # 새 문구
-    assert "이 부위 검토하기" in pg.inner_text("#grevnew") and pg.inner_text("header h1") == "물리 검토"
+    assert "이 부위 검토하기" in pg.inner_text("#grevnew") and pg.inner_text("#wh_title") in ("물리 검토", "보 3D 해석", "열판 해석")
     _tab(pg, wa, "cond")
     assert pg.is_visible(f"{wa} [data-act=savecond]") and pg.inner_text(f"{wa} [data-act=savecond]") == "조건 저장" and pg.inner_text(f"{wa} [data-act=calc]") == "계산 시작"
     assert not errs, errs

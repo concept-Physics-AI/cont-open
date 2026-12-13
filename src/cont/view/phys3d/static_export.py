@@ -256,7 +256,7 @@ def work_page(api_base: str, sha: str, urls: Mapping[str, str] | None = None) ->
     p = _sub(p, '<div>실행 SHA(서버) <b id="ri_sha">확인 중</b></div>', '<div><span id="ri_shalab">서버 SHA</span> <b id="ri_sha">확인 중</b></div>')
     p = _sub(p, '<div id="sugg" class="sugg"></div>', '<div id="stnotice" class="stnotice" role="status" aria-live="polite" hidden></div><div id="sugg" class="sugg"></div>')
     p = _sub(p, '<div class="kv"><div id="target"></div>', '<div id="condnote" class="note" hidden>연결 필요: 조건을 바꿔 다시 계산하려면 서버 연결이 필요합니다.</div><div class="kv"><div id="target"></div>')
-    p = _sub(p, '<button id="shot">화면 저장(PNG)</button></header>', f'<button id="shot">화면 저장(PNG)</button><a id="open-tools" class="opentools" href="{TOOLS_FILE}">계산 도구·계산 방법</a></header>')
+    p = _sub(p, '<button id="shot">화면 저장(PNG)</button></div></details></header>', f'<button id="shot">화면 저장(PNG)</button></div></details><a id="open-tools" class="opentools" href="{TOOLS_FILE}">계산 도구·계산 방법</a></header>')
     p = _sub(p, '<div class="note">GL: <span id="glinfo"></span></div>', '<div class="note">GL: <span id="glinfo"></span></div><div class="note" id="ri_serve">서버 직접 실행(개발용): <code>python -m cont.service.serve</code> → 이 컴퓨터 안에서만 열리는 주소 127.0.0.1:8770/physics</div>')
     p = _sub(p, "</style></head>", STATIC_CSS + "</style></head>")
     m = re.search(r'<script type="application/json" id="looks">.*?</script>', p, re.S)

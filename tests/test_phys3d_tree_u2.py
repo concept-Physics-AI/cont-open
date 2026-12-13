@@ -41,6 +41,8 @@ def test_tree_shows_parts_selects_in_scene_and_compares_before_after(base, vp):
         except Exception:
             pytest.skip("이 환경의 브라우저에서 3D 장면을 준비하지 못했다(WebGL 없음)")
         show(pg, "cond")
+        if pg.is_visible("#treetoggle"):                                             # 좁은 화면: 모델·검토 트리는 '트리' 단추로 연다(작업 공간 개편)
+            pg.click("#treetoggle")
         pg.wait_for_selector("#ptree ul.tree", timeout=10000)
         txt = pg.inner_text("#ptree")
         assert "보 3D 해석" in txt and "지지" in txt and "하중" in txt and "계산 기반" in txt and "프로젝트 prj-001" in txt

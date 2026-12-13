@@ -108,9 +108,18 @@ details.obs{padding:8px 12px}details.obs>summary{min-height:40px;display:flex;al
 .planprev{font-size:13px;margin:8px 0}.aiextra{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.aiextra button[disabled]{opacity:.6;cursor:not-allowed}
 .chatform button#chatsend,#chatsend{min-height:44px}#chatin{min-height:44px}
 @media(max-width:1000px){.main{grid-template-columns:1fr}.stage{order:1}.side{order:2}.rail{order:3}.legendrow{grid-template-columns:1fr}}
-/* 보조 패널은 한 번에 하나(조건·대화·근거). 장면을 크게 두고 닫으면 장면이 전체 폭을 쓴다 */
-.main .rail,.main .side{grid-column:2;grid-row:1}.main .stage{grid-column:1;grid-row:1}
-.main[data-aux=none]{grid-template-columns:minmax(0,1fr)}.main[data-aux=none] .rail,.main[data-aux=none] .side{display:none}
+/* 작업 공간(2026-12-12 개편): 왼쪽 모델·검토 트리 | 중앙 대상·결과 | 오른쪽 대화·조건·근거(한 번에 하나). 보조 패널을 닫으면 중앙이 넓어진다 */
+.main{grid-template-columns:var(--lw,232px) minmax(0,1fr) var(--aiw,clamp(320px,26%,400px))}
+.main .lefttree{grid-column:1;grid-row:1;min-width:0;display:flex;flex-direction:column;gap:10px;align-self:stretch;overflow:auto}
+.main .rail,.main .side{grid-column:3;grid-row:1}.main .stage{grid-column:2;grid-row:1}
+.main[data-aux=none]{grid-template-columns:var(--lw,232px) minmax(0,1fr)}.main[data-aux=none] .rail,.main[data-aux=none] .side{display:none}
+.lefttree:empty{display:none}.main:has(.lefttree:empty){grid-template-columns:minmax(0,1fr) var(--aiw,clamp(320px,28%,420px))}.main:has(.lefttree:empty) .stage{grid-column:1}.main:has(.lefttree:empty) .rail,.main:has(.lefttree:empty) .side{grid-column:2}.main[data-aux=none]:has(.lefttree:empty){grid-template-columns:minmax(0,1fr)}
+#workhead{gap:10px;padding:6px 14px}#workhead h1{font-size:16px;display:flex;align-items:center;gap:8px;margin:0}#workhead #cases button{padding:3px 11px}
+#wh_primary{background:var(--teal);color:#fff;border-color:var(--teal);font-weight:600}#wh_primary[hidden]{display:none}
+.whmore{position:relative}.whmore>summary{list-style:none;cursor:pointer;border:1px solid var(--line);border-radius:8px;padding:4px 12px;background:#fff;font-size:14px}.whmore>summary::-webkit-details-marker{display:none}.whmore[open]>summary{border-color:var(--teal)}
+.whmenu{position:absolute;right:0;top:calc(100% + 6px);z-index:25;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 24px rgba(24,44,64,.14);padding:10px;display:grid;gap:8px;min-width:230px}.whmenu #addchips{display:flex;flex-wrap:wrap}
+.treetoggle{display:none}
+@media(max-width:1000px){.treetoggle{display:inline-block}.main .lefttree{display:none;grid-column:1;grid-row:3;order:4}.main[data-tree=open] .lefttree{display:flex}.main:has(.lefttree:empty) .stage{grid-column:1}}
 .main[data-aux=cond] .side,.main[data-aux=chat] .rail,.main[data-aux=evid] .rail{display:none}
 .main[data-aux=chat] #detail,.main[data-aux=evid] .chat{display:none}
 #auxSeg button[data-alert="1"]::after{content:" ●";color:#b3261e;font-size:10px}
@@ -122,13 +131,16 @@ details.obs{padding:8px 12px}details.obs>summary{min-height:40px;display:flex;al
 
 HTML = """<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ConT Physics</title><style>""" + CSS + MOBILE_CSS + GEN_CSS + EXAMPLES_CSS + """</style></head><body>
-<header><h1>물리 검토</h1>
+<header id="workhead"><h1 id="wh_h1"><span id="wh_title">물리 검토</span> <span id="wh_meta" class="pill"></span></h1>
 <span id="cases" role="group" aria-label="사례"><button data-kind="beam" aria-pressed="true">보 3D</button> <button data-kind="heat" aria-pressed="false">열전달 4D</button></span>
-<span id="addchips" role="group" aria-label="물리 작업"><button id="addphysb" type="button" aria-expanded="false" aria-controls="addphys">＋ 물리</button><button id="obsbtn" type="button" aria-expanded="false" aria-controls="obsPanel">관측 연결</button><button id="cmpbtn" type="button" aria-expanded="false" aria-controls="obsPanel">비교</button></span>
+<button id="treetoggle" type="button" aria-expanded="false" aria-controls="lefttree" class="treetoggle">트리</button>
+<span class="sp"></span><span id="status" class="status" role="status" aria-live="polite"></span><button id="wh_primary" type="button" class="primary" hidden></button>
+<details id="whmore" class="whmore"><summary>더보기</summary><div class="whmenu"><span id="addchips" role="group" aria-label="물리 작업"><button id="addphysb" type="button" aria-expanded="false" aria-controls="addphys">＋ 물리</button><button id="obsbtn" type="button" aria-expanded="false" aria-controls="obsPanel">관측 연결</button><button id="cmpbtn" type="button" aria-expanded="false" aria-controls="obsPanel">비교</button></span>
 <div id="addphys" class="pop" hidden role="group" aria-label="물리 추가"><b>보려는 물리</b><button type="button" data-kind="beam">보 처짐 — 정적 해석 (지원)</button><button type="button" data-kind="heat">구멍 있는 판 열전달 — 4D (지원)</button><button type="button" disabled aria-describedby="addphyswhy">냉각 구조 · 그 외 물리 (연결 전)</button><div class="note" id="addphyswhy">연결 전: 냉각 구조(K0–K4)와 다른 물리는 아직 화면에 연결되지 않았습니다.</div></div>
-<span class="sp"></span><span id="status" class="status" role="status" aria-live="polite"></span><button id="shot">화면 저장(PNG)</button></header>
+<button id="shot">화면 저장(PNG)</button></div></details></header>
 <div id="connreq" class="jobbar" data-state="failed" role="alert" hidden>서버에 연결할 수 없습니다(연결 필요). 계산·편집은 서버가 연결된 뒤에만 쓸 수 있습니다. <button type="button" onclick="location.reload()">다시 확인</button></div>
 <div class="main" id="mainGrid" data-aux="chat">
+<aside class="lefttree" id="lefttree" aria-label="모델·검토 트리"></aside>
 <aside class="rail" id="rail" aria-label="조건과 화면 표현"><div id="railbody" class="railbody">
  <details class="card fold" id="condBox"><summary>계산 조건 <span class="note" id="condsum">(바꾸면 다시 계산합니다)</span></summary>
   <div class="kv"><div id="target"></div><div>선택 부품 <b id="sel">없음</b></div><div id="numbers"></div></div>
