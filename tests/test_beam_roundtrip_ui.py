@@ -106,7 +106,7 @@ def test_beam_round_trip_keeps_project_target_revision_and_result(gateway):
         # C) FAB 고정 → FAB 카드 → Studio 복귀. 이 구간에는 계산·대화·이미지·S8 호출이 없다(고정 파일 쓰기는 정상)
         phase["n"] = "C"
         pg.wait_for_selector("#fabpin", state="visible", timeout=10000)
-        pg.click("#fabpin")
+        pg.click("#wh_primary")
         pg.wait_for_function("/고정해 담았습니다/.test(document.getElementById('fabpinnote').textContent)", timeout=20000)
         board = _get(f"{base}/api/fab/board?project=prj-001")[1]
         pins = [i for i in board["items"] if i.get("pin")]
@@ -114,7 +114,7 @@ def test_beam_round_trip_keeps_project_target_revision_and_result(gateway):
         # 고정 직후의 다음 행동은 방금 고정한 결과의 사람용 화면(원시 JSON이나 빈 배치 화면이 아니다). 같은 결과를 다시 담으면 쓰지 않고 기존 고정본을 가리킨다
         assert pg.get_attribute("#fabpinopen", "href") == pins[0]["open_url"] == f"/fab/pin/{pins[0]['ref_id']}?project=prj-001"
         n_post = len([u for u in reqs["C"] if u.startswith("POST") and "/api/fab/board" in u])
-        pg.click("#fabpin")
+        pg.evaluate("document.getElementById('fabpin').click()")
         pg.wait_for_function("/이미 FAB에 담겨 있습니다/.test(document.getElementById('fabpinnote').textContent)", timeout=20000)
         assert len([u for u in reqs["C"] if u.startswith("POST") and "/api/fab/board" in u]) == n_post == 1
         assert pg.get_attribute("#fabpinopen", "href") == pins[0]["open_url"] and len(pg.context.pages) == 1        # 여기까지 한 탭

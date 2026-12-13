@@ -120,6 +120,8 @@ details.obs{padding:8px 12px}details.obs>summary{min-height:40px;display:flex;al
 .whmenu{position:absolute;right:0;top:calc(100% + 6px);z-index:25;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 24px rgba(24,44,64,.14);padding:10px;display:grid;gap:8px;min-width:230px}.whmenu #addchips{display:flex;flex-wrap:wrap}
 /* 기본 화면: 모델·검토 트리는 닫아 두고(트리 단추로 연다) 장면이 가장 넓다. 열면 왼쪽 열로 나타난다 */
 .treetoggle{display:inline-block}
+/* 같은 동작은 한 곳에: FAB에 담기는 작업 헤더의 주 동작이 대신 누른다. 떠 있는 단추는 화면에서만 감춘다 */
+#fabpin{position:absolute!important;left:-9999px!important;width:1px!important;height:1px!important;overflow:hidden!important}
 @media(min-width:1001px){
 .main{grid-template-columns:minmax(0,1fr) var(--aiw,clamp(320px,26%,400px))}
 .main .lefttree{display:none}.main .stage{grid-column:1}.main .rail,.main .side{grid-column:2}

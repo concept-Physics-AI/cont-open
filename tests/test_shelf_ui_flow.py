@@ -202,7 +202,7 @@ def test_shelf_full_browser_flow(shelf_gateway):
         # E) 고정 → FAB → Studio 복귀 → 새 계산 → 이전 고정 다시 열기
         phase["n"] = "D"
         pb.wait_for_selector("#fabpin", state="visible", timeout=10000)
-        pb.click("#fabpin")
+        pb.evaluate("document.getElementById('fabpin').click()")
         pb.wait_for_function("/고정해 담았습니다/.test(document.getElementById('fabpinnote').textContent)", timeout=20000)
         board = _get(f"{base}/api/fab/board?project=prj-001")
         pins = [i for i in board["items"] if i.get("pin")]

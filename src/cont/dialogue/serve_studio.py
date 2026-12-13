@@ -811,7 +811,7 @@ form button{min-width:84px}form button#att{min-width:40px;width:40px;padding:0;f
 #pjw label{display:block;font-size:12px;color:var(--sub);margin-bottom:2px}#pjw select{width:100%}.mm>div{position:absolute;right:0;top:44px;z-index:20;min-width:220px;display:flex;flex-direction:column;gap:6px;padding:8px;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(24,44,64,.14)}
 .cur{font-size:13px;color:var(--sub);margin-right:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .wm{display:flex;flex-direction:column;gap:6px;padding:6px 0;border-top:1px solid var(--line);margin-top:6px}.wm .chip{justify-content:flex-start}
-.cur:not(.warn){display:none}#mat>summary{display:none}#mat{margin:0 0 8px}
+.cur:not(.warn){display:none}#h1{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}   /* 프로젝트명은 공통 헤더에 한 번만 보인다 */#mat>summary{display:none}#mat{margin:0 0 8px}
 #f .plus{flex:none;width:40px;height:40px;border:1px solid var(--line);border-radius:10px;background:#fff;font-size:20px;line-height:1;cursor:pointer}
 main:not(.is-empty) #exq:not(.open){display:none}.det{margin-top:6px;font-size:13px;color:var(--sub)}.det summary{cursor:pointer}.det div{margin-top:4px}
 main.is-empty #log{flex:0 0 auto;min-height:0;padding-top:12vh}.empty .qa{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:6px 0}.exm{font-size:13px;color:var(--sub)}.exm summary{cursor:pointer;display:inline-block;padding:6px 10px}.exm .ex{margin-top:6px}
