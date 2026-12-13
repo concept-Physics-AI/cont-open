@@ -404,3 +404,48 @@ def test_review_failure_applies_nothing_and_says_so(browser, served):
         assert pg.locator("#rv-apply").count() == 0 and pg.evaluate("window.__ws.doc().blocks[0].params") is None
     finally:
         ctx.close()
+
+
+# ---- 내 작업 첫 화면: 고정한 보 결과(값·단위·개정·종류)와 Physics 다시 열기
+_PIN_BOARD = {"items": [{"title": "Physics 보 결과 abcd1234 (개정 4)", "pin": True, "kind": "result", "open_url": "/fab/pin/pin-x?project=prj-001",
+                         "physics_url": "/physics?session=4499b5858105c9c1&project=prj-001",
+                         "pin_summary": {"label": "최대 처짐", "value": 0.491898, "unit": "mm", "at_mm": 250, "revision": 4, "kind": "Physics 계산 결과"}}]}
+
+
+def _serve_fab(pg, page_html):
+    """file:// 에서는 fetch가 막히므로 가짜 http 출처(.test)에 화면과 보드 응답을 올린다."""
+    pg.route("http://fab.test/api/fab/board*", lambda r: r.fulfill(status=200, content_type="application/json", body=json.dumps(_PIN_BOARD)))
+    pg.route("http://fab.test/fab*", lambda r: r.fulfill(status=200, content_type="text/html; charset=utf-8", body=page_html))
+
+
+def test_my_work_opens_first_when_the_project_has_pins_and_shows_value_unit_revision(browser, page):
+    ctx = browser.new_context(viewport={"width": 1440, "height": 900})
+    try:
+        pg = ctx.new_page()
+        _serve_fab(pg, page)
+        pg.goto("http://fab.test/fab?project=prj-001")
+        pg.wait_for_selector("#wkp-l .mi", timeout=10000)
+        assert pg.evaluate("document.body.dataset.tab") == "work"                                  # 고정본이 있으면 내 작업이 먼저
+        txt = pg.inner_text("#wkp-l")
+        assert "최대 처짐 0.491898 mm" in txt and "개정 4" in txt and "Physics 계산 결과" in txt, txt
+        assert pg.get_attribute("#wkp-l a:has-text('Physics에서 다시 열기')", "href") == _PIN_BOARD["items"][0]["physics_url"]
+        assert pg.evaluate("document.getElementById('wkp-l').getBoundingClientRect().bottom") < 900   # 첫 화면 안
+        # 사용자가 직접 탐색 탭을 누르면 그 선택을 존중한다
+        pg.click("#t-fx")
+        pg.wait_for_timeout(500)
+        assert pg.evaluate("document.body.dataset.tab") == "fx"
+    finally:
+        ctx.close()
+
+
+def test_explicit_hash_keeps_the_explore_tab_even_with_pins(browser, page):
+    ctx = browser.new_context(viewport={"width": 1440, "height": 900})
+    try:
+        pg = ctx.new_page()
+        _serve_fab(pg, page)
+        pg.goto("http://fab.test/fab?project=prj-001#fx")
+        pg.wait_for_selector("#wkp-l .mi", state="attached", timeout=10000)
+        pg.wait_for_timeout(500)
+        assert pg.evaluate("document.body.dataset.tab") == "fx"
+    finally:
+        ctx.close()

@@ -176,7 +176,7 @@ WS_CSS = SCENE_CSS + """
 .wk{display:grid;grid-template-columns:260px minmax(0,1fr) 300px;gap:16px;align-items:start}
 .wk>section,.wk>aside{background:#fff;border:1px solid #E2E7E7;border-radius:16px;padding:14px}.wk h2{margin-top:0}
 #fx-h{font-size:20px;margin:6px 0}#fx-note{font-size:12.5px;margin:0 0 8px;padding:4px 10px}.fcard .ac .add{width:auto;align-self:flex-start;min-width:0;min-height:36px;padding:0 12px;border:1px solid #126F73;color:#126F73;background:#fff;border-radius:999px;font-size:13px;cursor:pointer}.fcard .ac .add.in{background:#E8F3F2}main.ws{padding-bottom:96px}#wkp-l .mi{margin-bottom:6px;justify-content:space-between}.wk .mi em{flex:1;min-width:0}.wk .mi .sm{flex:none;font-size:12px}#wkp-l .mi em{font-style:normal;display:flex;flex-direction:column}#imp-d{margin:8px 0}#imp-d summary{cursor:pointer;font-size:13px;color:#52616C}
-.wk .mat{display:flex;flex-direction:column;gap:8px}.wk .mi{display:flex;gap:8px;align-items:center;border:1px solid #E2E7E7;border-radius:12px;padding:6px 8px;background:#FAFAF7}
+.wk .mat{display:flex;flex-direction:column;gap:8px}.wk .mi .ps{display:block;font-size:13px;color:#182C40;margin-top:2px}.wk .mi .pval{font-size:15px}.wk .mi{display:flex;gap:8px;align-items:center;border:1px solid #E2E7E7;border-radius:12px;padding:6px 8px;background:#FAFAF7}
 .wk .mi img{width:44px;height:44px;border-radius:8px;object-fit:cover;flex:none;background:#EEF2F2}.wk .mi em{font-style:normal;font-size:13.5px;flex:1;min-width:0;overflow-wrap:anywhere}.wk .mi em small{display:block;color:#596674;font-size:12px}
 .wk .mi button{height:40px;min-width:40px;border-radius:10px;border:1px solid #397F83;background:#fff;color:#1F5C60;padding:0 10px;font-size:13px}
 .wk .sm{font-size:13px;color:#596674}.wk .stat{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;font-size:13px;margin:6px 0}.wk .stat dt{color:#596674}.wk .stat dd{margin:0}
@@ -242,8 +242,10 @@ function impStart(){var out=$('#imp-pv'),go=$('#imp-go');if(!impPj()){out.textCo
    out.textContent=' 미리보기: 참조 이미지 '+r.j.assets+'개, 산업 카탈로그 블록 '+r.j.catalog_items+'개 · 확인하면 프로젝트에 저장합니다(원본은 지우지 않음). 한 번 더 누르면 가져옵니다.';go.textContent='확인하고 가져오기'})})}
 function pjList(){var pj=impPj(),L=$('#wkp-l'),N=$('#wkp-n');if(!L)return;if(!pj){L.textContent='열린 프로젝트가 없습니다. Studio에서 프로젝트를 연 뒤 이곳에서 고정한 결과를 봅니다.';N.textContent='';return}
  fetch('/api/fab/board?project='+encodeURIComponent(pj),{cache:'no-store'}).then(function(r){return r.ok?r.json():Promise.reject()}).then(function(g){var its=g.items||[];N.textContent=its.length?'('+its.length+')':'';
-  L.innerHTML=its.length?its.map(function(it){return '<div class="mi"><em>'+esc(it.title)+'<small>'+(it.pin?'고정 참조':(it.kind==='asset'?'참조 이미지':'결과'))+'</small></em>'+(it.open_url?'<a href="'+esc(it.open_url)+'">'+(it.pin?'고정 내용 보기':'열기')+'</a>':'')+'</div>'}).join(''):'아직 프로젝트에 저장된 결과가 없습니다. Studio 계산 결과의 “FAB에 고정”으로 담을 수 있습니다.'}).catch(function(){L.textContent='프로젝트 결과를 불러오지 못했습니다(서버 연결 필요).';N.textContent=''})}
-document.addEventListener('click',function(e){if(e.target&&e.target.id==='imp-go')impStart()});setTimeout(pjList,0);
+  var psum=function(it){var s=it.pin_summary;if(!s)return '';var v=(typeof s.value==='number')?'<b class="pval">'+esc(s.label||'')+' '+esc(String(Number(s.value.toPrecision(6))))+' '+esc(s.unit||'')+'</b>'+(typeof s.at_mm==='number'?' <span class="pat">@ '+esc(String(s.at_mm))+' mm</span>':''):(s.label?'<b class="pval">'+esc(s.label)+'</b>':'');return '<span class="ps">'+v+' · 개정 '+esc(String(s.revision==null?'?':s.revision))+' · '+esc(s.kind||'')+'</span>'};
+  if(its.length&&!window.__initHash&&!window.__tabTouched&&document.body.dataset.tab==='fx')setTab('work');
+  L.innerHTML=its.length?its.map(function(it){return '<div class="mi"><em>'+esc(it.title)+'<small>'+(it.pin?'고정 참조':(it.kind==='asset'?'참조 이미지':'결과'))+'</small>'+psum(it)+'</em>'+(it.open_url?'<a href="'+esc(it.open_url)+'">'+(it.pin?'고정 내용 보기':'열기')+'</a>':'')+(it.physics_url?' <a href="'+esc(it.physics_url)+'">Physics에서 다시 열기</a>':'')+'</div>'}).join(''):'아직 프로젝트에 저장된 결과가 없습니다. Studio 계산 결과의 “FAB에 고정”으로 담을 수 있습니다.'}).catch(function(){L.textContent='프로젝트 결과를 불러오지 못했습니다(서버 연결 필요).';N.textContent=''})}
+document.addEventListener('click',function(e){if(e.target&&e.target.id==='imp-go')impStart();if(e.target&&e.target.closest&&e.target.closest('[data-go]'))window.__tabTouched=true});setTimeout(pjList,0);
 try{var pj0=new URLSearchParams(location.search).get('project')||sessionStorage.getItem('cont.project');if(pj0){var a0=document.getElementById('wk-board');if(a0)a0.href='/fab/board?project='+encodeURIComponent(pj0)}}catch(e){}
 var $=function(s,r){return (r||document).querySelector(s);},all=function(s,r){return Array.prototype.slice.call((r||document).querySelectorAll(s));};
 function esc(t){return String(t==null?'':t).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
@@ -354,7 +356,7 @@ document.addEventListener('dragend',function(e){all('.blk.drag').forEach(functio
 document.addEventListener('dragover',function(e){if(S.drag&&e.target.closest&&e.target.closest('.blk'))e.preventDefault();});
 document.addEventListener('drop',function(e){var b=e.target.closest&&e.target.closest('.blk');if(!S.drag||!b||b.dataset.id===S.drag)return;e.preventDefault();var a=S.blocks.filter(function(x){return x.id===S.drag;})[0],c=S.blocks.filter(function(x){return x.id===b.dataset.id;})[0];if(a&&c){var t=a.order;a.order=c.order;c.order=t;persist();drawWork();}});
 restore();$('#wst').textContent=(WD.state==='none'||WD.state==='metadata')?'참조 이미지 없음 · 카드 '+WD.assets.length+'장':(WD.assets.length+'장의 참조 이미지');probe();
-var h=(location.hash||'').replace('#','');setTab(h==='work'||h==='cat'?h:'fx');
+window.__initHash=location.hash||'';var h=(location.hash||'').replace('#','');setTab(h==='work'||h==='cat'?h:'fx');
 window.__ws={state:function(){return JSON.parse(JSON.stringify(S));},doc:doc,load:load,resolvePin:resolvePin,place:place,assets:function(){return WD.assets.slice();},mutate:function(fn){fn(S);persist();drawWork();},onDraw:function(f){window.__wsDraw=f;}};
 })();
 """
