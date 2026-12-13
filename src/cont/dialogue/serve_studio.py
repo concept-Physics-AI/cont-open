@@ -774,7 +774,7 @@ PAGE_CSS = """
 .m.st button{font:inherit;padding:2px 10px;border:1px solid var(--line,#E2E7E7);border-radius:8px;background:#fff;cursor:pointer}
 .jl{margin-top:10px;font-size:.85em;color:var(--sub,#596674)}.jl div{overflow-wrap:anywhere}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,"Malgun Gothic","Apple SD Gothic Neo",sans-serif}
-.shell{display:flex;height:calc(100dvh - var(--psw,0px))}.shell>main{min-width:360px}.rc[aria-pressed=true]{outline:2px solid var(--sig);outline-offset:1px}
+.shell{display:flex;height:calc(100dvh - var(--psw,0px))}.shell>main{min-width:360px;flex:1 1 58%}.rc[aria-pressed=true]{outline:2px solid var(--sig);outline-offset:1px}
 #side{width:272px;flex:none;border-right:1px solid var(--line);background:var(--panel);padding:12px;overflow:auto;display:flex;flex-direction:column;gap:8px}#side h2{font-size:13px;color:var(--sub);margin:12px 0 0;font-weight:600}#side select,#side button,#side input{width:100%;text-align:left;max-width:none}
 #side button{font:inherit;font-size:14px;min-height:40px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:#fff;cursor:pointer}.shell.closed #side{display:none}
 #hq{font:inherit;font-size:14px;min-height:40px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
@@ -783,7 +783,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,"Mal
 #sbx{display:none}#side .grow{flex:1}#side .foot{border-top:1px solid var(--line);padding-top:8px;display:flex;flex-direction:column;gap:6px}
 #sb{font:inherit;width:40px;height:40px;border:1px solid var(--line);border-radius:10px;background:#fff;cursor:pointer;padding:0}
 @media(max-width:760px){#side #sbx{display:block;width:auto;align-self:flex-end}#side{position:fixed;z-index:30;top:var(--psw,0px);bottom:0;left:0;width:min(300px,88vw);box-shadow:4px 0 24px rgba(24,44,64,.2)}}
-main{display:flex;flex-direction:column;flex:1;min-width:0;height:100%;max-width:1040px;margin:0 auto;padding:0 20px}
+main{display:flex;flex-direction:column;flex:1;min-width:0;height:100%;max-width:1240px;margin:0 auto;padding:0 20px}
 .bar{display:flex;align-items:center;gap:8px;padding:12px 0 8px}.bar h1{font-size:18px;margin:0;flex:1}
 #ctx{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;padding:6px 12px;margin-bottom:6px;border:1px solid var(--line);border-left:3px solid var(--hyp);border-radius:8px;background:#fff;font-size:14px;color:var(--sub)}#ctx button{min-height:40px;padding:0 10px;color:var(--sig);border-color:var(--sig)}
 #log{flex:1;overflow:auto;padding:8px 2px 16px;display:flex;flex-direction:column;gap:12px;min-height:200px}

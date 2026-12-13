@@ -37,7 +37,7 @@ button:hover:not(:disabled),.btn:hover{border-color:var(--sig)}
 .vinfo summary{cursor:pointer;min-height:32px;line-height:32px;color:var(--ink)}.vinfo dl{margin:4px 0;display:grid;grid-template-columns:max-content 1fr;gap:2px 12px}.vinfo dd{margin:0;overflow-wrap:anywhere}
 .vframe{width:100%;height:min(70dvh,640px);border:0;background:#fff;border-radius:8px}
 .vnone{margin:auto;color:var(--sub);text-align:center;padding:30px}
-.ov.dock{position:static;z-index:auto;background:none;padding:0;display:flex;flex:1 1 44%;min-width:340px;max-width:720px;border-left:1px solid var(--line)}
+.ov.dock{position:static;z-index:auto;background:none;padding:0;display:flex;flex:0 1 36%;min-width:340px;max-width:560px;border-left:1px solid var(--line)}
 .ov.dock .box{width:100%;max-height:none;height:100%;border:0;border-radius:0}.ov.dock .vstage.fit img{max-height:calc(100dvh - var(--psw,0px) - 300px)}
 .ov.dock.empty .vtabs,.ov.dock.empty .vtools,.ov.dock.empty .vinfo,.ov.dock.empty .vcalc{display:none}.ov.dock.empty .vstage{align-items:center;justify-content:center}
 @media(max-width:600px){.ov{padding:0}.box{width:100%;height:100%;border-radius:0;border:0;max-height:none}.vstage.fit img{max-height:calc(100dvh - 300px)}}
