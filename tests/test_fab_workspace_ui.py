@@ -469,3 +469,18 @@ def test_reference_only_project_keeps_the_explore_tab(browser, page):
         assert pg.evaluate("document.body.dataset.tab") == "fx"                                      # 고정 결과가 없으면 자동으로 옮기지 않는다
     finally:
         ctx.close()
+
+
+def test_project_without_pins_shows_a_short_empty_state_and_opens_the_scene_only_on_edit(browser, page):
+    ctx = browser.new_context(viewport={"width": 1440, "height": 900})
+    try:
+        pg = ctx.new_page()
+        pg.route("http://fab.test/api/fab/board*", lambda r: r.fulfill(status=200, content_type="application/json", body=json.dumps({"items": []})))
+        pg.route("http://fab.test/fab*", lambda r: r.fulfill(status=200, content_type="text/html; charset=utf-8", body=page))
+        pg.goto("http://fab.test/fab?project=prj-003#work")
+        pg.wait_for_function("document.getElementById('wkp-l').textContent.includes('고정한 결과가 없습니다')", timeout=10000)
+        assert not pg.is_visible("#fscene") and pg.is_visible("#wk-edit")
+        pg.click("#wk-edit")
+        assert pg.is_visible("#fscene") and pg.get_attribute("#wk-edit", "aria-expanded") == "true"
+    finally:
+        ctx.close()

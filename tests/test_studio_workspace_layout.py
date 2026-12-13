@@ -69,3 +69,26 @@ def test_default_studio_screen_hides_tool_rows_and_folds_the_long_note(gateway):
         pg.click("#exo")
         assert pg.is_visible("#exq") and prov.calls == calls0                                    # 예시는 사용자가 열었을 때만
         b.close()
+
+
+def test_new_work_button_creates_and_selects_a_new_project_without_a_browser_prompt(gateway):  # noqa: F811
+    base, rec, prov, tmp = gateway
+    with sync_api.sync_playwright() as p:
+        try:
+            b = p.chromium.launch(args=["--no-sandbox", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
+        except Exception as e:
+            pytest.skip(str(e)[:80])
+        pg = b.new_page(viewport={"width": 1280, "height": 720})
+        dialogs = []
+        pg.on("dialog", lambda d: (dialogs.append(d.message), d.dismiss()))                          # 입력창이 뜨면 거절해도 동작해야 한다
+        pg.goto(f"{base}/?project=prj-001")
+        pg.wait_for_selector("#log button.rc", timeout=20000)
+        calls0 = prov.calls
+        old = pg.input_value("#pj")
+        pg.click("#np")
+        pg.wait_for_function("document.getElementById('pj').value!==" + repr(old), timeout=15000)
+        pg.wait_for_selector("main.is-empty", timeout=10000)                                         # 새 프로젝트는 빈 대화
+        assert dialogs == [] and pg.input_value("#pj") != old and prov.calls == calls0
+        txt = pg.inner_text("#log")
+        assert "입력칸 위 버튼" not in txt and "＋" in txt and "⋯" in txt
+        b.close()

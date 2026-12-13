@@ -24,13 +24,22 @@ def test_three_column_workspace_with_the_scene_in_the_middle_and_a_one_row_heade
         pg.set_viewport_size({"width": vp[0], "height": vp[1]})
         pg.wait_for_timeout(800)
         r = _rects(pg)
-        assert not r["tree"]["vis"] and r["stage"]["vis"] and r["side"]["vis"], r                # 기본: 트리는 닫혀 있다
-        assert r["stage"]["x"] < r["side"]["x"] and r["stage"]["w"] > r["side"]["w"] * 2, r      # 장면이 가장 넓다
+        assert not r["tree"]["vis"] and not r["side"]["vis"] and not r["rail"]["vis"] and r["stage"]["vis"], r   # 기본: 트리와 오른쪽 패널은 닫혀 있다
+        assert r["stage"]["w"] > r["w"] * 0.9, r                                              # 장면이 화면 폭 거의 전부를 쓴다
+        pg.click("#aitoggle"); pg.wait_for_timeout(300)                                        # 오른쪽은 한 번에 하나만 연다
+        ro = _rects(pg)
+        assert ro["side"]["vis"] and not ro["rail"]["vis"] and ro["stage"]["x"] < ro["side"]["x"] and ro["stage"]["w"] > ro["side"]["w"] * 2, ro
+        pg.click("#railtoggle"); pg.wait_for_timeout(300)
+        assert _rects(pg)["rail"]["vis"] and not _rects(pg)["side"]["vis"]
+        pg.click("#railtoggle"); pg.wait_for_timeout(300)
+        r = _rects(pg)
+        assert not r["rail"]["vis"] and not r["side"]["vis"]
         assert r["head"]["h"] <= 60, r                                                        # 작업 헤더는 한 줄
         assert r["vp"]["y"] < r["h"] * 0.5, r                                                 # 장면이 화면 위쪽에서 시작한다
         assert "보 3D 해석" in pg.inner_text("#wh_title")
         assert pg.locator("#lefttree #ptree").count() == 1 and not pg.is_visible("#addphysb")
-        w0 = r["stage"]["w"]
+        pg.click("#aitoggle"); pg.wait_for_timeout(300)
+        w0 = _rects(pg)["stage"]["w"]
         pg.click("#treetoggle")                                                               # 트리를 열면 왼쪽 열로 나타나고 장면은 그만큼 줄어든다
         pg.wait_for_timeout(300)
         r2 = _rects(pg)
@@ -38,9 +47,6 @@ def test_three_column_workspace_with_the_scene_in_the_middle_and_a_one_row_heade
         pg.click("#treetoggle")                                                               # 닫으면 되돌아온다
         pg.wait_for_timeout(300)
         assert not _rects(pg)["tree"]["vis"] and abs(_rects(pg)["stage"]["w"] - w0) < 2
-        pg.click("#auxSeg button[aria-pressed=true]")                                         # 오른쪽 보조 패널을 닫으면 장면이 더 넓어진다
-        pg.wait_for_timeout(300)
-        assert _rects(pg)["stage"]["w"] > w0 and not _rects(pg)["side"]["vis"] and not _rects(pg)["rail"]["vis"]
         open_more(pg)
         assert pg.is_visible("#addphysb") and pg.is_visible("#shot")
         b.close()
