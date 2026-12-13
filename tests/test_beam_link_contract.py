@@ -589,6 +589,8 @@ def test_fab_board_shows_pin_from_stored_body_and_never_substitutes_latest(state
         mx = payload["results"]["deflection"]["max_mm"]
         assert r.status == 200 and "읽기 전용" in page and "고정 당시 본문 사본" in page and f"{mx:.6g} mm" in page          # 값·단위는 고정 payload에서
         assert it["pin_sha256"] in page and ptr["run_id"] in page and "계산하지 않았" in page
+        ps = it["pin_summary"]                                                                 # 목록 첫 화면용 요약: 고정 본문의 값·단위·개정·종류만
+        assert ps["value"] == mx and ps["unit"] == "mm" and ps["revision"] == saved["revision"] and ps["kind"] == "Physics 계산 결과", ps
         assert prov.calls == calls0
         assert call("POST", "/api/fab/board", {"op": "pin_session", "session_id": saved["id"], "expected_revision": 1})[0] == 400      # 같은 항목 중복은 담지 않는다
         # 원본 Physics 산출물을 지워도 고정 본문 사본으로 읽힌다

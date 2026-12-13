@@ -57,6 +57,7 @@ def pg(base):
 
 def _say(page, text):
     show(page, "chat")
+    show(page, "chat")
     page.fill("#chatin", text)
     page.click("#chatsend")
     page.wait_for_function("!document.getElementById('chatsend').disabled", timeout=20000)
@@ -72,11 +73,13 @@ def _rect(page, sel):
 
 # ------------------------------------------------------------------ P01 배치
 def test_three_column_layout_with_big_center_stage(pg):
-    rail, stage, ai = _rect(pg, "#rail"), _rect(pg, "#stage"), _rect(pg, "aside.side")
-    assert rail[2] <= stage[0] + 1 and stage[2] <= ai[0] + 1                 # 왼쪽 조건 | 가운데 3D | 오른쪽 AI
-    assert stage[4] > rail[4] * 2.5 and stage[4] > ai[4] * 1.8               # 가운데가 가장 크다
+    stage = _rect(pg, "#stage")
+    assert pg.evaluate("document.getElementById('mainGrid').dataset.aux") == "none" and not pg.is_visible("aside.side") and not pg.is_visible("#rail")   # 기본: 보조 패널 닫힘
     vp = _rect(pg, "#vp")
-    assert vp[4] >= 640 and vp[5] >= 450                                      # 3D 작업 영역
+    assert vp[4] >= 900 and vp[5] >= 450                                      # 3D 작업 영역이 가장 넓다
+    pg.click("#aitoggle")
+    ai = _rect(pg, "aside.side"); st2 = _rect(pg, "#stage")
+    assert st2[2] <= ai[0] + 1 and st2[4] > ai[4] * 1.8 and st2[4] < stage[4]   # 열면 장면 | 오른쪽 패널
 
 
 def test_header_has_title_and_three_chips(pg):
@@ -108,7 +111,9 @@ def test_add_physics_menu_lists_supported_and_unconnected(pg):
 
 # ------------------------------------------------------------------ 접기/펼치기
 def test_aux_panel_is_single_and_switches_by_mouse_and_keyboard(pg):
-    # 기본: 큰 장면 + 보조 패널 하나(대화). 조건·근거는 탭으로 전환하고, 같은 탭을 다시 누르면 닫혀 장면이 전체 폭을 쓴다
+    # 기본: 큰 장면만(보조 패널 닫힘). 하나를 열면 한 번에 하나만 보이고, 같은 탭을 다시 누르면 닫혀 장면이 전체 폭을 쓴다
+    assert pg.evaluate("document.getElementById('mainGrid').dataset.aux") == "none" and not pg.is_visible("#chatin")
+    pg.click("#aitoggle")
     assert pg.evaluate("document.getElementById('mainGrid').dataset.aux") == "chat"
     assert pg.is_visible("#chatin") and not pg.is_visible("#rail") and not pg.is_visible("#evid")
     w0 = _rect(pg, "#stage")[4]
@@ -397,7 +402,9 @@ def test_plan_for_unsupported_target_does_not_offer_apply(pg):
 def test_chat_enter_sends_once_and_shift_enter_does_not(pg):
     u0 = pg.evaluate("document.querySelectorAll('#msgs .m.u').length")
     show(pg, "chat")
+    show(pg, "chat")
     pg.fill("#chatin", "지금 하중이 얼마야?")
+    show(pg, "chat")
     pg.focus("#chatin")
     pg.keyboard.press("Shift+Enter")
     assert pg.evaluate("document.querySelectorAll('#msgs .m.u').length") == u0
@@ -444,6 +451,7 @@ def test_mobile_390_plan_box_and_chat_input_reachable(base):
         _wait_phase(page, "done")
         page.locator("#plannote").scroll_into_view_if_needed()
         assert page.is_visible("#plannote") and not page.evaluate("document.documentElement.scrollWidth>innerWidth+1")
+        show(page, "chat")
         show(page, "chat")
         page.fill("#chatin", "지금 하중이 얼마야?")                          # 입력창은 모바일에서도 쓸 수 있다
         assert page.input_value("#chatin") == "지금 하중이 얼마야?"

@@ -299,7 +299,8 @@ function chatEvt(rid,phase,d){try{document.dispatchEvent(new CustomEvent('phys-c
 function noteRuns(rs){if(!Array.isArray(rs)||!rs.length)return;CH.runIds=(CH.runIds||[]).concat(rs.map(x=>x.run_id).filter(Boolean)).slice(-400)}
 async function saveFlush(){/* 대화 요청 전에 이 창의 직접 편집(슬라이더 등)을 한 번 저장해 서버가 확인한 기준 버전을 받는다(저장 중이면 끝날 때까지, 최대 3초) */if(CH.stale)return;if(SV.dirty&&!SV.busy)saveSession();for(let i=0;i<60&&SV.busy;i++)await new Promise(r=>setTimeout(r,50))}
 const SV={swGen:0,againGen:0,busy:false,again:false,fail:0,dirty:false,state:'idle',gen:0,nav:0,req:0,done:0,other:{}};   // state: idle|saving|saved|failed|conflict (단일 저장 상태)
-function saveState(t,k){SV.state=k||'idle';const e=$('sessid');e.textContent=t;e.dataset.state=k||'';const sb=$('savebar');if(!sb)return;sb.hidden=k!=='failed';sb.innerHTML='';if(k==='failed'){const m=document.createElement('span');m.textContent='저장되지 않은 변경이 이 창에 남아 있습니다.';const b=document.createElement('button');b.type='button';b.id='saveretry';b.textContent='다시 저장';b.onclick=()=>saveSession();sb.appendChild(m);sb.appendChild(b)}}
+function saveState(t,k){SV.state=k||'idle';const e=$('sessid');e.textContent=t;e.dataset.state=k||'';const sb=$('savebar');if(!sb)return;sb.hidden=k!=='failed';sb.innerHTML='';if(k==='failed'){const mg=$('mainGrid'),at=$('aitoggle');if(mg&&at&&mg.dataset.aux==='none')at.click()}   // 저장 실패·충돌 안내는 대화 패널에 있어, 그때는 패널을 연다
+if(k==='failed'){const m=document.createElement('span');m.textContent='저장되지 않은 변경이 이 창에 남아 있습니다.';const b=document.createElement('button');b.type='button';b.id='saveretry';b.textContent='다시 저장';b.onclick=()=>saveSession();sb.appendChild(m);sb.appendChild(b)}}
 function saveSession(){if(CH.stale)return;SV.dirty=true;if(SV.busy){SV.again=true;SV.againGen=SV.gen;return}SV.busy=true;saveNow().finally(()=>{SV.busy=false;if(SV.again){SV.again=false;if(!(SV.againGen<SV.swGen))saveSession()}})}   /* 대기 중이던 '한 번 더 저장'은 요청한 세션에만 유효하다: 다른 프로젝트로 전환한 뒤에 풀려 그 프로젝트를 쓰지 않는다(같은 세션의 복원은 해당 없음) */
 addEventListener('beforeunload',ev=>{if(SV.dirty){ev.preventDefault();ev.returnValue=''}});
 function analyticNow(){const d=S.data;if(!d||!d.results)return null;const pm=d.provenance&&d.provenance.method;
@@ -317,7 +318,8 @@ function diffText(lat){const lines=[],k=S.kind,a=(P[k]||{}),b=((lat.params||{})[
  if(JSON.stringify(CH.holes)!==JSON.stringify(lat.holes||[]))lines.push('구멍: 이 창 '+CH.holes.length+'개 / 최신 '+(lat.holes||[]).length+'개');if(JSON.stringify(CH.features)!==JSON.stringify(lat.features||[]))lines.push('형상 연산: 이 창 '+CH.features.length+'개 / 최신 '+(lat.features||[]).length+'개');
  const lm=(lat.messages||[]).length;if(lm!==CH.log.length)lines.push('대화: 이 창 '+CH.log.length+'줄 / 최신 '+lm+'줄');const lf=((lat.fem||{}).results||[]).length;if(lf!==CH.fem.results.length)lines.push('FEM 결과: 이 창 '+CH.fem.results.length+'건 / 최신 '+lf+'건');
  return lines.length?lines.join('\n'):'눈에 띄는 조건 차이는 없지만 저장된 시점이 다릅니다.'}
-async function onConflict(j){CH.stale=true;saveState('다른 창에서 변경됨 · 확인 필요','conflict');let lat=null;try{const r=await fetch(apiUrl('/api/session?id='+encodeURIComponent(CH.sid)));const q=await r.json();if(r.ok)lat=q}catch(e){}
+async function onConflict(j){CH.stale=true;saveState('다른 창에서 변경됨 · 확인 필요','conflict');{const mg=$('mainGrid'),at=$('aitoggle');if(mg&&at&&mg.dataset.aux==='none')at.click()}   // 충돌 안내·선택은 대화 패널에 있어 그때는 패널을 연다
+ let lat=null;try{const r=await fetch(apiUrl('/api/session?id='+encodeURIComponent(CH.sid)));const q=await r.json();if(r.ok)lat=q}catch(e){}
  const d=addMsg('e',(j.error||'다른 창에서 변경했습니다.')+'\n이 창과 저장된 최신 내용의 차이:\n'+(lat?diffText(lat.state):'(최신 내용을 읽지 못했습니다)')+'\n자동으로 덮어쓰지 않았습니다. 아래에서 고르세요.');
  const mk=(id,t,fn)=>{const b=document.createElement('button');b.type='button';b.id=id;b.textContent=t;b.onclick=()=>{d.querySelectorAll('button').forEach(x=>x.disabled=true);fn()};d.appendChild(b)};
  mk('conf_load','최신 내용 불러오기(이 창의 저장 안 된 변경은 버림)',()=>restoreSession(CH.sid));

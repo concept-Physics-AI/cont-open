@@ -185,7 +185,9 @@ def test_condition_change_in_chat_marks_previous_result_and_survives_reload(brow
         pg.wait_for_function("!document.getElementById('chatsend').disabled", timeout=120000)
         n = pg.locator(".femitem").count()
         show(pg, "chat")
+        show(pg, "chat")
         pg.fill("#chatin", text)
+        show(pg, "chat")
         pg.press("#chatin", "Enter")
         try:
             pg.wait_for_function(f"document.querySelectorAll('.femitem').length === {n + 1}", timeout=120000)

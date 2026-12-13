@@ -55,6 +55,7 @@ def _open(browser, url):
 
 def _say(pg, text):
     show(pg, "chat")
+    show(pg, "chat")
     pg.fill("#chatin", text)
     pg.click("#chatsend")
     pg.wait_for_function("!document.getElementById('chatsend').disabled", timeout=20000)
@@ -94,6 +95,7 @@ def test_saved_camera_is_not_overwritten_by_initial_fit_and_numbers_match(browse
     sid = _save(a)
     b = _open(browser, f"{base}/?session={sid}")
     _restored(b)
+    show(b, "chat"); b.wait_for_timeout(500)
     after = b.evaluate(CAM_JS)
     assert after == before, (before, after)                                                            # 카메라·표시 크기·배율·색 범위 수치가 저장 전과 같다
     assert b.evaluate("window.__phys.contract().view.cam_restore") == "saved"

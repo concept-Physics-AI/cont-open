@@ -4,6 +4,7 @@ import re
 
 import pytest
 
+from phys_panel import show
 from test_beam_link_contract import env, studio, _create, tree, NoGen, Counting  # noqa: F401
 from test_beam_roundtrip_ui import gateway, COMPUTE  # noqa: F401
 from cont.view.examples import EXAMPLES
@@ -34,6 +35,7 @@ def test_examples_follow_the_work_and_only_fill_the_input(gateway):  # noqa: F81
         pg.wait_for_selector("#log button.rc", timeout=20000)
         pg.wait_for_function("document.getElementById('exq').dataset.state==='studio.beam'", timeout=10000)
         assert _ex(pg) == ["studio.beam", EXAMPLES["studio.beam"]]
+        pg.evaluate("document.getElementById('mm').open=true"); pg.click("#exo")                  # 대화가 있으면 예시는 사용자가 열었을 때만 보인다
         calls0, n0 = prov.calls, len(reqs)
         pg.click("#exq button >> nth=0")                                                         # 빈 입력칸: 채우고 초점만
         assert pg.input_value("#t") == EXAMPLES["studio.beam"][0] and pg.evaluate("document.activeElement.id") == "t"
@@ -62,6 +64,7 @@ def test_examples_follow_the_work_and_only_fill_the_input(gateway):  # noqa: F81
         pg.wait_for_url("**session=*")
         pg.wait_for_function("window.__phys&&window.__phys.S", timeout=30000)
         pg.wait_for_function("document.getElementById('exq').dataset.state==='physics.beam.ready'", timeout=20000)
+        show(pg, "chat")                                                                         # 예시는 대화 패널에 있다(기본은 닫힘). 확인 카드가 닫힌 뒤에 연다
         n1 = len(reqs)
         pg.click("#exq button >> nth=0")
         assert pg.input_value("#chatin") == EXAMPLES["physics.beam.ready"][0] and pg.evaluate("document.activeElement.id") == "chatin"

@@ -24,15 +24,29 @@ def test_three_column_workspace_with_the_scene_in_the_middle_and_a_one_row_heade
         pg.set_viewport_size({"width": vp[0], "height": vp[1]})
         pg.wait_for_timeout(800)
         r = _rects(pg)
-        assert r["tree"]["vis"] and r["stage"]["vis"] and r["side"]["vis"], r
-        assert r["tree"]["x"] < r["stage"]["x"] < r["side"]["x"], r                          # 왼쪽 트리 | 중앙 | 오른쪽
-        assert r["stage"]["w"] > r["tree"]["w"] * 2 and r["stage"]["w"] > r["side"]["w"] * 1.5, r   # 중앙이 가장 넓다
+        assert not r["tree"]["vis"] and not r["side"]["vis"] and not r["rail"]["vis"] and r["stage"]["vis"], r   # 기본: 트리와 오른쪽 패널은 닫혀 있다
+        assert r["stage"]["w"] > r["w"] * 0.9, r                                              # 장면이 화면 폭 거의 전부를 쓴다
+        pg.click("#aitoggle"); pg.wait_for_timeout(300)                                        # 오른쪽은 한 번에 하나만 연다
+        ro = _rects(pg)
+        assert ro["side"]["vis"] and not ro["rail"]["vis"] and ro["stage"]["x"] < ro["side"]["x"] and ro["stage"]["w"] > ro["side"]["w"] * 2, ro
+        pg.click("#railtoggle"); pg.wait_for_timeout(300)
+        assert _rects(pg)["rail"]["vis"] and not _rects(pg)["side"]["vis"]
+        pg.click("#railtoggle"); pg.wait_for_timeout(300)
+        r = _rects(pg)
+        assert not r["rail"]["vis"] and not r["side"]["vis"]
         assert r["head"]["h"] <= 60, r                                                        # 작업 헤더는 한 줄
-        assert r["vp"]["y"] + r["vp"]["h"] <= r["h"] + 700 and r["vp"]["y"] < r["h"] * 0.5, r  # 장면이 화면 위쪽에서 시작한다
+        assert r["vp"]["y"] < r["h"] * 0.5, r                                                 # 장면이 화면 위쪽에서 시작한다
         assert "보 3D 해석" in pg.inner_text("#wh_title")
-        # 트리 안에 대상·부품이 있고 더보기 안에 물리 추가·관측·화면 저장이 있다
-        assert pg.locator("#lefttree #ptree").count() == 1
-        assert not pg.is_visible("#addphysb")
+        assert pg.locator("#lefttree #ptree").count() == 1 and not pg.is_visible("#addphysb")
+        pg.click("#aitoggle"); pg.wait_for_timeout(300)
+        w0 = _rects(pg)["stage"]["w"]
+        pg.click("#treetoggle")                                                               # 트리를 열면 왼쪽 열로 나타나고 장면은 그만큼 줄어든다
+        pg.wait_for_timeout(300)
+        r2 = _rects(pg)
+        assert r2["tree"]["vis"] and r2["tree"]["x"] < r2["stage"]["x"] < r2["side"]["x"] and r2["stage"]["w"] < w0, r2
+        pg.click("#treetoggle")                                                               # 닫으면 되돌아온다
+        pg.wait_for_timeout(300)
+        assert not _rects(pg)["tree"]["vis"] and abs(_rects(pg)["stage"]["w"] - w0) < 2
         open_more(pg)
         assert pg.is_visible("#addphysb") and pg.is_visible("#shot")
         b.close()
