@@ -118,7 +118,15 @@ details.obs{padding:8px 12px}details.obs>summary{min-height:40px;display:flex;al
 #wh_primary{background:var(--teal);color:#fff;border-color:var(--teal);font-weight:600}#wh_primary[hidden]{display:none}
 .whmore{position:relative}.whmore>summary{list-style:none;cursor:pointer;border:1px solid var(--line);border-radius:8px;padding:4px 12px;background:#fff;font-size:14px}.whmore>summary::-webkit-details-marker{display:none}.whmore[open]>summary{border-color:var(--teal)}
 .whmenu{position:absolute;right:0;top:calc(100% + 6px);z-index:25;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 24px rgba(24,44,64,.14);padding:10px;display:grid;gap:8px;min-width:230px}.whmenu #addchips{display:flex;flex-wrap:wrap}
-.treetoggle{display:none}
+/* 기본 화면: 모델·검토 트리는 닫아 두고(트리 단추로 연다) 장면이 가장 넓다. 열면 왼쪽 열로 나타난다 */
+.treetoggle{display:inline-block}
+@media(min-width:1001px){
+.main{grid-template-columns:minmax(0,1fr) var(--aiw,clamp(320px,26%,400px))}
+.main .lefttree{display:none}.main .stage{grid-column:1}.main .rail,.main .side{grid-column:2}
+.main[data-tree=open]{grid-template-columns:var(--lw,232px) minmax(0,1fr) var(--aiw,clamp(320px,26%,400px))}
+.main[data-tree=open] .lefttree{display:flex;grid-column:1}.main[data-tree=open] .stage{grid-column:2}.main[data-tree=open] .rail,.main[data-tree=open] .side{grid-column:3}
+.main[data-aux=none]{grid-template-columns:minmax(0,1fr)}.main[data-aux=none][data-tree=open]{grid-template-columns:var(--lw,232px) minmax(0,1fr)}
+}
 @media(max-width:1000px){.treetoggle{display:inline-block}.main .lefttree{display:none;grid-column:1;grid-row:3;order:4}.main[data-tree=open] .lefttree{display:flex}.main:has(.lefttree:empty) .stage{grid-column:1}}
 .main[data-aux=cond] .side,.main[data-aux=chat] .rail,.main[data-aux=evid] .rail{display:none}
 .main[data-aux=chat] #detail,.main[data-aux=evid] .chat{display:none}
