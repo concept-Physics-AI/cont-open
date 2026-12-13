@@ -23,6 +23,7 @@ def _post(url, body):
 
 def _card(pg, base):
     pg.goto(f"{base}/?project=prj-001")
+    pg.evaluate("document.getElementById('mm').open=true")
     pg.click("#phb")
     pg.wait_for_selector("#phl a", timeout=20000)
     pg.locator("#phl a").first.click()

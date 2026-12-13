@@ -34,6 +34,7 @@ def test_examples_follow_the_work_and_only_fill_the_input(gateway):  # noqa: F81
         pg.wait_for_selector("#log button.rc", timeout=20000)
         pg.wait_for_function("document.getElementById('exq').dataset.state==='studio.beam'", timeout=10000)
         assert _ex(pg) == ["studio.beam", EXAMPLES["studio.beam"]]
+        pg.evaluate("document.getElementById('mm').open=true"); pg.click("#exo")                  # 대화가 있으면 예시는 사용자가 열었을 때만 보인다
         calls0, n0 = prov.calls, len(reqs)
         pg.click("#exq button >> nth=0")                                                         # 빈 입력칸: 채우고 초점만
         assert pg.input_value("#t") == EXAMPLES["studio.beam"][0] and pg.evaluate("document.activeElement.id") == "t"

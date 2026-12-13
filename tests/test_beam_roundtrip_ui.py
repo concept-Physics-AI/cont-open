@@ -65,6 +65,7 @@ def test_beam_round_trip_keeps_project_target_revision_and_result(gateway):
         pg.on("request", lambda r: reqs[phase["n"]].append(f"{r.method} {r.url}"))
         # A) Studio 실제 카드의 'Physics에서 열기'로 시작(주소 직행 아님): 확인한 값만 열고 새 계산은 하지 않는다
         pg.goto(f"{base}/?project=prj-001")
+        pg.evaluate("document.getElementById('mm').open=true")
         pg.click("#phb")                                                                         # 입력 위 'Physics에서 열기' → 보 목록 → 같은 탭
         pg.wait_for_selector("#phl a", timeout=20000)
         assert pg.get_attribute("#phl a", "target") is None

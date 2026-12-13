@@ -26,7 +26,7 @@ def test_material_flow_in_browser(tmp_path, env, vp, request):  # noqa: F811
             errs = []
             pg.on("pageerror", lambda e: errs.append(str(e)))
             pg.goto(base + "/"); pg.wait_for_selector("#mat"); pg.wait_for_timeout(600)
-            pg.click("#mats")
+            pg.evaluate("document.getElementById('mat').open=true")
             assert "미지원" in pg.inner_text("#matfmt") and "pdf" in pg.inner_text("#matfmt") and "txt" in pg.inner_text("#matfmt")   # 지원·미지원 형식 표시
             pg.set_input_files("#matf", str(tmp_path / "설계.pdf"))
             pg.wait_for_function("document.getElementById('matst').textContent.includes('지원하지 않아')", timeout=15000)
@@ -41,7 +41,7 @@ def test_material_flow_in_browser(tmp_path, env, vp, request):  # noqa: F811
             n0 = len(prov.seen)
             pg.fill("#t", q); pg.click("#b"); pg.wait_for_function("document.getElementById('dref').textContent.includes('보내지 않았습니다')", timeout=15000)
             assert pg.input_value("#t") == q and len(prov.seen) == n0
-            assert pg.eval_on_selector_all("#matl input", "bs=>bs.every(b=>b.checked)") and "저장 안 됨" in pg.inner_text("#cur")
+            assert pg.eval_on_selector_all("#matl input", "bs=>bs.every(b=>b.checked)") and "저장 안 됨" in pg.text_content("#cur")
             assert pg.evaluate("document.documentElement.scrollWidth<=document.documentElement.clientWidth")
             pg.unroute("**/api/draft")
             pg.click("#dref button >> text=다시 보내기")                                                 # 복구 뒤 같은 질문·자료로 다시 보낸다
@@ -49,11 +49,11 @@ def test_material_flow_in_browser(tmp_path, env, vp, request):  # noqa: F811
             pg.wait_for_function("!document.getElementById('log').innerText.includes('답하는 중')", timeout=40000)
             txt = pg.inner_text("#log")
             assert "t.txt" in txt and "내용 전달" in txt and "사진.png" in txt and "본문 미전달" in txt
-            assert "하중 조건: 2000 N" in prov.seen[-1] and "저장됨(서버 확인" in pg.inner_text("#cur")
+            assert "하중 조건: 2000 N" in prov.seen[-1] and "저장됨(서버 확인" in pg.text_content("#cur")
             assert pg.eval_on_selector_all("#matl input", "bs=>bs.every(b=>!b.checked)")                 # 보낸 뒤 연결 선택은 해제, 자료는 목록에 남는다
             pg.reload(); pg.wait_for_selector("#log .m"); pg.wait_for_timeout(1500)                      # 재열기: 질문·참조 기록과 자료 목록이 그대로
             assert "참조한 자료" in pg.inner_text("#log") and "t.txt" in pg.inner_text("#log")
-            pg.click("#mats"); pg.wait_for_function("document.querySelectorAll('#matl li').length===2", timeout=10000)
+            pg.evaluate("document.getElementById('mat').open=true"); pg.wait_for_function("document.querySelectorAll('#matl li').length===2", timeout=10000)
             calls = len(prov.seen)
             assert calls == n0 + 1                                                                        # 새로고침은 모델을 다시 부르지 않는다
             # 프로젝트 B에는 A의 자료가 보이지 않는다

@@ -407,7 +407,7 @@ def test_review_failure_applies_nothing_and_says_so(browser, served):
 
 
 # ---- 내 작업 첫 화면: 고정한 보 결과(값·단위·개정·종류)와 Physics 다시 열기
-_PIN_BOARD = {"items": [{"title": "Physics 보 결과 abcd1234 (개정 4)", "pin": True, "kind": "result", "open_url": "/fab/pin/pin-x?project=prj-001",
+_PIN_BOARD = {"items": [{"title": "Physics 보 결과 abcd1234 (개정 4)", "pin_title": "보 처짐 결과", "pin": True, "kind": "result", "open_url": "/fab/pin/pin-x?project=prj-001",
                          "physics_url": "/physics?session=4499b5858105c9c1&project=prj-001",
                          "pin_summary": {"label": "최대 처짐", "value": 0.491898, "unit": "mm", "at_mm": 250, "revision": 4, "kind": "Physics 계산 결과"}}]}
 
@@ -424,12 +424,18 @@ def test_my_work_opens_first_when_the_project_has_pins_and_shows_value_unit_revi
         pg = ctx.new_page()
         _serve_fab(pg, page)
         pg.goto("http://fab.test/fab?project=prj-001")
-        pg.wait_for_selector("#wkp-l .mi", timeout=10000)
+        pg.wait_for_selector("#wkp-l .rcard", timeout=10000)
         assert pg.evaluate("document.body.dataset.tab") == "work"                                  # 고정본이 있으면 내 작업이 먼저
-        txt = pg.inner_text("#wkp-l")
-        assert "최대 처짐 0.491898 mm" in txt and "개정 4" in txt and "Physics 계산 결과" in txt, txt
-        assert pg.get_attribute("#wkp-l a:has-text('Physics에서 다시 열기')", "href") == _PIN_BOARD["items"][0]["physics_url"]
-        assert pg.evaluate("document.getElementById('wkp-l').getBoundingClientRect().bottom") < 900   # 첫 화면 안
+        txt = pg.inner_text("#wkp-l .rcard")
+        assert "보 처짐 결과" in txt and "0.491898" in txt and "mm" in txt and "위치 250 mm" in txt and "개정 4" in txt and "Physics 계산 결과" in txt and "고정됨" in txt, txt
+        assert "abcd1234" not in txt                                                                 # 내부 id는 제목에 쓰지 않는다
+        assert pg.get_attribute("#wkp-l .ropen", "href") == _PIN_BOARD["items"][0]["open_url"] and pg.locator("#wkp-l .ropen").count() == 1   # 처음 할 동작은 결과 열기 하나
+        assert not pg.is_visible("#fscene")                                                          # 배치 장면은 '배치 편집'을 눌러야 열린다
+        assert pg.evaluate("document.getElementById('wkp-l').getBoundingClientRect().bottom") < 720
+        pg.click("#wk-edit")
+        assert pg.is_visible("#fscene") and pg.get_attribute("#wk-edit", "aria-expanded") == "true"
+        pg.click("#wk-edit")
+        assert not pg.is_visible("#fscene")
         # 사용자가 직접 탐색 탭을 누르면 그 선택을 존중한다
         pg.click("#t-fx")
         pg.wait_for_timeout(500)
@@ -444,7 +450,7 @@ def test_explicit_hash_keeps_the_explore_tab_even_with_pins(browser, page):
         pg = ctx.new_page()
         _serve_fab(pg, page)
         pg.goto("http://fab.test/fab?project=prj-001#fx")
-        pg.wait_for_selector("#wkp-l .mi", state="attached", timeout=10000)
+        pg.wait_for_selector("#wkp-l .rcard", state="attached", timeout=10000)
         pg.wait_for_timeout(500)
         assert pg.evaluate("document.body.dataset.tab") == "fx"
     finally:

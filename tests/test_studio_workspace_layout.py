@@ -40,3 +40,32 @@ def test_conversation_is_the_widest_column_with_preview_on_the_right(gateway, vp
         assert not pg.is_visible("#vw") and _w(pg, "main")["w"] > before, (before, _w(pg, "main"))
         assert prov.calls == calls0
         b.close()
+
+
+def test_default_studio_screen_hides_tool_rows_and_folds_the_long_note(gateway):  # noqa: F811
+    base, rec, prov, tmp = gateway
+    with sync_api.sync_playwright() as p:
+        try:
+            b = p.chromium.launch(args=["--no-sandbox", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
+        except Exception as e:
+            pytest.skip(str(e)[:80])
+        pg = b.new_page(viewport={"width": 1280, "height": 720})
+        pg.goto(f"{base}/?project=prj-001")
+        pg.wait_for_selector("#log button.rc", timeout=20000)
+        pg.wait_for_timeout(1000)
+        # 결과가 생긴 뒤 기본 화면: 기능 버튼·예시 줄·저장 안내 줄이 없다. 입력줄에 ＋·입력·보내기만 있다
+        for hidden in ("#gb", "#imgb", "#phb", "#s8b", "#exq", "#cur", "#mat .matb"):
+            assert not pg.is_visible(hidden), hidden
+        assert pg.is_visible("#matplus") and pg.is_visible("#t") and pg.is_visible("#b")
+        text = pg.inner_text("#log")
+        assert "2D 구조 단면을 만들었습니다" in text and "Physics에서 재료를 확인하고" in text
+        assert pg.locator("#log .det summary").count() >= 1 and not pg.is_visible("#log .det div")    # 반영 조건·가정은 접혀 있다
+        calls0 = prov.calls
+        pg.click("#matplus")                                                                     # ＋ 는 자료 추가를 연다(모델 호출 없음)
+        assert pg.is_visible("#mat .matb") and prov.calls == calls0
+        pg.click("#matplus")
+        pg.click("#mm > summary")                                                                # 작업은 메뉴에서
+        assert pg.is_visible("#gb") and pg.is_visible("#phb") and pg.is_visible("#exo")
+        pg.click("#exo")
+        assert pg.is_visible("#exq") and prov.calls == calls0                                    # 예시는 사용자가 열었을 때만
+        b.close()

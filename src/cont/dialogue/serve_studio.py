@@ -810,6 +810,10 @@ form button{min-width:84px}form button#att{min-width:40px;width:40px;padding:0;f
 .mm{position:relative;flex:none}.mm>summary{list-style:none;cursor:pointer;width:40px;height:40px;display:flex;align-items:center;justify-content:center;border:1px solid var(--line);border-radius:10px;background:#fff;font-size:20px}.mm>summary::-webkit-details-marker{display:none}
 #pjw label{display:block;font-size:12px;color:var(--sub);margin-bottom:2px}#pjw select{width:100%}.mm>div{position:absolute;right:0;top:44px;z-index:20;min-width:220px;display:flex;flex-direction:column;gap:6px;padding:8px;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(24,44,64,.14)}
 .cur{font-size:13px;color:var(--sub);margin-right:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.wm{display:flex;flex-direction:column;gap:6px;padding:6px 0;border-top:1px solid var(--line);margin-top:6px}.wm .chip{justify-content:flex-start}
+.cur:not(.warn){display:none}#mat>summary{display:none}#mat{margin:0 0 8px}
+#f .plus{flex:none;width:40px;height:40px;border:1px solid var(--line);border-radius:10px;background:#fff;font-size:20px;line-height:1;cursor:pointer}
+main:not(.is-empty) #exq:not(.open){display:none}.det{margin-top:6px;font-size:13px;color:var(--sub)}.det summary{cursor:pointer}.det div{margin-top:4px}
 main.is-empty #log{flex:0 0 auto;min-height:0;padding-top:12vh}.empty .qa{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:6px 0}.exm{font-size:13px;color:var(--sub)}.exm summary{cursor:pointer;display:inline-block;padding:6px 10px}.exm .ex{margin-top:6px}
 .mat{margin:0 0 8px;border:1px solid var(--line);border-radius:10px;background:#fff}.mat>summary{cursor:pointer;min-height:40px;display:flex;align-items:center;gap:8px;padding:0 12px;font-size:14px;color:var(--ink)}
 .matb{padding:4px 12px 12px;display:flex;flex-direction:column;gap:8px}.matup{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.matbtn{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border:1px solid var(--sig);border-radius:10px;color:var(--sig);font-weight:600;cursor:pointer;background:#fff}
@@ -824,17 +828,17 @@ PAGE = """<!doctype html><html lang="ko" data-ui-tokens="ui-tokens-2.0"><head><m
 <title>ConT Studio</title><style>""" + VIEWER_CSS + EXAMPLES_CSS + PAGE_CSS + S8_CSS + TOKENS_CSS.replace(".cont-ui", "body") + """</style></head><body>
 <div class="shell"><aside id="side" aria-label="작업 목록"><button type="button" id="sbx" aria-label="목록 닫기">닫기 ✕</button><button type="button" id="np" class="pri" title="새 프로젝트를 만들어 새 작업을 시작합니다">＋ 새 작업</button><input type="search" id="hq" placeholder="작업 검색" aria-label="작업 검색"><h2>최근 작업</h2><div id="hl" class="hl" role="list" aria-label="최근 작업 목록"></div><button type="button" id="pb">전체 보기 <span id="pn"></span></button><div class="grow"></div></aside>
 <main>
-<div class="bar"><button type="button" id="sb" aria-controls="side" aria-expanded="true" aria-label="왼쪽 목록 접기·펼치기">☰</button><h1 id="h1">대화</h1><details class="mm" id="mm"><summary aria-label="더 보기">⋯</summary><div><div id="pjw"><label for="pj">프로젝트</label><select id="pj" aria-label="프로젝트"></select></div><button type="button" id="sv" title="지금 대화 위치를 검토 기록으로 남깁니다(모델 호출·계산 없음)">검토 기록 저장</button><button type="button" id="ib">설정 · 개발 정보</button></div></details></div>
+<div class="bar"><button type="button" id="sb" aria-controls="side" aria-expanded="true" aria-label="왼쪽 목록 접기·펼치기">☰</button><h1 id="h1">대화</h1><details class="mm" id="mm"><summary aria-label="더 보기">⋯</summary><div><div id="pjw"><label for="pj">프로젝트</label><select id="pj" aria-label="프로젝트"></select></div><div class="wm" id="wm" role="group" aria-label="작업"><button type="button" class="chip" id="gb">결과 모음 <span id="gn"></span></button>"""+S8_SIDE+"""<button type="button" class="chip" id="imgb" title="입력칸에 이미지 요청 문장을 채웁니다(보내기를 눌러야 실행)">이미지 만들기</button><button type="button" class="chip" id="phb" aria-expanded="false" aria-controls="phl">Physics에서 열기</button><button type="button" class="chip" id="exo" aria-pressed="false">예시 질문</button></div><button type="button" id="sv" title="지금 대화 위치를 검토 기록으로 남깁니다(모델 호출·계산 없음)">검토 기록 저장</button><button type="button" id="ib">설정 · 개발 정보</button></div></details></div>
 <div id="ctx" role="status" hidden><span id="ctxt"></span><button type="button" id="ctxo">열기 ›</button></div>
 <div id="brn" class="m a st" hidden></div>
 <div id="log" role="log" aria-live="polite"></div>
-<div id="comp"><div class="chips"><button type="button" class="chip" id="selc" hidden></button><span class="cur" id="cur">열린 프로젝트 없음</span><button type="button" class="chip" id="imgb" title="입력칸에 이미지 요청 문장을 채웁니다(보내기를 눌러야 실행)">이미지 만들기</button><button type="button" class="chip" id="gb">결과 모음 <span id="gn"></span></button>"""+S8_SIDE+"""<button type="button" class="chip" id="phb" aria-expanded="false" aria-controls="phl">Physics에서 열기</button></div><div id="phl" class="phl" hidden></div>
+<div id="comp"><div class="chips"><button type="button" class="chip" id="selc" hidden></button><span class="cur" id="cur">열린 프로젝트 없음</span></div><div id="phl" class="phl" hidden></div>
 <details id="mat" class="mat"><summary id="mats">자료 <span id="matn"></span></summary><div class="matb">
  <div class="matup"><label class="matbtn" for="matf">파일 올리기</label><input type="file" id="matf" multiple accept=".txt,.md,.csv,.json,.png,.jpg,.jpeg,.webp"><span id="matst" role="status" aria-live="polite"></span></div>
  <p class="matfmt" id="matfmt"></p><ul id="matl" aria-label="이 프로젝트의 자료"></ul></div></details>
 <div id="ai" class="aistat" role="status" aria-live="polite" hidden></div>
 <div id="dref" class="note" role="status" hidden></div>
-<div id="exq" hidden></div><form id="f"><textarea id="t" rows="1" placeholder="무엇이든 말씀해 보세요" aria-label="말 입력" aria-describedby="tcount"></textarea><button id="b" class="pri" type="submit">보내기</button></form><div id="tcount" class="note" role="status" aria-live="polite" hidden></div></div>
+<div id="exq" hidden></div><form id="f"><button type="button" id="matplus" class="plus" aria-label="자료 추가" aria-expanded="false" aria-controls="mat">＋</button><textarea id="t" rows="1" placeholder="무엇이든 말씀해 보세요" aria-label="말 입력" aria-describedby="tcount"></textarea><button id="b" class="pri" type="submit">보내기</button></form><div id="tcount" class="note" role="status" aria-live="polite" hidden></div></div>
 </main></div>
 <div class="ov" id="gal" role="dialog" aria-modal="true" aria-labelledby="galt" hidden><div class="box"><header><h2 id="galt">결과 모음</h2><button type="button" id="galx" aria-label="닫기">닫기</button></header>
  <div class="gal" id="galg"></div><div id="galc" class="galc" aria-label="계산·고정 결과"></div><div class="vtools"><span id="galn" class="badge"></span><span class="sp"></span><button type="button" id="galm">더 보기</button></div></div></div>
@@ -853,7 +857,7 @@ let PHYS="";
 const physUrl=r=>PHYS&&r.project?PHYS+"/?project="+encodeURIComponent(r.project)+"&result="+encodeURIComponent(r.id):null;     // 보 결과만, 프로젝트·결과 ID만 담아 Physics 작업 화면을 연다
 const item=r=>Object.assign(R.item(r),{open:r.kind==="structure"&&r.structure_kind==="beam"&&physUrl(r)?physUrl(r):r.kind==="scene"||r.kind==="structure"?"/physics?result="+encodeURIComponent(r.id)+(r.project?"&project="+encodeURIComponent(r.project):""):null});     // 같은 결과 ID를 Physics에서 연다     // 같은 결과 ID를 Physics에서 연다
 function near(){return log.scrollHeight-log.scrollTop-log.clientHeight<80}
-function add(cls,txt){const d=document.createElement("div");d.className="m "+cls;d.textContent=txt;log.appendChild(d);return d}
+function add(cls,txt){const d=document.createElement("div");d.className="m "+cls;const i=txt.indexOf("\n\n상세: ");if(i>0&&/(^| )a( |$)/.test(cls)){d.textContent=txt.slice(0,i);const x=document.createElement("details");x.className="det";const s=document.createElement("summary");s.textContent="반영 조건·가정";const p=document.createElement("div");p.textContent=txt.slice(i+6);x.append(s,p);d.appendChild(x)}else d.textContent=txt;log.appendChild(d);return d}
 const EXAMPLES=[["열 전달 설명","뜨거운 컵이 식는 이유를 쉽게 설명해줘."],["관 단면","가운데가 좁은 관을 단면으로 보여줘."],["컵 단면","컵을 단면으로 보여줘. 높이 90mm, 지름 80mm."],["보 단면","양 끝이 받쳐진 강재 보를 단면으로 보여줘."],["선반 만들기","길이 600mm 선반에 800N을 올려줘."],["선반 수정","선반 깊이를 14mm로 바꿔줘."]];
 function emptyState(){const d=document.createElement("div");d.className="empty";const h=document.createElement("b");h.textContent="무엇을 함께 살펴볼까요?";d.appendChild(h);
  const p=document.createElement("p");p.textContent="아래에 질문을 입력하세요. 이미지·계산은 입력칸 위 버튼에서 시작합니다.";d.appendChild(p);
@@ -1005,6 +1009,9 @@ function autoPick(){const rcs=[...document.querySelectorAll("#log button.rc")];i
   const want=st&&rcs.find(b=>b.dataset.rid===st.rid)||(st?null:last);
   if(want){if(ConT.viewer.docked)want.click();else setSel(want.dataset.rid,st&&st.name||cardName(want))}return}
  if(id!==knownLast){knownLast=id;if(ConT.viewer.docked)last.click();else setSel(id,cardName(last))}selChip()}
+(function(){const mp=$("matplus"),mt=$("mat");if(mp&&mt)mp.onclick=()=>{mt.open=!mt.open;mp.setAttribute("aria-expanded",String(mt.open))};   // 자료 추가는 입력줄 옆 ＋
+ const eo=$("exo"),eq=$("exq");if(eo&&eq)eo.onclick=()=>{const on=!eq.classList.contains("open");eq.classList.toggle("open",on);eo.setAttribute("aria-pressed",String(on))};   // 예시는 빈 대화이거나 사용자가 열었을 때만
+ const mm=$("mm");if(mm)mm.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("button");if(b&&b.id!=="x"&&b.id!=="exo")setTimeout(()=>{mm.open=false},0)})})();
 (function(){const mq=matchMedia("(min-width:1000px)"),v=$("vw"),sh=document.querySelector(".shell");
  function apply(){const on=mq.matches;ConT.viewer.docked=on;v.classList.toggle("dock",on);
   if(on){if(v.parentNode!==sh){sh.appendChild(v);let pref=null;try{pref=localStorage.getItem("cont.side")}catch(e){}if(pref===null)sh.classList.add("closed")}if(!ConT.viewer.current())ConT.viewer.empty();else v.hidden=false}
