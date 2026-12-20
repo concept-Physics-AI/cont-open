@@ -57,6 +57,7 @@ function paint(){const b=box(),A=P();if(!b||!A||!A.S)return;const S=A.S,d=S.data
  if(PJ)h+='<p style="margin:8px 0 0"><a id="pt_back" href="/studio?project='+encodeURIComponent(PJ)+'">Studio로 돌아가기</a> <span class="note">같은 프로젝트의 대화로 이동합니다</span></p>';
  b.innerHTML=h;
  for(const bt of b.querySelectorAll('button[data-part]'))bt.onclick=()=>pick(Number(bt.dataset.part));
+ {const mg=$('mainGrid'),tt=$('treetoggle');if(FAB.on&&mg&&!mg.dataset.tree){mg.dataset.tree='open';if(tt)tt.setAttribute('aria-expanded','true')}}   // FAB에서 온 대상과 돌아가기는 트리에 있어, 그 경우에만 트리를 연다
  {const fa=$('pt_fab');if(fa)fa.addEventListener('click',()=>{fa.setAttribute('href',fabHref())},true)}   // 누르는 순간의 하중·결과 지문으로 돌아간다(그리기 직전 값이 아니라)
  const pl=$('ptplay');if(pl)pl.onclick=()=>{const o=$('beamplayb');if(o)o.click()}}
 let last='';

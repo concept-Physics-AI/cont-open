@@ -48,6 +48,7 @@ def test_panel_runs_saves_reopens_without_engine_calls_and_recalculates_explicit
     srv, port = serve(tmp_path, fake.url)
     try:
         ctx, pg = _page(browser, port)
+        pg.evaluate("document.getElementById('mm').open=true")
         pg.click("#s8b")
         pg.wait_for_function("document.getElementById('s8c').textContent.indexOf('개발용 연결')>=0")
         assert "사용 배포본 DI-08@0.2.0" in pg.inner_text("#s8c") and "엔진 주소 설정됨" in pg.inner_text("#s8c")
@@ -73,6 +74,7 @@ def test_panel_runs_saves_reopens_without_engine_calls_and_recalculates_explicit
         # ---- ConT 서버 재시작 → 프로젝트 다시 열기 → 저장된 결과 열기: 엔진 호출 0 ----
         srv, port = serve(tmp_path, fake.url)
         ctx, pg = _page(browser, port)
+        pg.evaluate("document.getElementById('mm').open=true")
         pg.click("#s8b")
         pg.wait_for_selector("#s8l button[data-o]")
         pg.click("#s8l button[data-o='s8r-001']")
@@ -97,6 +99,7 @@ def test_panel_shows_unconfigured_failed_and_interrupted_states(tmp_path, browse
     srv, port = serve(tmp_path, "")
     try:
         ctx, pg = _page(browser, port)
+        pg.evaluate("document.getElementById('mm').open=true")
         pg.click("#s8b")
         pg.wait_for_function("document.getElementById('s8c').textContent.indexOf('주소가 설정되지')>=0")
         assert pg.is_disabled("#s8go") and pg.is_disabled("#s8ck") and "저장된 엔진 결과가 없습니다" in pg.inner_text("#s8l")
@@ -108,6 +111,7 @@ def test_panel_shows_unconfigured_failed_and_interrupted_states(tmp_path, browse
     srv, port = serve(tmp_path, fake.url)
     try:
         ctx, pg = _page(browser, port)
+        pg.evaluate("document.getElementById('mm').open=true")
         pg.click("#s8b")
         pg.click("#s8ex")
         pg.click("#s8go")
@@ -126,6 +130,7 @@ def test_panel_fits_a_phone_width(tmp_path, browser):
     try:
         ctx, pg = _page(browser, port, 390, 844)
         # 열전도 계산 버튼은 입력칸 위 칩이라 왼쪽 목록(좁은 화면에서는 닫힘)을 열지 않는다
+        pg.evaluate("document.getElementById('mm').open=true")
         pg.click("#s8b")
         pg.wait_for_function("document.getElementById('s8c').textContent.indexOf('개발용 연결')>=0")
         pg.click("#s8ex")

@@ -114,11 +114,40 @@ def _pin_view(project: str, it: dict[str, Any], root: Any = None) -> dict[str, A
     if not got.get("loadable"):
         return {**base, "state": str(got.get("status", "unreadable")), "pin_label": got.get("label"), "target": it["ref_id"], "current_version": it.get("pinned_version")}
     src, head = got.get("source") or {}, got.get("headline")
-    return {**base, "state": "ok", "pin_label": "고정 참조 · 당시 결과 본문 사본", "target": (got.get("studio") or {}).get("target") or it["ref_id"],
+    return {**base, "pin_summary": _pin_summary(got), "pin_title": _pin_title(got), "physics_url": _physics_url(src.get("session_id"), project), "state": "ok", "pin_label": "고정 참조 · 당시 결과 본문 사본", "target": (got.get("studio") or {}).get("target") or it["ref_id"],
             "current_version": got.get("revision"), "pin_headline": head if isinstance(head, (str, int, float)) else (head if isinstance(head, dict) else None),
             "pin_result_id": src.get("result_id"), "pin_sha256": got.get("sha256"), "pin_calculated_at": src.get("calculated_at"),
             "open_url": with_project("/fab/pin/" + quote(it["ref_id"]), project),
             "studio_url": _studio_url((got.get("studio") or {}).get("studio_result"), project)}
+
+
+def _pin_summary(got: dict[str, Any]) -> dict[str, Any] | None:
+    """고정본을 목록 첫 화면에서 읽을 수 있게 값·단위·개정·결과 종류를 뽑는다. 값이 없으면 None(없는 값을 만들지 않는다)."""
+    p = got.get("payload") or {}
+    defl = (p.get("results") or {}).get("deflection") or {}
+    units = got.get("units") or (p.get("units") if isinstance(p, dict) else None) or {}
+    out: dict[str, Any] = {"revision": got.get("revision"), "kind": "Physics 계산 결과"}
+    if isinstance(defl.get("max_mm"), (int, float)):
+        out.update(label="최대 처짐", value=defl["max_mm"], unit=(units or {}).get("deflection", "mm"))
+        if isinstance(defl.get("max_at_x_mm"), (int, float)):
+            out["at_mm"] = defl["max_at_x_mm"]
+    elif isinstance(got.get("headline"), str) and got["headline"]:
+        out["label"] = got["headline"]
+    return out
+
+
+def _pin_title(got: dict[str, Any]) -> str:
+    """고객용 제목. 내부 id·해시를 제목에 쓰지 않는다(상세 화면에서 볼 수 있다)."""
+    defl = ((got.get("payload") or {}).get("results") or {}).get("deflection") or {}
+    return "보 처짐 결과" if isinstance(defl.get("max_mm"), (int, float)) else "Physics 계산 결과"
+
+
+def _physics_url(session_id: Any, project: str | None) -> str:
+    """고정 당시의 Physics 세션을 같은 프로젝트에서 다시 여는 주소(열기만 한다: 계산·고정은 늘지 않는다). 세션 id가 형식에 맞지 않으면 빈 값."""
+    import re
+    if not isinstance(session_id, str) or not re.fullmatch(r"[0-9a-f]{16}", session_id):
+        return ""
+    return with_project("/physics?session=" + quote(session_id), project)
 
 
 def view(board: Board, sess: Any) -> dict[str, Any]:

@@ -47,6 +47,7 @@ def page(base):
 
 def _say(pg, text):
     show(pg, "chat")
+    show(pg, "chat")
     pg.fill("#chatin", text)
     pg.click("#chatsend")
     pg.wait_for_function("!document.getElementById('chatsend').disabled", timeout=20000)
@@ -89,6 +90,7 @@ def test_suggestions_are_three_and_follow_selection(page):
 
 def test_input_is_multiline_and_enter_sends(page):
     assert page.evaluate("document.getElementById('chatin').tagName") == "TEXTAREA"
+    show(page, "chat")
     page.focus("#chatin")
     page.keyboard.type("가운데에 2000N")
     page.keyboard.press("Shift+Enter")

@@ -37,9 +37,9 @@ def test_studio_sidebar_is_new_work_search_recent_only():
     for gone in ("<h2>프로젝트</h2>", "<h2>Physics</h2>", "<h2>결과</h2>", "<h2>계산</h2>", 'id="s8b"', 'id="gb"', 'id="phb"', 'id="ib"', 'id="sv"'):
         assert gone not in side, gone                                           # 반복 버튼은 현재 작업(입력창 위 칩)·더 보기 메뉴로 옮겼다
     comp = PAGE[PAGE.index('<div id="comp">'):PAGE.index("</main>")]
-    assert 'id="s8b"' in comp and 'id="gb"' in comp and 'id="phb"' in comp
+    assert 'id="s8b"' not in comp and 'id="gb"' not in comp and 'id="phb"' not in comp and 'id="matplus"' in comp      # 칩 줄 대신 입력줄 옆 ＋, 작업은 메뉴로
     mm = PAGE[PAGE.index('id="mm"'):PAGE.index('<div id="ctx"')]
-    assert 'id="sv"' in mm and 'id="ib"' in mm and 'id="pj"' in mm
+    assert all(f'id="{i}"' in mm for i in ("sv", "ib", "pj", "s8b", "gb", "phb", "imgb", "exo"))
 
 
 def test_studio_start_is_input_centered_without_big_cards():

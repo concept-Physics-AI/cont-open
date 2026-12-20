@@ -922,7 +922,7 @@ class StudioSession:
                     note = f"반영한 조건: {said}. 나머지는 설명용 기본값으로"
                 extra = (f" 말씀하지 않은 값 {', '.join(sst.LABELS[k] for k in dropped)}은(는) 쓰지 않고 기본값을 두었습니다." if dropped else "")
                 return self._store_structure(text, spec, world, None, None, tid, "처음 만듦",
-                                             f"{spec.name}의 구조 단면을 만들었습니다({note}).{extra} " + STRUCTURE_NOTE, job, tm, evidence=evidence, shown=shown, branch=bool(force and force.get("mode") == "branch"))
+                                             f"{spec.name}의 2D 구조 단면을 만들었습니다. Physics에서 재료를 확인하고 처짐을 계산할 수 있습니다.\n\n상세: {note}.{extra} " + STRUCTURE_NOTE, job, tm, evidence=evidence, shown=shown, branch=bool(force and force.get("mode") == "branch"))
             head, ask = (self._forced_head(force) if force else self._resolve_target(req, shown))
             if head is not None and not force and op in ("modify", "calculate"):
                 stale = self._stale(head, seen)

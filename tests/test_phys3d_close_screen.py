@@ -59,6 +59,7 @@ def _open(browser, url, w=1440, h=960, need_ready=True):
 
 def _say(pg, text):
     show(pg, "chat")
+    show(pg, "chat")
     pg.fill("#chatin", text)
     pg.click("#chatsend")
     pg.wait_for_function("!document.getElementById('chatsend').disabled", timeout=20000)
@@ -106,6 +107,7 @@ def test_restore_keeps_saved_camera_scale_legend_and_viewport(browser, base):
     pg2 = _open(browser, f"{base}/?session={sid}")
     pg2.wait_for_function("document.getElementById('msgs').innerText.includes('복원했습니다')", timeout=20000)
     pg2.wait_for_timeout(1200)                                                                      # 맞춤이 덮어쓰는지 보려면 몇 프레임 지나야 한다
+    show(pg2, "chat"); pg2.wait_for_timeout(500)
     after = pg2.evaluate(CAM_JS)
     assert after == before, (before, after)                                                         # 카메라·표시 영역 크기·배율·범례·선택이 저장 전과 같다
     assert "선택 없음" not in pg2.inner_text("#msgs") and "중앙 하중" in pg2.inner_text("#intarget") + pg2.inner_text("#selbar")
@@ -117,6 +119,7 @@ def test_reading_position_is_kept_when_new_reply_arrives_while_scrolled_up(brows
     held = []
     pg.route("**/api/chat", lambda route: held.append(route))                                       # 응답을 붙잡아 두었다가, 사용자가 위로 올려 읽는 도중에 풀어 준다
     n0 = pg.evaluate("document.getElementById('msgs').children.length")
+    show(pg, "chat")
     show(pg, "chat")
     pg.fill("#chatin", "계산해줘 / 최대 처짐은?")
     pg.click("#chatsend")

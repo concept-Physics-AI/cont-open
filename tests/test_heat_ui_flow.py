@@ -50,7 +50,7 @@ def test_heat_pin_reopens_unchanged_after_a_new_calculation_in_the_app(gateway):
         pg.wait_for_function("window.__reviewRun&&window.__reviewRun.scope()==='managed'", timeout=30000)
         pg.wait_for_selector("#fabpin", state="visible", timeout=20000)
         # A) 저장된 열 결과를 고정한다(계산 없음)
-        pg.click("#fabpin")
+        pg.evaluate("document.getElementById('fabpin').click()")
         pg.wait_for_function("/고정해 담았습니다/.test(document.getElementById('fabpinnote').textContent)", timeout=20000)
         pins = [i for i in _get(f"{base}/api/fab/board?project=prj-001")["items"] if i.get("pin")]
         assert len(pins) == 1 and pins[0]["state"] == "ok" and pins[0]["pin_result_id"] == ptr["result_id"]

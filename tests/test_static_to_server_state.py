@@ -15,6 +15,7 @@ import urllib.request
 from contextlib import contextmanager
 
 import pytest
+from phys_panel import show
 
 from cont.view.phys3d import page as page_mod
 from cont.view.phys3d import session
@@ -126,11 +127,14 @@ def _send_gated(pg) -> bool:
     """보내기 버튼·Enter·선택 팝업은 잠긴 상태에서 한 규칙: 안내만 하고 문장은 지우지 않으며 서버로 가는 요청이 없다."""
     n0 = pg.evaluate("window.__reqlog.length")
     prev = pg.input_value("#chatin")          # 점검이 사용자가 쓰던 문장을 지우지 않도록 원래 값을 되돌린다
+    show(pg, "chat")
     pg.fill("#chatin", "잠긴 상태에서 보낼 문장")
     pg.click("#chatsend")
     ok = "보내지 않았습니다" in pg.inner_text("#stnotice") and pg.input_value("#chatin") == "잠긴 상태에서 보낼 문장"
+    show(pg, "chat")
     pg.press("#chatin", "Enter")
     ok = ok and pg.input_value("#chatin") == "잠긴 상태에서 보낼 문장" and pg.evaluate("window.__reqlog.length") == n0
+    show(pg, "chat")
     pg.fill("#chatin", prev)
     return ok and pg.is_enabled("#chatsend")
 
@@ -158,6 +162,7 @@ def test_state_transitions_are_explicit_and_reachable_alone_does_not_enable_edit
         bar = pg.inner_text("#presbar")
         assert "기본 조건 계산 결과" in bar and "서버 결과·실측 아님" in bar and se.LABEL in bar and pg.evaluate("!!window.__phys.S.data.preserved")
         # 2) server_reachable: 서버가 살아났다(다시 확인). 세션은 아직 없다
+        show(pg, "chat")
         pg.fill("#chatin", "서버가 켜져도 지켜질 문장")
         state["up"] = True
         pg.click("#recheck")
@@ -174,9 +179,12 @@ def test_state_transitions_are_explicit_and_reachable_alone_does_not_enable_edit
         pg.wait_for_function("window.__phys.RUN.state==='failed'", timeout=10000)
         assert "세션 선택 필요" in pg.evaluate("window.__phys.RUN.err")
         pg.evaluate("window.__phys.saveSession()")
+        show(pg, "chat")
         pg.click("#sugg button >> nth=0")
         assert "세션 선택 필요" in pg.inner_text("#stnotice")
+        show(pg, "chat")
         pg.fill("#chatin", "서버가 켜져도 지켜질 문장")
+        show(pg, "chat")
         pg.press("#chatin", "Enter")
         assert _compute_or_post(log) == [], _compute_or_post(log)
         assert pg.evaluate("!!window.__phys.S.data.preserved") and pg.input_value("#chatin") == "서버가 켜져도 지켜질 문장"
@@ -234,6 +242,7 @@ def test_stale_static_selection_is_cleared_when_session_geometry_differs_and_dra
         pg.wait_for_function("window.__phys.S.kind==='heat' && window.__phys.S.data && window.__phys.S.data.kind==='heat'", timeout=20000)
         pg.evaluate("window.__phys.onPick({part:2,p:[0,0,0]})")
         assert pg.evaluate("window.__phys.S.sel") == 2
+        show(pg, "chat")
         pg.fill("#chatin", "구멍 지름을 12mm로 바꿔줘")
         pg.click("#sesslist button.sessitem >> nth=0") if pg.locator("#sesslist button.sessitem").count() else pg.wait_for_selector("#sesslist button.sessitem")
         pg.wait_for_function("window.__static.state==='session_bound'", timeout=20000)

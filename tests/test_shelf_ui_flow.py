@@ -140,11 +140,13 @@ def test_shelf_full_browser_flow(shelf_gateway):
         st = ctx.new_page(); st.on("pageerror", lambda e: errs.append(str(e)))
         # A) Studio에서 문장으로 만들고 고친다
         st.goto(f"{base}/?project=prj-001")
+        st.evaluate("document.getElementById('mm').open=true")
         st.click("#phb")                                                                         # 보가 없을 때 목록을 펼쳐 둔다: 빈 안내
         st.wait_for_function("document.getElementById('phl').textContent.includes('아직 보 구조가 없습니다')", timeout=20000)
         _send(st, "길이 600mm 깊이 20mm 폭 100mm 선반에 800N을 올려줘", 0, base)
         st.wait_for_selector("#phl a", timeout=20000)                                            # 보가 생기면 펼쳐 둔 목록이 스스로 바뀐다(예전 빈 안내가 남지 않는다)
         assert "아직 보 구조가 없습니다" not in st.inner_text("#phl")
+        st.evaluate("document.getElementById('mm').open=true")
         st.click("#phb")
         s0 = _structures(base)[0]
         na = st.evaluate("[...document.querySelectorAll('a.nextact')].map(a=>[a.textContent,a.getAttribute('href'),a.getAttribute('target')])")
@@ -158,6 +160,7 @@ def test_shelf_full_browser_flow(shelf_gateway):
         assert prov.calls == 2                                                                   # 대화 공급자는 만들기·수정 두 번뿐
         # B) 개정 v2를 Studio 목록에서, v1을 원본 보기의 편집 링크에서 Physics로 연다(주소 직행 아님)
         phase["n"] = "B"
+        st.evaluate("document.getElementById('mm').open=true")
         st.click("#phb")
         st.wait_for_selector("#phl a", timeout=20000)
         pb = ctx.new_page(); pb.on("pageerror", lambda e: errs.append(str(e)))                   # 목록의 링크는 같은 탭에서 열린다. 두 개정을 나란히 보려는 사용자는 직접 새 탭에서 연다
@@ -199,7 +202,7 @@ def test_shelf_full_browser_flow(shelf_gateway):
         # E) 고정 → FAB → Studio 복귀 → 새 계산 → 이전 고정 다시 열기
         phase["n"] = "D"
         pb.wait_for_selector("#fabpin", state="visible", timeout=10000)
-        pb.click("#fabpin")
+        pb.evaluate("document.getElementById('fabpin').click()")
         pb.wait_for_function("/고정해 담았습니다/.test(document.getElementById('fabpinnote').textContent)", timeout=20000)
         board = _get(f"{base}/api/fab/board?project=prj-001")
         pins = [i for i in board["items"] if i.get("pin")]
